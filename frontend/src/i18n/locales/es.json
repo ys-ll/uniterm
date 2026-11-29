@@ -1514,6 +1514,8 @@
   "conn.x11Forwarding": "Reenvío X11",
   "conn.agentForwarding": "Reenvío del agente SSH",
   "conn.agentForwardingDesc": "Expone el agente SSH local al host remoto; úselo solo con servidores de confianza",
+  "conn.sshKeepAlive": "Keepalive SSH",
+  "conn.sshKeepAliveInterval": "Intervalo de keepalive",
   "conn.x11ForwardingDescMac": "requiere XQuartz instalado y en ejecución",
   "conn.ftpEncryptionAuto": "Si está disponible",
   "conn.ftpEncryptionRequired": "Obligatorio",

@@ -1560,6 +1560,8 @@
   "conn.x11Forwarding": "X11 Forwarding",
   "conn.agentForwarding": "SSH Agent Forwarding",
   "conn.agentForwardingDesc": "Exposes your local SSH agent to the remote host; use only with trusted servers",
+  "conn.sshKeepAlive": "SSH Keepalive",
+  "conn.sshKeepAliveInterval": "Keepalive Interval",
   "quickCommands.quickCommandsTab": "Commands",
   "quickCommands.historyTab": "History",
   "quickCommands.saveAs": "Save as Quick Command",

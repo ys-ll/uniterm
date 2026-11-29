@@ -1531,6 +1531,8 @@
   "conn.x11Forwarding": "Encaminhamento X11",
   "conn.agentForwarding": "Encaminhamento do agente SSH",
   "conn.agentForwardingDesc": "Expõe seu agente SSH local ao host remoto; use apenas com servidores confiáveis",
+  "conn.sshKeepAlive": "Keepalive SSH",
+  "conn.sshKeepAliveInterval": "Intervalo de keepalive",
   "quickCommands.quickCommandsTab": "Comandos",
   "quickCommands.historyTab": "Histórico",
   "quickCommands.saveAs": "Salvar como comando rápido",

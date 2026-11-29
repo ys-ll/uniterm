@@ -1535,6 +1535,8 @@
   "conn.x11Forwarding": "X11 転送",
   "conn.agentForwarding": "SSH Agent 転送",
   "conn.agentForwardingDesc": "ローカル SSH Agent をリモートホストに公開します。信頼できるサーバーでのみ有効にしてください",
+  "conn.sshKeepAlive": "SSH キープアライブ",
+  "conn.sshKeepAliveInterval": "キープアライブ間隔",
   "quickCommands.quickCommandsTab": "コマンド",
   "quickCommands.historyTab": "履歴",
   "quickCommands.saveAs": "クイックコマンドに保存",
