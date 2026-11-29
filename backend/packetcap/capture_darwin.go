@@ -53,6 +53,14 @@ func platformCapture(ctx context.Context, cfg CaptureConfig, onPacket func([]byt
 	// Deliver a packet as soon as it arrives (low latency).
 	_ = unix.IoctlSetPointerInt(fd, unix.BIOCIMMEDIATE, 1)
 
+	// Query the interface's data-link type. macOS BPF hands back each interface
+	// in its native L2 encoding: most physical edges (Ethernet en0, Wi-Fi tunnel)
+	// as well as utun*/lo0 come back with DLT_NULL — a 4-byte address-family
+	// header and NO MAC header. darwinNormalizeFrame uses this to strip those
+	// non-Ethernet link-layer bytes, otherwise ParseFrame reads garbage and
+	// every packet is dropped.
+	dlt, _ := unix.IoctlGetInt(fd, unix.BIOCGDLT)
+
 	var readerr error
 	buf := make([]byte, 65536)
 	for {
@@ -72,7 +80,7 @@ func platformCapture(ctx context.Context, cfg CaptureConfig, onPacket func([]byt
 		if n <= 0 {
 			continue
 		}
-		darwinEmitBPFRecords(buf[:n], onPacket)
+		darwinEmitBPFRecords(buf[:n], dlt, onPacket)
 	}
 	if readerr != nil {
 		return fmt.Errorf("读取 bpf 失败: %v", readerr)
@@ -114,8 +122,10 @@ func darwinSetIf(fd int, name string) error {
 // darwinEmitBPFRecords walks the BPF record stream, extracting each frame (data
 // region after a struct bpf_hdr) and passing it to onPacket. Records are
 // word-aligned: the next header starts at align4(hdrlen + caplen) past the
-// current header.
-func darwinEmitBPFRecords(data []byte, onPacket func([]byte)) {
+// current header. dlt is the interface's data-link type read via BIOCGDLT; it is
+// used to strip non-Ethernet link-layer headers (e.g. DLT_NULL) so the decoder
+// sees the underlying IP datagram.
+func darwinEmitBPFRecords(data []byte, dlt int, onPacket func([]byte)) {
 	off := 0
 	for off+28 <= len(data) { // bpf_hdr is 28 bytes on LP64 (24 fields + skew)
 		// struct bpf_hdr on 64-bit macOS:
@@ -132,11 +142,37 @@ func darwinEmitBPFRecords(data []byte, onPacket func([]byte)) {
 		}
 		frame := make([]byte, caplen)
 		copy(frame, data[start:end])
-		onPacket(frame)
+		onPacket(darwinNormalizeFrame(dlt, frame))
 		off += wordAlign(hlen + caplen)
 		if off >= len(data) {
 			break
 		}
+	}
+}
+
+// darwinNormalizeFrame drops the link-layer header for interfaces whose data-link
+// type is not Ethernet so ParseFrame can classify the inner datagram. On macOS
+// most physical and virtual interfaces (lo0, utun*, and typically en0 as well)
+// report DLT_NULL / DLT_LOOP: a 4-byte address-family followed by the IP
+// datagram. DLT_RAW is already a bare IP datagram. Ethernet (DLT_EN10MB) and
+// anything unrecognised pass through untouched. Returns a fresh slice when any
+// bytes are dropped so callers may retain it.
+func darwinNormalizeFrame(dlt int, frame []byte) []byte {
+	switch dlt {
+	case unix.DLT_NULL, unix.DLT_LOOP:
+		// 4-byte AF header followed by the IP datagram. macOS writes the AF
+		// family in host byte order; we discard it entirely so endianness is
+		// irrelevant.
+		if len(frame) > 4 {
+			out := make([]byte, len(frame)-4)
+			copy(out, frame[4:])
+			return out
+		}
+		return nil
+	case unix.DLT_RAW:
+		return frame
+	default:
+		return frame
 	}
 }
 
