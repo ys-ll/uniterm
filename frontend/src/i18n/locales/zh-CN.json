@@ -1560,6 +1560,8 @@
   "conn.x11Forwarding": "X11 转发",
   "conn.agentForwarding": "SSH Agent 转发",
   "conn.agentForwardingDesc": "将本机 SSH Agent 提供给远端主机，仅在可信服务器上启用",
+  "conn.sshKeepAlive": "SSH 保活",
+  "conn.sshKeepAliveInterval": "保活间隔",
   "quickCommands.quickCommandsTab": "命令",
   "quickCommands.historyTab": "历史命令",
   "quickCommands.saveAs": "保存为快捷命令",

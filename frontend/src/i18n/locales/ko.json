@@ -1514,6 +1514,8 @@
   "conn.x11Forwarding": "X11 포워딩",
   "conn.agentForwarding": "SSH Agent 포워딩",
   "conn.agentForwardingDesc": "로컬 SSH Agent를 원격 호스트에 노출합니다. 신뢰할 수 있는 서버에서만 사용하세요",
+  "conn.sshKeepAlive": "SSH Keepalive",
+  "conn.sshKeepAliveInterval": "킵얼라이브 간격",
   "conn.x11ForwardingDescMac": "XQuartz 설치 및 실행 필요",
   "conn.ftpEncryptionAuto": "사용 가능한 경우",
   "conn.ftpEncryptionRequired": "필수",

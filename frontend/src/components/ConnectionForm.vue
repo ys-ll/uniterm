@@ -516,6 +516,14 @@
                   <el-switch v-model="form.agentForwarding" />
                   <span class="field-hint hint-after-switch">{{ t('conn.agentForwardingDesc') }}</span>
                 </el-form-item>
+                <div v-if="form.type === 'ssh'" class="inline-pair-row">
+                  <el-form-item :label="t('conn.sshKeepAlive')">
+                    <el-switch v-model="sshKeepAliveOn" />
+                  </el-form-item>
+                  <el-form-item v-if="sshKeepAliveOn" :label="`${t('conn.sshKeepAliveInterval')} (s)`">
+                    <el-input-number v-model="sshKeepAliveIntervalSec" :min="10" :max="3600" :step="10" controls-position="right" style="width: 8rem" />
+                  </el-form-item>
+                </div>
                 <el-form-item v-if="form.type === 'ssh' && !isMobilePlatform() && !webServerMode" :label="t('conn.x11Forwarding')">
                   <el-switch v-model="form.x11Forwarding" />
                   <span v-if="x11HintKey" class="field-hint hint-after-switch">{{ t(x11HintKey) }}</span>
@@ -1358,6 +1366,8 @@ const form = reactive<ConnectionConfig>({
   fileTransferProto: 'sftp' as 'sftp' | 'scp' | 'none',
   x11Forwarding: false,
   agentForwarding: false,
+  sshKeepAliveEnabled: null as boolean | null,
+  sshKeepAliveInterval: 0,
   ftpEncryption: 'none',
   ftpSkipVerify: false,
   vncShared: true,
@@ -1401,6 +1411,19 @@ const form = reactive<ConnectionConfig>({
 // sshAlgorithms. undefined = compatible (the built-in full set); custom
 // mode opens the algorithm editor to fill the four preference lists.
 const isSSHAlgoType = computed(() => ['ssh', 'scp', 'sftp', 'mosh', 'x11-desktop'].includes(form.type))
+
+// SSH keepalive (issue #1696): the switch maps to a tri-state field where
+// null/undefined = enabled (the historical default) and false = explicitly
+// off, so old saved connections keep the keepalive without a stored value.
+// The interval mirrors that: 0 = backend default (90s), otherwise seconds.
+const sshKeepAliveOn = computed({
+  get: () => form.sshKeepAliveEnabled !== false,
+  set: (v: boolean) => { form.sshKeepAliveEnabled = v ? null : false },
+})
+const sshKeepAliveIntervalSec = computed({
+  get: () => form.sshKeepAliveInterval || 90,
+  set: (v: number | undefined) => { form.sshKeepAliveInterval = (v && v !== 90) ? v : 0 },
+})
 
 // Connection types whose companion file panel has both a local pane and a
 // remote pane (the sftp-family panel renders both regardless of the wire
@@ -1824,6 +1847,8 @@ function resetForm() {
   form.fileTransferProto = 'sftp'
   form.x11Forwarding = false
   form.agentForwarding = false
+  form.sshKeepAliveEnabled = null
+  form.sshKeepAliveInterval = 0
   form.ftpEncryption = 'none'
   form.ftpSkipVerify = false
   form.vncShared = true
@@ -2074,6 +2099,12 @@ function normalizeForm(): ConnectionConfig {
   // other connection JSON stays clean.
   if (normalized.type !== 'ssh' && normalized.type !== 'telnet' && normalized.type !== 'local') {
     normalized.termType = undefined
+  }
+  // SSH keepalive only applies to the SSH-transport types (mosh is UDP, the
+  // tunnel keeps its hops' configs); strip it elsewhere for clean JSON.
+  if (!['ssh', 'sftp', 'scp', 'x11-desktop'].includes(normalized.type)) {
+    normalized.sshKeepAliveEnabled = undefined
+    normalized.sshKeepAliveInterval = undefined
   }
   // SSH algorithms: only SSH-like session types carry the preference.
   // Compatible mode stores nothing (backend default), secure mode stores

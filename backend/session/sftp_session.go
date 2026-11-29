@@ -60,13 +60,13 @@ func (s *SFTPSession) SetMaxConcurrency(n int) {
 	}
 }
 
-// fileSessionKeepAliveInterval keeps NAT/firewall mappings alive and lets the
+// startFileSessionKeepAlive keeps NAT/firewall mappings alive and lets the
 // server's ClientAliveInterval see traffic (SFTP/SCP dropped after short idle
-// periods). Send-only, mirroring SSHSession.startKeepAlive.
-const fileSessionKeepAliveInterval = 60 * time.Second
-
-func startFileSessionKeepAlive(client *ssh.Client, sess func() SessionStatus) {
-	ticker := time.NewTicker(fileSessionKeepAliveInterval)
+// periods). Send-only, mirroring SSHSession.startKeepAlive. interval comes
+// from the connection config (issue #1696); callers skip the gor entirely
+// when the keepalive is disabled there.
+func startFileSessionKeepAlive(client *ssh.Client, sess func() SessionStatus, interval time.Duration) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for range ticker.C {
 		if client == nil || sess() != StatusConnected {
@@ -110,7 +110,7 @@ func (s *SFTPSession) Connect(config ConnectionConfig) error {
 		return fmt.Errorf("ssh dial: %w", err)
 	}
 
-	return s.connectClient(client, nil, strings.TrimSpace(config.Cwd))
+	return s.connectClient(client, nil, strings.TrimSpace(config.Cwd), sshKeepAliveCadence(config))
 }
 
 // ConnectSSH opens SFTP on an existing authenticated SSH transport. Closing
@@ -124,10 +124,10 @@ func (s *SFTPSession) ConnectSSH(source *SSHSession) error {
 		s.setStatus(StatusError)
 		return err
 	}
-	return s.connectClient(ref.client, ref, "")
+	return s.connectClient(ref.client, ref, "", sshKeepAliveCadence(source.ConnectionConfig()))
 }
 
-func (s *SFTPSession) connectClient(client *ssh.Client, shared *sshClientRef, startDir string) error {
+func (s *SFTPSession) connectClient(client *ssh.Client, shared *sshClientRef, startDir string, keepAlive time.Duration) error {
 	sc, err := sftp.NewClient(client, sftpClientOptions()...)
 	if err != nil {
 		// subsystem 启动失败：若是协议流被污染(登录脚本打印)，像 MobaXterm 那样
@@ -150,7 +150,9 @@ func (s *SFTPSession) connectClient(client *ssh.Client, shared *sshClientRef, st
 	s.sshClient = client
 	s.sharedClientRef = shared
 	s.mu.Unlock()
-	go startFileSessionKeepAlive(client, s.Status)
+	if ka := keepAlive; ka > 0 {
+		go startFileSessionKeepAlive(client, s.Status, ka)
+	}
 	s.sftpClient = sc
 	// Preload remote user/group name maps so list owners show names, not numbers.
 	s.loadUserGroupMaps()

@@ -1531,6 +1531,8 @@
   "conn.x11Forwarding": "Chuyển tiếp X11",
   "conn.agentForwarding": "Chuyển tiếp SSH Agent",
   "conn.agentForwardingDesc": "Phơi bày SSH agent cục bộ của bản cho máy chủ từ xa; chỉ dùng với máy chủ đáng tin cậy",
+  "conn.sshKeepAlive": "SSH Keepalive",
+  "conn.sshKeepAliveInterval": "Khoảng cách keepalive",
   "quickCommands.quickCommandsTab": "Lệnh",
   "quickCommands.historyTab": "Lịch sử",
   "quickCommands.saveAs": "Lưu thành lệnh nhanh",

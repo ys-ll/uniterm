@@ -1514,6 +1514,8 @@
   "conn.x11Forwarding": "Перенаправление X11",
   "conn.agentForwarding": "Перенаправление SSH-агента",
   "conn.agentForwardingDesc": "Предоставляет удалённому узлу доступ к локальному SSH-агенту; включайте только для доверенных серверов",
+  "conn.sshKeepAlive": "SSH Keepalive",
+  "conn.sshKeepAliveInterval": "Интервал keepalive",
   "conn.x11ForwardingDescMac": "требуется установленный и запущенный XQuartz",
   "conn.ftpEncryptionAuto": "Если доступно",
   "conn.ftpEncryptionRequired": "Требуется",

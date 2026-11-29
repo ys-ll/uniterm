@@ -1559,6 +1559,8 @@
   "conn.x11Forwarding": "X11 轉發",
   "conn.agentForwarding": "SSH Agent 轉發",
   "conn.agentForwardingDesc": "將本機 SSH Agent 提供給遠端主機，僅在可信伺服器上啟用",
+  "conn.sshKeepAlive": "SSH 保活",
+  "conn.sshKeepAliveInterval": "保活間隔",
   "quickCommands.quickCommandsTab": "命令",
   "quickCommands.historyTab": "歷史命令",
   "quickCommands.saveAs": "儲存為快捷命令",
