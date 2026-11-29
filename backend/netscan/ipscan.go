@@ -108,12 +108,14 @@ func (m *Manager) runIPScan(ctx context.Context, id string, lo, hi uint32, total
 	// the table is warm by now.
 	if ctx.Err() == nil && len(hosts) > 0 {
 		if macs := readARPTable(); len(macs) > 0 {
-			for _, h := range hosts {
-				if mac, ok := macs[h.IP]; ok && mac != "" && h.MAC != mac {
-					h.MAC = mac
-					// Re-emit with the MAC filled in; the frontend upserts by IP.
-					m.emit(EventHostFound, map[string]any{"scanId": id, "host": h})
+			for i := range hosts {
+				mac, ok := macs[hosts[i].IP]
+				if !ok || mac == "" || hosts[i].MAC == mac {
+					continue
 				}
+				hosts[i].MAC = mac
+				// Re-emit with the MAC filled in; the frontend upserts by IP.
+				m.emit(EventHostFound, map[string]any{"scanId": id, "host": hosts[i]})
 			}
 		}
 	}
