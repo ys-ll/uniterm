@@ -2679,5 +2679,21 @@
   "sidebar.tabNames": "Tab names",
   "sidebar.tabNamesNone": "Hide all",
   "sidebar.tabNamesActive": "Active tab only",
-  "sidebar.tabNamesAll": "Show all"
+  "sidebar.tabNamesAll": "Show all",
+  "conn.categoryWeb": "Web",
+  "conn.web": "Web",
+  "sidebar.connectWeb": "Connect Web",
+  "conn.webUrl": "URL",
+  "conn.webUrlPlaceholder": "e.g. https://192.168.1.1 — leave empty for a blank tab",
+  "conn.webInsecureTls": "Skip TLS verification",
+  "conn.webInsecureTlsHint": "For appliances with self-signed certificates.",
+  "browser.reload": "Reload",
+  "browser.addressPlaceholder": "Enter URL and press Enter",
+  "browser.openExternal": "Open in system browser",
+  "browser.starting": "Starting proxy…",
+  "browser.retry": "Retry",
+  "browser.blank": "Type a URL in the address bar to start browsing",
+  "browser.back": "Back",
+  "browser.forward": "Forward",
+  "conn.webUrlHint": "Opens in a tab inside the app. HTTPS is assumed when the scheme is omitted."
 }

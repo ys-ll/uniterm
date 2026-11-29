@@ -2631,5 +2631,21 @@
   "sidebar.tabNames": "Nombres de pestañas",
   "sidebar.tabNamesNone": "Ocultar todas",
   "sidebar.tabNamesActive": "Solo la pestaña activa",
-  "sidebar.tabNamesAll": "Mostrar todas"
+  "sidebar.tabNamesAll": "Mostrar todas",
+  "conn.categoryWeb": "Web",
+  "conn.web": "Web",
+  "sidebar.connectWeb": "Abrir web",
+  "conn.webUrl": "URL",
+  "conn.webUrlPlaceholder": "p. ej. https://192.168.1.1 — déjelo vacío para una pestaña en blanco",
+  "conn.webInsecureTls": "Omitir verificación TLS",
+  "conn.webInsecureTlsHint": "Para dispositivos con certificados autofirmados.",
+  "browser.reload": "Recargar",
+  "browser.addressPlaceholder": "Escribe una URL y pulsa Enter",
+  "browser.openExternal": "Abrir en el navegador del sistema",
+  "browser.starting": "Iniciando proxy…",
+  "browser.retry": "Reintentar",
+  "browser.blank": "Escribe una URL en la barra de direcciones para empezar",
+  "browser.back": "Atrás",
+  "browser.forward": "Adelante",
+  "conn.webUrlHint": "Se abre en una pestaña dentro de la app. Se asume HTTPS si se omite el esquema."
 }

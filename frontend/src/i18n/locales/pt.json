@@ -2627,5 +2627,21 @@
   "sidebar.tabNames": "Nomes das abas",
   "sidebar.tabNamesNone": "Ocultar todas",
   "sidebar.tabNamesActive": "Apenas a aba ativa",
-  "sidebar.tabNamesAll": "Mostrar todas"
+  "sidebar.tabNamesAll": "Mostrar todas",
+  "conn.categoryWeb": "Web",
+  "conn.web": "Web",
+  "sidebar.connectWeb": "Abrir web",
+  "conn.webUrl": "URL",
+  "conn.webUrlPlaceholder": "ex.: https://192.168.1.1 — deixe vazio para uma aba em branco",
+  "conn.webInsecureTls": "Ignorar verificação TLS",
+  "conn.webInsecureTlsHint": "Para equipamentos com certificados autoassinados.",
+  "browser.reload": "Recarregar",
+  "browser.addressPlaceholder": "Digite uma URL e pressione Enter",
+  "browser.openExternal": "Abrir no navegador do sistema",
+  "browser.starting": "Iniciando proxy…",
+  "browser.retry": "Tentar novamente",
+  "browser.blank": "Digite uma URL na barra de endereços para começar",
+  "browser.back": "Voltar",
+  "browser.forward": "Avançar",
+  "conn.webUrlHint": "Abre em uma aba dentro do app. HTTPS é assumido sem o esquema."
 }

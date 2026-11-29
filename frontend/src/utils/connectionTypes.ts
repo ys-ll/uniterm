@@ -17,7 +17,7 @@ import {
   MoreHorizontal, Settings, ShipWheel, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
 } from '@lucide/vue'
 
-export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'other'
+export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'web' | 'sql' | 'nosql' | 'container' | 'other'
 
 export interface ConnectionTypeInfo {
   type: string
@@ -76,6 +76,8 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'vnc', label: 'VNC', icon: MonitorSmartphone, category: 'remote', defaultPort: 5900, connectMenuKey: 'sidebar.connectVNC' },
   { type: 'spice', label: 'SPICE', icon: MonitorCloud, category: 'remote', defaultPort: 5900, connectMenuKey: 'sidebar.connectSPICE' },
   { type: 'x11-desktop', label: 'X11 Desktop', icon: AppWindow, category: 'remote', defaultPort: 22, connectMenuKey: 'sidebar.connectX11Desktop' },
+
+  { type: 'web', label: 'Web', labelKey: 'conn.web', icon: Globe, category: 'web', connectMenuKey: 'sidebar.connectWeb' },
   // SQL family: shared 'database' type with a dbType discriminator
   { type: 'database', dbType: 'mysql', label: 'MySQL', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB', formPinned: true },
   { type: 'database', dbType: 'postgres', label: 'PostgreSQL', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB', formPinned: true },
@@ -125,7 +127,7 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'start', label: 'Start', icon: SquarePlus, category: 'other', formHidden: true },
 ]
 
-export const CATEGORY_ORDER: ConnectionCategory[] = ['terminal', 'filetransfer', 'remote', 'sql', 'nosql', 'container']
+export const CATEGORY_ORDER: ConnectionCategory[] = ['terminal', 'filetransfer', 'remote', 'web', 'sql', 'nosql', 'container']
 
 // Category titles + icons, used by the new-connection form sidebar and the
 // two-level type filter menus.
@@ -133,6 +135,7 @@ export const CATEGORY_META: Record<ConnectionCategory, { labelKey: string; icon:
   terminal: { labelKey: 'conn.categoryTerminal', icon: SquareTerminal },
   filetransfer: { labelKey: 'conn.categoryFileTransfer', icon: FolderUp },
   remote: { labelKey: 'conn.categoryRemote', icon: Monitor },
+  web: { labelKey: 'conn.categoryWeb', icon: Globe },
   sql: { labelKey: 'db.categorySQL', icon: Database },
   nosql: { labelKey: 'db.categoryNoSQL', icon: DatabaseZap },
   container: { labelKey: 'conn.categoryContainer', icon: Boxes },

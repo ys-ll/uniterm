@@ -175,6 +175,37 @@ func (ts *TunnelService) openUserTunnel(ctx context.Context, t Tunnel, resolve C
 	return listener, clients, nil
 }
 
+// ExitDialer returns a dialer whose TCP connections egress through the exit
+// SSH connection identified by connID (jump chains resolved via resolve),
+// the same machinery dynamic tunnels use. upstream, when set, is the outbound
+// proxy the first SSH hop is dialed through. The returned cleanup releases
+// the underlying SSH clients; call it exactly once when the dialer is no
+// longer needed. ctx governs setup and lifetime: once cancelled, the SSH
+// clients (and thus the dialer) die, mirroring openUserTunnel.
+func (ts *TunnelService) ExitDialer(ctx context.Context, connID string, upstream *SocksProxy, resolve ConnResolver) (func(network, addr string) (net.Conn, error), func(), error) {
+	chain, err := BuildHopChain(connID, resolve)
+	if err != nil {
+		return nil, nil, err
+	}
+	exit, clients, err := ts.dialChain(ctx, chain, upstream, connID)
+	if err != nil {
+		return nil, nil, err
+	}
+	stopClose := context.AfterFunc(ctx, func() { closeClients(clients) })
+	dial := func(network, addr string) (net.Conn, error) {
+		return exit.Dial(network, addr)
+	}
+	cleanup := func() {
+		// If ctx cancellation already fired the AfterFunc, don't double-close;
+		// closeClients is idempotent per conn anyway, but keep the same
+		// guard shape openUserTunnel uses.
+		if stopClose() && ctx.Err() == nil {
+			closeClients(clients)
+		}
+	}
+	return dial, cleanup, nil
+}
+
 // Unlike session keepalives, a standalone tunnel must detect silent connection
 // loss. A reply (including an unsupported-request reply) proves the chain is
 // alive; a missing reply closes it so Wait starts the configured retry delay.

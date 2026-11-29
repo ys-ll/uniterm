@@ -17,6 +17,7 @@ import (
 	"github.com/ys-ll/uniterm/backend/importer"
 	"github.com/ys-ll/uniterm/backend/k8s"
 	"github.com/ys-ll/uniterm/backend/localsrv"
+	"github.com/ys-ll/uniterm/backend/webproxy"
 	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/mcp"
 	"github.com/ys-ll/uniterm/backend/mcpclient"
@@ -59,6 +60,7 @@ type App struct {
 	firewallManager  *firewall.Manager
 	localsrvManager  *localsrv.Manager
 	containerManager *container.Manager
+	webProxies       *webproxy.Manager
 	// quitting marks that the full shutdown sequence (App.shutdown) has begun.
 	// Set by shutdown(); the native-close hook (main.go) reads it to let
 	// already-quitting closes pass through to the default close handler.
@@ -230,6 +232,7 @@ func NewApp(webviewDataPath string) *App {
 		firewallManager:    firewall.NewManager(),
 		localsrvManager:    localsrv.NewManager(),
 		containerManager:   container.NewManager(),
+		webProxies:         webproxy.NewManager(),
 		errCh:              make(chan error, 16),
 	}
 
@@ -1046,6 +1049,9 @@ func (a *App) shutdown() {
 	// teardown when the process exits, the OS reaps it, so no background
 	// process or bound port survives a full app close.
 	go a.localsrvManager.StopAll()
+	if a.webProxies != nil {
+		go a.webProxies.StopAll()
+	}
 	cleanupExtEditsOnExit()
 	session.CleanupSSHX11Server()
 	if a.terminalHistoryStore != nil {

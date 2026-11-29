@@ -1,4 +1,4 @@
-export type PanelType = 'ssh' | 'telnet' | 'mosh' | 'sftp' | 'settings' | 'rdp' | 'vnc' | 'spice' | 'local' | 'wsl' | 'database' | 'monitor' | 'serial' | 'tcp' | 'k8s' | 'container' | 'container-exec' | 'x11-desktop' | 'netscan' | 'tools' | 'other'
+export type PanelType = 'ssh' | 'telnet' | 'mosh' | 'sftp' | 'settings' | 'rdp' | 'vnc' | 'spice' | 'local' | 'wsl' | 'database' | 'monitor' | 'serial' | 'tcp' | 'k8s' | 'container' | 'container-exec' | 'x11-desktop' | 'netscan' | 'web' | 'tools' | 'other'
 export type PanelStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
 import type { ConnectionConfig } from './session'
@@ -35,7 +35,7 @@ export type LayoutNode =
 
 // ── Tab types ──
 
-export type Tab = TerminalTab | SettingsTab | WorkspaceTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | StartTab | K8sTab | ContainerTab | X11DesktopTab | NetscanTab | ToolsTab
+export type Tab = TerminalTab | SettingsTab | WorkspaceTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | StartTab | K8sTab | ContainerTab | X11DesktopTab | NetscanTab | WebTab | ToolsTab
 
 export interface ToolsTab {
   type: 'tools'
@@ -97,6 +97,18 @@ export interface VNCTab {
   panelId: string
   name: string
   locked?: boolean
+}
+
+// Embedded browser tab (issue #841): an iframe over the backend loopback
+// reverse proxy. The connection config carries webUrl + the optional SSH
+// proxy egress; extra carries the proxy handle returned by WebProxyStart.
+export interface WebTab {
+  type: 'web'
+  id: string
+  panelId: string
+  name: string
+  locked?: boolean
+  proxyId?: string
 }
 
 export interface DBTab {

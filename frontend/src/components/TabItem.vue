@@ -343,6 +343,13 @@ const isDisconnected = computed(() => {
   // session lookup below would permanently flag it "disconnected" (half-gray
   // tab label). (string compare: TabType's union predates the tools tab.)
   if ((props.tab.type as string) === 'tools') return false
+  // Web (embedded browser) tabs have no backend session; their status is the
+  // panel status maintained by BrowserTabContent — connected immediately when
+  // no SSH tunnel is configured, once the proxy launched otherwise.
+  if ((props.tab.type as string) === 'web') {
+    const p = panelStore.getPanel(props.tab.panelId)
+    return !p || p.status === 'error' || p.status === 'disconnected'
+  }
   // k8s main tab has no session; its connect status comes from the k8s store
   // (grey while connecting / on error).
   if (props.tab.type === 'k8s') {

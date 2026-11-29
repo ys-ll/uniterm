@@ -138,7 +138,7 @@
                 <el-input v-model="form.redisMasterName" placeholder="mymaster" />
               </el-form-item>
             </template>
-            <el-form-item :label="form.type === 's3' ? 'Endpoint' : form.type === 'webdav' ? 'URL' : t('conn.host')" required v-if="!isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'k8s' && form.type !== 'container' && !isRedisSentinel">
+            <el-form-item :label="form.type === 's3' ? 'Endpoint' : form.type === 'webdav' ? 'URL' : t('conn.host')" required v-if="!isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isRedisSentinel">
               <div class="host-port-row">
                 <el-input ref="hostInputRef" v-model="form.host" class="host-input" :placeholder="form.type === 's3' ? 'e.g. https://s3.amazonaws.com' : form.type === 'webdav' ? 'https://dav.example.com/dav/' : t('conn.hostPlaceholder')" />
                 <template v-if="form.type !== 's3' && form.type !== 'webdav'">
@@ -177,10 +177,10 @@
                 </el-button>
               </div>
             </el-form-item>
-            <el-form-item v-if="(form.authType !== 'identity' || showsIdentityUserField) && form.type !== 'vnc' && form.type !== 'spice' && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && !isEsApiKey" :label="form.authType === 'identity' ? t('conn.identityUserOverride') : (form.type === 's3' ? 'Access Key' : t('conn.user'))">
+            <el-form-item v-if="(form.authType !== 'identity' || showsIdentityUserField) && form.type !== 'vnc' && form.type !== 'spice' && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isEsApiKey" :label="form.authType === 'identity' ? t('conn.identityUserOverride') : (form.type === 's3' ? 'Access Key' : t('conn.user'))">
               <el-input v-model="form.user" :placeholder="form.authType === 'identity' ? t('conn.identityUserOverrideHint') : (form.type === 's3' ? 'Access Key ID' : t('conn.userPlaceholder'))" />
             </el-form-item>
-            <el-form-item v-if="form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.authType !== 'identity' && ((form.authType === 'password') || form.type === 'vnc' || form.type === 'spice' || form.type === 'database' || form.type === 'telnet' || form.type === 'ftp' || form.type === 'smb' || form.type === 'webdav' || form.type === 's3' || isElasticsearch) && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb" :label="form.type === 's3' ? 'Secret Key' : (isEsApiKey ? t('conn.esApiKey') : t('conn.password'))">
+            <el-form-item v-if="form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && form.authType !== 'identity' && ((form.authType === 'password') || form.type === 'vnc' || form.type === 'spice' || form.type === 'database' || form.type === 'telnet' || form.type === 'ftp' || form.type === 'smb' || form.type === 'webdav' || form.type === 's3' || isElasticsearch) && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb" :label="form.type === 's3' ? 'Secret Key' : (isEsApiKey ? t('conn.esApiKey') : t('conn.password'))">
               <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="form.type === 's3' ? 'Secret Access Key' : (isEsApiKey ? t('conn.esApiKeyPlaceholder') : '')" />
             </el-form-item>
             <el-form-item v-if="form.authType === 'kerberos' && !isMobilePlatform() && !webServerMode" :label="t('conn.kerberos')">
@@ -451,6 +451,16 @@
               </el-form-item>
               <el-form-item v-if="form.containerTransport === 'local'">
                 <div class="field-hint">{{ t('conn.containerLocalHint') }}</div>
+              </el-form-item>
+            </template>
+            <template v-if="form.type === 'web'">
+              <el-form-item :label="t('conn.webUrl')">
+                <el-input v-model="form.webUrl" :placeholder="t('conn.webUrlPlaceholder')" />
+                <div class="field-hint">{{ t('conn.webUrlHint') }}</div>
+              </el-form-item>
+              <el-form-item :label="t('conn.webInsecureTls')">
+                <el-switch v-model="form.webInsecureTls" />
+                <span class="field-hint hint-after-switch">{{ t('conn.webInsecureTlsHint') }}</span>
               </el-form-item>
             </template>
             <template v-if="form.type === 'x11-desktop'">
@@ -970,6 +980,9 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
     // Serial hardware and a local X server remain desktop-only; in a browser
     // deployment they would touch the worker's hardware/display instead.
     if ((isMobilePlatform() || webServerMode.value) && (info.type === 'serial' || info.type === 'x11-desktop')) continue
+    // Embedded browser tabs need the app's own loopback proxy, which does not
+    // exist in a browser deployment (the backend runs on the server host).
+    if (webServerMode.value && info.type === 'web') continue
     groups[info.category].push({
       type: info.type,
       dbType: info.dbType,
@@ -1360,6 +1373,9 @@ const form = reactive<ConnectionConfig>({
   agentForwarding: false,
   ftpEncryption: 'none',
   ftpSkipVerify: false,
+  // Web connections target appliances with self-signed certificates in the
+  // overwhelmingly common case, so skip-verify defaults to on.
+  webInsecureTls: true,
   vncShared: true,
   desktopPreferences: undefined,
   desktopView: undefined,
@@ -1710,6 +1726,11 @@ watch(() => form.type, (newType) => {
   if (isEdit.value) return
   const port = defaultPortFor(newType)
   if (port !== undefined) form.port = port
+  // Switching to a web connection defaults skip-TLS-verify on (self-signed
+  // appliance certificates); other types don't carry the flag.
+  if (newType === 'web') {
+    form.webInsecureTls = true
+  }
   if (isElasticsearch.value) {
     // ES shares the common `authType` field; default to 'password' unless an API key was already chosen.
     form.authType = form.authType === 'apikey' ? 'apikey' : 'password'
@@ -2147,11 +2168,22 @@ function normalizeForm(): ConnectionConfig {
     normalized.moshPort = ''
     normalized.moshLang = ''
   }
+  // Web (embedded browser) fields only apply to the 'web' type; clear them
+  // when the connection is switched to another type so stale values never
+  // persist (same semantics as the mosh cleanup above). webUrl itself is
+  // optional: a connection without one opens a blank tab with a manual
+  // address bar. Egress reuses the shared SSH tunnel field (tunnelSSHConnId).
+  if (normalized.type === 'web') {
+    normalized.webUrl = normalized.webUrl?.trim() || ''
+  } else {
+    normalized.webUrl = ''
+    normalized.webInsecureTls = false
+  }
   const redisSentinel = normalized.type === 'redis' && normalized.redisMode === 'sentinel'
   if (redisSentinel) {
     if (!normalized.redisSentinels?.trim()) throw new Error(t('conn.redisSentinelsRequired'))
     if (!normalized.redisMasterName?.trim()) throw new Error(t('conn.redisMasterNameRequired'))
-  } else if (normalized.type !== 'local' && normalized.type !== 'wsl' && normalized.type !== 'local-file' && normalized.type !== 'wsl-file' && normalized.type !== 'serial' && normalized.type !== 'k8s' && normalized.type !== 'container' && !isSqliteDb.value && !normalized.host.trim()) {
+  } else if (normalized.type !== 'local' && normalized.type !== 'wsl' && normalized.type !== 'local-file' && normalized.type !== 'wsl-file' && normalized.type !== 'serial' && normalized.type !== 'k8s' && normalized.type !== 'container' && normalized.type !== 'web' && !isSqliteDb.value && !normalized.host.trim()) {
     throw new Error(t('conn.hostRequired'))
   }
   if (isSqliteDb.value && !normalized.host.trim()) {
@@ -2178,10 +2210,22 @@ function normalizeForm(): ConnectionConfig {
         : normalized.type === 'local-file' ? t('conn.localFiles')
         : normalized.type === 'wsl-file' ? (getShellLabel(normalized.shellPath ?? '') || 'WSL Files')
         : redisSentinel ? (normalized.redisMasterName?.trim() || 'redis')
+        : normalized.type === 'web' ? webNameFromUrl(normalized.webUrl || '') || t('conn.web')
         : normalized.host.trim()
     )
   }
   return normalized
+}
+
+// Fallback display name for a web connection: the URL's hostname (or the
+// whole URL when parsing fails).
+function webNameFromUrl(raw: string): string {
+  try {
+    const u = new URL(raw.includes('://') ? raw : `https://${raw}`)
+    return u.hostname || raw
+  } catch {
+    return raw || 'Web'
+  }
 }
 
 function cloneExpectSteps(steps: PostLoginExpectStep[]): PostLoginExpectStep[] {

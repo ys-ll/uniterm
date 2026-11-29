@@ -2631,5 +2631,21 @@
   "sidebar.tabNames": "탭 이름",
   "sidebar.tabNamesNone": "모두 숨기기",
   "sidebar.tabNamesActive": "활성 탭만",
-  "sidebar.tabNamesAll": "모두 표시"
+  "sidebar.tabNamesAll": "모두 표시",
+  "conn.categoryWeb": "웹",
+  "conn.web": "웹",
+  "sidebar.connectWeb": "웹 열기",
+  "conn.webUrl": "URL",
+  "conn.webUrlPlaceholder": "예: https://192.168.1.1 — 비워 두면 빈 탭이 열립니다",
+  "conn.webInsecureTls": "TLS 검증 건너뛰기",
+  "conn.webInsecureTlsHint": "자체 서명 인증서를 사용하는 장비용.",
+  "browser.reload": "새로 고침",
+  "browser.addressPlaceholder": "URL 입력 후 Enter",
+  "browser.openExternal": "시스템 브라우저에서 열기",
+  "browser.starting": "프록시 시작 중…",
+  "browser.retry": "재시도",
+  "browser.blank": "주소 표시줄에 URL을 입력하여 탐색을 시작하세요",
+  "browser.back": "뒤로",
+  "browser.forward": "앞으로",
+  "conn.webUrlHint": "앱 내부 탭에서 열립니다. 스킴을 생략하면 HTTPS가 사용됩니다."
 }

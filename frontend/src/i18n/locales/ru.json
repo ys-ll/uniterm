@@ -2631,5 +2631,21 @@
   "sidebar.tabNames": "Названия вкладок",
   "sidebar.tabNamesNone": "Скрыть все",
   "sidebar.tabNamesActive": "Активная вкладка",
-  "sidebar.tabNamesAll": "Показывать все"
+  "sidebar.tabNamesAll": "Показывать все",
+  "conn.categoryWeb": "Веб",
+  "conn.web": "Веб",
+  "sidebar.connectWeb": "Открыть веб",
+  "conn.webUrl": "URL",
+  "conn.webUrlPlaceholder": "напр. https://192.168.1.1 — оставьте пустым для пустой вкладки",
+  "conn.webInsecureTls": "Пропустить проверку TLS",
+  "conn.webInsecureTlsHint": "Для устройств с самоподписанными сертификатами.",
+  "browser.reload": "Обновить",
+  "browser.addressPlaceholder": "Введите URL и нажмите Enter",
+  "browser.openExternal": "Открыть в системном браузере",
+  "browser.starting": "Запуск прокси…",
+  "browser.retry": "Повторить",
+  "browser.blank": "Введите URL в адресную строку, чтобы начать",
+  "browser.back": "Назад",
+  "browser.forward": "Вперёд",
+  "conn.webUrlHint": "Открывается во вкладке внутри приложения. Без схемы используется HTTPS."
 }
