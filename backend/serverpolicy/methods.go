@@ -119,19 +119,13 @@ var Methods = map[string]Group{
 	"SaveFileDialog":          GroupNativeDialogs,
 	"SaveFileDialogFiltered":  GroupNativeDialogs,
 	// mcpServer
-	"CaptureScreen":          GroupMCPServer,
-	"EnsureMCPRunning":       GroupMCPServer,
-	"GenerateMCPToken":       GroupMCPServer,
-	"GetMCPStatus":           GroupMCPServer,
-	"InterruptForeground":    GroupMCPServer,
-	"ListMCPTokens":          GroupMCPServer,
-	"PollForeground":         GroupMCPServer,
-	"ResolveMCPApproval":     GroupMCPServer,
-	"RevokeMCPToken":         GroupMCPServer,
-	"SendKey":                GroupMCPServer,
-	"StartForeground":        GroupMCPServer,
-	"StartForegroundCapture": GroupMCPServer,
-	"StartMCP":               GroupMCPServer,
+	"EnsureMCPRunning":   GroupMCPServer,
+	"GenerateMCPToken":   GroupMCPServer,
+	"GetMCPStatus":       GroupMCPServer,
+	"ListMCPTokens":      GroupMCPServer,
+	"ResolveMCPApproval": GroupMCPServer,
+	"RevokeMCPToken":     GroupMCPServer,
+	"StartMCP":           GroupMCPServer,
 	// mcpClientProcess
 	"CallMCPTool":    GroupMCPClientProcess,
 	"StartMCPClient": GroupMCPClientProcess,
@@ -283,6 +277,18 @@ var Methods = map[string]Group{
 	"HashString":   GroupRemote,
 	"JsonToYaml":   GroupRemote,
 	"YamlToJson":   GroupRemote,
+	// Session-scoped terminal-automation engine shared by the AI tools and the
+	// MCP server. They type into / capture an already-established session by
+	// ID, exactly like SessionWrite/SessionStart below; local shells are
+	// disabled unconditionally in server mode, so these dial nothing new.
+	// They used to sit in GroupMCPServer and broke the AI terminal tools out
+	// of the box in server builds (#1690).
+	"CaptureScreen":          GroupRemote,
+	"InterruptForeground":    GroupRemote,
+	"PollForeground":         GroupRemote,
+	"SendKey":                GroupRemote,
+	"StartForeground":        GroupRemote,
+	"StartForegroundCapture": GroupRemote,
 	"AcceptHostKeyChange":            GroupRemote,
 	"AcceptHostKeyOnce":              GroupRemote,
 	"AddColumn":                      GroupRemote,
