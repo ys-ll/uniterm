@@ -295,10 +295,8 @@ type AppSettings struct {
 	// "full" (each connection shows a subtitle line) or "compact"
 	// (single-line rows). Empty means the frontend falls back to "full".
 	ConnectionsDisplayMode string `json:"connectionsDisplayMode,omitempty"`
-	// QuickCommandsDisplayMode selects the quick-commands panel display
-	// style: "list" (rows with name + command) or "buttons" (name-only
-	// buttons tiled horizontally). Empty means the frontend falls back to
-	// "list".
+	// Display style of the quick-commands panel ("list"/"buttons"); the
+	// frontend owns the fallback when empty.
 	QuickCommandsDisplayMode string `json:"quickCommandsDisplayMode,omitempty"`
 	// MonitorSections toggles which monitor sections are enabled (basic/
 	// cpu/allCpu/memory/disk/allDisk/network). Disabled sections are hidden

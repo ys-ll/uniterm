@@ -22,7 +22,11 @@
       @new-local-terminal="createNewTab"
     />
     <div class="main-content">
-      <Sidebar ref="sidebarRef" :visible="sidebarVisible" @toggle="sidebarVisible = !sidebarVisible" @connect="onSidebarConnect" @connect-to-workspace="onSidebarConnectToWorkspace" @create-workspace="(configs: any) => onCreateWorkspaceFromConfigs(configs)" @connect-only="onConnectOnly" @open-netscan="openNetscan" @open-settings="openSettings" />
+      <!-- Left dock: the Sidebar shell (dock="sidebar") hosting the panel
+           bodies (SidebarPanels) in its slot. -->
+      <Sidebar ref="sidebarRef" dock="sidebar" :visible="sidebarVisible" @collapse="sidebarVisible = !sidebarVisible" @select="onSidebarStripSelect">
+        <SidebarPanels ref="sidebarPanelsRef" @connect="onSidebarConnect" @connect-to-workspace="onSidebarConnectToWorkspace" @create-workspace="(configs: any) => onCreateWorkspaceFromConfigs(configs)" @connect-only="onConnectOnly" @open-netscan="openNetscan" @open-settings="openSettings" />
+      </Sidebar>
       <div class="center-column">
       <div class="tab-area" :class="{ frameless: tabAreaFrameless }">
         <template v-if="activeTab">
@@ -136,9 +140,12 @@
           </KeepAlive>
         </template>
       </div>
-      <BottomPanel @select="onBottomPanelSelect" />
+      <!-- Bottom + right docks: the same Sidebar shell as the left dock,
+           hosting the views docked there. Tab clicks route inside the shell
+           (active view + companion sessions); collapse hides the dock. -->
+      <Sidebar dock="bottom" body-id="bottom-panel-body" @collapse="uiLayout.setBottomPanelVisible(false)" />
       </div>
-      <RightPanel @select="onRightPanelSelect" />
+      <Sidebar dock="right" body-id="right-panel-body" @collapse="uiLayout.setRightPanelVisible(false)" />
     </div>
     <!-- Universal ＋ junctions: four-way grips wherever a vertical drag bar
          (workspace splitter / sidebar / AI sidebar handle) crosses a
@@ -230,8 +237,7 @@ import K8sTabContent from './components/K8sTabContent.vue'
 import ContainerTabContent from './components/ContainerTabContent.vue'
 import StartTabContent from './components/StartTabContent.vue'
 import ConnectionForm from './components/ConnectionForm.vue'
-import BottomPanel from './components/BottomPanel.vue'
-import RightPanel from './components/RightPanel.vue'
+import SidebarPanels from './components/SidebarPanels.vue'
 import SplitterCrossings from './components/SplitterCrossings.vue'
 import SyncConflictDialog from './components/SyncConflictDialog.vue'
 import WorkspaceSaveDialog from './components/WorkspaceSaveDialog.vue'
@@ -541,6 +547,14 @@ async function checkCredentials() {
 const showConnectionForm = ref(false)
 const sidebarVisible = ref(false)
 const sidebarRef = ref<any>(null)
+// The left dock's panel bodies (connection tree, view hosts, dialogs) —
+// mounted inside the Sidebar shell's slot.
+const sidebarPanelsRef = ref<any>(null)
+
+// Sidebar strip click: opening the connections view focuses its search box.
+function onSidebarStripSelect(view: string) {
+  if (view === 'connections') sidebarPanelsRef.value?.focusSearch()
+}
 
 
 // Input context menu state
@@ -863,7 +877,7 @@ function toggleAISidebar() {
   const showing = !uiLayout.aiShown
   sidebarViewShortcut('ai')
   if (showing) {
-    nextTick(() => sidebarRef.value?.focusAIInput())
+    nextTick(() => sidebarPanelsRef.value?.focusAIInput())
   } else {
     const pid = tabStore.getActivePanelId()
     if (pid) nextTick(() => focusPanelTerminal(pid))
@@ -1215,7 +1229,7 @@ function sidebarViewShortcut(view: SidebarView, usePanelOpener = false) {
       ? uiLayout.bottomPanelVisible && uiLayout.bottomActiveView === view
       : loc === 'right'
         ? uiLayout.rightPanelVisible && uiLayout.rightActiveView === view
-        : sidebarVisible.value && sidebarRef.value?.activeView === view
+        : sidebarVisible.value && sidebarPanelsRef.value?.activeView === view
   if (isForeground) {
     if (loc === 'bottom') uiLayout.setBottomPanelVisible(false)
     else if (loc === 'right') uiLayout.setRightPanelVisible(false)
@@ -1232,8 +1246,8 @@ function sidebarViewShortcut(view: SidebarView, usePanelOpener = false) {
     sidebarVisible.value = true
   }
   nextTick(() => {
-    if (usePanelOpener) sidebarRef.value?.openQuickCommands()
-    else sidebarRef.value?.openTab(view)
+    if (usePanelOpener) sidebarPanelsRef.value?.openQuickCommands()
+    else sidebarPanelsRef.value?.openTab(view)
   })
 }
 
@@ -1253,15 +1267,9 @@ function onToggleRightPanel() {
 // Bottom-panel tab click: route through Sidebar.openTab so files/monitor
 // tabs keep their companion-session open logic; activeView lives in the
 // shared uiLayout store, so both strips highlight the same view.
-function onBottomPanelSelect(view: string) {
-  sidebarRef.value?.openTab(view)
-}
-
-// Right-rail tab click: same routing — openTab activates the view as the
-// right dock's active tab wherever it is docked.
-function onRightPanelSelect(view: string) {
-  sidebarRef.value?.openTab(view)
-}
+// Bottom/right dock tab clicks route inside the Sidebar shell (active
+// view + companion sessions), so the old select handlers that bounced
+// through sidebarRef.openTab are gone.
 
 const actionHandlers: Record<ShortcutAction, () => void> = {
   nextTab: () => tabStore.nextTab(),
@@ -2021,15 +2029,15 @@ function onEditConnection(config: ConnectionConfig) {
 }
 
 function onChangeGroupFromStart(config: ConnectionConfig) {
-  sidebarRef.value?.openChangeGroupFor([config.id])
+  sidebarPanelsRef.value?.openChangeGroupFor([config.id])
 }
 
 function onChangeGroupFromStartIds(ids: string[]) {
-  sidebarRef.value?.openChangeGroupFor(ids)
+  sidebarPanelsRef.value?.openChangeGroupFor(ids)
 }
 
 function onChangeGroupParentFromStart(groupId: string) {
-  sidebarRef.value?.openChangeGroupForGroup(groupId)
+  sidebarPanelsRef.value?.openChangeGroupForGroup(groupId)
 }
 
 function onToggleAiLock(panelId: string) {

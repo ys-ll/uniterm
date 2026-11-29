@@ -465,21 +465,19 @@ export const SIDEBAR_TAB_ORDER: { key: string; labelKey: string }[] = [
 
 // Default dock position per sidebar view: "sidebar" (left), "right" (right
 // rail) or "bottom" (docked panel under the tab area). Views absent from a
-// saved PanelLocations map fall back to these. Everything ships docked to
-// the left sidebar by default; the bottom panel only starts non-empty
-// because the command-send panel targets batch sends there (issue #1341),
-// and the AI assistant owns the right rail (issue #1646).
+// saved PanelLocations map fall back to these; the mapping itself lives in
+// the table below.
 export const PANEL_LOCATION_DEFAULTS: Record<string, 'sidebar' | 'right' | 'bottom'> = {
   connections: 'sidebar',
   files: 'sidebar',
   monitor: 'sidebar',
-  personalization: 'sidebar',
-  tunnels: 'sidebar',
-  quickCommands: 'sidebar',
   history: 'sidebar',
+  ai: 'right',
+  tunnels: 'right',
+  personalization: 'right',
+  quickCommands: 'bottom',
   commandSend: 'bottom',
   notes: 'bottom',
-  ai: 'right',
 }
 
 // Monitor sections with their default enabled state. Disabled sections are
@@ -592,7 +590,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   minimizeToTray: false,
   hostListMenuStyle: 'button',
   connectionsDisplayMode: 'full',
-  quickCommandsDisplayMode: 'list',
+  quickCommandsDisplayMode: 'buttons',
   monitorSections: { ...MONITOR_SECTION_DEFAULTS },
   newTabAction: 'startPage',
   sidebarTabs: { ...SIDEBAR_TAB_DEFAULTS },

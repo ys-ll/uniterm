@@ -2582,7 +2582,7 @@ defineExpose({ focusInput })
   display: flex;
   gap: 0.375rem;
   align-items: center;
-  flex-shrink: 0;
+  min-width: 0;
 }
 /* Ghost buttons: no border/background by default, reveal on hover */
 .ghost-btn {
@@ -2617,6 +2617,8 @@ defineExpose({ focusInput })
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 1.25rem;
+  flex-shrink: 0;
 }
 .model-btn {
   display: inline-flex;
@@ -2646,7 +2648,9 @@ defineExpose({ focusInput })
   max-width: none;
 }
 .mode-btn {
+  min-width: 0;
   max-width: 6.75rem;
+  text-overflow: ellipsis;
 }
 /* Send / Stop icon button */
 .send-btn {

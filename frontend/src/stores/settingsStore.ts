@@ -486,7 +486,7 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     minimizeToTray: loaded.minimizeToTray ?? DEFAULT_SETTINGS.minimizeToTray,
     hostListMenuStyle: loaded.hostListMenuStyle || DEFAULT_SETTINGS.hostListMenuStyle,
     connectionsDisplayMode: loaded.connectionsDisplayMode === 'compact' ? 'compact' : 'full',
-    quickCommandsDisplayMode: loaded.quickCommandsDisplayMode === 'buttons' ? 'buttons' : 'list',
+    quickCommandsDisplayMode: loaded.quickCommandsDisplayMode === 'list' ? 'list' : 'buttons',
     monitorSections: {
       ...DEFAULT_SETTINGS.monitorSections,
       ...(loaded.monitorSections || {})
