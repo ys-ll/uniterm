@@ -21,9 +21,10 @@ export type SidebarView =
   | 'notes'
   | 'ai'
 
-export const BOTTOM_PANEL_MIN_HEIGHT = 120
-
-export const RIGHT_PANEL_MIN_WIDTH = 240
+// Minimum size shared by all three docks: the left sidebar's and right
+// rail's min WIDTH and the bottom panel's min HEIGHT (unified, was
+// 180/240/120).
+export const DOCK_MIN_SIZE = 180
 
 // Below this window width the layout switches to "narrow" mode: the bottom
 // panel is hidden and its views display inside the left sidebar instead
@@ -254,7 +255,7 @@ export const useUiLayoutStore = defineStore('uiLayout', () => {
   }
 
   function setBottomPanelHeight(h: number) {
-    localState.update({ bottomPanelHeight: Math.round(Math.max(BOTTOM_PANEL_MIN_HEIGHT, h)) })
+    localState.update({ bottomPanelHeight: Math.round(Math.max(DOCK_MIN_SIZE, h)) })
   }
 
   function setRightPanelVisible(v: boolean) {
@@ -262,7 +263,7 @@ export const useUiLayoutStore = defineStore('uiLayout', () => {
   }
 
   function setRightPanelWidth(w: number) {
-    localState.update({ aiSidebarWidth: Math.round(Math.max(RIGHT_PANEL_MIN_WIDTH, w)) })
+    localState.update({ aiSidebarWidth: Math.round(Math.max(DOCK_MIN_SIZE, w)) })
   }
 
   function setPanelTabLabels(v: 'active' | 'all' | 'none') {
