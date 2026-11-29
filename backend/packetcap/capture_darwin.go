@@ -61,8 +61,17 @@ func platformCapture(ctx context.Context, cfg CaptureConfig, onPacket func([]byt
 	// every packet is dropped.
 	dlt, _ := unix.IoctlGetInt(fd, unix.BIOCGDLT)
 
+	// read() must be given a buffer at least as large as the kernel BPF buffer
+	// (bd_bufsize); a smaller one fails with EINVAL on macOS. BIOCSBLEN above
+	// may have been rejected, so ask the kernel for the effective size and size
+	// our reads accordingly.
+	rdlen, err := unix.IoctlGetInt(fd, unix.BIOCGBLEN)
+	if err != nil || rdlen <= 0 {
+		rdlen = buflen
+	}
+	buf := make([]byte, rdlen)
+
 	var readerr error
-	buf := make([]byte, 65536)
 	for {
 		select {
 		case <-ctx.Done():
@@ -119,6 +128,13 @@ func darwinSetIf(fd int, name string) error {
 	return nil
 }
 
+// darwinBPFHdrMin is the size of struct bpf_hdr without alignment padding on
+// this platform: timeval32 (8) + bh_caplen (4) + bh_datalen (4) + bh_hdrlen (2)
+// = 18 bytes. The kernel may set bh_hdrlen to 18 or 20 depending on the
+// interface so the payload starts 4-byte aligned (Ethernet/14-byte L2 → 18,
+// DLT_NULL/PPP/4-byte L2 → 20). Always take the actual size from bh_hdrlen.
+const darwinBPFHdrMin = 18
+
 // darwinEmitBPFRecords walks the BPF record stream, extracting each frame (data
 // region after a struct bpf_hdr) and passing it to onPacket. Records are
 // word-aligned: the next header starts at align4(hdrlen + caplen) past the
@@ -127,12 +143,18 @@ func darwinSetIf(fd int, name string) error {
 // sees the underlying IP datagram.
 func darwinEmitBPFRecords(data []byte, dlt int, onPacket func([]byte)) {
 	off := 0
-	for off+28 <= len(data) { // bpf_hdr is 28 bytes on LP64 (24 fields + skew)
-		// struct bpf_hdr on 64-bit macOS:
-		//   bh_tstamp (timeval, 16B) | bh_caplen u32 (16) | bh_datalen u32 (20) | bh_hdrlen u32 (24)
-		hlen := int(le32(data, 24))
-		caplen := int(le32(data, 16))
-		if hlen < 0 || hlen > 64 {
+	for off+darwinBPFHdrMin <= len(data) {
+		// struct bpf_hdr on 64-bit macOS: <net/bpf.h> defines BPF_TIMEVAL as
+		// timeval32 under __LP64__, so the layout is
+		//   bh_tstamp (2x u32, 8B) | bh_caplen u32 @8 | bh_datalen u32 @12 |
+		//   bh_hdrlen u16 @16
+		// followed by 0 or 2 bytes of padding; bh_hdrlen (18 or 20) covers the
+		// padding and is the only reliable way to find the frame start.
+		// (Assuming a 64-bit timeval here made caplen/hdrlen read garbage,
+		// which dropped every packet.)
+		hlen := int(uint16(data[off+16]) | uint16(data[off+17])<<8)
+		caplen := le32(data, off+8)
+		if hlen < darwinBPFHdrMin || hlen > 64 {
 			return // corrupt header; stop
 		}
 		start := off + hlen
@@ -170,6 +192,17 @@ func darwinNormalizeFrame(dlt int, frame []byte) []byte {
 		}
 		return nil
 	case unix.DLT_RAW:
+		return frame
+	case unix.DLT_PPP:
+		// 4-byte PPP header: address/control (0xff 0x03) followed by the
+		// 2-byte protocol (0x0021 IPv4 / 0x0057 IPv6). Some links hand back
+		// just the protocol field, so strip 2 bytes in that case.
+		if len(frame) >= 4 && frame[0] == 0xff && frame[1] == 0x03 {
+			return frame[4:]
+		}
+		if len(frame) >= 2 && frame[0] == 0x00 && (frame[1] == 0x21 || frame[1] == 0x57) {
+			return frame[2:]
+		}
 		return frame
 	default:
 		return frame
