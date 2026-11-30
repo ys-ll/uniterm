@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
@@ -60,8 +61,20 @@ func (p *clickHouseProvider) QualifyTable(name string) string {
 	return p.Quote(schema) + "." + p.Quote(table)
 }
 
+// PrepareExec points the session at dbName before each execution. ClickHouse
+// resolves bare table/view names against the connection's default database,
+// so browsing an object from any other database without this produces
+// "Unknown table expression identifier" (code 60). Same approach as MySQL.
 func (p *clickHouseProvider) PrepareExec(db execer, dbName string) error {
-	return nil
+	if dbName == "" {
+		return nil
+	}
+	q, err := SafePgIdent(dbName)
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(context.Background(), "USE "+q)
+	return err
 }
 
 func (p *clickHouseProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {

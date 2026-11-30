@@ -112,10 +112,10 @@ func buildMongoURI(config ConnectionConfig) string {
 	}
 	uri += fmt.Sprintf("%s:%d", host, port)
 
-	// Default database
-	if config.DBName != "" {
-		uri += "/" + config.DBName
-	}
+	// Default database. The slash is mandatory whenever a query string
+	// follows — mongo-driver's connstring parser rejects
+	// "mongodb://host:port?..." with "must have a / before the query ?".
+	uri += "/" + config.DBName
 
 	// Merge user-supplied params over the defaults so nothing is duplicated.
 	params := url.Values{}
