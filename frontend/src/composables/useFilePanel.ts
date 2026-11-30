@@ -2,6 +2,7 @@ import { ref, reactive, computed } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
+import { stageWindowsFileDrop } from '../services/desktopFileDrop'
 import {
   SftpCopy, SftpMove, SftpRename, SftpRemove, SftpMakeDir, SftpPutContent,
   SftpPut, SftpGet, SftpChmod, SftpSymlink,
@@ -808,14 +809,18 @@ export function useFilePanel(opts: FilePanelOptions) {
 
   // --- Drag-drop upload (native OS paths) -----------------------------------
 
+  function uploadTarget() {
+    return { id: sid(), dir: cwd.value, existing: files.value.map(f => f.name) }
+  }
+
   /** Upload absolute local paths (native drop / file dialog) into cwd. */
-  async function uploadPaths(localPaths: string[]) {
-    const id = sid()
+  async function uploadPaths(localPaths: string[], target = uploadTarget()) {
+    const { id, dir } = target
     if (!id || !localPaths.length) return
     const names = localPaths.map(fp => fp.replace(/\\/g, '/').replace(/\/$/, '').split('/').pop() || 'upload')
-    const action = await conflicts.resolveConflicts(names, files.value.map(f => f.name))
+    const action = await conflicts.resolveConflicts(names, target.existing)
     if (action === 'cancel') return
-    const existing = files.value.map(f => f.name)
+    const existing = [...target.existing]
     for (let i = 0; i < localPaths.length; i++) {
       let name = names[i]
       if (action === 'rename' && existing.includes(name)) {
@@ -823,8 +828,17 @@ export function useFilePanel(opts: FilePanelOptions) {
       }
       existing.push(name)
       // false = single file; backend auto-upgrades to recursive for directories
-      ops.put(id, localPaths[i], joinPath(cwd.value, name), false)
+      await ops.put(id, localPaths[i], joinPath(dir, name), false)
     }
+  }
+
+  /** Own Windows HTML drops before Wails tries to resolve a native path. */
+  function uploadDrop(event: DragEvent): boolean {
+    const target = uploadTarget()
+    const staging = stageWindowsFileDrop(event)
+    if (!staging) return false
+    void staging.then(paths => uploadPaths(paths, target)).catch(e => msg.error(String(e)))
+    return true
   }
 
   // --- Bookmarks ---
@@ -852,6 +866,7 @@ export function useFilePanel(opts: FilePanelOptions) {
     onSaveBookmark, onRemoveBookmark,
     // drag-drop upload
     uploadPaths,
+    uploadDrop,
   }
 }
 

@@ -377,6 +377,7 @@ const {
   onCancelTransfer, onPauseTransfer, onResumeTransfer, onRetryTransfer, clearFinishedTransfers,
   onSaveBookmark, onRemoveBookmark,
   uploadPaths,
+  uploadDrop,
 } = remotePanel
 const {
   clipboard: localClipboard, cutItemNames: localCutItemNames,
@@ -666,6 +667,8 @@ async function onDropLocal(e: DragEvent) {
 async function onDropRemote(e: DragEvent) {
   e.preventDefault()
   clearDragState()
+
+  if (uploadDrop(e)) return
 
   // OS file drops (resource manager) are handled natively via
   // common:WindowFilesDropped (onNativeFileDrop) so we upload by absolute path;
