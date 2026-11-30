@@ -237,3 +237,77 @@ func TestJsonToYaml(t *testing.T) {
 		t.Fatal("expected error for invalid JSON")
 	}
 }
+
+func TestDetectCJKRatio(t *testing.T) {
+	cases := []struct {
+		in   string
+		want bool // true => considered Chinese
+	}{
+		{"你好世界", true},
+		{"Hello, world!", false},
+		{"这是一段中文 with some English mixed in 123", true},
+		{"Mostly English text with 一 two Chinese chars", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		got := detectCJKRatio(c.in) >= 0.15
+		if got != c.want {
+			t.Fatalf("detectCJKRatio(%q) chinese=%v, want %v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestParseTranslateResponse(t *testing.T) {
+	body := []byte(`[{"detectedLanguage":{"language":"zh-Hans","score":1.0},"translations":[{"text":"Hello","to":"en"}]}]`)
+	res, err := parseTranslateResponse(body)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Translation != "Hello" || res.Detected != "zh-Hans" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	// Missing detectedLanguage must not fail.
+	res, err = parseTranslateResponse([]byte(`[{"translations":[{"text":"Hi","to":"zh-Hans"}]}]`))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Translation != "Hi" || res.Detected != "" {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if _, err := parseTranslateResponse([]byte(`[{"translations":[]}]`)); err == nil {
+		t.Fatal("expected error when no translations")
+	}
+	if _, err := parseTranslateResponse([]byte(`not json`)); err == nil {
+		t.Fatal("expected error for malformed response")
+	}
+}
+
+func TestTranslateTextValidation(t *testing.T) {
+	app := &App{}
+	// Empty input short-circuits without any network call.
+	res, err := app.TranslateText("   ", "auto")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.Translation != "" || res.Detected != "" {
+		t.Fatalf("expected empty result, got %+v", res)
+	}
+	if _, err := app.TranslateText("hi", "zz2xx"); err == nil {
+		t.Fatal("expected error for unsupported direction")
+	}
+}
+
+func TestTranslateTextLive(t *testing.T) {
+	// Integration test against the real Edge translator endpoints; skipped
+	// automatically when the network is unavailable or the service errors
+	// (e.g. rate limiting) so CI stays stable.
+	app := &App{}
+	res, err := app.TranslateText("你好，世界", "auto")
+	if err != nil {
+		t.Skipf("live translation unavailable: %v", err)
+	}
+	if res.Translation == "" {
+		t.Fatal("expected non-empty translation")
+	}
+	t.Logf("detected=%q translation=%q", res.Detected, res.Translation)
+}
