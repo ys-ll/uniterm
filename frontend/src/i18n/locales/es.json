@@ -2599,5 +2599,11 @@
   "tools.yaml": "YAML ↔ JSON",
   "tools.yamlToJson": "YAML → JSON",
   "tools.jsonToYaml": "JSON → YAML",
-  "tools.yamlInputPlaceholder": "Pega YAML..."
+  "tools.yamlInputPlaceholder": "Pega YAML...",
+  "tools.translate": "Traducir",
+  "tools.translatePlaceholder": "Introduce el texto a traducir…",
+  "tools.translateAuto": "Detección automática",
+  "tools.translateTranslating": "Traduciendo…",
+  "tools.translateDetected": "Detectado:",
+  "tools.translateResult": "Traducción"
 }

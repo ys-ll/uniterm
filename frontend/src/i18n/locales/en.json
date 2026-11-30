@@ -2647,5 +2647,11 @@
   "tools.yaml": "YAML ↔ JSON",
   "tools.yamlToJson": "YAML → JSON",
   "tools.jsonToYaml": "JSON → YAML",
-  "tools.yamlInputPlaceholder": "Paste YAML..."
+  "tools.yamlInputPlaceholder": "Paste YAML...",
+  "tools.translate": "Translate",
+  "tools.translatePlaceholder": "Enter text to translate…",
+  "tools.translateAuto": "Auto detect",
+  "tools.translateTranslating": "Translating…",
+  "tools.translateDetected": "Detected:",
+  "tools.translateResult": "Translation"
 }

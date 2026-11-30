@@ -2595,5 +2595,11 @@
   "tools.yaml": "YAML ↔ JSON",
   "tools.yamlToJson": "YAML → JSON",
   "tools.jsonToYaml": "JSON → YAML",
-  "tools.yamlInputPlaceholder": "Dán YAML..."
+  "tools.yamlInputPlaceholder": "Dán YAML...",
+  "tools.translate": "Dịch",
+  "tools.translatePlaceholder": "Nhập văn bản cần dịch…",
+  "tools.translateAuto": "Tự động",
+  "tools.translateTranslating": "Đang dịch…",
+  "tools.translateDetected": "Phát hiện:",
+  "tools.translateResult": "Bản dịch"
 }

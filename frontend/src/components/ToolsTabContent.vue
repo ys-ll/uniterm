@@ -29,6 +29,9 @@
         <el-tab-pane :label="t('tools.yaml')" name="yaml" lazy>
           <YamlTool />
         </el-tab-pane>
+        <el-tab-pane :label="t('tools.translate')" name="translate" lazy>
+          <TranslateTool />
+        </el-tab-pane>
       </el-tabs>
     </div>
   </div>
@@ -46,6 +49,7 @@ import CronTool from './tools/CronTool.vue'
 import UuidTool from './tools/UuidTool.vue'
 import RegexTool from './tools/RegexTool.vue'
 import YamlTool from './tools/YamlTool.vue'
+import TranslateTool from './tools/TranslateTool.vue'
 
 const { t } = useI18n()
 const activeSubTab = ref('json')

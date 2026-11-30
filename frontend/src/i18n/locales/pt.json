@@ -2595,5 +2595,11 @@
   "tools.yaml": "YAML ↔ JSON",
   "tools.yamlToJson": "YAML → JSON",
   "tools.jsonToYaml": "JSON → YAML",
-  "tools.yamlInputPlaceholder": "Cole YAML..."
+  "tools.yamlInputPlaceholder": "Cole YAML...",
+  "tools.translate": "Traduzir",
+  "tools.translatePlaceholder": "Digite o texto para traduzir…",
+  "tools.translateAuto": "Detecção automática",
+  "tools.translateTranslating": "Traduzindo…",
+  "tools.translateDetected": "Detectado:",
+  "tools.translateResult": "Tradução"
 }
