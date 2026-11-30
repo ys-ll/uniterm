@@ -8,9 +8,10 @@ package serverpolicy
 // generated frontend bindings file, and an unclassified method must fail the
 // AST completeness test instead of silently defaulting to "remote".
 //
-// Source inventory: 396 unique exported *App methods: the 388 at base
-// 60dbd999 plus eight added upstream on main (CronNextRuns, EncodeString,
-// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, YamlToJson).
+// Source inventory: 397 unique exported *App methods: the 388 at base
+// 60dbd999 plus nine added upstream on main (CronNextRuns, EncodeString,
+// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, TranslateText,
+// YamlToJson).
 //
 // Regenerate/verify with TestMethodsCoverEveryAppMethod in ast_test.go.
 
@@ -504,6 +505,7 @@ var Methods = map[string]Group{
 	"SyncVerifyPassword":             GroupRemote,
 	"TestConnection":                 GroupRemote,
 	"TestTunnel":                     GroupRemote,
+	"TranslateText":                  GroupRemote,
 	"TruncateTable":                  GroupRemote,
 	"UnregisterSession":              GroupRemote,
 	// internal
