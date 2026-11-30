@@ -788,9 +788,8 @@ function syncLineTo(value: string) {
 }
 
 // Accepting an inline hint only ever appends: the hint is the tail of what is
-// already on the line, so there is nothing to erase. Deliberately NOT routed
-// through applySuggestion — its Ctrl+U line-clear is not implemented by every
-// shell (cmd.exe ignores it), and local panels put those shells in reach.
+// already on the line, so there is nothing to erase. The extra bytes are
+// indistinguishable from typing the rest of the command.
 function acceptGhostSuggestion(item: SuggestionItem) {
   if (!terminalInput) return
   const suffix = item.value.slice(terminalInput.lineBuffer.value.length)
@@ -798,6 +797,19 @@ function acceptGhostSuggestion(item: SuggestionItem) {
   writeToSessions(suffix)
   syncLineTo(item.value)
   suggestions.close()
+}
+
+// Ctrl+U (0x15) is a binding of the shell's line editor, not a PTY primitive.
+// Shells without that binding (cmd.exe and other minimal line editors) echo
+// the byte as the literal "^U" and keep the text already typed; appending the
+// whole suggestion then produces "cd ^Ucd <path>". Backspace is understood by
+// every line editor, so delete the tracked part of the line explicitly.
+function replaceLineWith(value: string) {
+  if (!terminalInput) return
+  const erase = '\x7f'.repeat(terminalInput.cursorIndex.value)
+  if (erase) writeToSessions(erase)
+  writeToSessions(value)
+  syncLineTo(value)
 }
 
 async function applySuggestion(item: ReturnType<typeof suggestions.getSelectedItem>) {
@@ -810,12 +822,19 @@ async function applySuggestion(item: ReturnType<typeof suggestions.getSelectedIt
   }
 
   if (item.type === 'ai-result' || item.type === 'history' || item.type === 'quick-command') {
-    // Replace entire line with Ctrl+U. Using backspaces only works when the
-    // replacement is exactly the currentToken; for multi-token input (e.g.
-    // "git che" → "git checkout") backspaces leave the earlier text behind.
-    writeToSessions('\x15')
-    writeToSessions(item.value)
-    syncLineTo(item.value)
+    const typed = terminalInput.lineBuffer.value
+    if (terminalInput.isAtLineEnd() && item.value.startsWith(typed)) {
+      // The common case, and the one behind the inline hint: the suggestion
+      // only continues what is already on the line. Send the tail alone — no
+      // line editing at all, so no "^U" and no duplicated prefix.
+      const suffix = item.value.slice(typed.length)
+      if (suffix) writeToSessions(suffix)
+      syncLineTo(item.value)
+    } else {
+      // A fuzzy match can rewrite the whole line ("git che" → "git checkout"),
+      // so erase it first — with Backspaces, never Ctrl+U (see above).
+      replaceLineWith(item.value)
+    }
   }
 
   suggestions.close()
@@ -1604,9 +1623,10 @@ onMounted(() => {
         refreshGhostText()
 
         // Right arrow at end of line accepts the inline hint, fish-style. The
-        // hint only shows while the popup is closed, so this never races the
-        // list; readline does nothing for → at end of line, so swallowing the
-        // key costs bash/zsh nothing either.
+        // hint and the popup can be visible together (the hint sits on the
+        // cursor line, the list floats beside it); Tab/Enter still apply a
+        // selected popup item. readline does nothing for → at end of line, so
+        // swallowing the key costs bash/zsh nothing either.
         if (data === '\x1b[C') {
           const ghost = ghostSuggestion()
           if (ghost) {
