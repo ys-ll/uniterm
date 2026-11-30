@@ -91,14 +91,17 @@
         </MenuItem>
       </MenuSubmenu>
       <MenuSubmenu :label="t('terminal.clearScreen')">
-        <MenuItem @click="menu.closeMenu(); resetTerminalOutput()">{{ t('terminal.resetOutput') }}</MenuItem>
-        <MenuItem @click="menu.closeMenu(); clearScrollback()">{{ t('terminal.clearScrollback') }}</MenuItem>
+        <MenuItem :shortcut="menuShortcut('resetOutput')" @click="menu.closeMenu(); resetTerminalOutput()">{{ t('terminal.resetOutput') }}</MenuItem>
+        <MenuItem :shortcut="menuShortcut('clearScrollback')" @click="menu.closeMenu(); clearScrollback()">{{ t('terminal.clearScrollback') }}</MenuItem>
       </MenuSubmenu>
-      <MenuSubmenu :label="t('session.logRecordMenu')">
-        <MenuItem v-if="supportsOutputLog" @click="toggleOutputLog">
+      <!-- Web keeps only export from the group below: the log/record entries
+           are worker-disk features. -->
+      <MenuItem v-if="webServerMode" @click="menu.closeMenu(); exportContent()">{{ t('terminal.export') }}</MenuItem>
+      <MenuSubmenu v-if="!webServerMode" :label="t('session.logRecordMenu')">
+        <MenuItem v-if="supportsOutputLog" @click="menu.closeMenu(); toggleOutputLog()">
           {{ isOutputLogOn ? t('session.stopLog') : t('session.startLog') }}
         </MenuItem>
-        <MenuItem v-if="supportsOutputLog" @click="openLogDir">
+        <MenuItem v-if="supportsOutputLog" @click="menu.closeMenu(); openLogDir()">
           {{ t('session.openLogDir') }}
         </MenuItem>
         <MenuDivider />
@@ -110,7 +113,7 @@
 
       <!-- ④ 连接功能（SSH） -->
       <MenuDivider />
-      <MenuSubmenu v-if="isSsh" :label="t('terminal.transfer')">
+      <MenuSubmenu v-if="isSsh && connectFileMenuKey(panel?.config)" :label="t('terminal.transfer')">
         <MenuItem @click="openSftp">{{ t(connectFileMenuKey(panel?.config)) }}</MenuItem>
         <MenuItem @click="uploadFileRz">{{ t('terminal.uploadFileRz') }}</MenuItem>
       </MenuSubmenu>
@@ -164,12 +167,12 @@ import '@xterm/xterm/css/xterm.css'
 import { SessionResize, SessionEndZmodem } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionWriter'
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
-import { WriteFileBase64, SaveFileDialog, FrontendLog, EnableSessionOutputLog, DisableSessionOutputLog, GetSessionOutputLogInfo, OpenPathInExplorer } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { WriteFileBase64, SaveFileDialog, FrontendLog } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useNativeFileDrop } from '../composables/useFilePanel'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { isMobilePlatform } from '../utils/platform'
 import { tryAndroidSave } from '../utils/androidSave'
-import { openExternalUrl, saveBase64InWebServerMode } from '../services/webSftpBridge'
+import { openExternalUrl, saveBase64InWebServerMode, isWebServerMode } from '../services/webSftpBridge'
 import { applyMobileCtrl } from '../utils/mobileCtrlKey'
 import { msg } from '../services/message'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -181,6 +184,7 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTerminalMenu } from '../composables/useTerminalMenu'
+import { useOutputLog } from '../composables/useOutputLog'
 import { writeClipboard, readClipboardText } from '../composables/useClipboardWrite'
 import { filterTerminalInput, stripDeviceReplies } from '../utils/terminalInputFilter'
 import { isAuthFailureError } from '../utils/authError'
@@ -209,6 +213,7 @@ import { applyBackspaceKey } from '../utils/terminalOptions'
 import { handleTerminalWordDelete } from '../utils/terminalWordDelete'
 import { formatFontFamily } from '../utils/formatFontFamily'
 import { normalizePastedText, pasteWithScroll } from '../utils/terminalPaste'
+import { confirmMultilinePaste } from '../composables/multilinePasteDialog'
 import {
   sanitizeTerminalOutput,
   sanitizeLiveTerminalOutput,
@@ -252,6 +257,10 @@ function menuShortcut(action: ShortcutAction): string {
 const sessionStore = useSessionStore()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
+// Session logs and recordings live on the worker's disk — meaningless to a
+// browser user; hide the whole 日志与录制 submenu in web deployments.
+const webServerMode = ref(false)
+isWebServerMode().then((v) => { webServerMode.value = v })
 const zmodemStore = useZmodemStore()
 const localStateStore = useLocalStateStore()
 const { t } = useI18n()
@@ -422,26 +431,34 @@ const dcsReassembler = new DcsReassembler()
 function renderTerminalData(rawData: string, countChunk = true) {
   if (!terminal) return
   // MobaXterm-style clear-screen (owner decision, supersedes the native
-  // handling from issue #1028): `clear` should scroll the current viewport
-  // into the scrollback instead of wiping it, so history is never lost.
-  // \x1b[3J (erase scrollback) is stripped — otherwise shells that emit
-  // ED2+ED3 would wipe the scrollback right after we pushed content into it.
-  // \x1b[2J is replaced by newline padding + home, pushing the viewport into
-  // scrollback before clearing. Full-screen apps (vim, tmux…) run on the
-  // alternate buffer and are left untouched.
-  let data = stripCursorBlink(rawData, settingsStore.settings.terminal.cursorBlink ?? true).replace(/\x1b\[3J/g, '')
-  if (data.includes('\x1b[2J') && terminal.buffer.active.type !== 'alternate') {
-    // Scroll from the current cursor position: rows newlines push every row
-    // above and including the cursor into the scrollback — and nothing
-    // below it, so the blank rows under a mid-screen prompt never pollute
-    // the history. Then wipe whatever is left on screen: the trailing blank
-    // rows for a shell prompt, or residue from a program that exited with
-    // the cursor mid-screen (that residue is dropped from history by
-    // design — trading it for a clean screen and unpolluted scrollback).
-    const scrollClear = '\n'.repeat(terminal.rows) + '\x1b[H\x1b[2J'
-    // Single pass: scrollClear itself ends with \x1b[H\x1b[2J, so a second
-    // replace pass would re-expand the sequence we just inserted.
-    data = data.replace(/\x1b\[H?\x1b\[2J/g, scrollClear)
+  // handling from issue #1028): with clearToScrollback on (default), `clear`
+  // scrolls the current viewport into the scrollback instead of wiping it,
+  // so history is never lost. \x1b[3J (erase scrollback) is stripped in this
+  // mode — otherwise shells that emit ED2+ED3 would wipe the scrollback
+  // right after we pushed content into it. \x1b[2J is replaced by newline
+  // padding + home, pushing the viewport into scrollback before clearing.
+  // Full-screen apps (vim, tmux…) run on the alternate buffer and are left
+  // untouched. With the switch off, standard terminal behaviour applies:
+  // ED2 passes through natively and only wipes the screen, and ED3 passes
+  // through too, so e.g. a `clear && printf '\e[3J'` alias wipes both the
+  // screen and the scrollback (issue #1549).
+  const preserveHistory = settingsStore.settings.terminal.clearToScrollback ?? true
+  let data = stripCursorBlink(rawData, settingsStore.settings.terminal.cursorBlink ?? true)
+  if (preserveHistory) {
+    data = data.replace(/\x1b\[3J/g, '')
+    if (data.includes('\x1b[2J') && terminal.buffer.active.type !== 'alternate') {
+      // Scroll from the current cursor position: rows newlines push every row
+      // above and including the cursor into the scrollback — and nothing
+      // below it, so the blank rows under a mid-screen prompt never pollute
+      // the history. Then wipe whatever is left on screen: the trailing blank
+      // rows for a shell prompt, or residue from a program that exited with
+      // the cursor mid-screen (that residue is dropped from history by
+      // design — trading it for a clean screen and unpolluted scrollback).
+      const scrollClear = '\n'.repeat(terminal.rows) + '\x1b[H\x1b[2J'
+      // Single pass: scrollClear itself ends with \x1b[H\x1b[2J, so a second
+      // replace pass would re-expand the sequence we just inserted.
+      data = data.replace(/\x1b\[H?\x1b\[2J/g, scrollClear)
+    }
   }
   data = sanitizeLiveTerminalOutput(data)
   if (props.mode === 'sftp') {
@@ -483,6 +500,10 @@ function initZmodemService(sessionId: string) {
     sessionId,
     direction: zmodemDirection,
     getDefaultDownloadDir: () => settingsStore.settings.terminal.zmodemDownloadDir,
+    getIdleTimeoutMs: () => {
+      const sec = settingsStore.settings.terminal.zmodemIdleTimeoutSec
+      return (typeof sec === 'number' && Number.isFinite(sec) ? sec : 20) * 1000
+    },
     onTerminalRestoreState: restoring => {
       zmodemRestoringOutput = restoring
       if (!restoring) {
@@ -734,9 +755,10 @@ function refreshGhostText() {
 }
 
 // The popup keeps its pre-hint behaviour: it opens on its own when items
-// arrive. The inline hint runs alongside it (see ghostSuggestion), and Tab is
-// likewise untouched — it applies a popup selection when the user has
-// navigated to one, and reaches the shell's own completion otherwise.
+// arrive. The inline hint runs alongside it (see ghostSuggestion). Tab only
+// applies a popup selection the user has explicitly navigated to; otherwise
+// it reaches the shell's own completion, whose echo is re-read into the line
+// model so the hint matches the post-completion text (see noteTabPress).
 
 // Suggestions land 150ms after the last keystroke; the hint must follow them.
 // close() assigns a fresh empty array, so this clears the hint too.
@@ -799,6 +821,19 @@ async function applySuggestion(item: ReturnType<typeof suggestions.getSelectedIt
   suggestions.close()
 }
 
+// Last applied resize state: lets resize() skip redundant work. After a
+// split-drag ends, several deferred triggers (split:resize-end timer, the
+// gate-clearing trailing resize, the ResizeObserver debounce) all fire within
+// a few hundred ms even though nothing changed — a burst of identical
+// full-viewport refreshes and SessionResize IPCs. Beyond the wasted work,
+// that burst trips a WebView2-runtime bug (Edge 131.0.2903.86 kills the
+// renderer with "Validation failed for blink.mojom.LocalFrameHost.88"), so
+// the dedup below is a crash mitigation, not just a tidy-up.
+let lastResizeRectW = 0
+let lastResizeRectH = 0
+let lastResizeCols = 0
+let lastResizeRows = 0
+
 function resize() {
   if (props.mode === 'ssh' || props.mode === 'local') {
     const sid = props.sessionId
@@ -826,6 +861,20 @@ function resize() {
     // (e.g. after duplicating a session tab).
     fitAddon.fit()
     if (terminal.cols <= 0 || terminal.rows <= 0) return
+
+    // Drop no-op resizes: same container rect and same grid as the last
+    // applied resize means terminal.resize/refresh/SessionResize would all
+    // repeat identical work (see comment above lastResizeRectW).
+    if (Math.round(rect.width) === lastResizeRectW &&
+        Math.round(rect.height) === lastResizeRectH &&
+        terminal.cols === lastResizeCols &&
+        terminal.rows === lastResizeRows) {
+      return
+    }
+    lastResizeRectW = Math.round(rect.width)
+    lastResizeRectH = Math.round(rect.height)
+    lastResizeCols = terminal.cols
+    lastResizeRows = terminal.rows
 
     // Trust fitAddon.fit() — its measure already accounts for the scrollbar
     // gutter; manual recomputation double-subtracts it.
@@ -1405,6 +1454,9 @@ onMounted(() => {
       onResetSuppress: () => {
         suggestions.resetSuppress()
       },
+      onLineResync: () => {
+        refreshGhostText()
+      },
     })
     suggestions.loadHistory()
     // The login shell's history is this machine's, so it only makes sense for
@@ -1554,9 +1606,7 @@ onMounted(() => {
         // Right arrow at end of line accepts the inline hint, fish-style. The
         // hint only shows while the popup is closed, so this never races the
         // list; readline does nothing for → at end of line, so swallowing the
-        // key costs bash/zsh nothing either. Tab stays the shell's: it applies
-        // a popup selection when one is navigated to (below) and otherwise
-        // reaches the shell's own completion untouched.
+        // key costs bash/zsh nothing either.
         if (data === '\x1b[C') {
           const ghost = ghostSuggestion()
           if (ghost) {
@@ -1585,6 +1635,16 @@ onMounted(() => {
             suggestions.close()
             return
           }
+        }
+
+        // Tab always reaches the shell's own completion. Its echo never passes
+        // through handleInput, so the local lineBuffer would stay at the
+        // pre-Tab keystrokes and the inline hint would keep matching the
+        // un-completed input. noteTabPress arms a resync: once the completion
+        // echo arrives, syncFromTerminal re-reads the real line from the
+        // terminal buffer so hint and token match the completed text.
+        if (data === '\t' && terminalInput) {
+          terminalInput.noteTabPress()
         }
 
         // Defer suggestion update/close so SessionWrite is not blocked
@@ -2157,6 +2217,9 @@ watch(() => props.sessionId, (newId, oldId) => {
         onResetSuppress: () => {
           suggestions.resetSuppress()
         },
+        onLineResync: () => {
+          refreshGhostText()
+        },
       })
       suggestions.loadHistory()
       // The login shell's history is this machine's, so it only makes
@@ -2268,7 +2331,7 @@ function toggleSearchOption(key: 'caseSensitive' | 'regex' | 'wholeWord') {
 function applyXtermTheme(themeName: string) {
   if (!terminal) return
   const theme = resolveXtermBackground(
-    getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.resolvedAppTheme), settingsStore.settings.customTerminalThemes),
+    getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.rawAppTheme), settingsStore.settings.customTerminalThemes),
     localStateStore.state.backgroundEnabled,
     localStateStore.state.backgroundImage
   )
@@ -2319,7 +2382,7 @@ watch(
 
 // Re-apply when the app theme flips so FOLLOW_APP_THEME tracks it live.
 watch(
-  () => settingsStore.resolvedAppTheme,
+  () => settingsStore.rawAppTheme,
   () => applyXtermTheme(settingsStore.settings.terminal.theme || 'dark')
 )
 
@@ -2403,9 +2466,13 @@ onUnmounted(() => {
 })
 
 // Paste handling
-function pasteToTerminal(text: string) {
+async function pasteToTerminal(text: string) {
   if (props.mode === 'sftp' && terminal) {
-    for (const char of text) {
+    // Multi-line paste protection (issue #1370): ask before writing several
+    // lines at once — the SFTP path drops newlines, silently joining them.
+    const confirmed = await confirmMultilinePaste(text)
+    if (confirmed === null) return
+    for (const char of confirmed) {
       const code = char.charCodeAt(0)
       if (code >= 32 && code <= 126) {
         inputBuffer += char
@@ -2420,6 +2487,13 @@ async function pasteToSession(text: string) {
     // Normalize line endings (CRLF -> LF, drop stray CR) so pasting into
     // editors like vim doesn't double newlines (Windows clipboard has \r\n).
     const normalized = normalizePastedText(text)
+
+    // Multi-line paste protection (issue #1370): ask before writing several
+    // lines at once — each line becomes its own Enter press on the remote
+    // side, and an unattended multi-line paste can run commands unseen.
+    // The dialog shows an editable preview; what it returns is what pastes.
+    const confirmed = await confirmMultilinePaste(normalized)
+    if (confirmed === null) return
 
     // Broadcast mode: write to every target panel instead of only this
     // session (issue #597 — pasted command must sync like keyboard input).
@@ -2439,7 +2513,7 @@ async function pasteToSession(text: string) {
                 write: (payload) => queuedSessionWrite(p.sessionId, payload),
                 scrollToBottom: () => managed.terminal.scrollToBottom(),
               },
-              normalized,
+              confirmed,
             )
           }
         }
@@ -2456,7 +2530,7 @@ async function pasteToSession(text: string) {
           write: (payload) => queuedSessionWrite(sid, payload),
           scrollToBottom: () => terminal?.scrollToBottom(),
         },
-        normalized,
+        confirmed,
       )
     }
   }
@@ -2469,27 +2543,10 @@ const supportsOutputLog = computed(() =>
   !!panel.value && ['ssh', 'telnet', 'serial', 'mosh', 'local', 'wsl'].includes(panel.value.type),
 )
 
-const isOutputLogOn = ref(false)
-const outputLogPath = ref('')
-
-async function refreshOutputLogState() {
-  const pid = props.panelId
-  const p = panel.value
-  if (!pid || !p) {
-    isOutputLogOn.value = false
-    outputLogPath.value = ''
-    return
-  }
-  try {
-    const info = await GetSessionOutputLogInfo(pid)
-    isOutputLogOn.value = !!info.enabled
-    outputLogPath.value = info.path || ''
-    panelStore.setOutputLog(pid, { enabled: isOutputLogOn.value, path: outputLogPath.value })
-  } catch {
-    isOutputLogOn.value = false
-    outputLogPath.value = ''
-  }
-}
+// Session output log state + menu operations, shared with Panel.vue /
+// TabItem.vue via the useOutputLog composable.
+const { isOutputLogOn, refreshOutputLogState, toggleOutputLog, openLogDir } =
+  useOutputLog({ getPanelId: () => props.panelId })
 
 function onTerminalContextMenu(e: MouseEvent) {
   // Right-click on the gutter (line-number/time columns) opens the gutter
@@ -2516,45 +2573,7 @@ function triggerSearch() {
   openSearch()
 }
 
-async function toggleOutputLog() {
-  menu.closeMenu()
-  const pid = props.panelId
-  if (!pid) return
-  try {
-    if (isOutputLogOn.value) {
-      await DisableSessionOutputLog(pid)
-      isOutputLogOn.value = false
-      const prev = outputLogPath.value
-      outputLogPath.value = ''
-      panelStore.setOutputLog(pid, { enabled: false, path: '' })
-      msg.copyable(t('session.logStopped', { path: prev }), 'info')
-      return
-    }
-    const path = await EnableSessionOutputLog(pid, '')
-    if (!path) {
-      msg.error(t('session.logFailed', { error: 'unknown' }))
-      return
-    }
-    isOutputLogOn.value = true
-    outputLogPath.value = path
-    panelStore.setOutputLog(pid, { enabled: true, path })
-    msg.copyable(t('session.logStarted', { path }), 'success')
-  } catch (e: any) {
-    msg.error(t('session.logFailed', { error: String(e?.message ?? e) }))
-  }
-}
-
-async function openLogDir() {
-  menu.closeMenu()
-  if (!outputLogPath.value) return
-  try {
-    await OpenPathInExplorer(outputLogPath.value)
-  } catch (e: any) {
-    msg.error(String(e?.message ?? e))
-  }
-}
-
-function openSftp() {
+async function openSftp() {
   menu.closeMenu()
   const p = panel.value
   if (p) {

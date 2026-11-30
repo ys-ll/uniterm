@@ -28,7 +28,7 @@ export interface ConnectionConfig {
   id: string
   name: string
   remark?: string
-  type: 'ssh' | 'telnet' | 'mosh' | 'rdp' | 'vnc' | 'spice' | 'database' | 'redis' | 'mongodb' | 'elasticsearch' | 'local' | 'wsl' | 'wsl-file' | 'sftp' | 'scp' | 'monitor' | 'ftp' | 'serial' | 'smb' | 'webdav' | 's3' | 'tcp' | 'k8s' | 'container' | 'container-file' | 'x11-desktop' | 'workspace'
+  type: 'ssh' | 'telnet' | 'mosh' | 'rdp' | 'vnc' | 'spice' | 'database' | 'redis' | 'mongodb' | 'elasticsearch' | 'opensearch' | 'local' | 'wsl' | 'wsl-file' | 'local-file' | 'sftp' | 'scp' | 'monitor' | 'ftp' | 'serial' | 'smb' | 'webdav' | 's3' | 'tcp' | 'k8s' | 'container' | 'container-file' | 'x11-desktop' | 'workspace'
   host: string
   port: number
   user: string
@@ -44,8 +44,9 @@ export interface ConnectionConfig {
   proxyId?: string // reference to a saved outbound proxy (SOCKS5/HTTP)
   // File-transfer protocol for the SSH companion file panel / "connect SFTP/SCP"
   // actions. Undefined/'sftp' = SFTP (default); 'scp' for hosts without an
-  // SFTP subsystem.
-  fileTransferProto?: 'sftp' | 'scp'
+  // SFTP subsystem; 'none' disables the companion file panel entirely (no
+  // session, no directory probing) for hosts without any file transfer.
+  fileTransferProto?: 'sftp' | 'scp' | 'none'
   groupId?: string
   // RDP-specific
   // Desktop size, or a sentinel: -1 = follow the primary monitor
@@ -54,6 +55,15 @@ export interface ConnectionConfig {
   rdpFixedWidth?: number
   rdpFixedHeight?: number
   rdpEnableNLA?: boolean
+  // RDP security-protocol preference. 'nla-prefer' offers TLS + CredSSP and
+  // falls back to TLS when the server's CredSSP handshake breaks (legacy
+  // default); 'nla' and 'tls' pin one protocol with no fallback; and
+  // 'unencrypted' (displayed as "Standard RDP Security (legacy)") speaks the
+  // legacy standard RDP security protocol — the encryption level (RC4
+  // 40/56/128-bit or none) is dictated by the server, so it is plaintext
+  // against servers that choose none. Older connections carry only
+  // rdpEnableNLA and resolve to nla-prefer/tls from it.
+  rdpSecurityMode?: 'nla-prefer' | 'nla' | 'tls' | 'unencrypted'
   // Windows domain (or computer name for local accounts). When empty, a
   // "DOMAIN\user" prefix in user is used as a fallback.
   rdpDomain?: string
@@ -70,6 +80,8 @@ export interface ConnectionConfig {
   shellArgs?: string
   // Working directory for local terminal (defaults to user home)
   cwd?: string
+  // File-panel local pane start directory (defaults to the local home)
+  localDir?: string
   // Serial port
   serialPort?: string
   serialBaudRate?: number
@@ -162,6 +174,14 @@ export interface ConnectionConfig {
   // 'bs'   = ASCII BS  (0x08) — Huawei/H3C/Cisco network gear, Windows convention
   // 'vt220'= VT220 Delete (ESC[3~) — H3C / late Cisco IOS
   backspaceKey?: 'del' | 'bs' | 'vt220'
+  // Mosh-specific options
+  // UDP port range, e.g. "65530:65535" — passed to mosh-server's -p option
+  // for hosts whose firewall only forwards a fixed UDP range.
+  moshPort?: string
+  // Locale passed to mosh-server's -l option (LANG=<value>, e.g.
+  // "en_US.UTF-8") — mosh-server refuses to start when the server's default
+  // form is not UTF-8 (POSIX/C).
+  moshLang?: string
   // Telnet-specific options
   telnetNegotiationMode?: 'active' | 'passive'
   telnetSendMode?: 'character' | 'line'
@@ -174,6 +194,13 @@ export interface ConnectionConfig {
   // missing $DISPLAY / xauth — see backend x11_forward.go.
   x11Forwarding?: boolean
   agentForwarding?: boolean
+  // Application-level SSH keepalive (a send-only global request per
+  // interval). Some servers (MikroTik RouterOS, issue #1696) drop the whole
+  // transport on any global request — disable it for those connections and
+  // the OS-level TCP keepalive remains. null/undefined = enabled (default).
+  sshKeepAliveEnabled?: boolean | null
+  // Keepalive cadence in seconds; 0/undefined = backend default (90).
+  sshKeepAliveInterval?: number
   // Enable session output log automatically on first connect. Applies
   // to terminal-stream types (ssh/telnet/serial/mosh/local).
   logOnConnect?: boolean

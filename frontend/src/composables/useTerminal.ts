@@ -88,9 +88,36 @@ export function getXtermTheme(name: string, customThemes?: CustomTerminalTheme[]
   switch (name) {
     case 'uniterm-dark':
       return base
+    case 'uniterm-darkblue':
+      /* Companion palette for the deep-blue app theme: floor matches its
+         --bg-base (#0b111e), ANSI hues mirror uniterm-dark with the whites
+         tinted blue for contrast on the navy background */
+      return {
+        background: '#0b111e',
+        foreground: '#c9d4e4',
+        cursor: '#38bdf8',
+        selectionBackground: 'rgba(56, 189, 248, 0.2)',
+        black: '#3a4a66',
+        red: '#f87171',
+        green: '#34d399',
+        yellow: '#fbbf24',
+        blue: '#60a5fa',
+        magenta: '#c084fc',
+        cyan: '#22d3ee',
+        white: '#b0bfd4',
+        brightBlack: '#5c6f8f',
+        brightRed: '#fca5a5',
+        brightGreen: '#6ee7b7',
+        brightYellow: '#fde68a',
+        brightBlue: '#93c5fd',
+        brightMagenta: '#d8b4fe',
+        brightCyan: '#67e8f9',
+        brightWhite: '#dce6f5'
+      }
     case 'uniterm-light':
       return {
-        background: '#e8e8e8',
+        /* Between the original #e8e8e8 (too dark) and plain white (too stark) */
+        background: '#f2f2f2',
         foreground: '#2c2c2c',
         cursor: '#1976d2',
         selectionBackground: 'rgba(25, 118, 210, 0.15)',
@@ -348,12 +375,12 @@ export function getXtermTheme(name: string, customThemes?: CustomTerminalTheme[]
     // MobaXterm default ANSI palette (official DefaultColorScheme=0)
     case 'mobaxterm-default':
       return {
-        background: '#000000', foreground: '#ececec', cursor: '#b4b4c0',
+        background: '#1e1e1e', foreground: '#ececec', cursor: '#b4b4c0',
         selectionBackground: 'rgba(236,236,236,0.2)',
-        black: '#000000', red: '#ff6060', green: '#60ff60', yellow: '#ffff36',
+        black: '#000000', red: '#ff6060', green: '#0eb16c', yellow: '#ffff36',
         blue: '#6060ff', magenta: '#ff36ff', cyan: '#36ffff', white: '#ececec',
-        brightBlack: '#363636', brightRed: '#ff8080', brightGreen: '#80ff80',
-        brightYellow: '#ffff80', brightBlue: '#8080ff', brightMagenta: '#ff80ff',
+        brightBlack: '#363636', brightRed: '#ff8080', brightGreen: '#18ed93',
+        brightYellow: '#ffff80', brightBlue: '#1bbae9', brightMagenta: '#ff80ff',
         brightCyan: '#80ffff', brightWhite: '#ffffff'
       }
     // MobaXterm / GNOME Ubuntu terminal style (common built-in alternative)
@@ -427,7 +454,7 @@ export function useTerminal(
   function getTerminalOptions() {
     const ts = settingsStore.settings.terminal
     const ls = useLocalStateStore()
-    const themeName = resolveTerminalThemeName(ts.theme, settingsStore.resolvedAppTheme)
+    const themeName = resolveTerminalThemeName(ts.theme, settingsStore.rawAppTheme)
     const theme = resolveXtermBackground(
       getXtermTheme(themeName, settingsStore.settings.customTerminalThemes),
       ls.state.backgroundEnabled,
@@ -677,15 +704,22 @@ export function useTerminal(
     unsubscribe =Events.On('session:data', (ev) => { const payload: { id: string; data: string } = ev.data; 
       const sid = getSessionId()
       if (payload.id === sid && terminal) {
-        // Filter ED3 (erase scrollback). For ED2 (clear screen), replace with
-        // newline scrolling + home so that current viewport content is pushed
-        // into scrollback before clearing, matching standard terminal behavior.
-        let data = stripBlink(payload.data).replace(/\x1b\[3J/g, '')
-        if (data.includes('\x1b[2J')) {
-          const rows = terminal.rows
-          const scrollClear = '\n'.repeat(rows) + '\x1b[H'
-          data = data.replace(/\x1b\[H\x1b\[2J/g, scrollClear)
-          data = data.replace(/\x1b\[2J/g, scrollClear)
+        // clearToScrollback on (default): filter ED3 (erase scrollback) and
+        // rewrite ED2 (clear screen) with newline scrolling + home so the
+        // current viewport content is pushed into scrollback before clearing.
+        // Off: standard terminal behaviour — ED2 and ED3 pass through
+        // natively, so e.g. a `clear && printf '\e[3J'` alias wipes both the
+        // screen and the scrollback (issue #1549).
+        const preserveHistory = settingsStore.settings.terminal.clearToScrollback ?? true
+        let data = stripBlink(payload.data)
+        if (preserveHistory) {
+          data = data.replace(/\x1b\[3J/g, '')
+          if (data.includes('\x1b[2J')) {
+            const rows = terminal.rows
+            const scrollClear = '\n'.repeat(rows) + '\x1b[H'
+            data = data.replace(/\x1b\[H\x1b\[2J/g, scrollClear)
+            data = data.replace(/\x1b\[2J/g, scrollClear)
+          }
         }
         terminal.write(data)
         if (options?.onSessionData) {
@@ -771,7 +805,7 @@ export function useTerminal(
     if (!terminal) return
     const ls = useLocalStateStore()
     const theme = resolveXtermBackground(
-      getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.resolvedAppTheme), settingsStore.settings.customTerminalThemes),
+      getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.rawAppTheme), settingsStore.settings.customTerminalThemes),
       ls.state.backgroundEnabled,
       ls.state.backgroundImage
     )
@@ -803,7 +837,7 @@ export function useTerminal(
 
   // Re-apply when the app theme flips so FOLLOW_APP_THEME tracks it live.
   watch(
-    () => settingsStore.resolvedAppTheme,
+    () => settingsStore.rawAppTheme,
     () => applyXtermTheme(settingsStore.settings.terminal.theme || 'dark')
   )
 

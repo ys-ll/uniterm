@@ -7,7 +7,7 @@
 
 <div align="center">
 
-<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; Português &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a>
+<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; Português &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a> &nbsp;|&nbsp; <a href="README_tr.md">Türkçe</a>
 
 <br>
 
@@ -49,11 +49,10 @@
 
 Terminal remoto, terminal local e serial, transferência de arquivos, área de trabalho remota, banco de dados, containers e monitoramento de servidores — cobrindo todas as necessidades de acesso remoto.
 
-- **Terminal Remoto** — SSH / Telnet / Mosh / Raw TCP com autenticação por senha ou chave; inclui encaminhamento de portas via túnel SSH, permitindo que qualquer conexão passe por um host de salto (jump host) SSH.
-- **Terminal Local e Serial** — PowerShell / CMD / Git Bash / WSL, além de conexões seriais com baud rate, bits de dados, bits de parada, paridade e eco local configuráveis.
-- **Transferência de Arquivos** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, com navegação em painéis duplos e suporte a `rz`/`sz` em terminais SSH.
+- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Serial, além de shells locais (PowerShell / CMD / Git Bash / WSL).
+- **Transferência de Arquivos** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Arquivo local / Arquivos WSL / Zmodem, com navegação em painéis duplos e suporte a `rz`/`sz` em terminais SSH.
 - **Área de Trabalho Remota** — RDP (área de trabalho remota do Windows), VNC (controle remoto de Linux), SPICE (máquinas virtuais KVM/QEMU), X11 (encaminhamento do X Window)
-- **Cliente de Banco de Dados** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / rqlite / Redis / MongoDB / Elasticsearch, com consultas em linguagem natural assistidas por IA e edição de linhas de dados.
+- **Cliente de Banco de Dados** — Mais de 30 bancos de dados, incluindo MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, com consultas em linguagem natural assistidas por IA e edição de linhas de dados.
 - **Kubernetes e Containers** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, com gerenciamento de recursos e imagens do cluster, logs de Pods e terminais exec, e métricas de CPU/memória.
 - **Monitoramento de Servidores** — CPU, memória, disco, rede, processos, portas e interfaces de rede em tempo real.
 
@@ -65,17 +64,17 @@ Agente de IA autônomo que planeja e executa, de forma independente, comandos de
 - **Modos de Execução Flexíveis** — Bypass, apenas operações perigosas, perigosas + escrita, ou confirmar tudo — você controla o nível de supervisão que o Agente de IA precisa.
 - **Integração com o Terminal** — Os comandos da IA são executados diretamente na aba de terminal ativa, com opção de fixar em uma aba específica ou seguir a aba ativa. Colabore lado a lado em painéis divididos, cada um com seu próprio contexto de terminal.
 - **Servidor MCP** — Servidor MCP integrado que permite a agentes de IA externos (Claude Code, Codex, Gemini CLI, ...) executar comandos e transferir arquivos nas conexões salvas — as credenciais nunca saem do aplicativo.
-- **Skills e Comandos** — Fluxos de trabalho de skills reutilizáveis e comandos baseados em templates de prompt, anexados com `/` na entrada da IA; a IA também pode salvar novas skills por conta própria.
+- **Skills e Comandos** — Fluxos de trabalho de skills reutilizáveis e comandos baseados em templates de prompt, anexados com `/` na entrada da IA; a IA também pode salvar novas skills por conta própria; também é possível conectar servidores MCP externos para ampliar as ferramentas da IA.
 - **Preenchimento Inteligente** — Preenchimento em tempo real enquanto você digita, baseado no histórico de comandos e nas capacidades da IA.
 
 ### Personalização
 
 Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas e i18n — seu terminal, do seu jeito.
 
-- **Gerenciador de Conexões** — Agrupe, pesquise rapidamente, crie e realize operações em lote em conexões de servidores.
+- **Gerenciador de Conexões** — Agrupe, pesquise e gerencie em lote conexões de servidores; importação/exportação criptografada e importação de outros apps de terminal (MobaXterm, Xshell etc.).
 - **Workspace** — Arraste abas de terminal para a área de conteúdo para dividir livremente e combiná-las em um workspace; arraste as bordas dos painéis para redimensionar e reorganizar.
+- **Caixa de Ferramentas de Rede** — Varredura de rede, túneis de encaminhamento de porta SSH, captura de tráfego, gerenciamento de firewall e serviços locais para executar servidores temporários para outros dispositivos.
 - **Sincronização em Nuvem** — Sincronização em nuvem criptografada em cinco modos: repositório Git, WebDAV, SFTP, S3 e SMB — sem se preocupar com perda ou vazamento de dados, e retome seu trabalho perfeitamente entre dispositivos.
-- **Atalhos de Teclado Personalizados** — Vincule livremente atalhos de teclado para cada ação, para uma operação totalmente orientada ao teclado, sem tirar as mãos do teclado.
 - **Temas e Internacionalização** — 28 temas de terminal, além de 3 temas de UI (Escuro / Azul Profundo / Claro) e uma imagem de fundo personalizável; UI em 11 idiomas: chinês simplificado, chinês tradicional, inglês, japonês, coreano, alemão, espanhol, francês, russo, português, vietnamita.
 
 ## Protocolos Suportados
@@ -95,6 +94,8 @@ Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas 
 | Transferência de Arquivos | SMB | Pastas compartilhadas do Windows, acesso a arquivos em NAS |
 | Transferência de Arquivos | WebDAV | Gerenciamento de arquivos em servidores WebDAV |
 | Transferência de Arquivos | S3 | Armazenamento de objetos compatível com Amazon S3 |
+| Transferência de Arquivos | Arquivo local | Navegador de dois painéis do sistema de arquivos local |
+| Transferência de Arquivos | Arquivos WSL | Navegador de arquivos para distribuições WSL (apenas Windows) |
 | Transferência de Arquivos | Zmodem | Transferência de arquivos no terminal via comandos rz/sz |
 | Área de Trabalho Remota | RDP | Gerenciamento de área de trabalho remota de servidores Windows |
 | Área de Trabalho Remota | VNC | Controle remoto de servidores Linux |
@@ -105,7 +106,10 @@ Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas 
 | Banco de Dados | Oracle Database | Conexões ao Oracle Database por meio de um driver Go puro |
 | Banco de Dados | SQL Server | Conexões ao SQL Server por meio de um driver Go puro |
 | Banco de Dados | SQLite | Banco de dados local embarcado, conecte-se abrindo o arquivo do banco de dados |
+| Banco de Dados | ClickHouse | Banco de dados OLAP orientado a colunas sobre seu protocolo nativo |
 | Banco de Dados | rqlite | Banco de dados distribuído leve construído sobre SQLite com consenso Raft |
+| Banco de Dados | DM (Dameng) | Conexões ao DM8 por meio de um driver Go puro |
+| Banco de Dados | GBase 8s | Conexões ao GBase 8s por meio de um driver Go puro |
 | Banco de Dados | Redis | Armazenamento chave-valor em memória com navegação e edição visual de chaves |
 | Banco de Dados | MongoDB | Banco de dados de documentos com navegação em árvore, editor de consultas e edição inline |
 | Banco de Dados | Elasticsearch | Motor de busca e análise distribuído com gerenciamento de índices e documentos |
@@ -350,6 +354,22 @@ Agradecemos às seguintes pessoas por contribuírem com código e melhorias, e a
     <td align="center"><a href="https://github.com/kevin9327">@kevin9327</a></td>
     <td align="center"><a href="https://github.com/gezerui888">@gezerui888</a></td>
     <td align="center"><a href="https://github.com/eltociear">@eltociear</a></td>
+    <td align="center"><a href="https://github.com/dajiaohuang">@dajiaohuang</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/rsipka">@rsipka</a></td>
+    <td align="center"><a href="https://github.com/caibingxin666">@caibingxin666</a></td>
+    <td align="center"><a href="https://github.com/zcy85611">@zcy85611</a></td>
+    <td align="center"><a href="https://github.com/AuroraLZDF">@AuroraLZDF</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/guberm">@guberm</a></td>
+    <td align="center"><a href="https://github.com/zielony360">@zielony360</a></td>
+    <td align="center"><a href="https://github.com/AnxysUaen">@AnxysUaen</a></td>
+    <td align="center"><a href="https://github.com/it-linnan">@it-linnan</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
   </tr>
 </table>
 

@@ -12,7 +12,7 @@
         <!-- Controls row -->
         <div class="redis-toolbar">
           <el-select v-model="currentDb" size="small" style="width: 5.625rem; flex-shrink: 0" @change="onSwitchDB">
-            <el-option v-for="n in 16" :key="n-1" :label="`${n-1} (${dbSizes[n-1] ?? '?'})`" :value="n-1" />
+            <el-option v-for="n in dbCount" :key="n-1" :label="`${n-1} (${dbSizes[n-1] ?? '?'})`" :value="n-1" />
           </el-select>
           <el-input v-model="scanPattern" size="small" placeholder="*" style="flex: 1; min-width: 5.0rem" @keyup.enter="onScan" />
           <button class="btn btn-ghost btn-icon btn-sm" :title="t('redis.refresh')" @click="onScan" style="flex-shrink: 0"><RefreshCw :size="'0.875rem'" /></button>
@@ -355,6 +355,7 @@ import {
   RedisSetKeyTTL,
   RedisSwitchDB,
   RedisKeyspaceInfo,
+  RedisDBCount,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { RedisKeyInfo, FieldEntry, ScoredMember, ScanResult, KeyNode } from '../types/redis'
 
@@ -494,6 +495,9 @@ let resizeStartX = 0
 let resizeStartWidth = 0
 
 function onResizeStart(e: MouseEvent) {
+  // Block the mousedown default action so the drag cannot promote into a text
+  // selection / native drag (see AISidebar.onResizeStart for the full story).
+  e.preventDefault()
   resizeStartX = e.clientX
   resizeStartWidth = leftWidth.value
   resizing.value = true
@@ -523,7 +527,8 @@ const selectedKeyInfo = ref<RedisKeyInfo | null>(null)
 const loading = ref(false)
 const scanPattern = ref('*')
 const currentDb = ref(0)
-const dbSizes = ref<number[]>(new Array(16).fill(-1))
+const dbCount = ref(16)
+const dbSizes = ref<number[]>([])
 
 // Pagination
 const pageSize = ref(100)
@@ -611,10 +616,19 @@ async function onPageSizeChange() {
   currentPage.value = 1
   await doScan(0)
 }
+async function fetchDBCount() {
+  try {
+    const count = await RedisDBCount(props.sessionId)
+    if (count > 0) {
+      dbCount.value = count
+      dbSizes.value = new Array(count).fill(-1)
+    }
+  } catch (_) { /* keep default 16 */ }
+}
 async function fetchDBSize() {
   try {
     const info = await RedisKeyspaceInfo(props.sessionId)
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < dbCount.value; i++) {
       dbSizes.value[i] = info[i] ?? 0
     }
   } catch (_) { /* ignore */ }
@@ -661,8 +675,8 @@ async function onSave() {
   saving.value = true
   try {
     const key = selectedKey.value
-    const t = selectedKeyInfo.value?.type
-    switch (t) {
+    const keyType = selectedKeyInfo.value?.type
+    switch (keyType) {
       case 'string': await RedisSetString(props.sessionId, key, stringValue.value); break
       case 'hash': {
         const current = await RedisGetHashAll(props.sessionId, key)
@@ -806,6 +820,7 @@ watch(() => props.sessionId, async (newId) => {
   currentPage.value = 1
   nextCursor.value = 0
   hasMore.value = false
+  await fetchDBCount()
   await fetchDBSize()
   await doScan(0)
 })
@@ -819,44 +834,56 @@ watch(() => props.sessionId, async (newId) => {
   overflow: hidden;
 }
 .redis-main {
+  /* Chrome tier behind the islands: shows through their rounded corners */
+  background: var(--bg-titlebar);
+
   flex: 1;
   display: flex;
   overflow: hidden;
 }
 .redis-left {
+  background: var(--bg-base);
+
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .redis-resizer {
-  /* Hover area floats over the tree edge (negative margin) so it takes
-     no layout width when idle and never blanks the content side. */
+  /* Occupies the gutter between the two islands */
   width: 0.25rem;
-  margin-left: -0.25rem;
   position: relative;
   z-index: 1;
   cursor: col-resize;
-  background: transparent;
+  /* The resizer IS the gutter — tint it with the chrome tier */
+  background: var(--bg-titlebar);
   flex-shrink: 0;
   transition: background 0.15s ease;
 }
-.redis-resizer:hover::after {
+.redis-resizer:hover::after,
+.redis-resizer.hint::after {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 0.1875rem;
+  right: 0;
+  margin-inline: auto;
+  width: 0.25rem;
   background: var(--accent);
   box-shadow: 0 0 0.375rem var(--accent-glow);
 }
 .redis-right {
+  background: var(--bg-base);
+
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
 }
 .redis-toolbar {
   display: flex;
@@ -936,7 +963,6 @@ watch(() => props.sessionId, async (newId) => {
 .db-name {
   font-family: var(--font-ui);
   font-size: 0.8125rem;
-  font-weight: 600;
   color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;

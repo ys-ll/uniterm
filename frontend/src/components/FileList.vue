@@ -153,24 +153,35 @@
 
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible">
         <template v-if="menuType === 'file'">
-          <MenuItem @click="doEdit">{{ t('sftp.edit') }}</MenuItem>
-          <!-- No external editor / system-app association in the mobile sandbox -->
-          <MenuItem v-if="!isMobilePlatform()" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
-          <MenuItem v-if="!isMobilePlatform()" @click="doOpenWithSystem">{{ t('sftp.openWithSystem') }}</MenuItem>
-          <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-          <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-          <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          <!-- Long menus collapsed into "打开 / 新建 / 传输" submenus; the
+               clipboard group, path copies and destructive items stay
+               top-level (high frequency / keep delete visible). -->
+          <MenuSubmenu :label="t('sftp.openMenu')">
+            <MenuItem @click="doEdit">{{ t('sftp.edit') }}</MenuItem>
+            <!-- No external editor / system-app association in the mobile sandbox, none in a browser either -->
+            <MenuItem v-if="!isMobilePlatform() && !webServerMode" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
+            <MenuItem v-if="!isMobilePlatform() && !webServerMode" @click="doOpenWithSystem">{{ t('sftp.openWithSystem') }}</MenuItem>
+          </MenuSubmenu>
+          <MenuSubmenu :label="t('sftp.newMenu')">
+            <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+            <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+            <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          </MenuSubmenu>
           <MenuDivider />
           <MenuItem @click="doCopyToClipboard">{{ t('sftp.copy') }}</MenuItem>
           <MenuItem @click="doCutToClipboard">{{ t('sftp.cut') }}</MenuItem>
           <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
-          <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
-          <MenuItem v-if="props.showSendToOther !== false" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
-          <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
-          <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
+            <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+            <MenuItem v-if="showSendToOtherEntry" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
+            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          </MenuSubmenu>
+          <MenuSubmenu :label="t('sftp.copyPathMenu')">
+            <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
+            <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
+          </MenuSubmenu>
           <MenuDivider />
           <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
           <MenuItem @click="doDelete">{{ t('sftp.delete') }}</MenuItem>
@@ -179,20 +190,26 @@
           <MenuItem shortcut="F5" @click="doRefresh">{{ t('sftp.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'dir'">
-          <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-          <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-          <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.newMenu')">
+            <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+            <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+            <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          </MenuSubmenu>
           <MenuDivider />
           <MenuItem @click="doCopyToClipboard">{{ t('sftp.copy') }}</MenuItem>
           <MenuItem @click="doCutToClipboard">{{ t('sftp.cut') }}</MenuItem>
           <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
-          <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
-          <MenuItem v-if="props.showSendToOther !== false" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
-          <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
-          <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
+            <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+            <MenuItem v-if="showSendToOtherEntry" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
+            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          </MenuSubmenu>
+          <MenuSubmenu :label="t('sftp.copyPathMenu')">
+            <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
+            <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
+          </MenuSubmenu>
           <MenuDivider />
           <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
           <MenuItem @click="doDelete">{{ t('sftp.delete') }}</MenuItem>
@@ -206,11 +223,15 @@
           <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
-          <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
-          <MenuItem v-if="props.showSendToOther !== false" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
-          <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
-          <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
+            <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+            <MenuItem v-if="showSendToOtherEntry" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
+            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          </MenuSubmenu>
+          <MenuSubmenu :label="t('sftp.copyPathMenu')">
+            <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
+            <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
+          </MenuSubmenu>
           <MenuDivider />
           <MenuItem v-if="mode === 'remote'" class="disabled">{{ t('sftp.renameDisabled') }}</MenuItem>
           <MenuItem v-if="mode === 'local'" @click="doRename">{{ t('sftp.rename') }}</MenuItem>
@@ -220,9 +241,11 @@
           <MenuItem shortcut="F5" @click="doRefresh">{{ t('sftp.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'empty'">
-          <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-          <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-          <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.newMenu')">
+            <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+            <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+            <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          </MenuSubmenu>
           <MenuDivider />
           <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
@@ -244,9 +267,12 @@
         <MenuItem @click="emit('up')">{{ t('sftp.goUp') }}</MenuItem>
         <MenuDivider />
       </template>
-      <MenuItem v-if="!flatToolbar" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-      <MenuItem v-if="!flatToolbar" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-      <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+      <!-- 新建 actions live only in the submenu (same as the context menu) -->
+      <MenuSubmenu :label="t('sftp.newMenu')">
+        <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+        <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+        <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+      </MenuSubmenu>
       <MenuDivider />
       <MenuItem class="iconic" :class="{ active: showHidden }" @click="toggleShowHidden">
         <el-icon><Eye :size="'0.875rem'" /></el-icon>
@@ -269,6 +295,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { isWebServerMode } from '../services/webSftpBridge'
 import { Folder, File, Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
@@ -277,6 +304,7 @@ import PathBreadcrumb from './PathBreadcrumb.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
+import MenuSubmenu from './MenuSubmenu.vue'
 import { uiPx } from '../utils/uiScale'
 import { isMobilePlatform } from '../utils/platform'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -325,6 +353,13 @@ const props = withDefaults(defineProps<{
   showSendToOther: true,
 })
 
+// In a browser deployment the counterpart "local" pane does not exist and
+// external-editor / system-open actions would hit policy-denied methods —
+// hide those context-menu entries.
+const webServerMode = ref(false)
+isWebServerMode().then((v) => { webServerMode.value = v })
+const showSendToOtherEntry = computed(() => props.showSendToOther !== false && !webServerMode.value)
+
 const emit = defineEmits<{
   open: [item: FileItem]
   navigate: [path: string]
@@ -359,7 +394,23 @@ const { t, locale } = useI18n()
 const localStateStore = useLocalStateStore()
 
 const filterText = ref('')
-const showHidden = ref(false)
+// Clearing the name filter when the directory changes (issue #1572): a filter
+// left over from the previous folder empties the new listing. Refreshing the
+// same directory keeps the filter.
+watch(() => props.breadcrumbPath, () => { filterText.value = '' })
+// Show-hidden is a per-mode preference persisted in local_state.json: every
+// FileList of the same mode (dual-pane tab, sidebar) shares one value and it
+// survives restarts.
+const showHidden = computed({
+  get: () => props.mode === 'local'
+    ? !!localStateStore.state.sftpShowHiddenLocal
+    : !!localStateStore.state.sftpShowHiddenRemote,
+  set: (v: boolean) => {
+    void localStateStore.update(props.mode === 'local'
+      ? { sftpShowHiddenLocal: v }
+      : { sftpShowHiddenRemote: v })
+  },
+})
 const selectedItems = ref<FileItem[]>([])
 // Keep the selection pointing at live row objects: after a refresh the list is
 // rebuilt with new objects, and stale ones would carry outdated fields (e.g.
@@ -514,7 +565,9 @@ const filteredFiles = computed(() => {
   }
   const q = filterText.value.trim().toLowerCase()
   if (!q) return list
-  return list.filter(f => f.name.toLowerCase().includes(q))
+  // '..' is navigation, not an entry: keep it listed even while filtering so
+  // the way back up is always reachable.
+  return list.filter(f => f.name === '..' || f.name.toLowerCase().includes(q))
 })
 
 // --- Progressive loading ---------------------------------------------------
@@ -1134,7 +1187,7 @@ function applyBandSelection() {
   display: flex;
   align-items: center;
   gap: 0.125rem;
-  padding: 0.375rem 0.625rem;
+  padding: 0.375rem 0.375rem;
   border-bottom: 1px solid var(--border-subtle);
 }
 .filter-bar .el-input {
@@ -1194,7 +1247,7 @@ function applyBandSelection() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.375rem 0.75rem;
+  padding: 0.375rem 0.375rem;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 0.75rem;
 }
@@ -1206,7 +1259,7 @@ function applyBandSelection() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.375rem 0.75rem;
+  padding: 0.375rem 0.375rem;
   border-top: 1px solid var(--border-subtle);
   font-size: 0.75rem;
   color: var(--text-secondary);

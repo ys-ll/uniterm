@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/ys-ll/uniterm/backend/credentials"
 	"github.com/ys-ll/uniterm/backend/session"
 )
 
@@ -100,13 +102,25 @@ func (s *WebStreamService) cleanupStagingLoop() {
 			return
 		}
 		cutoff := time.Now().Add(-24 * time.Hour)
+		// The save/ subdirectory (zmodem sz receives, staged exports) is
+		// walked too: files whose browser download never completed would
+		// otherwise pile up forever, since nothing else removes them.
+		saveEntries := mustReadDir(filepath.Join(s.stagingDir, "save"))
+		type doomed struct{ path string; modTime time.Time }
+		var doomedFiles []doomed
 		for _, e := range entries {
-			info, err := e.Info()
-			if err != nil || info.IsDir() {
-				continue
+			if info, err := e.Info(); err == nil && !info.IsDir() {
+				doomedFiles = append(doomedFiles, doomed{filepath.Join(s.stagingDir, e.Name()), info.ModTime()})
 			}
-			if info.ModTime().Before(cutoff) {
-				_ = os.Remove(filepath.Join(s.stagingDir, e.Name()))
+		}
+		for _, e := range saveEntries {
+			if info, err := e.Info(); err == nil && !info.IsDir() {
+				doomedFiles = append(doomedFiles, doomed{filepath.Join(s.stagingDir, "save", e.Name()), info.ModTime()})
+			}
+		}
+		for _, d := range doomedFiles {
+			if d.modTime.Before(cutoff) {
+				_ = os.Remove(d.path)
 			}
 		}
 	}
@@ -116,6 +130,16 @@ func (s *WebStreamService) cleanupStagingLoop() {
 	for range ticker.C {
 		purge()
 	}
+}
+
+// mustReadDir lists a directory, returning nil when it does not exist (the
+// save/ dir is created lazily on first zmodem receive).
+func mustReadDir(dir string) []os.DirEntry {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	return entries
 }
 
 // registerWebStreamService mounts WebStreamService at /api/web for the
@@ -262,6 +286,8 @@ func (s *WebStreamService) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSFTPCancel(w, r)
 	case subPath == "/dialog/stage-file" && r.Method == http.MethodPost:
 		s.handleStageLocalFile(w, r)
+	case subPath == "/staged/download" && r.Method == http.MethodGet:
+		s.handleStagedDownload(w, r)
 	default:
 		http.Error(w, "Not Found", http.StatusNotFound)
 	}
@@ -725,6 +751,51 @@ func (s *WebStreamService) handleStageLocalFile(w http.ResponseWriter, r *http.R
 	})
 }
 
+// handleStagedDownload streams one file from the tenant's staging save
+// directory (where zmodem sz-receives land) to the browser, then deletes the
+// staged copy on a successful stream. On a failed/interrupted stream the file
+// is kept for retry; the 24h janitor (extended below to walk save/) is the
+// backstop for anything abandoned.
+func (s *WebStreamService) handleStagedDownload(w http.ResponseWriter, r *http.Request) {
+	name := path.Base(strings.TrimPrefix(r.URL.Query().Get("name"), "/"))
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		http.Error(w, "invalid file name", http.StatusBadRequest)
+		return
+	}
+	stagedPath := filepath.Join(s.stagingDir, "save", name)
+	// Containment check: the resolved file must stay inside staging/save.
+	cleanSave := filepath.Clean(filepath.Join(s.stagingDir, "save")) + string(os.PathSeparator)
+	if !strings.HasPrefix(filepath.Clean(stagedPath), cleanSave) {
+		http.Error(w, "invalid file name", http.StatusBadRequest)
+		return
+	}
+
+	f, err := os.Open(stagedPath)
+	if err != nil {
+		http.Error(w, "staged file not found", http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.IsDir() {
+		http.Error(w, "staged file not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", formatContentDisposition(name))
+	if fi.Size() >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+	}
+
+	if _, copyErr := io.Copy(w, f); copyErr == nil {
+		// Stream delivered in full — the browser has its copy; drop ours.
+		_ = os.Remove(stagedPath)
+	}
+}
+
 // streamWithProgress copies from src to dst in 64 KiB chunks while emitting throttled Wails progress events.
 func (s *WebStreamService) streamWithProgress(ctx context.Context, dst io.Writer, src io.Reader, meta TransferProgressPayload) bool {
 	buf := make([]byte, 64*1024)
@@ -838,6 +909,9 @@ func (s *WebStreamService) handleCredentialsStatus(w http.ResponseWriter, _ *htt
 // store must be unlocked: the gateway only offers password change from an
 // active, unlocked browser session.
 func (s *WebStreamService) handleCredentialsRekey(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorkerAdmin(w, r) {
+		return
+	}
 	var req struct {
 		OldPassword string `json:"oldPassword"`
 		NewPassword string `json:"newPassword"`
@@ -858,12 +932,35 @@ func (s *WebStreamService) handleCredentialsRekey(w http.ResponseWriter, r *http
 // password reset). The gateway invokes it as part of an admin password
 // reset: the login password and the master password are one and the same in
 // server mode, so resetting the login password destroys the data key.
-func (s *WebStreamService) handleCredentialsReset(w http.ResponseWriter, _ *http.Request) {
+func (s *WebStreamService) handleCredentialsReset(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWorkerAdmin(w, r) {
+		return
+	}
 	if err := s.unitermApp.ResetCredentials(); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// workerAdminHeader carries a per-worker secret that only the gateway sets on
+// its own internal calls. The gateway's tenant proxy deletes any client-supplied
+// copy and only injects the tenant-facing worker token, so a same-origin tenant
+// request cannot reach the permanently denied credential-admin methods.
+const workerAdminHeader = "X-Uniterm-Worker-Admin-Token"
+
+func (s *WebStreamService) requireWorkerAdmin(w http.ResponseWriter, r *http.Request) bool {
+	want := os.Getenv("UNITERM_WORKER_ADMIN_TOKEN")
+	if want == "" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "admin credential routes are disabled: UNITERM_WORKER_ADMIN_TOKEN is not set"})
+		return false
+	}
+	got := r.Header.Get(workerAdminHeader)
+	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "admin credential routes require the gateway admin token"})
+		return false
+	}
+	return true
 }
 
 func formatContentDisposition(fileName string) string {
@@ -893,4 +990,65 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+// memKeychain is the server-build keychain: an in-memory map with no disk
+// presence. The container has no D-Bus secret service, and the previous
+// file-backed implementation wrote the credential master key to a plaintext
+// JSON file — which defeated the login-password-as-master-password model
+// (anyone reading the tenant home could decrypt the stores). With the
+// in-memory keychain, master keys live only in worker process memory: a
+// respawned worker re-derives the key from the login password the gateway
+// forwards (UNITERM_MASTER_PASSWORD), or the user unlocks in the browser.
+type memKeychain struct {
+	mu      sync.Mutex
+	entries map[string]string
+}
+
+func credentialKeychain() credentials.Keychain {
+	return &memKeychain{entries: map[string]string{}}
+}
+
+func (k *memKeychain) Get(key string) (string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.entries[key], nil
+}
+
+func (k *memKeychain) Set(key, value string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.entries == nil {
+		k.entries = map[string]string{}
+	}
+	k.entries[key] = value
+	return nil
+}
+
+func (k *memKeychain) Delete(key string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.entries, key)
+	return nil
+}
+
+func (k *memKeychain) List() ([]string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	keys := make([]string, 0, len(k.entries))
+	for key := range k.entries {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys, nil
+}
+// syncKeychainFile is the sync keychain's encrypted backing file inside the
+// tenant data dir. Registered in store.SecretFiles so credential reset blanks
+// it and the setup guard counts its ciphertext like any other secret file.
+const syncKeychainFile = "sync-keychain.json"
+
+// newFileSecretStore builds the server-build replacement for the OS keychain
+// used by the sync service. Desktop builds have no counterpart (see
+// server_desktop_stub.go).
+func newFileSecretStore(dataDir string, cred *credentials.Store) secretRekeyer {
+	return credentials.NewFileSecretStore(filepath.Join(dataDir, syncKeychainFile), cred)
 }

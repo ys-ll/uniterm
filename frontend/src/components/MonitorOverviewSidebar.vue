@@ -499,6 +499,17 @@ watch(() => companionStore.activeSshPanelId, () => {
   if (companionStore.monitorVisible) ensureConnected()
 })
 
+// Rebuild the monitor session when the owning SSH panel's terminal session is
+// replaced by a reconnect (Enter retry / right-click reconnect): the monitor
+// session built against the old connection is dead by then, and nothing else
+// re-runs ensureConnected for the same panel id. No-op when it is still alive.
+watch(() => {
+  const pid = companionStore.activeSshPanelId
+  return pid ? panelStore.getPanel(pid)?.sessionId : undefined
+}, (sid, oldSid) => {
+  if (oldSid && sid && oldSid !== sid && companionStore.monitorVisible) ensureConnected()
+})
+
 onMounted(() => {
   bindListeners()
   // Re-mounting after the view was hidden (e.g. switching files<->monitor):
@@ -563,15 +574,18 @@ onUnmounted(() => {
   flex-flow: row wrap;
   align-content: flex-start;
   gap: 0.625rem;
-  padding: 0.625rem;
+  padding: 0.375rem;
   min-height: 0;
 }
 
 /* Wide sidebars tile the cards horizontally (wrapping); narrow ones fall
-   back to a single column because each card grows into the full width. */
+   back to a single column because each card grows into the full width.
+   min(13rem, 100%): the floor holds while two cards still fit, but once the
+   sidebar itself is narrower than one card the floor yields to the container
+   — a hard 13rem would overflow into a horizontal scrollbar. */
 .monitor-body > .card {
   flex: 1 1 16rem;
-  min-width: 13rem;
+  min-width: min(13rem, 100%);
   align-self: flex-start;
 }
 

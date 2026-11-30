@@ -39,6 +39,45 @@ func TestTOTPCodeRFC6238(t *testing.T) {
 	}
 }
 
+func TestCurrentTOTPCode(t *testing.T) {
+	// The code shown in the UI must be the exact code SSH would submit, and
+	// the countdown must describe the same 30-second period boundary.
+	for _, tc := range []struct {
+		seconds  int64
+		wantCode string // empty: only compare against totpCode for that instant
+	}{
+		{0, ""}, {29, ""}, {30, ""}, // period boundaries
+		{59, "287082"}, {1111111109, "081804"}, {1111111111, "050471"},
+		{1234567890, "005924"}, {2000000000, "279037"}, // RFC 6238 Appendix B
+	} {
+		now := time.Unix(tc.seconds, 0)
+		got, err := CurrentTOTPCode(testTOTPSecret, now)
+		if err != nil {
+			t.Fatalf("CurrentTOTPCode(%d): %v", tc.seconds, err)
+		}
+		direct, err := totpCode(testTOTPSecret, now)
+		if err != nil || got.Code != direct {
+			t.Fatalf("shown code %q differs from submitted code %q (%v)", got.Code, direct, err)
+		}
+		if tc.wantCode != "" && got.Code != tc.wantCode {
+			t.Fatalf("CurrentTOTPCode(%d) = %q; want %q", tc.seconds, got.Code, tc.wantCode)
+		}
+		if want := 30 - int(tc.seconds%30); got.SecondsRemaining != want || got.Period != 30 {
+			t.Fatalf("CurrentTOTPCode(%d) = %+v; want %d seconds left", tc.seconds, got, want)
+		}
+	}
+	for _, secret := range []string{"", "invalid!secret", "enc:v1:secret", "AAAA"} {
+		got, err := CurrentTOTPCode(secret, time.Now())
+		if err == nil || got.Code != "" {
+			t.Fatalf("expected an error for %q, got %+v, %v", secret, got, err)
+		}
+	}
+	// Secrets pasted from an authenticator page carry spaces and lowercase.
+	if _, err := CurrentTOTPCode("  "+strings.ToLower(testTOTPSecret)+" \n", time.Now()); err != nil {
+		t.Fatalf("normalized secret rejected: %v", err)
+	}
+}
+
 func TestTOTPChallengeMixedAndRejected(t *testing.T) {
 	config := ConnectionConfig{AuthType: "password", Password: "saved", TOTPEnabled: true, TOTPSecret: testTOTPSecret}
 	var prompts []string
@@ -64,8 +103,8 @@ func TestTOTPChallengeMixedAndRejected(t *testing.T) {
 }
 
 func TestTOTPChallengePromptSafety(t *testing.T) {
+	config := ConnectionConfig{AuthType: "password", Password: "saved", TOTPEnabled: true, TOTPSecret: testTOTPSecret}
 	for _, question := range []string{"[OTP Code]:", "Verification Code:", "One-Time Password:", "TOTP:", "Authentication code:", "Authenticator code:"} {
-		config := ConnectionConfig{AuthType: "password", Password: "saved", TOTPEnabled: true, TOTPSecret: testTOTPSecret}
 		if isSavedPasswordChallenge(config, []string{question}, []bool{false}) {
 			t.Fatalf("password would be sent to %q", question)
 		}
@@ -74,21 +113,48 @@ func TestTOTPChallengePromptSafety(t *testing.T) {
 			t.Fatalf("OTP prompt %q: %v, %v", question, answers, err)
 		}
 	}
-	config := ConnectionConfig{AuthType: "key", Password: "key-passphrase", TOTPEnabled: true, TOTPSecret: testTOTPSecret}
+	// Bastions send the OTP prompt with echo=true; the code is short-lived so
+	// echoing it is acceptable and the answer must still be filled.
+	answers, err := automaticTOTPChallenge(config, nil)("", "", []string{"[OTP Code]: "}, []bool{true})
+	if err != nil || len(answers) != 1 || len(answers[0]) != 6 {
+		t.Fatalf("echoed OTP prompt: %v, %v", answers, err)
+	}
+	config = ConnectionConfig{AuthType: "key", Password: "key-passphrase", TOTPEnabled: true, TOTPSecret: testTOTPSecret}
 	for _, tc := range []struct {
 		q string
 		e []bool
-	}{{"Password:", []bool{false}}, {"Name:", []bool{false}}, {"OTP:", []bool{true}}, {"OTP:", nil}} {
+	}{{"Password:", []bool{false}}, {"Name:", []bool{false}}, {"OTP:", nil}} {
 		if _, err := automaticTOTPChallenge(config, nil)("", "", []string{tc.q}, tc.e); err == nil {
 			t.Fatalf("unsafe challenge accepted: %q", tc.q)
 		}
 	}
 }
 
+func TestTOTPChallengeSelectionPrompt(t *testing.T) {
+	config := ConnectionConfig{AuthType: "password", Password: "saved", TOTPEnabled: true, TOTPSecret: testTOTPSecret}
+	// A multi-option MFA selection lists OTP as a menu entry and echoes; the
+	// code must go to manual input instead of being sent as the choice.
+	for _, question := range []string{
+		"1. OTP\n2. SMS\nOption> ",
+		"Please select MFA method: ",
+		"Send code via sms or email: ",
+		"请选择MFA验证方式: ",
+	} {
+		answers, err := automaticTOTPChallenge(config, nil)("", "", []string{question}, []bool{true})
+		if err == nil {
+			t.Fatalf("selection prompt auto-answered: %q", question)
+		}
+		if answers != nil {
+			t.Fatalf("selection prompt %q: answers = %v", question, answers)
+		}
+	}
+}
+
 func TestTOTPSSHAuthentication(t *testing.T) {
 	server := &ssh.ServerConfig{KeyboardInteractiveCallback: func(conn ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
-		// Both fields in one challenge models PAM password + OTP authentication.
-		answers, err := challenge(conn.User(), "", []string{"Password:", "[OTP Code]:"}, []bool{false, false})
+		// Both fields in one challenge models PAM password + OTP
+		// authentication, with the OTP field echoed the way bastions do it.
+		answers, err := challenge(conn.User(), "", []string{"Password:", "[OTP Code]:"}, []bool{false, true})
 		if err != nil {
 			return nil, err
 		}

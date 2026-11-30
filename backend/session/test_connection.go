@@ -20,16 +20,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FZambia/sentinel"
+	"github.com/gomodule/redigo/redis"
 	"github.com/jlaffaye/ftp"
 	"github.com/pkg/sftp"
-	"github.com/redis/go-redis/v9"
 	"github.com/rhnvrm/simples3"
 	"github.com/studio-b12/gowebdav"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/cloudsoda/go-smb2"
 	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"github.com/ys-ll/uniterm/backend/database"
 )
@@ -62,6 +61,9 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 		return probeMongo(config)
 	case "elasticsearch":
 		return probeElasticsearch(config)
+	case "opensearch":
+		// OpenSearch shares the Elasticsearch REST API surface.
+		return probeElasticsearch(config)
 	case "database":
 		// redis/mongodb/elasticsearch are stored as type "database" with a
 		// dbType discriminator (mirroring the SQL family). Route them to their
@@ -75,6 +77,17 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 			return probeElasticsearch(config)
 		}
 		return probeDatabase(config)
+	case "rdp":
+		return probeRDP(config)
+	case "vnc":
+		return probeVNC(config)
+	case "spice":
+		return probeSPICE(config)
+	case "x11-desktop":
+		// X11 desktop rides SSH + X11 forwarding: the SSH probe validates the
+		// port and credentials, then the remote desktop command and local X
+		// server checks complete the path the session will take.
+		return probeX11Desktop(config)
 	default:
 		return "", fmt.Errorf("connection type %q does not support connection testing", config.Type)
 	}
@@ -83,32 +96,7 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 func probeSSH(config ConnectionConfig) (string, error) {
 	// Non-interactive: keyboard-interactive challenges are rejected so a test
 	// can never block waiting for typed input in a modal dialog.
-	kb := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-		return nil, fmt.Errorf("interactive auth not allowed during connection test")
-	}
-	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
-		return func() (*ssh.ClientConfig, func(), error) {
-			authMethods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
-			if err != nil {
-				return nil, nil, err
-			}
-			return &ssh.ClientConfig{User: config.User, Auth: authMethods, Timeout: 15 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()}, cleanup, nil
-		}
-	}
-	// Honor a materialized proxy (set by App.materializeProxy) on the first hop,
-	// mirroring the terminal session's dial path.
-	var keyboardConfig sshClientConfigFactory
-	if config.AuthType != "kerberos" {
-		keyboardConfig = newConfig(kb)
-	}
-	sets, err := resolveSSHDialAlgorithms(config.SSHAlgorithms)
-	if err != nil {
-		return "", err
-	}
-	client, err := dialSSHWithAuthRetry(addr, sets, newConfig(nil), keyboardConfig, func() (net.Conn, error) {
-		return dialFirstHop(addr, config.Proxy)
-	})
+	client, err := dialSSHProbe(config)
 	if err != nil {
 		return "", fmt.Errorf("ssh: %w", err)
 	}
@@ -120,30 +108,7 @@ func probeSSH(config ConnectionConfig) (string, error) {
 // handshake, so a failed test reports hosts where the subsystem is disabled
 // (those hosts should use an SCP connection instead).
 func probeSFTP(config ConnectionConfig) (string, error) {
-	kb := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-		return nil, fmt.Errorf("interactive auth not allowed during connection test")
-	}
-	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
-		return func() (*ssh.ClientConfig, func(), error) {
-			authMethods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
-			if err != nil {
-				return nil, nil, err
-			}
-			return &ssh.ClientConfig{User: config.User, Auth: authMethods, Timeout: 15 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()}, cleanup, nil
-		}
-	}
-	var keyboardConfig sshClientConfigFactory
-	if config.AuthType != "kerberos" {
-		keyboardConfig = newConfig(kb)
-	}
-	sets, err := resolveSSHDialAlgorithms(config.SSHAlgorithms)
-	if err != nil {
-		return "", err
-	}
-	client, err := dialSSHWithAuthRetry(addr, sets, newConfig(nil), keyboardConfig, func() (net.Conn, error) {
-		return dialFirstHop(addr, config.Proxy)
-	})
+	client, err := dialSSHProbe(config)
 	if err != nil {
 		return "", fmt.Errorf("sftp: %w", err)
 	}
@@ -159,30 +124,7 @@ func probeSFTP(config ConnectionConfig) (string, error) {
 // probeSCP verifies SSH connectivity AND that the exec channel (which the SCP
 // transfer engine drives) is usable — a plain shell command round-trip.
 func probeSCP(config ConnectionConfig) (string, error) {
-	kb := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-		return nil, fmt.Errorf("interactive auth not allowed during connection test")
-	}
-	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
-		return func() (*ssh.ClientConfig, func(), error) {
-			authMethods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
-			if err != nil {
-				return nil, nil, err
-			}
-			return &ssh.ClientConfig{User: config.User, Auth: authMethods, Timeout: 15 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()}, cleanup, nil
-		}
-	}
-	var keyboardConfig sshClientConfigFactory
-	if config.AuthType != "kerberos" {
-		keyboardConfig = newConfig(kb)
-	}
-	sets, err := resolveSSHDialAlgorithms(config.SSHAlgorithms)
-	if err != nil {
-		return "", err
-	}
-	client, err := dialSSHWithAuthRetry(addr, sets, newConfig(nil), keyboardConfig, func() (net.Conn, error) {
-		return dialFirstHop(addr, config.Proxy)
-	})
+	client, err := dialSSHProbe(config)
 	if err != nil {
 		return "", fmt.Errorf("scp: %w", err)
 	}
@@ -213,7 +155,7 @@ func probeTelnet(config ConnectionConfig) (string, error) {
 // probeTCP checks that a plain TCP socket to host:port can be established.
 func probeTCP(config ConnectionConfig) (string, error) {
 	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	conn, err := net.DialTimeout("tcp", addr, 15*time.Second)
+	conn, err := dialFirstHop(addr, config.Proxy)
 	if err != nil {
 		return "", fmt.Errorf("tcp: %w", err)
 	}
@@ -232,18 +174,25 @@ func probeFTP(config ConnectionConfig) (string, error) {
 	}
 	tlsConfig := &tls.Config{InsecureSkipVerify: config.FtpSkipVerify}
 
+	dialOpts := []ftp.DialOption{ftp.DialWithTimeout(30 * time.Second)}
+	if config.Proxy != nil {
+		dialOpts = append(dialOpts, ftp.DialWithDialFunc(func(network, address string) (net.Conn, error) {
+			return dialFirstHop(address, config.Proxy)
+		}))
+	}
+
 	var conn *ftp.ServerConn
 	var err error
 	switch encryption {
 	case "required":
-		conn, err = ftp.Dial(addr, ftp.DialWithTimeout(30*time.Second), ftp.DialWithExplicitTLS(tlsConfig))
+		conn, err = ftp.Dial(addr, append(dialOpts, ftp.DialWithExplicitTLS(tlsConfig))...)
 	case "auto":
-		conn, err = ftp.Dial(addr, ftp.DialWithTimeout(30*time.Second), ftp.DialWithExplicitTLS(tlsConfig))
+		conn, err = ftp.Dial(addr, append(dialOpts, ftp.DialWithExplicitTLS(tlsConfig))...)
 		if err != nil {
-			conn, err = ftp.Dial(addr, ftp.DialWithTimeout(30*time.Second))
+			conn, err = ftp.Dial(addr, dialOpts...)
 		}
 	default:
-		conn, err = ftp.Dial(addr, ftp.DialWithTimeout(30*time.Second))
+		conn, err = ftp.Dial(addr, dialOpts...)
 	}
 	if err != nil {
 		return "", fmt.Errorf("ftp: %w", err)
@@ -261,6 +210,9 @@ func probeS3(config ConnectionConfig) (string, error) {
 	if config.S3URLStyle != "path" {
 		c.SetVirtualHostedStyle(true)
 	}
+	if config.Proxy != nil {
+		c.SetClient(&http.Client{Transport: &http.Transport{Proxy: ProxyHTTPTransportProxy(config.Proxy)}})
+	}
 	// ListBuckets is the lightest probe that validates endpoint reachability AND
 	// access-key validity.
 	if _, err := c.ListBuckets(simples3.ListBucketsInput{}); err != nil {
@@ -272,6 +224,9 @@ func probeS3(config ConnectionConfig) (string, error) {
 func probeWebDAV(config ConnectionConfig) (string, error) {
 	url := strings.TrimSuffix(config.Host, "/")
 	client := gowebdav.NewClient(url, config.User, config.Password)
+	if config.Proxy != nil {
+		client.SetTransport(&http.Transport{Proxy: ProxyHTTPTransportProxy(config.Proxy)})
+	}
 	if err := client.Connect(); err != nil {
 		return "", fmt.Errorf("webdav: %w", err)
 	}
@@ -284,7 +239,7 @@ func probeSMB(config ConnectionConfig) (string, error) {
 		port = 445
 	}
 	addr := net.JoinHostPort(config.Host, strconv.Itoa(port))
-	conn, err := net.DialTimeout("tcp", addr, 15*time.Second)
+	conn, err := dialFirstHop(addr, config.Proxy)
 	if err != nil {
 		return "", fmt.Errorf("smb dial: %w", err)
 	}
@@ -308,7 +263,8 @@ func probeSMB(config ConnectionConfig) (string, error) {
 }
 
 func probeRedis(config ConnectionConfig) (string, error) {
-	var client *redis.Client
+	var conn redis.Conn
+	var err error
 	if config.RedisMode == "sentinel" {
 		var addrs []string
 		for _, a := range strings.Split(config.RedisSentinels, ",") {
@@ -322,28 +278,48 @@ func probeRedis(config ConnectionConfig) (string, error) {
 		if config.RedisMasterName == "" {
 			return "", fmt.Errorf("redis sentinel: master name required")
 		}
-		client = redis.NewFailoverClient(&redis.FailoverOptions{
-			MasterName:       config.RedisMasterName,
-			SentinelAddrs:    addrs,
-			SentinelUsername: config.SentinelUser,
-			SentinelPassword: config.SentinelPassword,
-			Username:         config.User,
-			Password:         config.Password,
-			DB:               0,
-		})
+		sntnl := &sentinel.Sentinel{
+			Addrs:      addrs,
+			MasterName: config.RedisMasterName,
+			Dial: func(addr string) (redis.Conn, error) {
+				opts := []redis.DialOption{
+					redis.DialConnectTimeout(10 * time.Second),
+					redis.DialReadTimeout(5 * time.Second),
+					redis.DialWriteTimeout(5 * time.Second),
+				}
+				if config.SentinelUser != "" {
+					opts = append(opts, redis.DialUsername(config.SentinelUser))
+				}
+				if config.SentinelPassword != "" {
+					opts = append(opts, redis.DialPassword(config.SentinelPassword))
+				}
+				if config.Proxy != nil {
+					proxyDial := ProxyDialFunc(config.Proxy)
+					opts = append(opts, redis.DialNetDial(func(network, a string) (net.Conn, error) {
+						return proxyDial(context.Background(), network, a)
+					}))
+				}
+				return redis.Dial("tcp", addr, opts...)
+			},
+		}
+		var masterAddr string
+		masterAddr, err = sntnl.MasterAddr()
+		if err != nil {
+			return "", fmt.Errorf("redis sentinel: resolve master: %w", err)
+		}
+		conn, err = redis.Dial("tcp", masterAddr, redigoDialOptions(config.User, config.Password, config.Proxy)...)
 	} else {
-		client = redis.NewClient(&redis.Options{
-			Addr:     fmt.Sprintf("%s:%d", config.Host, config.Port),
-			Username: config.User,
-			Password: config.Password,
-			DB:       0,
-		})
+		addr := fmt.Sprintf("%s:%d", config.Host, config.Port)
+		// Standalone dials honor the proxy; sentinel dial options are wired
+		// into the sentinel Dial above.
+		conn, err = redis.Dial("tcp", addr, redigoDialOptions(config.User, config.Password, config.Proxy)...)
 	}
-	defer client.Close()
+	if err != nil {
+		return "", fmt.Errorf("redis dial: %w", err)
+	}
+	defer conn.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := client.Ping(ctx).Result(); err != nil {
+	if _, err := redis.DoWithTimeout(conn, 10*time.Second, "PING"); err != nil {
 		return "", fmt.Errorf("redis ping: %w", err)
 	}
 	return fmt.Sprintf("redis: connected to %s", probeRedisAddr(config)), nil
@@ -363,7 +339,7 @@ func probeMongo(config ConnectionConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(uri))
+	client, err := mongo.Connect(ctx, mongoOptionsWithProxy(config, uri))
 	if err != nil {
 		return "", fmt.Errorf("mongodb connect: %w", err)
 	}
@@ -402,6 +378,10 @@ func probeElasticsearch(config ConnectionConfig) (string, error) {
 		}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
 	}
+	// An explicit proxy takes precedence over the environment fallback.
+	if config.Proxy != nil {
+		transport.Proxy = ProxyHTTPTransportProxy(config.Proxy)
+	}
 	if config.EsUseSSL {
 		transport.TLSClientConfig = &tls.Config{
 			InsecureSkipVerify: config.EsSkipVerify, //nolint:gosec // intentional user opt-in
@@ -437,7 +417,7 @@ func probeDatabase(config ConnectionConfig) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	db, err := database.NewDB(config.DBType, dsn)
+	db, err := database.NewDBWithDial(config.DBType, dsn, dbProxyDial(config))
 	if err != nil {
 		return "", err
 	}

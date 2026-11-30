@@ -249,6 +249,9 @@ let topResizeStartHeight = 0
 let topResizing = false
 
 function onTopResizeStart(e: MouseEvent) {
+  // Block the mousedown default action so the drag cannot promote into a text
+  // selection / native drag (see AISidebar.onResizeStart for the full story).
+  e.preventDefault()
   topResizeStartY = e.clientY
   topResizeStartHeight = topHeight.value
   topResizing = true
@@ -659,13 +662,15 @@ watch(() => [props.dbName, props.collectionName], () => {
   background: transparent;
   flex-shrink: 0;
 }
-.editor-resizer:hover::after {
+.editor-resizer:hover::after,
+.editor-resizer.hint::after {
   content: '';
   position: absolute;
   top: 0;
+  bottom: 0;
   left: 0;
   right: 0;
-  height: 0.1875rem;
+
   background: var(--accent);
   box-shadow: 0 0 0.375rem var(--accent-glow);
 }

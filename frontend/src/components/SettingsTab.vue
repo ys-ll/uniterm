@@ -78,8 +78,8 @@
             </div>
           </div>
 
-          <!-- No OS window title bar on mobile -->
-          <div v-if="!isMobile" class="setting-card">
+          <!-- No OS window title bar on mobile; a browser has no OS window either -->
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.systemTitleBar') }}</div>
               <div class="setting-desc">{{ t('settings.systemTitleBarDesc') }}</div>
@@ -195,46 +195,6 @@
             </div>
           </div>
 
-          <!-- Touch has no hover: 'rightclick' style would leave host rows
-               with no visible menu affordance (long-press still works) -->
-          <div v-if="!isMobile" class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.hostListMenuStyle') }}</div>
-              <div class="setting-desc">{{ t('settings.hostListMenuStyleDesc') }}</div>
-            </div>
-            <div class="setting-control">
-              <el-select v-model="settingsStore.settings.hostListMenuStyle" @change="settingsStore.save()">
-                <el-option :label="t('settings.hostListMenuStyleButton')" value="button" />
-                <el-option :label="t('settings.hostListMenuStyleRightClick')" value="rightclick" />
-              </el-select>
-            </div>
-          </div>
-
-          <div class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.sidebarTabs') }}</div>
-              <div class="setting-desc">{{ t('settings.sidebarTabsDesc') }}</div>
-            </div>
-            <div class="setting-control">
-              <el-select
-                v-model="visibleSidebarTabs"
-                multiple
-                collapse-tags
-                :collapse-tags-limit="3"
-                @change="onSidebarTabsChange"
-              >
-                <!-- "connections" is fixed and never rendered as an option;
-                     the computed keeps it force-selected. -->
-                <el-option
-                  v-for="tab in SIDEBAR_TAB_ORDER.filter(tab => tab.key !== 'connections')"
-                  :key="tab.key"
-                  :label="t(tab.labelKey)"
-                  :value="tab.key"
-                />
-              </el-select>
-            </div>
-          </div>
-
           <!-- Tab bar "+" default action (issue #1043): start page or local
                terminal. Also applies to the new-tab keyboard shortcut. -->
           <div class="setting-card">
@@ -263,8 +223,8 @@
             </div>
           </div>
 
-          <!-- Mobile apps don't "quit" (back button = background) -->
-          <div v-if="!isMobile" class="setting-card">
+          <!-- Mobile apps don't "quit" (back button = background); a browser has no app window either -->
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.closeAppPrompt') }}</div>
             </div>
@@ -273,14 +233,26 @@
             </div>
           </div>
 
-          <!-- System tray icon (macOS menu bar); no tray on mobile -->
-          <div v-if="!isMobile" class="setting-card">
+          <!-- System tray icon (macOS menu bar); no tray on mobile or in a browser -->
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.showTrayIcon') }}</div>
               <div class="setting-desc">{{ t('settings.showTrayIconDesc') }}</div>
             </div>
             <div class="setting-control">
               <el-switch v-model="settingsStore.settings.showTrayIcon" @change="settingsStore.save()" />
+            </div>
+          </div>
+
+          <!-- Minimize-to-tray: the minimize button hides the window to the
+               tray (issue #1556); no tray on mobile or in a browser -->
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.minimizeToTray') }}</div>
+              <div class="setting-desc">{{ t('settings.minimizeToTrayDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch v-model="settingsStore.settings.minimizeToTray" @change="settingsStore.save()" />
             </div>
           </div>
 
@@ -295,8 +267,8 @@
             </div>
           </div>
 
-          <!-- No local CLI editors on mobile -->
-          <div v-if="!isMobile" class="setting-card">
+          <!-- No local CLI editors on mobile; a browser has no local editors either -->
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.externalEditor') }}</div>
               <div class="setting-desc">{{ t('settings.externalEditorDesc') }}</div>
@@ -639,6 +611,32 @@
             </div>
           </div>
 
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.multilinePaste') }}</div>
+              <div class="setting-desc">{{ t('settings.multilinePasteDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-select v-model="settingsStore.settings.terminal.multilinePaste" @change="settingsStore.save()">
+                <el-option :label="t('settings.multilinePasteConfirm')" value="confirm" />
+                <el-option :label="t('settings.multilinePasteDirect')" value="direct" />
+              </el-select>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.commandSendMode') }}</div>
+              <div class="setting-desc">{{ t('settings.commandSendModeDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-select v-model="settingsStore.settings.terminal.commandSendMode" @change="settingsStore.save()">
+                <el-option :label="t('settings.commandSendModeLines')" value="lines" />
+                <el-option :label="t('settings.commandSendModeBracketed')" value="bracketed" />
+              </el-select>
+            </div>
+          </div>
+
           <div v-if="!isMobile" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.ctrlWheelZoom') }}</div>
@@ -692,6 +690,18 @@
               <el-switch :model-value="settingsStore.settings.terminal.inlineHint ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.inlineHint = v; settingsStore.save() }" />
             </div>
           </div>
+
+          <!-- What the shell's `clear` does: preserve history by scrolling
+               into the scrollback, or a standard screen wipe (issue #1551) -->
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.clearToScrollback') }}</div>
+              <div class="setting-desc">{{ t('settings.clearToScrollbackDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.clearToScrollback ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.clearToScrollback = v; settingsStore.save() }" />
+            </div>
+          </div>
         </div>
 
         <h2 class="section-title">{{ t('settings.session') }}</h2>
@@ -714,7 +724,7 @@
             </div>
           </div>
 
-          <div v-if="!isMobile" class="setting-card">
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.gitBashPath') }}</div>
               <div class="setting-desc">{{ t('settings.gitBashPathDesc') }}</div>
@@ -746,8 +756,25 @@
             </div>
           </div>
 
+          <div v-if="!webServerMode" class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.zmodemIdleTimeoutSec') }}</div>
+              <div class="setting-desc">{{ t('settings.zmodemIdleTimeoutSecDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input-number
+                v-model="settingsStore.settings.terminal.zmodemIdleTimeoutSec"
+                :min="5"
+                :max="600"
+                :step="5"
+                controls-position="right"
+                @change="settingsStore.save()"
+              />
+            </div>
+          </div>
+
           <!-- Local dirs are not user-selectable under mobile scoped storage -->
-          <div v-if="!isMobile" class="setting-card">
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.zmodemDownloadDir') }}</div>
               <div class="setting-desc">{{ t('settings.zmodemDownloadDirDesc') }}</div>
@@ -761,7 +788,7 @@
                 clearable
               >
                 <template #append>
-                  <el-tooltip :content="t('settings.browse')" placement="top">
+                  <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickZmodemDownloadDir">
                       <el-icon><FolderOpen :size="'1rem'" /></el-icon>
                     </el-button>
@@ -771,7 +798,20 @@
             </div>
           </div>
 
-          <div v-if="!isMobile" class="setting-card">
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.sessionLogAutoStart') }}</div>
+              <div class="setting-desc">{{ t('settings.sessionLogAutoStartDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch
+                v-model="settingsStore.settings.terminal.sessionLogAutoStart"
+                @change="settingsStore.save()"
+              />
+            </div>
+          </div>
+
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.sessionLogDir') }}</div>
               <div class="setting-desc">{{ t('settings.sessionLogDirDesc', { path: defaultLogDir }) }}</div>
@@ -785,7 +825,7 @@
                 clearable
               >
                 <template #append>
-                  <el-tooltip :content="t('settings.browse')" placement="top">
+                  <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickLogDir">
                       <el-icon><FolderOpen :size="'1rem'" /></el-icon>
                     </el-button>
@@ -797,7 +837,7 @@
 
           <!-- Session logs go to the app-private dir on mobile; the filename
                pattern is not user-serviceable there -->
-          <div v-if="!isMobile" class="setting-card">
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.sessionLogFilename') }}</div>
               <div class="setting-desc">{{ t('settings.sessionLogFilenameDesc') }}</div>
@@ -805,7 +845,7 @@
             <div class="setting-control">
               <el-input
                 v-model="settingsStore.settings.terminal.sessionLogFilename"
-                placeholder="%S_%H_%M%D_%h%m.log"
+                placeholder="%S_%H_%Y%M%D_%h%m.log"
                 @change="settingsStore.save()"
                 clearable
               />
@@ -1195,7 +1235,8 @@
           </table>
         </template>
 
-        <!-- 系统全局热键（托盘等，系统级生效） -->
+        <!-- 系统全局热键（托盘等，系统级生效） — desktop-only, hidden on web -->
+        <template v-if="!webServerMode">
         <h2 class="section-title">{{ t('shortcut.globalHotkeys') }}</h2>
         <table class="kb-table">
           <thead>
@@ -1240,6 +1281,7 @@
             </tr>
           </tbody>
         </table>
+        </template>
       </div>
 
       <!-- AI助理设置 -->
@@ -1293,6 +1335,36 @@
                 controls-position="right"
                 @change="settingsStore.save()"
               />
+            </div>
+          </div>
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.userMessageStyle') }}</div>
+              <div class="setting-desc">{{ t('settings.userMessageStyleDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-radio-group
+                v-model="settingsStore.settings.ai.userMessageStyle"
+                @change="settingsStore.save()"
+              >
+                <el-radio-button value="plain">{{ t('settings.userMessageStylePlain') }}</el-radio-button>
+                <el-radio-button value="bubble">{{ t('settings.userMessageStyleBubble') }}</el-radio-button>
+              </el-radio-group>
+            </div>
+          </div>
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.sendKey') }}</div>
+              <div class="setting-desc">{{ t('settings.sendKeyDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-radio-group
+                v-model="settingsStore.settings.ai.sendKey"
+                @change="settingsStore.save()"
+              >
+                <el-radio-button value="enter">{{ t('settings.sendKeyEnter') }}</el-radio-button>
+                <el-radio-button value="ctrl-enter">{{ t('settings.sendKeyCtrlEnter') }}</el-radio-button>
+              </el-radio-group>
             </div>
           </div>
 
@@ -1394,6 +1466,17 @@
                   </div>
                 </el-option>
               </el-select>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.mcpMaxConcurrentCommands') }}</div>
+              <div class="setting-desc">{{ t('settings.mcpMaxConcurrentCommandsDesc') }}</div>
+              <div v-if="(mcp.maxConcurrentCommands || 8) > 8" class="setting-desc mcp-concurrency-warning" role="status">{{ t('settings.mcpMaxConcurrentCommandsWarning') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input-number v-model="mcp.maxConcurrentCommands" :disabled="mcpSaving" :min="1" :max="64" :precision="0" :value-on-clear="8" controls-position="right" @change="saveMcp()" />
             </div>
           </div>
 
@@ -1761,12 +1844,12 @@ const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
 import { FetchModels, ChatCompletion, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
-import { useSyncStore, SYNC_FILE_ITEMS } from '../stores/syncStore'
+import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { useI18n, locale } from '../i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS, SIDEBAR_TAB_ORDER, SIDEBAR_TAB_DEFAULTS } from '../types/settings'
+import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS } from '../types/settings'
 import { formatFontFamily, normalizeFontFamilyValue } from '../utils/formatFontFamily'
 import { backendErrorText } from '../utils/backendError'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
@@ -1794,6 +1877,7 @@ import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import TunnelEditDialog from './TunnelEditDialog.vue'
 import { useCredentialStore } from '../stores/credentialStore'
+import { useFeaturesStore } from '../stores/featuresStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useProxyStore } from '../stores/proxyStore'
 import { useTunnelStore } from '../stores/tunnelStore'
@@ -1829,6 +1913,7 @@ const detectedEditors = ref<{ label: string; value: string }[]>([])
 
 // ── Config management (data dir + encryption mode) ──
 const credStore = useCredentialStore()
+const features = useFeaturesStore()
 const dataDirVisible = ref(false)
 const showSetupMaster = ref(false)
 const showVerifyMaster = ref(false)
@@ -1978,9 +2063,9 @@ async function handleAutoSyncToggle() {
   }
 }
 
-// nil scope = legacy default: settings.json unchecked, everything else checked.
-const LEGACY_SCOPE = SYNC_FILE_ITEMS.filter(i => i.file !== 'settings.json').map(i => i.file)
-
+// nil scope = legacy default: the always-on set only, opt-in entries
+// (settings/skills/commands/mcp_clients) unchecked — shared with the store
+// so the picker can never disagree with syncStore's mirror of the backend.
 const syncScopeModel = computed<string[]>({
   get: () => syncStore.config.syncScope ?? LEGACY_SCOPE,
   set: (v) => { syncStore.config.syncScope = v },
@@ -2125,6 +2210,7 @@ const mcpSetupVisible = ref(false)
 watch(() => localStateStore.state.mcp, (v) => {
   if (v) {
     Object.assign(mcp, DEFAULT_MCP_SETTINGS, v)
+    mcp.maxConcurrentCommands = normalizeMcpConcurrency(v.maxConcurrentCommands)
     mcpPort.value = v.port || 61207
   }
 }, { immediate: true })
@@ -2134,7 +2220,13 @@ async function refreshMcpState() {
   try { mcpTokens.value = (await ListMCPTokens()) || [] } catch { mcpTokens.value = [] }
 }
 
+function normalizeMcpConcurrency(value: number | undefined): number {
+  if (!Number.isFinite(value) || !value || value < 1) return 8
+  return Math.min(64, Math.floor(value))
+}
+
 async function saveMcp() {
+  mcp.maxConcurrentCommands = normalizeMcpConcurrency(mcp.maxConcurrentCommands)
   mcpSaving.value = true
   try {
     await localStateStore.update({
@@ -2144,6 +2236,7 @@ async function saveMcp() {
         port: mcpPort.value,
         policy: mcp.policy,
         execMode: mcp.execMode || 'background',
+        maxConcurrentCommands: mcp.maxConcurrentCommands,
       },
     })
     await refreshMcpState()
@@ -2449,6 +2542,12 @@ const defaultLogDir = ref('')
 const defaultWordSeparator = '\\ :;~`!@#$%^&*()=+|[]{}\'",<>?'
 
 async function pickLogDir() {
+  // Web server mode cannot return a server-side directory from the browser;
+  // the path field stays editable but the native picker is hidden.
+  if (webServerMode.value) {
+    msg.info(t('web.dirPickerUnavailable'))
+    return
+  }
   try {
     const chosen = await OpenDirectoryDialog()
     if (chosen) {
@@ -2461,6 +2560,10 @@ async function pickLogDir() {
 }
 
 async function pickZmodemDownloadDir() {
+  if (webServerMode.value) {
+    msg.info(t('web.dirPickerUnavailable'))
+    return
+  }
   try {
     const chosen = await OpenDirectoryDialog()
     if (chosen) {
@@ -2473,7 +2576,7 @@ async function pickZmodemDownloadDir() {
 }
 
 watch(() => settingsStore.openCategory, (cat) => {
-  if (cat && (cat === 'basic' || cat === 'terminal' || cat === 'ai' || cat === 'sync' || cat === 'about' || (cat === 'keyboard' && !isMobile) || cat === 'identities' || cat === 'proxies' || cat === 'tunnels')) {
+  if (cat && (cat === 'basic' || cat === 'terminal' || cat === 'ai' || cat === 'sync' || cat === 'about' || (cat === 'keyboard' && !isMobile) || cat === 'identities' || cat === 'proxies' || (cat === 'tunnels' && !webServerMode.value))) {
     settingsStore.activeCategory = cat
     settingsStore.openCategory = null
   }
@@ -2493,7 +2596,10 @@ const rebindingTrayHotkey = ref(false)
 // a sub-heading so the long list stays scannable. The two digit-modifier
 // rows are hardcoded in the 'tabs' section (custom edit/clear controls).
 // Every ShortcutAction must appear exactly once.
-const shortcutCategories: { key: string; label: string; actions: ShortcutAction[] }[] = [
+// Computed (not a plain const): the web-mode filter for toggleTunnels must
+// re-evaluate once isWebServerMode() resolves — at setup time it is still
+// false even in a browser.
+const shortcutCategories = computed<{ key: string; label: string; actions: ShortcutAction[] }[]>(() => [
   {
     key: 'tabs',
     label: 'shortcut.catTabs',
@@ -2502,14 +2608,14 @@ const shortcutCategories: { key: string; label: string; actions: ShortcutAction[
   {
     key: 'sidebar',
     label: 'shortcut.catSidebar',
-    actions: ['toggleSidebar', 'openQuickCommands', 'focusAI', 'toggleFilePanel', 'toggleMonitor', 'openSettings'],
+    actions: ['toggleSidebar', 'openQuickCommands', 'toggleNotes', 'focusAI', 'toggleFilePanel', 'toggleMonitor', ...(!webServerMode.value ? ['toggleTunnels'] : []), 'toggleHistory', 'togglePersonalization', 'toggleCommandSend', 'openSettings'],
   },
   {
     key: 'terminal',
     label: 'shortcut.catTerminal',
-    actions: ['focusTerminal', 'copy', 'paste', 'terminalSearch', 'zoomFontIn', 'zoomFontOut', 'toggleLineNumbers', 'toggleTimestamps'],
+    actions: ['focusTerminal', 'copy', 'paste', 'terminalSearch', 'zoomFontIn', 'zoomFontOut', 'toggleLineNumbers', 'toggleTimestamps', 'resetOutput', 'clearScrollback'],
   },
-]
+])
 
 function bindingDisplay(action: ShortcutAction): string {
   const b = settingsStore.settings.keyboard[action]
@@ -2874,14 +2980,17 @@ const categories = computed(() => {
     { key: 'skills', label: t('settings.skills'), icon: Wrench, group: 'ai' },
     { key: 'commands', label: t('settings.commands'), icon: SquareSlash, group: 'ai' },
     // MCP features have no mobile backend — hidden from the category list there.
-    ...(!isMobile ? [{ key: 'mcp-client', label: t('settings.mcpClient'), icon: Plug, group: 'ai' }] : []),
-    // MCP server exposure is hidden in headless server deployments: the
-    // endpoint binds a worker's loopback port and is unreachable from outside
-    // the container.
-    ...(!isMobile && !webServerMode.value ? [{ key: 'mcp', label: t('settings.mcp'), icon: Server, group: 'ai' }] : []),
+    // Both MCP surfaces are policy-gated feature groups: a default-deny web
+    // deployment hides them until the operator enables the group.
+    ...(!isMobile && features.enabled('mcpClientProcess') ? [{ key: 'mcp-client', label: t('settings.mcpClient'), icon: Plug, group: 'ai' }] : []),
+    // MCP server exposure binds a worker's loopback port and is unreachable
+    // from outside the container — pointless in a web deployment even when
+    // the operator enables the group, so keep the server-mode hide as well.
+    ...(!isMobile && features.enabled('mcpServer') && !webServerMode.value ? [{ key: 'mcp', label: t('settings.mcp'), icon: Server, group: 'ai' }] : []),
     { key: 'identities', label: t('settings.identities'), icon: Key, group: 'net' },
     { key: 'proxies', label: t('settings.proxies'), icon: Network, group: 'net' },
-    { key: 'tunnels', label: t('settings.tunnels'), icon: ArrowRightLeft, group: 'net' },
+    // Tunnels bind their forward ports on the worker host — desktop-only.
+    ...(!webServerMode.value ? [{ key: 'tunnels', label: t('settings.tunnels'), icon: ArrowRightLeft, group: 'net' }] : []),
     // Local data (data dir / encryption / master password) and cloud sync both
     // manage where configuration lives, so they share a group. The local-data
     // tab is desktop-only: on mobile the data dir is OS-managed and keychain
@@ -2972,24 +3081,8 @@ const tunnelStore = useTunnelStore()
 const tunnelDialogVisible = ref(false)
 const editingTunnelId = ref<string | undefined>(undefined)
 
-// ── Sidebar tab visibility ──
-// Writable computed over AppSettings.sidebarTabs. "connections" never appears
-// in the select (no option, no tag) — it is forced on at the data level.
-const visibleSidebarTabs = computed<string[]>({
-  get: () => SIDEBAR_TAB_ORDER
-    .map(tab => tab.key)
-    .filter(key => key !== 'connections')
-    .filter(key => settingsStore.settings.sidebarTabs?.[key] ?? SIDEBAR_TAB_DEFAULTS[key] ?? true),
-  set: (keys: string[]) => {
-    const tabs = settingsStore.settings.sidebarTabs
-    for (const tab of SIDEBAR_TAB_ORDER) {
-      tabs[tab.key] = tab.key === 'connections' || keys.includes(tab.key)
-    }
-  },
-})
-function onSidebarTabsChange() {
-  settingsStore.save()
-}
+// Sidebar tab visibility is configured from the tab-strip right-click menu
+// (PanelStripMenu) — no settings-page card for it anymore.
 function openTunnelDialog(t?: Tunnel) {
   if (t && tunnelStore.isActive(t.id)) return
   editingTunnelId.value = t?.id
@@ -3630,6 +3723,11 @@ async function onToggleSystemTitleBar(v: boolean) {
   font-family: var(--font-ui);
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+.mcp-concurrency-warning {
+  color: var(--el-color-warning);
+  margin-top: 0.375rem;
 }
 
 .mcp-client-field {

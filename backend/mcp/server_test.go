@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+"io"
+"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+"strings"
 	"testing"
 	"time"
 
@@ -52,6 +55,22 @@ func TestClassifyCommand(t *testing.T) {
 		{"ls > /dev/null", RiskRead},
 		{"kill 1234", RiskWrite},
 		{"chmod +x script.sh", RiskWrite},
+		// Bare wrappers and env+wrapper segments must not panic (issue #1677).
+		{"env", RiskRead},
+		{"env | grep PATH", RiskRead},
+		{"sudo", RiskRead},
+		{"doas", RiskRead},
+		{"nohup", RiskRead},
+		{"time", RiskRead},
+		{"nice", RiskRead},
+		{"FOO=1 sudo", RiskRead},
+		{"FOO=1 env", RiskRead},
+		{"sudo env", RiskRead},
+		{"FOO=1 sudo rm -rf /tmp/x", RiskDangerous},
+		{"env > /tmp/env.txt", RiskWrite},
+		{"env > /etc/profile", RiskDangerous},
+		{"echo ok; env; sudo", RiskRead},
+		{"grep -E 'a|env|b' /tmp/log", RiskRead},
 	}
 	for _, c := range cases {
 		if got := classifyCommand(c.cmd); got != c.want {
@@ -139,7 +158,7 @@ func newTestServerWithPolicy(t *testing.T, policy Policy) (url, token string) {
 		Connect: func(id string) (string, error) { return "s-new", nil },
 		Approve: func(req ApprovalRequest) error { return nil },
 		Audit:   func(entry AuditEntry) {},
-		Policy: func() Policy { return policy },
+		Policy:  func() Policy { return policy },
 	}
 	srv := NewServer(env)
 	token, hash := GenerateToken()
@@ -301,7 +320,7 @@ func TestDeniedApprovalBlocksExec(t *testing.T) {
 		Sessions:     func(id string) (SSHExecutor, bool) { return fakeExecutor{}, id == "s1" },
 		ListSessions: func() []SessionSummary { return []SessionSummary{{ID: "s1", Type: "ssh", Status: "connected"}} },
 		Approve:      func(req ApprovalRequest) error { return fmt.Errorf("denied by user: no") },
-		Audit: func(entry AuditEntry) {},
+		Audit:        func(entry AuditEntry) {},
 		Policy:       func() Policy { return PolicyConfirmAll },
 	}
 	srv := NewServer(env)
@@ -373,28 +392,25 @@ func (fakeFileExecutor) MCPReadRemoteToFile(remote, local string) (int64, error)
 	return 5, nil
 }
 
-// TestFileToolsAndLocalPathScope covers the files group end to end:
-// list/read run without approval, upload/download require it, and local
-// paths outside the allowed directories are rejected before any transfer.
-func TestFileToolsAndLocalPathScope(t *testing.T) {
+// TestFileTools covers the files group end to end: list runs without
+// approval, upload/download go through it, and local paths anywhere on disk
+// are accepted (no directory allowlist — the approval dialog is the gate).
+func TestFileTools(t *testing.T) {
 	dir := t.TempDir()
-	inside := filepath.Join(dir, "allowed")
-	os.MkdirAll(inside, 0755)
-	srcFile := filepath.Join(inside, "f.txt")
+	srcFile := filepath.Join(dir, "f.txt")
 	os.WriteFile(srcFile, []byte("hello"), 0644)
-	outside := filepath.Join(dir, "outside", "f.txt")
-	os.MkdirAll(filepath.Dir(outside), 0755)
+	destFile := filepath.Join(dir, "sub", "dl.txt")
+	os.MkdirAll(filepath.Dir(destFile), 0755)
 
 	env := Env{
-		Sessions:     func(id string) (SSHExecutor, bool) { return fakeExecutor{}, id == "s1" },
-		FileSession:  func(id string) (FileExecutor, error) { return fakeFileExecutor{}, map[bool]error{true: nil, false: fmt.Errorf("session %s not found", id)}[id == "s1"] },
+		Sessions: func(id string) (SSHExecutor, bool) { return fakeExecutor{}, id == "s1" },
+		FileSession: func(id string) (FileExecutor, error) {
+			return fakeFileExecutor{}, map[bool]error{true: nil, false: fmt.Errorf("session %s not found", id)}[id == "s1"]
+		},
 		ListSessions: func() []SessionSummary { return []SessionSummary{{ID: "s1", Type: "ssh", Status: "connected"}} },
 		Approve:      func(req ApprovalRequest) error { return nil },
 		Audit:        func(entry AuditEntry) {},
 		Policy:       func() Policy { return PolicyConfirmAll },
-		ResolveLocalPath: func(p string) (string, error) {
-			return ResolveMcpLocalPath(p, []string{inside})
-		},
 	}
 	srv := NewServer(env)
 	token, hash := GenerateToken()
@@ -434,8 +450,8 @@ func TestFileToolsAndLocalPathScope(t *testing.T) {
 		t.Fatalf("entries = %+v", ld.Entries)
 	}
 
-	// upload inside the allowed dir: policy confirm_all → approval called
-	// (auto-approved here), transfer succeeds.
+	// upload: policy confirm_all → approval called (auto-approved here),
+	// transfer succeeds from any local path.
 	res, err = cs.CallTool(ctx, &mcp.CallToolParams{
 		Name: "upload_file",
 		Arguments: map[string]any{
@@ -446,31 +462,180 @@ func TestFileToolsAndLocalPathScope(t *testing.T) {
 		t.Fatalf("upload_file: err=%v isError=%v", err, res.IsError)
 	}
 
-	// upload OUTSIDE the allowed dir: rejected before the executor runs.
-	res, err = cs.CallTool(ctx, &mcp.CallToolParams{
-		Name: "upload_file",
-		Arguments: map[string]any{
-			"sessionId": "s1", "localPath": outside, "remotePath": "/tmp/evil",
-		},
-	})
-	if err != nil {
-		t.Fatalf("upload_file call: %v", err)
-	}
-	if !res.IsError {
-		t.Fatal("upload outside allowed dir must be a tool error")
-	}
-
-	// download outside: rejected too.
+	// download: also goes through approval now (write risk — the local
+	// destination is unconstrained), succeeds with a fresh destination.
 	res, err = cs.CallTool(ctx, &mcp.CallToolParams{
 		Name: "download_file",
 		Arguments: map[string]any{
-			"sessionId": "s1", "remotePath": "/etc/passwd", "localPath": outside,
+			"sessionId": "s1", "remotePath": "/etc/passwd", "localPath": destFile,
 		},
 	})
-	if err != nil {
-		t.Fatalf("download_file call: %v", err)
+	if err != nil || res.IsError {
+		t.Fatalf("download_file: err=%v isError=%v", err, res.IsError)
 	}
-	if !res.IsError {
-		t.Fatal("download outside allowed dir must be a tool error")
+}
+
+
+// Use a real TCP listener: SDK localhost protection depends on LocalAddrContextKey,
+// which is not populated by a plain httptest recorder.
+func TestRemoteAccess(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		t.Run(strconv.FormatBool(remote), func(t *testing.T) {
+			srv := NewServer(Env{})
+			token, hash := GenerateToken()
+			srv.SetTokens(map[string]TokenInfo{hash: {Name: "remote-agent"}})
+			if err := srv.Start(0, remote); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(srv.Stop)
+			ip := srv.ln.Addr().(*net.TCPAddr).IP
+			if remote && !ip.IsUnspecified() || !remote && !ip.IsLoopback() {
+				t.Fatalf("remote=%v: unexpected listener %v", remote, srv.ln.Addr())
+			}
+
+			endpoint := "http://127.0.0.1:" + strconv.Itoa(srv.Port()) + "/mcp"
+			client := &http.Client{Timeout: 5 * time.Second}
+			remoteStatus := http.StatusForbidden
+			if remote {
+				remoteStatus = http.StatusOK
+			}
+			for _, tc := range []struct {
+				name, method, host, origin, token string
+				status                            int
+			}{
+				{"local", "POST", "127.0.0.1", "", token, http.StatusOK},
+				{"forwarded-ip", "POST", "172.16.35.152:61207", "", token, remoteStatus},
+				{"forwarded-hostname", "POST", "dev.example:61207", "", token, remoteStatus},
+				{"missing-token", "POST", "172.16.35.152:61207", "", "", http.StatusUnauthorized},
+				{"invalid-token", "POST", "172.16.35.152:61207", "", "wrong", http.StatusUnauthorized},
+				{"same-origin", "POST", "127.0.0.1", "http://127.0.0.1", token, http.StatusOK},
+				{"remote-same-origin", "POST", "dev.example:61207", "http://dev.example:61207", token, remoteStatus},
+				{"cross-origin-post", "POST", "dev.example:61207", "https://evil.example", token, http.StatusForbidden},
+				{"cross-origin-get", "GET", "dev.example:61207", "https://evil.example", token, http.StatusForbidden},
+				{"null-origin", "POST", "127.0.0.1", "null", token, http.StatusForbidden},
+				{"malformed-origin", "POST", "127.0.0.1", "://", token, http.StatusForbidden},
+				{"origin-with-path", "POST", "127.0.0.1", "http://127.0.0.1/other", token, http.StatusForbidden},
+				{"origin-with-credentials", "POST", "127.0.0.1", "http://user@127.0.0.1", token, http.StatusForbidden},
+				{"wrong-scheme", "POST", "127.0.0.1", "https://127.0.0.1", token, http.StatusForbidden},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`
+					req, err := http.NewRequest(tc.method, endpoint, strings.NewReader(body))
+					if err != nil {
+						t.Fatal(err)
+					}
+					req.Host = tc.host
+					req.Header.Set("Content-Type", "application/json")
+					req.Header.Set("Accept", "application/json, text/event-stream")
+					if tc.origin != "" {
+						req.Header.Set("Origin", tc.origin)
+					}
+					if tc.token != "" {
+						req.Header.Set("Authorization", "Bearer "+tc.token)
+					}
+					resp, err := client.Do(req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer resp.Body.Close()
+					data, _ := io.ReadAll(resp.Body)
+					if resp.StatusCode != tc.status {
+						t.Fatalf("status=%d, want %d: %s", resp.StatusCode, tc.status, data)
+					}
+					if tc.status == http.StatusOK && !strings.Contains(string(data), `"protocolVersion"`) {
+						t.Fatalf("missing initialization result: %s", data)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestRemoteAccessCanBeDisabled(t *testing.T) {
+	srv := NewServer(Env{})
+	if err := srv.Start(0, true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+	port := srv.Port()
+	if err := srv.Start(port, false); err != nil {
+		t.Fatal(err)
+	}
+	if !srv.ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
+		t.Fatalf("remote access remains enabled: %v", srv.ln.Addr())
+	}
+}
+
+func TestInvalidOriginHeaders(t *testing.T) {
+	for _, origins := range [][]string{{""}, {"http://localhost", "http://localhost"}, {"http://localhost http://evil.example"}} {
+		r, err := http.NewRequest("GET", "http://localhost/mcp", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, origin := range origins {
+			r.Header.Add("Origin", origin)
+		}
+		if validRequestOrigin(r) {
+			t.Fatalf("accepted invalid Origin headers: %q", origins)
+		}
+	}
+}
+
+func TestRecoverMiddleware(t *testing.T) {
+	// Direct middleware test: panic is converted into an error.
+	wrapped := recoverMiddleware(func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		panic("boom")
+	})
+	res, err := wrapped(context.Background(), "tools/call", nil)
+	if res != nil {
+		t.Fatalf("expected nil result on panic, got %#v", res)
+	}
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected panic error, got %v", err)
+	}
+
+	// End-to-end test: a panicking Env callback inside a tool call must not
+	// crash the MCP server and must leave the server able to serve subsequent calls.
+	panicNow := true
+	env := Env{
+		ListSessions: func() []SessionSummary {
+			if panicNow {
+				panic("simulated handler crash")
+			}
+			return []SessionSummary{{ID: "s1", Type: "ssh", Status: "connected"}}
+		},
+		Audit: func(entry AuditEntry) {},
+	}
+	srv := NewServer(env)
+	token, hash := GenerateToken()
+	srv.SetTokens(map[string]TokenInfo{hash: {Name: "recover-agent"}})
+	if err := srv.Start(0, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	client := mcp.NewClient(&mcp.Implementation{Name: "recover-probe", Version: "1"}, nil)
+	transport := &mcp.StreamableClientTransport{
+		Endpoint:   "http://127.0.0.1:" + strconv.Itoa(srv.Port()) + "/mcp",
+		HTTPClient: &http.Client{Transport: tokenTransport{rt: http.DefaultTransport, token: token}},
+	}
+	cs, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer cs.Close()
+
+	_, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_sessions"})
+	if err == nil || !strings.Contains(err.Error(), "simulated handler crash") {
+		t.Fatalf("expected recovered panic error, got %v", err)
+	}
+
+	// Subsequent call succeeds after recovery.
+	panicNow = false
+	res2, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_sessions"})
+	if err != nil || res2.IsError {
+		t.Fatalf("subsequent list_sessions failed: err=%v res=%+v", err, res2)
 	}
 }

@@ -86,18 +86,22 @@
         {{ t('tab.duplicateChannel') }}
       </MenuItem>
       <MenuItem v-if="canReconnect" @click="onReconnect">{{ t('tab.reconnect') }}</MenuItem>
-      <MenuItem v-if="hasServerHost" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
-      <MenuItem v-if="tab.type === 'terminal'" :shortcut="menuShortcut('lockAI')" @click="toggleAiLock">
-        {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
-      </MenuItem>
-      <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
-      <MenuItem v-if="hasLocatableConnection" @click="locateHost">{{ t('tab.locate') }}</MenuItem>
-      <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" @click="toggleLock">
-        {{ tab.locked ? t('tab.unlock') : t('tab.lock') }}
-      </MenuItem>
       <MenuItem v-if="canBroadcast" @click="toggleBroadcastTarget">
         {{ isBroadcastTarget ? t('tab.unbroadcast') : t('tab.broadcast') }}
       </MenuItem>
+      <!-- Tab-management items collapsed into a "标签" submenu to keep the
+           top-level menu short; hidden entirely when every child is hidden. -->
+      <MenuSubmenu v-if="hasTabMenu" :label="t('tab.tabMenu')">
+        <MenuItem v-if="hasServerHost" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
+        <MenuItem v-if="tab.type === 'terminal'" :shortcut="menuShortcut('lockAI')" @click="toggleAiLock">
+          {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
+        </MenuItem>
+        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
+        <MenuItem v-if="hasLocatableConnection" @click="locateHost">{{ t('tab.locate') }}</MenuItem>
+        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" @click="toggleLock">
+          {{ tab.locked ? t('tab.unlock') : t('tab.lock') }}
+        </MenuItem>
+      </MenuSubmenu>
 
       <!-- ② 会话文本操作 -->
       <MenuDivider />
@@ -116,11 +120,13 @@
         <MenuItem @click="triggerResetOutput">{{ t('terminal.resetOutput') }}</MenuItem>
         <MenuItem @click="triggerClearScrollback">{{ t('terminal.clearScrollback') }}</MenuItem>
       </MenuSubmenu>
-      <MenuSubmenu v-if="tab.type === 'terminal'" :label="t('session.logRecordMenu')">
-        <MenuItem v-if="supportsOutputLog" @click="toggleOutputLog">
+      <!-- Web keeps only export from the group below (worker-disk features). -->
+      <MenuItem v-if="webServerMode && tab.type === 'terminal'" @click="triggerExport">{{ t('terminal.export') }}</MenuItem>
+      <MenuSubmenu v-if="!webServerMode && tab.type === 'terminal'" :label="t('session.logRecordMenu')">
+        <MenuItem v-if="supportsOutputLog" @click="closeContextMenu(); toggleOutputLog()">
           {{ isOutputLogOn ? t('session.stopLog') : t('session.startLog') }}
         </MenuItem>
-        <MenuItem v-if="supportsOutputLog" @click="openLogDir">
+        <MenuItem v-if="supportsOutputLog" @click="closeContextMenu(); openLogDir()">
           {{ t('session.openLogDir') }}
         </MenuItem>
         <MenuDivider />
@@ -135,7 +141,7 @@
       <!-- ③ 连接功能（ssh / rdp） -->
       <MenuDivider />
       <MenuItem v-if="tab.type === 'rdp' || tab.type === 'vnc' || tab.type === 'spice'" @click="enterDesktopFullScreen">{{ t('remoteDesktop.fullscreen') }}</MenuItem>
-      <MenuSubmenu v-if="isSsh" :label="t('terminal.transfer')">
+      <MenuSubmenu v-if="isSsh && fileMenuKey" :label="t('terminal.transfer')">
         <MenuItem @click="openSftp">{{ t(fileMenuKey) }}</MenuItem>
         <MenuItem @click="uploadFileRz">{{ t('terminal.uploadFileRz') }}</MenuItem>
       </MenuSubmenu>
@@ -165,13 +171,7 @@ import type { ShortcutAction } from '../types/settings'
 import { useK8sStore } from '../stores/k8sStore'
 import { useContainerStore } from '../stores/containerStore'
 import { useI18n } from '../i18n'
-import {
-  EnableSessionOutputLog,
-  DisableSessionOutputLog,
-  GetSessionOutputLogInfo,
-  DefaultSessionLogDir,
-  OpenPathInExplorer,
-} from '../../bindings/github.com/ys-ll/uniterm/app'
+import { useOutputLog } from '../composables/useOutputLog'
 import { msg } from '../services/message'
 import { ElMessageBox } from 'element-plus'
 import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
@@ -221,6 +221,11 @@ const settingsStore = useSettingsStore()
 const companionStore = useCompanionStore()
 const { duplicateSession, duplicateChannel } = useDuplicateSession()
 const { t } = useI18n()
+// Session logs and recordings live on the worker's disk — hide the
+// 日志与录制 menu group in web deployments.
+import { isWebServerMode } from '../services/webSftpBridge'
+const webServerMode = ref(false)
+isWebServerMode().then((v) => { webServerMode.value = v })
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 const tabShortcut = computed(() => {
@@ -334,6 +339,10 @@ const hasActiveTransfers = computed(() => {
 
 const isDisconnected = computed(() => {
   if (props.tab.type === 'start' || props.tab.type === 'settings' || props.tab.type === 'netscan') return false
+  // Tools likewise: a pure UI tab whose backing panel has no session, so the
+  // session lookup below would permanently flag it "disconnected" (half-gray
+  // tab label). (string compare: TabType's union predates the tools tab.)
+  if ((props.tab.type as string) === 'tools') return false
   // k8s main tab has no session; its connect status comes from the k8s store
   // (grey while connecting / on error).
   if (props.tab.type === 'k8s') {
@@ -355,11 +364,12 @@ const isDisconnected = computed(() => {
   })
 })
 
-// Session output log state. Refreshed lazily when the right-click menu
-// opens; also written after enable/disable so the REC badge stays in
-// sync without an extra round-trip.
-const isOutputLogOn = ref(false)
-const outputLogPath = ref('')
+// Session output log state + menu operations, shared with BaseTerminal /
+// Panel via the useOutputLog composable. Refreshed lazily when the
+// right-click menu opens; also written after enable/disable so the REC
+// badge stays in sync without an extra round-trip.
+const { isOutputLogOn, outputLogPath, refreshOutputLogState, toggleOutputLog, openLogDir } =
+  useOutputLog({ getPanelId: () => (props.tab as TerminalTab)?.panelId })
 const supportsOutputLog = computed(() => {
   if (props.tab.type !== 'terminal') return false
   const p = panelStore.getPanel((props.tab as TerminalTab).panelId)
@@ -370,7 +380,7 @@ const supportsOutputLog = computed(() => {
 // terminals, file transfer, database (incl. mongodb/redis variants), and k8s.
 const canDuplicate = computed(() => {
   const type = props.tab.type
-  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'k8s'
+  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s'
 })
 
 // Channel clone (issue #983): SSH terminal tabs with a live session — the
@@ -390,7 +400,7 @@ const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'serial', 'mosh
 const canReconnect = computed(() => {
   const type = props.tab.type
   if (type === 'rdp' || type === 'vnc' || type === 'spice' || type === 'x11-desktop') return true
-  if (type === 'database' || type === 'redis' || type === 'mongodb' || type === 'elasticsearch' || type === 'sftp' || type === 'monitor') {
+  if (type === 'database' || type === 'redis' || type === 'mongodb' || type === 'elasticsearch' || type === 'opensearch' || type === 'sftp' || type === 'monitor') {
     return 'panelId' in props.tab && !!panelStore.getPanel(props.tab.panelId)
   }
   if (type === 'k8s' || type === 'container') {
@@ -446,6 +456,16 @@ const serverHost = computed(() => {
 })
 const hasServerHost = computed(() => !!serverHost.value)
 
+// "标签" submenu visibility: true when at least one of its children (copy
+// host, lock AI, rename, locate, lock) is shown. The rename/lock pair covers
+// every tab except the fixed start/settings/netscan pages, so those are
+// exactly the tabs where the submenu disappears (broadcast stays top-level
+// and is not counted here).
+const hasTabMenu = computed(() => {
+  if (props.tab.type !== 'start' && props.tab.type !== 'settings' && props.tab.type !== 'netscan') return true
+  return props.tab.type === 'terminal' || hasLocatableConnection.value || hasServerHost.value
+})
+
 function onDragStart(e: DragEvent) {
   e.dataTransfer?.setData('application/tab-id', props.tab.id)
   e.dataTransfer?.setData('application/tab-type', props.tab.type)
@@ -479,24 +499,6 @@ function onContextMenu(e: MouseEvent) {
   ctxMenuRef.value?.openAt(e.clientX, e.clientY, props.tab)
   if (supportsOutputLog.value) {
     refreshOutputLogState()
-  }
-}
-
-async function refreshOutputLogState() {
-  const panel = panelStore.getPanel((props.tab as TerminalTab).panelId)
-  if (!panel) {
-    isOutputLogOn.value = false
-    outputLogPath.value = ''
-    return
-  }
-  try {
-    const info = await GetSessionOutputLogInfo(panel.id)
-    isOutputLogOn.value = !!info.enabled
-    outputLogPath.value = info.path || ''
-    panelStore.setOutputLog(panel.id, { enabled: isOutputLogOn.value, path: outputLogPath.value })
-  } catch {
-    isOutputLogOn.value = false
-    outputLogPath.value = ''
   }
 }
 
@@ -686,54 +688,6 @@ function enterDesktopFullScreen() {
   })
 }
 
-async function toggleOutputLog() {
-  closeContextMenu()
-  const panel = panelStore.getPanel((props.tab as TerminalTab).panelId)
-  if (!panel) return
-  try {
-    if (isOutputLogOn.value) {
-      await DisableSessionOutputLog(panel.id)
-      isOutputLogOn.value = false
-      const prev = outputLogPath.value
-      outputLogPath.value = ''
-      panelStore.setOutputLog(panel.id, { enabled: false, path: '' })
-      msg.copyable(t('session.logStopped', { path: prev }), 'info')
-      return
-    }
-    const path = await EnableSessionOutputLog(panel.id, '')
-    if (!path) {
-      msg.error(t('session.logFailed', { error: 'unknown' }))
-      return
-    }
-    isOutputLogOn.value = true
-    outputLogPath.value = path
-    panelStore.setOutputLog(panel.id, { enabled: true, path })
-    msg.copyable(t('session.logStarted', { path }), 'success')
-  } catch (e: any) {
-    msg.error(t('session.logFailed', { error: String(e?.message ?? e) }))
-  }
-}
-
-async function openLogDir() {
-  closeContextMenu()
-  // Always available: without a running panel log, fall back to the
-  // OS-default session log directory.
-  let dir = outputLogPath.value
-  if (!dir) {
-    try {
-      dir = await DefaultSessionLogDir()
-    } catch {
-      return
-    }
-  }
-  if (!dir) return
-  try {
-    await OpenPathInExplorer(dir)
-  } catch (e: any) {
-    msg.error(String(e?.message ?? e))
-  }
-}
-
 // Cast v2 recording controls (same session-keyed recorder the terminal uses).
 function terminalSessionId(): string {
   if (props.tab.type !== 'terminal') return ''
@@ -834,15 +788,13 @@ onMounted(async () => {
   color: var(--text-primary);
 }
 .tab-item.active {
-  background: var(--bg-hover);
+  background: var(--bg-active);
   color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 /* AI-locked tabs are signalled by the tab icon alone: a solid warning-coloured
    icon with a soft glow. No surface tint — low-alpha warning colour over the
    dark background turns muddy (issue #928), and at higher alpha it reads as a
-   flat orange block. The accent ring stays the sole "which tab is selected"
-   signal. */
+   flat orange block. */
 .tab-type-icon.ai-locked-icon {
   color: var(--warning);
 }

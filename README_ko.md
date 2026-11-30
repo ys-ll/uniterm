@@ -7,7 +7,7 @@
 
 <div align="center">
 
-<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; 한국어 &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a>
+<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; 한국어 &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a> &nbsp;|&nbsp; <a href="README_tr.md">Türkçe</a>
 
 <br>
 
@@ -49,11 +49,10 @@
 
 원격 터미널, 로컬 및 시리얼 터미널, 파일 전송, 원격 데스크톱, 데이터베이스, 컨테이너, 서버 모니터링까지 — 원격 접속에 필요한 모든 것을 다룹니다.
 
-- **원격 터미널** — 비밀번호 또는 키 인증 방식의 SSH / Telnet / Mosh / Raw TCP를 지원하며, SSH 터널 포트 포워딩을 포함해 어떤 연결이든 SSH 점프 호스트를 통해 라우팅할 수 있습니다.
-- **로컬 및 시리얼 터미널** — PowerShell / CMD / Git Bash / WSL 외에 보레이트, 데이터 비트, 스톱 비트, 패리티, 로컬 에코를 설정할 수 있는 시리얼 연결을 지원합니다.
-- **파일 전송** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem을 지원하며, 듀얼 패인 브라우징과 SSH 터미널에서의 `rz`/`sz`를 지원합니다.
+- **터미널** — SSH / Telnet / Mosh / Raw TCP / 시리얼, 그리고 로컬 셸(PowerShell / CMD / Git Bash / WSL).
+- **파일 전송** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 로컬 파일 / WSL 파일 / Zmodem을 지원하며, 듀얼 패인 브라우징과 SSH 터미널에서의 `rz`/`sz`를 지원합니다.
 - **원격 데스크톱** — RDP(Windows 원격 데스크톱), VNC(Linux 원격 제어), SPICE(KVM/QEMU 가상 머신), X11(X Window 포워딩)
-- **데이터베이스 클라이언트** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / rqlite / Redis / MongoDB / Elasticsearch를 지원하며, AI 기반 자연어 쿼리와 데이터 행 편집을 제공합니다.
+- **데이터베이스 클라이언트** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch 등 30개 이상의 데이터베이스를 지원하며, AI 기반 자연어 쿼리와 데이터 행 편집을 제공합니다.
 - **Kubernetes 및 컨테이너** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC를 지원하며, 클러스터 리소스 및 이미지 관리, Pod 로그와 exec 터미널, CPU/메모리 메트릭을 제공합니다.
 - **서버 모니터링** — CPU, 메모리, 디스크, 네트워크, 프로세스, 포트, 네트워크 인터페이스를 실시간으로 표시합니다.
 
@@ -65,17 +64,17 @@
 - **유연한 실행 모드** — 전부 우회, 위험한 것만, 위험 + 쓰기, 전부 확인 중에서 선택할 수 있습니다 — AI 에이전트를 얼마나 감독할지는 사용자가 결정합니다.
 - **터미널 통합** — AI 명령은 활성 터미널 탭에서 직접 실행되며, 특정 탭에 고정하거나 활성 탭을 따라가도록 설정할 수 있습니다. 분할 패인에서 나란히 협업할 수 있고, 각 패인은 자체 터미널 컨텍스트를 가집니다.
 - **MCP 서버** — 외부 AI 에이전트(Claude Code, Codex, Gemini CLI 등)가 저장된 연결에서 명령을 실행하고 파일을 전송할 수 있는 MCP 서버를 내장하고 있습니다 — 자격 증명은 앱 밖으로 나가지 않습니다.
-- **스킬 및 명령** — 재사용 가능한 스킬 워크플로와 프롬프트 템플릿 명령을 AI 입력창에서 `/`로 붙여 사용할 수 있으며, AI가 새로운 스킬을 직접 저장할 수도 있습니다.
+- **스킬 및 명령** — 재사용 가능한 스킬 워크플로와 프롬프트 템플릿 명령을 AI 입력창에서 `/`로 붙여 사용할 수 있으며, AI가 새로운 스킬을 직접 저장할 수도 있습니다. 외부 MCP 서버에 연결해 AI의 도구를 확장할 수도 있습니다.
 - **스마트 자동 완성** — 명령 히스토리와 AI 기능을 기반으로 입력하는 동안 실시간으로 자동 완성합니다.
 
 ### 개인화
 
 연결 관리, 분할 패인, 클라우드 동기화, 테마 및 다국어 — 나만의 방식으로 나만의 터미널을.
 
-- **연결 관리자** — 서버 연결을 그룹화하고 빠르게 검색, 생성, 일괄 작업할 수 있습니다.
+- **연결 관리자** — 서버 연결을 그룹화, 검색, 일괄 관리합니다. 암호화된 가져오기/내보내기와 다른 터미널 앱(MobaXterm, Xshell 등)에서 가져오기를 지원합니다.
 - **워크스페이스** — 터미널 탭을 콘텐츠 영역으로 드래그해 자유롭게 분할하고 하나의 워크스페이스로 조합할 수 있습니다. 패인 가장자리를 드래그해 크기 조정과 재배치도 가능합니다.
+- **네트워크 도구 상자** — 네트워크 스캔, SSH 포트 포워딩 터널, 트래픽 캡처, 방화벽 관리, 다른 기기를 위한 임시 서버를 실행하는 로컬 서비스.
 - **클라우드 동기화** — Git 저장소, WebDAV, SFTP, S3, SMB의 다섯 가지 모드로 암호화된 클라우드 동기화를 지원합니다 — 데이터 유실이나 유출 걱정 없이 여러 기기에서 작업을 원활하게 이어갈 수 있습니다.
-- **커스텀 키 바인딩** — 모든 동작에 단축키를 자유롭게 할당해 완전한 키보드 중심 조작이 가능하며, 손을 키보드에서 뗄 필요가 없습니다.
 - **테마 및 국제화** — 28가지 터미널 테마, 3가지 UI 테마(다크 / 딥 블루 / 라이트), 커스텀 배경 이미지를 지원합니다. UI는 11개 언어를 지원합니다: 영어, 한국어, 일본어, 중국어(간체), 중국어(번체), 독일어, 스페인어, 프랑스어, 러시아어, 포르투갈어, 베트남어.
 
 ## 지원 프로토콜
@@ -95,6 +94,8 @@
 | 파일 전송 | SMB | Windows 공유 폴더, NAS 파일 접근 |
 | 파일 전송 | WebDAV | WebDAV 서버 파일 관리 |
 | 파일 전송 | S3 | Amazon S3 호환 오브젝트 스토리지 |
+| 파일 전송 | 로컬 파일 | 로컬 파일 시스템 듀얼 패인 브라우저 |
+| 파일 전송 | WSL 파일 | WSL 배포판용 파일 브라우저 (Windows 전용) |
 | 파일 전송 | Zmodem | rz/sz 명령을 통한 터미널 내 파일 전송 |
 | 원격 데스크톱 | RDP | Windows 서버 원격 데스크톱 관리 |
 | 원격 데스크톱 | VNC | Linux 서버 원격 제어 |
@@ -105,7 +106,10 @@
 | 데이터베이스 | Oracle Database | 순수 Go 드라이버를 통한 Oracle Database 연결 |
 | 데이터베이스 | SQL Server | 순수 Go 드라이버를 통한 SQL Server 연결 |
 | 데이터베이스 | SQLite | 임베디드 로컬 데이터베이스, 데이터베이스 파일을 열어 연결 |
+| 데이터베이스 | ClickHouse | 순수 Go 네이티브 드라이버 기반의 컬럼 지향 OLAP 데이터베이스 |
 | 데이터베이스 | rqlite | Raft 합의 기반으로 SQLite 위에 구축된 경량 분산 DB |
+| 데이터베이스 | DM (Dameng) | 순수 Go 드라이버를 통한 DM8 연결 |
+| 데이터베이스 | GBase 8s | 순수 Go 드라이버를 통한 GBase 8s 연결 |
 | 데이터베이스 | Redis | 시각적 키 탐색 및 편집이 가능한 인메모리 키-값 스토어 |
 | 데이터베이스 | MongoDB | 트리 탐색, 쿼리 에디터, 인라인 편집을 지원하는 문서 데이터베이스 |
 | 데이터베이스 | Elasticsearch | 인덱스 및 문서 관리를 지원하는 분산 검색·분석 엔진 |
@@ -350,6 +354,22 @@ uniTerm이 도움이 되었다면 ⭐ Star를 눌러 주세요 — 프로젝트�
     <td align="center"><a href="https://github.com/kevin9327">@kevin9327</a></td>
     <td align="center"><a href="https://github.com/gezerui888">@gezerui888</a></td>
     <td align="center"><a href="https://github.com/eltociear">@eltociear</a></td>
+    <td align="center"><a href="https://github.com/dajiaohuang">@dajiaohuang</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/rsipka">@rsipka</a></td>
+    <td align="center"><a href="https://github.com/caibingxin666">@caibingxin666</a></td>
+    <td align="center"><a href="https://github.com/zcy85611">@zcy85611</a></td>
+    <td align="center"><a href="https://github.com/AuroraLZDF">@AuroraLZDF</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/guberm">@guberm</a></td>
+    <td align="center"><a href="https://github.com/zielony360">@zielony360</a></td>
+    <td align="center"><a href="https://github.com/AnxysUaen">@AnxysUaen</a></td>
+    <td align="center"><a href="https://github.com/it-linnan">@it-linnan</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
   </tr>
 </table>
 

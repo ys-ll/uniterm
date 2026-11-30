@@ -6,14 +6,14 @@
     :style="resizable && !collapsed && height != null ? { height: height + 'px' } : undefined"
   >
     <div v-if="resizable && !collapsed" class="transfer-panel-resize" @mousedown.prevent="onResizeStart" />
-    <div class="transfer-panel-head">
+    <div class="transfer-panel-head" @click="onHeadClick">
       <div class="transfer-panel-actions">
         <!-- Collapse toggle: pinned far left; collapsing hides ONLY the task
              list — this button bar stays so the panel can be re-expanded. -->
         <button
           class="filter-icon-btn"
           :title="collapsed ? t('sftp.transferPanel.show') : t('sftp.transferPanel.hide')"
-          @click="emit('update:collapsed', !collapsed)"
+          @click.stop="emit('update:collapsed', !collapsed)"
         ><el-icon><ChevronDown v-if="!collapsed" :size="'0.875rem'" /><ChevronUp v-else :size="'0.875rem'" /></el-icon></button>
         <span v-if="title" class="transfer-panel-title">{{ title }}</span>
       </div>
@@ -23,7 +23,7 @@
           class="filter-icon-btn"
           :disabled="!hasFinished"
           :title="t('companion.clearTransfers')"
-          @click="emit('clearCompleted')"
+          @click.stop="emit('clearCompleted')"
         ><el-icon><BrushCleaning :size="'0.875rem'" /></el-icon></button>
         <slot name="actions-end" />
       </div>
@@ -126,6 +126,17 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const panelRef = ref<HTMLElement | null>(null)
 
+/* Clicking anywhere on the title bar toggles collapse — same as the chevron
+   button. The chevron carries @click.stop so its own toggle can never pair
+   with this one into a double-fire (WebView2: an svg target here made the
+   button-level closest() guard unreliable, and the two handlers cancelled
+   each other out — icon clicks then looked dead). Clicks on the other head
+   controls keep their own action via the closest() guard below. */
+function onHeadClick(e: MouseEvent) {
+  if ((e.target as Element).closest('button, a, input, [role="button"]')) return
+  emit('update:collapsed', !props.collapsed)
+}
+
 // Which tasks have their per-file detail expanded (directory transfers).
 const expanded = reactive<Record<string, boolean>>({})
 
@@ -139,6 +150,9 @@ const hasFinished = computed(() =>
 )
 
 function onResizeStart(e: MouseEvent) {
+  // Block the mousedown default action so the drag cannot promote into a text
+  // selection / native drag (see AISidebar.onResizeStart for the full story).
+  e.preventDefault()
   const el = panelRef.value
   if (!el) return
   const startY = e.clientY
@@ -162,7 +176,9 @@ function onResizeStart(e: MouseEvent) {
   display: flex;
   flex-direction: column;
   min-height: 6.25rem;
-  border-top: 1px solid var(--border-subtle);
+  /* Island look: the full-width strip below the file panes is its own panel */
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
   flex-shrink: 0;
 }
@@ -187,6 +203,8 @@ function onResizeStart(e: MouseEvent) {
   padding: 0.375rem 0.5rem 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
+  /* The whole bar toggles collapse */
+  cursor: pointer;
   color: var(--text-secondary);
   flex-shrink: 0;
 }

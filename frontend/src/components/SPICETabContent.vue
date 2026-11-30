@@ -46,6 +46,7 @@
     <div v-show="status === 'connected' && !isFullscreen" class="spice-statusbar">
       <RemoteDesktopZoomSelect v-model="zoom" />
       <span class="spice-status-spacer" />
+      <RemoteDesktopKeysMenu :disabled="status !== 'connected'" @send="onSendKeys" @closed="focusDesktop" />
       <button class="spice-fullscreen-btn" @click="toggleFullscreen">{{ t('remoteDesktop.fullscreen') }}</button>
     </div>
     <RemoteDesktopToolbar
@@ -59,7 +60,17 @@
       @focus-desktop="focusDesktop"
       @minimize="blurDesktop"
       @error="onToolbarError"
-    />
+    >
+      <template #keys>
+        <RemoteDesktopKeysMenu
+          compact
+          :disabled="status !== 'connected'"
+          :teleported="false"
+          @send="onSendKeys"
+          @closed="focusDesktop"
+        />
+      </template>
+    </RemoteDesktopToolbar>
     <!-- Android/iOS: soft keyboard trigger + touch gestures (tap = left
          click, long-press = right click; spice-html5 has no touch support). -->
     <RemoteMobileControls
@@ -80,9 +91,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
 import { Loader } from '@lucide/vue'
 import RemoteDesktopToolbar from './RemoteDesktopToolbar.vue'
+import RemoteDesktopKeysMenu from './RemoteDesktopKeysMenu.vue'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import RemoteMobileControls from './RemoteMobileControls.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
@@ -92,7 +104,7 @@ import { createSpiceClipboard } from '../utils/spiceClipboard'
 import { getSpiceConnectionMonitor } from '../utils/spiceConnection'
 import { RdpClipboardSync, RdpInputQueue } from '../utils/rdpClipboard'
 import { readClipboardText, writeClipboard } from '../composables/useClipboardWrite'
-import { queueRemoteKeyboardChange, REMOTE_KEY_SCANCODES } from '../utils/remoteKeyboard'
+import { queueRemoteKeyboardChange, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES } from '../utils/remoteKeyboard'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
 import { charToScancode } from '../utils/remoteCharInput'
 import { toWebSocketURL } from '../utils/webSocketUrl'
@@ -102,15 +114,30 @@ import { useSessionStore } from '../stores/sessionStore'
 import type { ConnectionConfig } from '../types/session'
 import { Events } from '@wailsio/runtime'
 import { CreateSession, CloseSession, SetSPICEKeyboardCapture } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { resolveIdentityCredentials } from '../utils/identityCredentials'
+import { useIdentityStore } from '../stores/identityStore'
 const { t } = useI18n()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
+const identityStore = useIdentityStore()
 
 const props = defineProps<{
   panelId: string
   config: ConnectionConfig | null
   sessionId: string | null
 }>()
+
+// The SPICE protocol runs in the webview client, which reads the password
+// straight off the panel config — the backend's identity materialization
+// never reaches it. Resolve an identity reference here (password-type
+// identities only; SPICE has no username concept). The store may not be
+// loaded yet on a fresh window; refresh it lazily.
+identityStore.load()
+const effectivePassword = computed(() => {
+  if (!props.config) return ''
+  return resolveIdentityCredentials(props.config, identityStore.identities)?.password
+    ?? props.config.password ?? ''
+})
 
 const status = ref<'connecting' | 'connected' | 'disconnected' | 'error'>('disconnected')
 const lastError = ref('')
@@ -171,7 +198,7 @@ async function connect() {
     sessionStore.initSession(info.id)
     if (info.proxyAddr) {
       panelStore.setProxyAddr(props.panelId, info.proxyAddr)
-      await initSpice(info.proxyAddr, props.config.password || '')
+      await initSpice(info.proxyAddr, effectivePassword.value)
     } else throw new Error('SPICE proxy address is unavailable.')
   } catch (e: any) {
     if (disposed || generation !== clientGeneration) return
@@ -465,6 +492,16 @@ function queueKey(scancode: number, down: boolean) {
   inputQueue.enqueue(() => { keyboard.key(scancode, down) })
 }
 
+// Shortcut menu (Ctrl+Alt+Del etc.), routed through queueKey so the pressed-
+// key tracking stays consistent with the ordinary keyboard path.
+function onSendKeys(id: string) {
+  const combo = REMOTE_KEY_COMBOS[id]
+  if (!combo || status.value !== 'connected') return
+  for (const scancode of combo) queueKey(scancode, true)
+  for (const scancode of [...combo].reverse()) queueKey(scancode, false)
+  focusDesktop()
+}
+
 function onFocusIn() {
   if (!ownsRemoteKeyboard()) return
   if (!keyboardFocused.value) clipboardSync?.invalidateLocal()
@@ -603,7 +640,7 @@ onMounted(() => {
   } else {
     const storedProxy = panelStore.getProxyAddr(props.panelId)
     if (storedProxy && props.config) {
-      initSpice(storedProxy, props.config.password || '')
+      initSpice(storedProxy, effectivePassword.value)
     } else {
       connect()
     }
@@ -618,7 +655,7 @@ onMounted(() => {
         }
         if (!sc && status.value === 'connecting') {
           const proxy = data.proxyAddr || panelStore.getProxyAddr(props.panelId)
-          if (proxy) initSpice(proxy, props.config?.password || '')
+          if (proxy) initSpice(proxy, effectivePassword.value)
         }
         syncSessionStatus()
         break

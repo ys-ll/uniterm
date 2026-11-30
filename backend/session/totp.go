@@ -18,8 +18,21 @@ import (
 var otpPrompt = regexp.MustCompile(`(?i)(\b(?:totp|otp)\b|\bverification[ -]+code\b|\bone[ -]+time[ -]+(?:password|code)\b|\bauthentication[ -]+code\b|\bauthenticator[ -]+code\b)`)
 var passwordPrompt = regexp.MustCompile(`(?i)\bpassword[0-9]*\b`)
 
+// otpSelectionPrompt matches MFA option-selection questions, which list the
+// available second factors and expect a choice, not the code. A bastion may
+// send "1. OTP\n2. SMS\nOption> " (echo=true) before "[OTP Code]: ", so the
+// question merely mentions OTP as a menu entry — the generated code must never
+// be sent as its answer.
+var otpSelectionPrompt = regexp.MustCompile(`(?i)(\b(?:select|choose|choice|option|method|delivery|push)\b|send[ -]+(?:to|via)|\b(?:sms|email)[ -/]+(?:or[ -/]+)?(?:sms|email)\b|选择|请选择|选项|方式|方法|发送到|发送至)`)
+
 func isPasswordPrompt(question string) bool {
 	return passwordPrompt.MatchString(question) && !otpPrompt.MatchString(question)
+}
+
+// isOTPSelectionPrompt reports whether the question asks the user to pick an
+// MFA method rather than to enter a code.
+func isOTPSelectionPrompt(question string) bool {
+	return otpSelectionPrompt.MatchString(question)
 }
 
 func decodeTOTPSecret(secret string) ([]byte, error) {
@@ -68,6 +81,32 @@ func totpCode(secret string, now time.Time) (string, error) {
 	return fmt.Sprintf("%06d", value%1000000), nil
 }
 
+// TOTPCode is the code an authenticator app would show right now, plus the
+// time left before it rolls over. The UI renders it for bastions that ask the
+// user to confirm a freshly generated code on their web console (#1583).
+type TOTPCode struct {
+	Code             string `json:"code"`
+	SecondsRemaining int    `json:"secondsRemaining"`
+	Period           int    `json:"period"`
+}
+
+// CurrentTOTPCode returns the current code using the same clock and algorithm
+// as automaticTOTPChallenge, so the code shown in the UI is exactly the one
+// SSH authentication would submit. The secret must already be decrypted by
+// the credential vault; ciphertext is rejected rather than used as a key.
+func CurrentTOTPCode(secret string, now time.Time) (TOTPCode, error) {
+	code, err := totpCode(secret, now)
+	if err != nil {
+		return TOTPCode{}, err
+	}
+	const period = 30
+	return TOTPCode{
+		Code:             code,
+		SecondsRemaining: period - int(now.Unix()%period),
+		Period:           period,
+	}, nil
+}
+
 // automaticTOTPChallenge answers each recognized field once per handshake.
 // Unknown or rejected questions go to the terminal callback; unattended callers
 // fail promptly. Secrets and generated codes are never printed to the terminal.
@@ -83,7 +122,12 @@ func automaticTOTPChallenge(config ConnectionConfig, fallback ssh.KeyboardIntera
 		var indices []int
 		for i, question := range questions {
 			switch {
-			case !echos[i] && otpPrompt.MatchString(question) && !usedOTP:
+			// Echo is deliberately not required here: some bastions send
+			// "[OTP Code]: " with echo=true, and a one-time code is
+			// short-lived enough that echoing it is harmless. Selection
+			// questions are excluded instead — they also echo and mention
+			// OTP, but expect a method choice, not the code.
+			case otpPrompt.MatchString(question) && !isOTPSelectionPrompt(question) && !usedOTP:
 				code, err := totpCode(config.TOTPSecret, time.Now())
 				if err != nil {
 					return nil, err

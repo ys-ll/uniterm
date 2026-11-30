@@ -2,11 +2,13 @@ package main
 
 import (
 	"embed"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"strconv"
 	"sync"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"github.com/ys-ll/uniterm/backend/log"
+	"github.com/ys-ll/uniterm/backend/packetcap"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 )
@@ -25,6 +28,20 @@ var Version = "dev"
 // Used to gate update downloads (app.go) and to pick the dev WebView2
 // user-data folder (webview2DataPath below).
 var devBuild = Version == "dev"
+
+// singleInstanceID is the single-instance lock key for the GUI. Dev builds
+// (Version left at "dev", i.e. wails3 dev / plain go build) lock under a
+// distinct ID so they never contend with an installed release binary holding
+// the release lock — with the shared release ID the dev process would detect
+// the release instance on startup, notify it and exit before wails3 dev
+// could attach. Release builds get a real version via -ldflags and share the
+// release lock so a second launch just focuses the existing window.
+var singleInstanceID = func() string {
+	if devBuild {
+		return "uniterm-gui-dev"
+	}
+	return "uniterm-gui"
+}()
 
 // webview2DataPath returns the fixed WebView2 user-data folder:
 // %LOCALAPPDATA%\uniTerm\webview2, with a "-dev" suffix on dev builds. The
@@ -76,6 +93,57 @@ func sweepLegacyWebview2Dirs() {
 	}
 }
 
+// indexNoCache serves the root document with no-store so the WebView2 HTTP
+// cache can never pin a stale index.html — and with it the old hashed JS
+// bundle and WASM engine — after an app update. Every other resource is
+// content-hashed, so it self-invalidates on update; only index.html can go
+// stale, and the wails asset server sets no cache headers for it.
+//
+// The root document also gets the persisted theme injected as
+// window.__initialTheme: the pre-paint script in index.html otherwise picks
+// the theme from the localStorage cache (stale right after a theme switch)
+// or the OS preference (independent of the app theme), so the webview's
+// first paint could flash a different theme than the native window frame —
+// which is painted from the same persisted settings. Serving the resolved
+// value from Go makes frame, first webview paint and the loaded UI one
+// single source (settings.json). next still serves when the embedded read
+// fails; the pre-paint script keeps its cache/OS fallback for the vite dev
+// server, which bypasses this middleware entirely.
+func indexNoCache(initialTheme string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Dev builds: "/" must fall through to the asset server's dev proxy
+		// so the webview loads the vite dev server's live index.html. Serving
+		// the embedded build-time index here would pin the hashed bundles of
+		// the dev build — and every asset request then resolves against vite,
+		// which lacks those files and SPA-falls-back to HTML (strict MIME
+		// errors, black screen). The theme injection below only matters for
+		// the embedded document anyway; the dev index reads its fallbacks.
+		if devBuild {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Pragma", "no-cache")
+			if html, err := assets.ReadFile("frontend/dist/index.html"); err == nil {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				// Inject right after <head> opens: the pre-paint theme script
+				// lives later in <head> and must see window.__initialTheme
+				// when it runs (injecting before </head> was too late — the
+				// theme script had already fallen back to matchMedia).
+				_, _ = w.Write([]byte(strings.Replace(
+					string(html),
+					"<head>",
+					"<head><script>window.__initialTheme="+strconv.Quote(initialTheme)+"</script>",
+					1,
+				)))
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 //go:embed all:frontend/dist
 var assets embed.FS
 
@@ -100,6 +168,12 @@ var appIconTrayPNG []byte
 var appIconTrayTemplatePNG []byte
 
 func main() {
+	// Redirect fd 2 to panic-stderr.log when there is no stderr handle
+	// (windowsgui release builds). Must run first so it also covers the
+	// elevated broker process and any goroutine panic the recover below
+	// cannot see. No-op under a console (dev) or explicit redirection.
+	log.CaptureStderr()
+
 	// Administrator-shell broker mode: an elevated copy of uniTerm launched
 	// via the "runas" verb relays ConPTY I/O for admin local terminals (see
 	// backend/session/local_admin_windows.go). Must run before anything else
@@ -107,6 +181,16 @@ func main() {
 	// runs before the single-instance lock, which keeps the broker process
 	// exempt — only GUI instances compete for the lock.
 	if session.RunLocalPtyBroker(os.Args) {
+		return
+	}
+
+	// Elevated packet-capture worker mode: when a capture starts from a normal
+	// (unelevated) uniTerm, the app re-launches itself via "runas" with the
+	// --packetcap-worker flag and this worker streams raw packets back over a
+	// user-only named pipe. Like the broker it must run before anything else so
+	// it never builds a window/webview, and before the single-instance lock so
+	// it does not compete with GUI instances.
+	if packetcap.ServeWorker(os.Args) {
 		return
 	}
 
@@ -136,6 +220,8 @@ func main() {
 	os.MkdirAll(webviewDataPath, 0700)
 
 	app := NewApp(webviewDataPath)
+	app.applyLaunchOptions(parseLaunchArgs(os.Args[1:]))
+	startHidden := os.Getenv("UNITERM_UPDATE_AUTOTEST") == "1" || app.startHidden
 
 	// Read persisted window geometry and theme before creating the window —
 	// both are fixed at creation in v3 (services start before the window
@@ -154,15 +240,26 @@ func main() {
 	savedTheme := ""
 	var savedSettings store.AppSettings
 
-	deadline := time.After(100 * time.Millisecond)
+	// 400ms rather than 100ms: the window cannot show before WebView2's
+	// environment is up (~0.7-1s even warm), so waiting longer for the theme
+	// and geometry never delays first paint — while a too-tight deadline made
+	// a cold/slow disk silently drop the persisted theme, painting the native
+	// frame in the OS-default colour until the webview corrected it.
+	deadline := time.After(400 * time.Millisecond)
 
 	settingsCh := make(chan store.AppSettings, 1)
 	go func() {
 		settingsCh <- loadSavedSettings()
 	}()
 
-	if configDir, err := os.UserConfigDir(); err == nil {
-		ls := store.NewLocalStateStore(filepath.Join(configDir, "uniTerm"))
+	// The early geometry read must use the same data dir the app saves to
+	// (store.ResolveDataDir), not a hardcoded <UserConfigDir>/uniTerm: in
+	// portable mode (exe/data) and custom-dir setups the runtime saves window
+	// geometry next to the data dir, while a fixed config-dir read would
+	// silently restore the geometry of a differently-located install (or the
+	// defaults) on every launch.
+	if dd, err := store.ResolveDataDir(); err == nil && dd.Path != "" {
+		ls := store.NewLocalStateStore(dd.Path)
 		done := make(chan store.LocalState, 1)
 		go func() {
 			if state, err := ls.Load(); err == nil {
@@ -193,6 +290,19 @@ func main() {
 		// Too slow — windowBackgroundColour falls back to the dark default.
 	}
 
+	// Theme for the injected window.__initialTheme: same resolution as
+	// windowBackgroundColour ('' / system → OS preference). Empty only on a
+	// cold-disk deadline miss, where the pre-paint script falls back to the
+	// localStorage cache / OS preference as before.
+	resolvedTheme := savedTheme
+	if resolvedTheme == "" || resolvedTheme == "system" {
+		if systemPrefersDark() {
+			resolvedTheme = "dark"
+		} else {
+			resolvedTheme = "light"
+		}
+	}
+
 	// Clean external-edit scratch dirs left behind by previous runs that
 	// exited without cleanup (crash / force-kill). Old dirs only: a
 	// concurrently running instance keeps its own. Async: it only ever
@@ -217,7 +327,7 @@ func main() {
 	w3app := application.New(application.Options{
 		Name:       "uniTerm",
 		Server:     BuildServerOptions(), // empty unless built with -tags server
-		Assets:     application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets:     application.AssetOptions{Handler: indexNoCache(resolvedTheme, application.AssetFileServerFS(assets))},
 		OnShutdown: app.shutdown,
 		// AppKit's terminate: exits the process without returning from Run().
 		// PostShutdown runs after store cleanup and single-instance lock release.
@@ -236,7 +346,7 @@ func main() {
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: singleInstanceID,
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				showMainWindow(window)
+				app.handleSecondInstance(data.Args)
 			},
 		},
 		// WebviewUserDataPath is a Windows-only path for WebView2 user data; it is
@@ -313,8 +423,8 @@ func main() {
 		StartState:      startState,
 		MinWidth:        500,
 		MinHeight:       450,
-		// Headless local update e2e runs must not flash a window.
-		Hidden:           os.Getenv("UNITERM_UPDATE_AUTOTEST") == "1",
+		// Headless update autotest and --tray/--minimized launches start hidden.
+		Hidden:           startHidden,
 		Frameless:        !systemTitleBar,
 		BackgroundColour: windowBackgroundColour(savedTheme),
 		EnableFileDrop:   true,
@@ -414,7 +524,20 @@ func main() {
 	// emit() / window operations route through these references.
 	app.app = w3app
 	app.window = window
-	w3app.RegisterService(application.NewService(app))
+	w3app.RegisterService(application.NewServiceWithOptions(app, appServiceOptions()))
+
+	// Deep link (uniterm://) events: macOS delivers URLs via AppleEvents here
+	// (Windows/Linux pass them via argv / SingleInstanceData.Args). The
+	// frontend emits app:deeplink-ready once its listener and connection store
+	// are mounted so cold-start deep links flush without racing webview load.
+	w3app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(event *application.ApplicationEvent) {
+		if u := event.Context().URL(); u != "" {
+			app.handleDeepLinkURL(u)
+		}
+	})
+	w3app.Event.On("app:deeplink-ready", func(_ *application.CustomEvent) {
+		app.markDeepLinkReady()
+	})
 
 	// Browser streaming SFTP/SCP + file staging routes (/api/web/*) exist only
 	// in the headless server build; a no-op on desktop.
@@ -445,7 +568,7 @@ func main() {
 	// exists so the click handlers can drive it. Skipped entirely when the
 	// user turned the icon off; created lazily if re-enabled at runtime
 	// (see applyTrayVisibility).
-	if trayIconEnabled(&savedSettings) {
+	if trayIconEnabled(&savedSettings) || minimizeToTrayEnabled(&savedSettings) || app.startHidden {
 		setupTray(w3app, app, window, savedSettings.Language)
 	}
 
@@ -470,10 +593,19 @@ func main() {
 	// dark window instead of white. Finish-navigation still runs its own
 	// Show(), which is idempotent.
 	window.OnWindowEvent(events.Mac.WebViewDidCommitNavigation, func(*application.WindowEvent) {
-		if os.Getenv("UNITERM_UPDATE_AUTOTEST") != "1" {
+		if !startHidden {
 			window.Show()
 		}
 	})
+
+	// Windows: the window is deliberately NOT shown early here (unlike the
+	// darwin commit-based show above). A WebView2 controller presents nothing
+	// until an IsVisible false→true cycle runs (wails does it at
+	// NavigationCompleted), and a window visible during that cycle shows the
+	// torn surface as a black frame — measured alternatives (skip, position-
+	// notify, resize kicks, earlier kicks) either never present or present
+	// black for the whole load. The stock timing shows the window with fully
+	// rendered content in one step, no flash.
 
 	err := w3app.Run()
 	if err != nil {
@@ -545,11 +677,12 @@ func loadSavedSettings() store.AppSettings {
 
 // windowBackgroundColour maps the persisted app theme to the native window
 // background colour. That colour is only visible before the webview's first
-// paint, so it is matched to the TOP colour of each theme's body gradient in
-// frontend/src/style.css — the seam that would otherwise flash in the wrong
-// colour on startup. 'system' is resolved from the OS the same way the
-// webview engine does (systemtheme_*.go); v3's IsDarkMode() can't be used
-// because it reports false before Run().
+// paint, so it is matched to each theme's --bg-base in
+// frontend/src/style.css — the base surface the loaded UI settles on, so
+// first paint and the loaded UI form one seamless surface. 'system' is
+// resolved from the OS the same way the webview engine does
+// (systemtheme_*.go); v3's IsDarkMode() can't be used because it reports
+// false before Run().
 func windowBackgroundColour(theme string) application.RGBA {
 	resolved := theme
 	if theme == "" || theme == "system" {
@@ -561,11 +694,11 @@ func windowBackgroundColour(theme string) application.RGBA {
 	}
 	switch resolved {
 	case "deep-blue":
-		return application.RGBA{Red: 16, Green: 23, Blue: 40, Alpha: 255} // #101728
+		return application.RGBA{Red: 11, Green: 19, Blue: 34, Alpha: 255} // #0b1322
 	case "light":
 		return application.RGBA{Red: 255, Green: 255, Blue: 255, Alpha: 255} // #ffffff
 	default:
-		return application.RGBA{Red: 27, Green: 31, Blue: 39, Alpha: 255} // #1b1f27
+		return application.RGBA{Red: 16, Green: 16, Blue: 16, Alpha: 255} // #101010
 	}
 }
 
@@ -714,6 +847,13 @@ func buildTrayMenu(app *App, lang string) *application.Menu {
 // settings.json without the field) means on.
 func trayIconEnabled(s *store.AppSettings) bool {
 	return s.ShowTrayIcon == nil || *s.ShowTrayIcon
+}
+
+// minimizeToTrayEnabled reports whether the minimize button should hide the
+// window into the tray instead of the taskbar (issue #1556). Nil (older
+// settings.json without the field) means off — minimise as usual.
+func minimizeToTrayEnabled(s *store.AppSettings) bool {
+	return s.MinimizeToTray != nil && *s.MinimizeToTray
 }
 
 // applyTrayVisibility shows or hides the tray icon when the setting changes

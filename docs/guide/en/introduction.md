@@ -2,7 +2,7 @@
 
 uniTerm is a lightweight all-in-one terminal emulator supporting **30+** connection protocols, covering remote terminals, remote desktops, file transfers, database management, containers, and server monitoring. It ships with a built-in **autonomous AI Agent** that can independently plan and execute multi-round shell commands.
 
-Supported platforms: **Windows / macOS / Linux / Android**.
+Supported platforms: **Windows / macOS / Linux / Android / Docker Web**.
 
 
 ## Core Features
@@ -11,19 +11,15 @@ Supported platforms: **Windows / macOS / Linux / Android**.
 
 Cover all your remote access needs and get everything done in a single application.
 
-#### Remote Terminal
+#### Terminal
 
-Connect to **SSH** servers with authentication via Keystore, password, key, Kerberos (GSSAPI), or SSH Agent, with agent forwarding support. Any connection can be routed through an SSH jump host. Also supports **Telnet** and **Mosh** (ideal for high-latency, intermittent network environments).
+SSH / Telnet / Mosh / Raw TCP / Serial, plus local shells (PowerShell / CMD / Git Bash / WSL).
 
 ![New Connection](/imgs/new_connection_light.webp)
 
-#### Local and Serial Terminal
-
-Supports **PowerShell / CMD / Git Bash / Cygwin / MSYS2 / Nushell / WSL** local terminals and **elevated (administrator) terminals**, a **Raw TCP** console, and **serial** connections with configurable baud rate, data bits, stop bits, and parity.
-
 #### File Transfer
 
-Built-in **SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3** dual-pane file browser and file sidebar, with **WSL file management**, **Zmodem** (`rz`/`sz`), and unified transfer tasks (failed-transfer retry, per-file details).
+Built-in **SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Local File / WSL File** dual-pane file browser and file sidebar, with **Zmodem** (`rz`/`sz`), and unified transfer tasks (failed-transfer retry, per-file details).
 
 ![SFTP](/imgs/sftp_light.webp)
 
@@ -64,8 +60,8 @@ uniTerm ships with a built-in autonomous AI Agent that can independently plan an
 - **LLM Integration** — Sidebar chat with Anthropic/OpenAI-compatible API, supporting Claude, GPT and other compliant models.
 - **Flexible Execution Modes** — Bypass, dangerous only, dangerous + write, or confirm all — you control how much oversight the AI Agent needs.
 - **Terminal Integration** — AI commands execute directly in the active terminal tab, with optional pinning to a specific tab or following your active one. Collaborate side-by-side in split panes, each with its own terminal context.
-- **MCP Server** — Built-in MCP server that lets external AI agents (Claude Code, Codex, Gemini CLI, ...) run commands and transfer files on saved connections — credentials never leave the app.
-- **Skills & Commands** — Reusable skill workflows and prompt-template commands, attached with `/` in the AI input; the AI can also save new skills itself.
+- **uniTerm MCP** — Built-in MCP server that lets external AI agents (Claude Code, Codex, Gemini CLI, ...) run commands and transfer files on saved connections — credentials never leave the app.
+- **Skills & Commands** — Reusable skill workflows and prompt-template commands, attached with `/` in the AI input; the AI can also save new skills itself, and connect external MCP servers to extend the AI's toolbox.
 
 ![AI Assistant](/imgs/ai_assistant_light.webp)
 
@@ -74,9 +70,9 @@ uniTerm ships with a built-in autonomous AI Agent that can independently plan an
 
 #### Connection Management
 
-Group, search, create, and batch-manage server connections, with frequently used connections **pinned as favorites**. One-click import from Xshell, MobaXterm, DBeaver, Navicat, virt-viewer (.vv), and more — everything at your fingertips.
+Group, search, create, and batch-manage server connections, with frequently used connections **pinned as favorites**. One-click import from Xshell, MobaXterm, Remote Desktop Manager (.rdm), DBeaver, Navicat, virt-viewer (.vv), and more — everything at your fingertips.
 
-#### Keystore & Proxies
+#### Identities & Proxies
 
 Centrally manage reusable login credentials (passwords / private keys) and SOCKS5 / HTTP proxies. Reference them directly when connecting and sync them across devices.
 
@@ -85,6 +81,12 @@ Centrally manage reusable login credentials (passwords / private keys) and SOCKS
 Drag and drop terminal tabs into the content area to freely split panes and combine them into workspaces; drag panel edges to resize and rearrange, with panel maximizing and app-wide input broadcasting.
 
 ![Workspace](/imgs/workspace_light.webp)
+
+#### Network Toolbox
+
+Built-in **network scanning** (discover reachable hosts and open ports on a subnet), **SSH tunnels** (local / remote / dynamic port forwarding), **traffic capture** (real-time packet capture on a local adapter or a remote host), **firewall management** (manage firewalld / ufw over SSH), and **local network services** (TFTP / FTP / HTTP / SSH/SFTP / Telnet / NFS / S3) — a one-stop entry for network tools.
+
+![SSH Tunnel](/imgs/ssh_tunnel_light.webp)
 
 #### Cloud Sync
 
@@ -96,12 +98,6 @@ Dual-mode cloud sync over **Git or WebDAV**: encrypted sync of connections, favo
 
 Automatic failover between GitHub and Gitee sources — download, verify, and install updates in one click within the app.
 
-#### Custom Keyboard Shortcuts
-
-Freely bind keyboard shortcuts for nearly every operation, so your hands never need to leave the keyboard.
-
-![Keyboard Shortcuts](/imgs/shortcuts_light.webp)
-
 #### Themes
 
 A variety of terminal themes and UI themes, with customizable interface font size, font family, and colors.
@@ -110,11 +106,11 @@ A variety of terminal themes and UI themes, with customizable interface font siz
 
 #### Multi-Language
 
-9 interface languages: Simplified Chinese, Traditional Chinese, English, 日本語, 한국어, Deutsch, Español, Français, Русский.
+11 interface languages: Simplified Chinese, Traditional Chinese, English, 日本語, 한국어, Deutsch, Español, Français, Русский, Português, Tiếng Việt.
 
 
 ## Next Steps
 
 - [Getting Started](/en/getting-started) — Download, install, and establish your first connection
-- [Connection Protocols](/en/connections/remote-terminal) — Learn how to use each protocol
+- [Connection Protocols](/en/connections/terminal) — Learn how to use each protocol
 - [Feature Guide](/en/features/ai-assistant) — Explore features in depth

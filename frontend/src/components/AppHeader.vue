@@ -14,11 +14,10 @@
       @close="onClose"
     />
 
-    <!-- Connections button (icon only, leftmost) -->
-    <button class="header-btn" :class="{ active: sidebarVisible }" @click="emit('toggle-sidebar')" :title="t('sidebar.locSidebar') + shortcutSuffix('toggleSidebar')">
-      <el-icon><PanelLeft :size="'0.875rem'" /></el-icon>
-    </button>
-
+    <!-- Brand mark anchors the tab strip; the panel toggles share the right side. -->
+    <div v-if="showBrandMark" class="brand-mark" role="img" aria-label="uniTerm" title="uniTerm">
+      <img src="/favicon.png" alt="" draggable="false" />
+    </div>
 
     <!-- Tabs list -->
     <div class="header-tabs">
@@ -31,27 +30,73 @@
       />
     </div>
 
-    <!-- Bottom panel toggle (left of the AI button); hidden in narrow
-         layout, where the bottom panel's views merge into the sidebar. -->
     <button
-      v-if="!uiLayout.narrowLayout"
-      class="header-btn"
-      :class="{ active: bottomPanelShown }"
-      @click="emit('toggle-bottom-panel')"
-      :title="t('sidebar.locBottom')"
+      v-if="mcpSessions.length"
+      class="header-btn mcp-sessions-btn"
+      :class="{ active: !!tabStore.activeMcpTab }"
+      :aria-expanded="mcpSessionsVisible"
+      :title="tabStore.activeMcpTab?.name || t('mcp.sessions.title')"
+      @click.stop="mcpSessionsMenu?.toggle($event.currentTarget as HTMLElement)"
     >
-      <el-icon><PanelBottom :size="'0.875rem'" /></el-icon>
+      {{ t('mcp.sessions.title') }} ({{ mcpSessions.length }})
     </button>
+    <Menu ref="mcpSessionsMenu" v-model:visible="mcpSessionsVisible" align="end">
+      <MenuSubmenu
+        v-for="{ tab, status } in mcpSessions"
+        :key="tab.id"
+        :label="`${tab.name} · ${t('mcp.sessions.' + status)}`"
+      >
+        <MenuItem v-if="tab.id === tabStore.activeTabId" @click="tabStore.hideMcpTab(tab.id); mcpSessionsVisible = false">
+          {{ t('mcp.sessions.hide') }}
+        </MenuItem>
+        <MenuItem v-else @click="tabStore.showMcpTab(tab.id); mcpSessionsVisible = false">
+          {{ t('mcp.sessions.show') }}
+        </MenuItem>
+        <MenuItem
+          :class="{ disabled: status === 'connecting' }"
+          :aria-disabled="status === 'connecting'"
+          @click="disconnectMcpSession(tab.id, status)"
+        >
+          {{ status === 'connected' || status === 'connecting' ? t('mcp.sessions.disconnect') : t('tab.close') }}
+        </MenuItem>
+      </MenuSubmenu>
+    </Menu>
 
-    <!-- AI button -->
-    <button class="header-btn" :class="{ active: aiStore.visible }" @click="emit('toggle-ai')" :title="t('header.ai') + shortcutSuffix('focusAI')">
-      <el-icon><Bot :size="'0.875rem'" /></el-icon>
-    </button>
+    <div class="panel-toggles">
+      <button class="header-btn" @click="emit('toggle-sidebar')" :title="t('sidebar.locSidebar')" :aria-label="t('sidebar.locSidebar')" :aria-pressed="!!sidebarVisible">
+        <PanelToggleIcon side="left" :active="!!sidebarVisible" />
+      </button>
+
+      <!-- In narrow layout these views merge into the left sidebar. -->
+      <button
+        v-if="!uiLayout.narrowLayout"
+        class="header-btn"
+        @click="emit('toggle-bottom-panel')"
+        :title="t('sidebar.locBottom')"
+        :aria-label="t('sidebar.locBottom')"
+        :aria-pressed="bottomPanelShown"
+      >
+        <PanelToggleIcon side="bottom" :active="bottomPanelShown" />
+      </button>
+
+      <!-- Right rail toggle: shows/hides the whole dock (like the left
+           sidebar and bottom panel buttons), not a single panel's. -->
+      <button
+        v-if="!uiLayout.narrowLayout"
+        class="header-btn"
+        @click="emit('toggle-right-panel')"
+        :title="t('sidebar.locRight')"
+        :aria-label="t('sidebar.locRight')"
+        :aria-pressed="rightPanelShown"
+      >
+        <PanelToggleIcon side="right" :active="rightPanelShown" />
+      </button>
+    </div>
 
     <!-- Settings button opens a dropdown menu with common settings items -->
     <div class="settings-wrap">
       <button ref="settingsBtnRef" class="header-btn" @click.stop="toggleSettingsMenu" :title="t('header.menu')">
-        <el-icon><MenuIcon :size="'0.875rem'" /></el-icon>
+        <el-icon><MenuIcon class="header-icon" /></el-icon>
       </button>
 
       <!-- Settings dropdown (theme / language / ai / identities / proxies / settings / check update) -->
@@ -119,26 +164,40 @@
 
         <MenuDivider />
 
-        <!-- AI模型 / MCP / 密钥库 / 代理 -->
-        <MenuItem @click="openCategory('ai')">{{ t('settings.ai') }}</MenuItem>
-        <MenuItem v-if="!isMobilePlatform(platform.value)" @click="openCategory('mcp')">{{ t('settings.mcp') }}</MenuItem>
-        <MenuItem @click="openCategory('identities')">{{ t('settings.identities') }}</MenuItem>
-        <MenuItem @click="openCategory('proxies')">{{ t('settings.proxies') }}</MenuItem>
-        <MenuItem @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
+        <!-- 连接：新建连接 + 连接的安全与通道配置（密钥库 / 代理） -->
+        <MenuSubmenu :label="t('menu.connectionToolbox')">
+          <MenuItem @click="openNewConnection">{{ t('header.newConnection') }}</MenuItem>
+          <MenuItem @click="openCategory('identities')">{{ t('settings.identities') }}</MenuItem>
+          <MenuItem @click="openCategory('proxies')">{{ t('settings.proxies') }}</MenuItem>
+        </MenuSubmenu>
 
-        <MenuDivider />
+        <!-- 网络工具箱子菜单：网络扫描 / 本地服务 / SSH隧道。Server deployments
+             hide local services: the servers bind inside the container and
+             share its filesystem, so "local" files/fports are not the browser
+             user's machine. -->
+        <MenuSubmenu :label="t('menu.networkToolbox')">
+          <MenuItem @click="openNetscan">{{ t('netscan.title') }}</MenuItem>
+          <MenuItem v-if="features.enabled('localServices')" @click="openLocalServices">{{ t('localsrv.title') }}</MenuItem>
+          <MenuItem v-if="features.enabled('packetCapture')" @click="openPacketcap">{{ t('packetcap.title') }}</MenuItem>
+          <MenuItem v-if="features.enabled('firewall')" @click="openFirewall">{{ t('firewall.title') }}</MenuItem>
+          <!-- Tunnels bind their forward ports on the worker host, which a
+               browser user cannot reach — desktop-only. -->
+          <MenuItem v-if="!webServerMode" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
+        </MenuSubmenu>
 
-        <!-- 网络扫描（右上角工具入口） -->
-        <MenuItem @click="openNetscan">
-          {{ t('netscan.title') }}
-        </MenuItem>
+        <!-- 开发者工具箱：JSON 格式化 / 哈希与编码 -->
+        <MenuItem @click="openTools">{{ t('tools.title') }}</MenuItem>
 
-        <!-- 本地服务（右上角工具入口）。Server deployments hide it: the
-             servers bind inside the container and share its filesystem, so
-             "local" files/fports are not the browser user's machine. -->
-        <MenuItem v-if="!webServerMode" @click="openLocalServices">
-          {{ t('localsrv.title') }}
-        </MenuItem>
+        <!-- AI 子菜单（与设置页 AI 分组一致） -->
+        <MenuSubmenu :label="t('menu.ai')">
+          <MenuItem @click="openCategory('ai')">{{ t('settings.ai') }}</MenuItem>
+          <MenuItem @click="openCategory('skills')">{{ t('settings.skills') }}</MenuItem>
+          <MenuItem @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
+          <!-- MCP features have no mobile backend; the built-in MCP server is
+               also hidden in server deployments (binds a worker loopback port). -->
+          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpClientProcess')" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
+          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpServer')" @click="openCategory('mcp')">{{ t('settings.mcp') }}</MenuItem>
+        </MenuSubmenu>
 
         <MenuDivider />
 
@@ -154,7 +213,7 @@
         <MenuItem @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>
         <!-- In-app update download is desktop-only; server deployments update
              by pulling a new image and the backend refuses the call. -->
-        <MenuItem v-if="!isMobilePlatform(platform.value) && !webServerMode" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
+        <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
       </Menu>
 
       <ImportDialog v-model:visible="showImportDialog" />
@@ -180,7 +239,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h } from 'vue'
-import { Menu as MenuIcon, PanelLeft, PanelBottom, Bot } from '@lucide/vue'
+import { Menu as MenuIcon } from '@lucide/vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { useTabStore } from '../stores/tabStore'
@@ -189,14 +248,15 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatKeyBinding } from '../composables/useKeyboardShortcuts'
 import { isWebServerMode } from '../services/webSftpBridge'
-import { useAIStore } from '../stores/aiStore'
+import { useFeaturesStore } from '../stores/featuresStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { LANGUAGE_OPTIONS, TERMINAL_THEMES, FOLLOW_APP_THEME } from '../types/settings'
 import type { AppSettings, ShortcutAction } from '../types/settings'
-import { detectPlatformSync, isMobilePlatform } from '../utils/platform'
+import { detectPlatformSync, isMobilePlatform, isPhoneLayout } from '../utils/platform'
 import WindowControls from './WindowControls.vue'
+import PanelToggleIcon from './icons/PanelToggleIcon.vue'
 import TabsList from './TabsList.vue'
 import ImportDialog from './ImportDialog.vue'
 import ExportDialog from './ExportDialog.vue'
@@ -212,6 +272,13 @@ const { t } = useI18n()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
+const mcpSessionsMenu = ref<InstanceType<typeof Menu> | null>(null)
+const mcpSessionsVisible = ref(false)
+const mcpSessions = computed(() => tabStore.mcpTabs.map(tab => {
+  const sessionId = panelStore.getPanel(tab.panelId)?.sessionId
+  const status = sessionId ? sessionStore.getStatus(sessionId) : 'disconnected'
+  return { tab, status }
+}))
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
 // Window frame is fixed at startup (Wails limitation): the OS title bar only
@@ -297,8 +364,28 @@ function openNetscan() {
   closeSettingsMenu()
 }
 
+function openTools() {
+  emit('open-tools')
+  closeSettingsMenu()
+}
+
+function openPacketcap() {
+  emit('open-packetcap')
+  closeSettingsMenu()
+}
+
+function openFirewall() {
+  emit('open-firewall')
+  closeSettingsMenu()
+}
+
 function openLocalServices() {
   emit('open-local-services')
+  closeSettingsMenu()
+}
+
+function openNewConnection() {
+  emit('open-new-connection')
   closeSettingsMenu()
 }
 
@@ -308,17 +395,6 @@ function checkUpdate() {
 }
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
-
-// " (Ctrl+Shift+K)" suffix for a shortcut action's tooltip, '' when unset.
-// Reactive via settingsStore, so tooltips update when the user rebinds keys.
-// '' on mobile too — no hardware keyboard, so the hint is meaningless.
-function shortcutSuffix(action: 'focusAI' | 'toggleSidebar'): string {
-  if (isMobilePlatform(platform.value)) return ''
-  const b = settingsStore.settings.keyboard[action]
-  if (!b) return ''
-  const key = formatKeyBinding(b, isMac)
-  return key ? ` (${key})` : ''
-}
 
 // Right-aligned keybinding hint for a menu item, '' when unset. Reactive via
 // settingsStore, so hints follow the user's rebinds.
@@ -331,7 +407,7 @@ function menuShortcut(action: ShortcutAction): string {
 
 const hasActiveConnections = computed(() =>
   tabStore.tabs.some(t => {
-    if (t.type === 'start' || t.type === 'settings' || t.type === 'netscan') return false
+    if (t.type === 'start' || t.type === 'settings' || t.type === 'tools' || t.type === 'netscan') return false
     const panelIds = t.type === 'workspace' ? t.panelIds : 'panelId' in t ? [t.panelId] : []
     return panelIds.some(pid => {
       const p = panelStore.getPanel(pid)
@@ -346,28 +422,37 @@ const hasActiveConnections = computed(() =>
 // the layout store (no prop drilling).
 const uiLayout = useUiLayoutStore()
 const bottomPanelShown = computed(() => uiLayout.bottomPanelVisible)
+const rightPanelShown = computed(() => uiLayout.rightPanelVisible)
 
-// Sidebar/AI/bottom-panel toggle buttons mirror their panel's open state
-// with the shared .header-btn.active pressed style.
+// Sidebar/right-rail/bottom-panel toggle icons fill the corresponding region when open.
 defineProps<{
   sidebarVisible?: boolean
 }>()
 
-const aiStore = useAIStore()
-
 const emit = defineEmits<{
-  'toggle-ai': []
+  'toggle-right-panel': []
   'toggle-bottom-panel': []
   'toggle-sidebar': []
   'open-settings': [category?: string]
   'open-netscan': []
+  'open-tools': []
+  'open-packetcap': []
+  'open-firewall': []
   'open-local-services': []
+  'open-new-connection': []
   'close-tab': [id: string]
   'close-tab-batch': [ids: string[]]
+  'disconnect-mcp-session': [id: string]
   'toggle-ai-lock': [panelId: string]
   'tab-dragstart': [e: DragEvent, tabId: string]
   'new-local-terminal': []
 }>()
+
+function disconnectMcpSession(id: string, status: string) {
+  if (status === 'connecting') return
+  mcpSessionsVisible.value = false
+  emit('disconnect-mcp-session', id)
+}
 
 const platform = ref(detectPlatformSync())
 const isMaximised = ref(false)
@@ -382,11 +467,26 @@ const isMaximised = ref(false)
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
 
+// Menu entries for policy-gated feature groups: shown only when the backend
+// bound the group (desktop binds everything; a default-deny web deployment
+// hides them until the operator enables the group in UNITERM_SERVER_POLICY).
+const features = useFeaturesStore()
+
 const showWindowControls = computed(
   () =>
     !(systemTitleBarAtStartup.value ?? localStateStore.state.systemTitleBar) &&
     !isMobilePlatform(platform.value) &&
     !webServerMode.value
+)
+
+// The OS title bar already carries the app icon. Wait for the persisted frame
+// choice so the custom logo cannot flash briefly over a native title bar.
+// Phone layouts hide it too: the strip is narrow there and the tabs need the room.
+const showBrandMark = computed(() =>
+  platform.value !== 'darwin' &&
+  localStateStore.loaded &&
+  !isPhoneLayout.value &&
+  !(systemTitleBarAtStartup.value ?? localStateStore.state.systemTitleBar)
 )
 
 async function updateMaximisedState() {
@@ -398,6 +498,14 @@ async function updateMaximisedState() {
 }
 
 function onMinimise() {
+  // Minimize-to-tray (issue #1556): hide the window instead of minimising so
+  // it leaves the taskbar. Tabs and sessions keep running either way — only
+  // the window is hidden; restore via the tray icon (forced on while this
+  // setting is enabled). Close paths are untouched and keep quitting.
+  if (settingsStore.settings.minimizeToTray) {
+    Window.Hide()
+    return
+  }
   Window.Minimise()
 }
 
@@ -524,8 +632,7 @@ onUnmounted(() => {
   height: 2.75rem;
   padding: 0 0.5rem;
   gap: 0.125rem;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-titlebar);
   flex-shrink: 0;
   position: relative;
   z-index: 10;
@@ -541,12 +648,46 @@ onUnmounted(() => {
   align-items: center;
 }
 
+.brand-mark {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  position: relative;
+  margin-right: 0.25rem;
+}
+
+.brand-mark img {
+  width: 1.75rem;
+  height: 1.75rem;
+  max-width: none;
+  max-height: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.app-header.platform-darwin :deep(.window-controls.mac) {
+  margin-right: 0.75rem;
+}
+
+.panel-toggles {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+  margin-left: 0.375rem;
+}
+
 .header-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 1.75rem;
-  padding: 0.3125rem 0.5rem;
+  padding: 0.3125rem 0.375rem;
   font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: 500;
@@ -565,8 +706,8 @@ onUnmounted(() => {
   color: var(--text-primary);
 }
 
-/* Open-panel state: color the icon only — no pressed background. Hover
-   still shows the standard hover surface on top of it. */
+/* Other active header actions use an accent icon; panel toggles indicate
+   their state by filling the corresponding region of their icon. */
 .header-btn.active {
   background: transparent;
   color: var(--accent);
@@ -589,6 +730,17 @@ onUnmounted(() => {
 
 .header-btn .el-icon {
   font-size: 0.875rem;
+}
+
+.header-btn :deep(.header-icon) {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.mcp-sessions-btn {
+  width: auto;
+  padding-inline: 0.5rem;
+  white-space: nowrap;
 }
 
 .app-header :deep(.window-controls) {

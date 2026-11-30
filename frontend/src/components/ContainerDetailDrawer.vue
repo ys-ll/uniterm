@@ -123,6 +123,9 @@ function onResizeEnd() {
   document.removeEventListener('mouseup', onResizeEnd)
 }
 function onResizeStart(e: MouseEvent) {
+  // Block the mousedown default action so the drag cannot promote into a text
+  // selection / native drag (see AISidebar.onResizeStart for the full story).
+  e.preventDefault()
   resizeStartX = e.clientX
   resizeStartW = drawerWidth.value
   document.addEventListener('mousemove', onResizeMove)
@@ -304,7 +307,8 @@ onBeforeUnmount(stopLogs)
   background: transparent;
   transition: background 0.15s ease;
 }
-.drawer-resizer:hover {
+.drawer-resizer:hover,
+.drawer-resizer.hint {
   background: var(--accent, #4096ff);
 }
 

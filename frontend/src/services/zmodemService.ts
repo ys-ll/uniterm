@@ -9,13 +9,16 @@ import {
   ReadFileChunkBase64,
   OpenDirectoryDialog,
   OpenMultipleFilesDialog,
+  GetSaveTempPath,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import { useZmodemStore } from '../stores/zmodemStore'
+import { isWebServerMode, pickBrowserFiles, stageLocalFilesInBrowser, downloadStagedFileInBrowser } from './webSftpBridge'
 import { queuedSessionWrite } from './sessionWriter'
 
 const dialogLocks = new Set<string>()
-const TRANSFER_TIMEOUT_MS = 20_000
+/** Default ZMODEM idle timeout; kept for tests and as the settings fallback. */
+export const DEFAULT_TRANSFER_TIMEOUT_MS = 20_000
 const CANCEL_WRITE_TIMEOUT_MS = 2_000
 // After the cancel sequence, wait for the residual binary stream to drain
 // before leaving binary mode. See waitBinaryQuiet.
@@ -28,6 +31,46 @@ const END_MODE_ATTEMPTS = 3
 const PEER_ABORT_BEFORE_OFFER = 'peer_aborted_before_offer'
 const CAN = 0x18
 const PEER_ABORT_CAN_COUNT = 5
+/**
+ * Web server mode has no native multi-file dialog. Pick files in the browser
+ * and stage them under the tenant's /api/web staging root, then hand the
+ * staged worker paths to the existing size/chunk readers (which confine every
+ * local path server-side). Desktop keeps the native dialog.
+ */
+export interface ZmodemUploadFile {
+  path: string
+  name?: string
+}
+
+export async function pickZmodemUploadPaths(): Promise<ZmodemUploadFile[]> {
+  if (await isWebServerMode()) {
+    const files = await pickBrowserFiles({ multiple: true })
+    const stagedFiles: ZmodemUploadFile[] = []
+    for (const file of files) {
+      const staged = await stageLocalFilesInBrowser(file)
+      stagedFiles.push({ path: staged.stagedPath, name: staged.fileName })
+    }
+    return stagedFiles
+  }
+  const paths: string[] = await OpenMultipleFilesDialog()
+  return paths.map((path: string) => ({ path }))
+}
+
+/**
+ * Web server mode cannot ask the browser for a server-side directory. Received
+ * ZMODEM files are staged under the tenant's /api/web staging save directory,
+ * which is an allowed confinement root; desktop keeps the directory dialog.
+ */
+export async function zmodemWebDownloadDir(): Promise<string> {
+  if (!(await isWebServerMode())) {
+    return ''
+  }
+  const staged = await GetSaveTempPath('zmodem-download.bin')
+  const sep = staged.includes('\\') ? '\\' : '/'
+  const idx = staged.lastIndexOf(sep)
+  return idx > 0 ? staged.slice(0, idx) : ''
+}
+
 const CANCEL_SEQUENCE = new Uint8Array([
   CAN, CAN, CAN, CAN, CAN, CAN, CAN, CAN, CAN, CAN,
   0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08,
@@ -49,12 +92,21 @@ export interface ZmodemServiceOptions {
   sessionId: string
   direction?: 'upload' | 'download'
   getDefaultDownloadDir?: () => string
+  /** Idle timeout in milliseconds. Falls back to DEFAULT_TRANSFER_TIMEOUT_MS. */
+  getIdleTimeoutMs?: () => number
   onComplete?: (files: string[], hint?: string) => void
   onError?: (err: string) => void
   onWarning?: (warning: string) => void
   onTerminalRestoreState?: (restoring: boolean) => void
   onRegister?: (abort: () => void) => void
   onUnregister?: () => void
+}
+
+export function resolveIdleTimeoutMs(getIdleTimeoutMs?: () => number): number {
+  const raw = getIdleTimeoutMs?.()
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return DEFAULT_TRANSFER_TIMEOUT_MS
+  // Clamp to a practical range so a bad setting cannot hang forever or fire instantly.
+  return Math.min(600_000, Math.max(5_000, Math.round(raw)))
 }
 
 export function startZmodemService(options: ZmodemServiceOptions) {
@@ -77,7 +129,7 @@ export function startZmodemService(options: ZmodemServiceOptions) {
   const lateTrailingOutput: number[] = []
   const { sessionId } = options
   const abortCtl = createTransferControl()
-  const watchdog = createActivityWatchdog(TRANSFER_TIMEOUT_MS)
+  const watchdog = createActivityWatchdog(resolveIdleTimeoutMs(options.getIdleTimeoutMs))
 
   function appendTrailingOutput(bytes: ArrayLike<number>, start = 0, end = bytes.length) {
     const target = captureLateTrailingOutput ? lateTrailingOutput : trailingOutput
@@ -431,10 +483,10 @@ export function startZmodemService(options: ZmodemServiceOptions) {
         if (zsession.type === 'send') {
           const store = useZmodemStore()
           const pendingPaths = store.getPendingUploadFiles(sessionId)
-          const paths: string[] = pendingPaths && pendingPaths.length > 0
-            ? pendingPaths
+          const paths: ZmodemUploadFile[] = pendingPaths && pendingPaths.length > 0
+            ? pendingPaths.map(path => ({ path }))
             : await abortable(
-              OpenMultipleFilesDialog().catch((err: unknown) => dialogCancelToEmpty<string[]>(err, [])),
+              pickZmodemUploadPaths().catch((err: unknown) => dialogCancelToEmpty<ZmodemUploadFile[]>(err, [])),
               abortCtl,
             )
           if (paths.length === 0) {
@@ -447,17 +499,26 @@ export function startZmodemService(options: ZmodemServiceOptions) {
           await finishTransfer(result.files, result.hint)
         } else {
           let saveDirPromise: Promise<string> | null = null
-          const getSaveDir = () => {
-            if (!saveDirPromise) {
-              const configuredDir = options.getDefaultDownloadDir?.() || ''
-              saveDirPromise = configuredDir.trim()
-                ? Promise.resolve(configuredDir)
-                : abortable(
-                  OpenDirectoryDialog().catch((err: unknown) => dialogCancelToEmpty<string>(err, '')),
-                  abortCtl,
-                )
+          const getSaveDir = (): Promise<string> => {
+            if (saveDirPromise) {
+              return saveDirPromise
             }
-            return saveDirPromise
+            const promise: Promise<string> = (async (): Promise<string> => {
+              const configuredDir = options.getDefaultDownloadDir?.() || ''
+              if (configuredDir.trim()) {
+                return configuredDir
+              }
+              const webDir = await zmodemWebDownloadDir()
+              if (webDir) {
+                return webDir
+              }
+              return abortable(
+                OpenDirectoryDialog().catch((err: unknown) => dialogCancelToEmpty<string>(err, '')),
+                abortCtl,
+              )
+            })()
+            saveDirPromise = promise
+            return promise
           }
           watchdog.start()
           const files = await handleReceive(
@@ -466,6 +527,15 @@ export function startZmodemService(options: ZmodemServiceOptions) {
             () => { receivedFileOffer = true },
           )
           await finishTransfer(files)
+          // Web server mode: the staged copies land inside the worker
+          // container — push each one to the browser's download bar so the
+          // user actually gets the file. The worker deletes its staged copy
+          // once the stream completes (failed streams keep it for retry).
+          if (files.length > 0 && await isWebServerMode()) {
+            for (const stagedPath of files) {
+              downloadStagedFileInBrowser(stagedPath)
+            }
+          }
         }
       }
 
@@ -538,7 +608,7 @@ export function startZmodemService(options: ZmodemServiceOptions) {
 async function handleSend(
   zsession: import('zmodem.js/src/zmodem_browser').Session,
   sessionId: string,
-  paths: string[],
+  paths: ZmodemUploadFile[],
   drainWrites: () => Promise<void>,
   isAborted: () => boolean,
   abortCtl: TransferControl,
@@ -548,8 +618,9 @@ async function handleSend(
   const files: string[] = []
   for (let i = 0; i < paths.length; i++) {
     if (isAborted()) throw new Error('aborted')
-    const path = paths[i]
-    const filename = path.split(/[\\/]/).pop() || 'unknown'
+    const entry = paths[i]
+    const path = entry.path
+    const filename = entry.name || path.split(/[\\/]/).pop() || 'unknown'
     const transferId = `${sessionId}-up-${i}`
     const fileSize = Number(await watchdog.race<number>(FileSize(path)))
     store.addTransfer(sessionId, {

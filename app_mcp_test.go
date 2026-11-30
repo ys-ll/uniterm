@@ -1,7 +1,12 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/mcp"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
+	"golang.org/x/crypto/ssh"
 )
 
 func TestMCPForegroundDiscoversAllTextTerminals(t *testing.T) {
@@ -50,6 +57,96 @@ func TestMCPForegroundDiscoversAllTextTerminals(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestMCPBackgroundConnectStartsWithoutTerminalView(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	// The app log resolves under this test's HOME and is kept open by the
+	// logger; close it before TempDir removal (Windows locks open files).
+	t.Cleanup(log.Close)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &ssh.ServerConfig{NoClientAuth: true}
+	server.AddHostKey(signer)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		raw, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer raw.Close()
+		conn, channels, requests, err := ssh.NewServerConn(raw, server)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		go ssh.DiscardRequests(requests)
+		for ch := range channels {
+			go func() {
+				c, requests, err := ch.Accept()
+				if err != nil {
+					return
+				}
+				defer c.Close()
+				for req := range requests {
+					_ = req.Reply(true, nil)
+					if req.Type == "exec" {
+						_, _ = io.WriteString(c, "fixture output\n")
+						_, _ = c.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{0}))
+						return
+					}
+				}
+			}()
+		}
+	}()
+
+	connections, err := store.NewConnectionStore(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connections.SetPasswordStore(stubPasswordStore{})
+	if err := connections.Save(session.ConnectionStoreData{Connections: []session.ConnectionConfig{{
+		ID: "fixture", Type: "ssh", Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port,
+		User: "test", AuthType: "password", Password: "fixture",
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{sessionManager: session.NewSessionManager(), connectionStore: connections}
+	t.Cleanup(a.sessionManager.CloseAll)
+	id, err := a.mcpConnect("fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, ok := a.sessionManager.Get(id)
+	if !ok {
+		t.Fatal("background SSH session missing")
+	}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if s.Status() == session.StatusConnected {
+			exec, ok := a.mcpSessionExec(id)
+			if !ok {
+				t.Fatal("background SSH executor missing")
+			}
+			stdout, _, code, _, err := exec.MCPExec("fixture", 2000, 3000, 1024)
+			if err != nil || code != 0 || string(stdout) != "fixture output\n" {
+				t.Fatalf("background exec output = %q, code = %d, error = %v", stdout, code, err)
+			}
+			return
+		}
+	}
+	t.Fatalf("background session did not connect without a terminal view: %s", s.Status())
 }
 
 func TestMcpNotifyStrings(t *testing.T) {
@@ -522,5 +619,85 @@ func TestPtyAdapterForwardsExecFilterEncoding(t *testing.T) {
 	}
 	if got := (ptyAdapter{s: execFilterStub{}}).ExecFilterEncoding(); got != "" {
 		t.Fatalf("session without hint reported %q", got)
+	}
+}
+type foregroundInterruptSession struct {
+	*session.SSHSession
+	writes   []string
+	writeErr error
+}
+
+func (s *foregroundInterruptSession) Status() session.SessionStatus { return session.StatusConnected }
+func (s *foregroundInterruptSession) Write(data []byte) error {
+	s.writes = append(s.writes, string(data))
+	return s.writeErr
+}
+
+func TestSendKeyInterruptReleasesForegroundLock(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, control string
+		writeFails          bool
+	}{
+		{name: "ctrl-c", control: "ctrl_c"},
+		{name: "failed-ctrl-c", control: "ctrl_c", writeFails: true},
+		{name: "ctrl-d", control: "ctrl_d"},
+		{name: "enter", control: "enter"},
+		{name: "text", text: "yes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &foregroundInterruptSession{SSHSession: session.NewSSHSession("network-cli")}
+			a := &App{sessionManager: session.NewSessionManager()}
+			a.sessionManager.Add(s)
+			t.Cleanup(func() { a.removeCapture(s.ID()) })
+			// The unknown shell has no completion marker. Wait for its execution
+			// to time out before touching the session.
+			id, err := a.StartForeground(s.ID(), "get system status", 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = a.InterruptForeground(id, "SIGINT") })
+			job, _ := a.jobRegistry().Lookup(id)
+			deadline := time.Now().Add(time.Second)
+			for {
+				_, _, _, state, _ := job.Snapshot()
+				if state == mcp.StateTimeout {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("job did not time out")
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if tc.writeFails {
+				s.writeErr = errors.New("session write failed")
+			}
+			err = a.SendKey(s.ID(), tc.text, tc.control, true)
+			if err != s.writeErr {
+				t.Fatalf("write error = %v, want %v", err, s.writeErr)
+			}
+			if tc.control == "ctrl_c" && s.writes[len(s.writes)-1] != "\x03" {
+				t.Fatalf("Ctrl+C not sent: %q", s.writes)
+			}
+			s.writeErr = nil
+
+			// Ctrl+C finishes the job immediately — even when the write fails —
+			// so a wedged PTY can never hold the execution lock. Other keys leave
+			// the job in place; the next command then supersedes it.
+			if tc.control == "ctrl_c" {
+				if _, _, _, st, jerr := job.Snapshot(); st != mcp.StateKilled || jerr != mcp.ErrInterrupted {
+					t.Fatalf("job state=%q err=%v, want killed/%v", st, jerr, mcp.ErrInterrupted)
+				}
+			}
+			next, err := a.StartForeground(s.ID(), "get system status", 1000)
+			if err != nil {
+				t.Fatalf("next command blocked: %v", err)
+			}
+			t.Cleanup(func() { _ = a.InterruptForeground(next, "SIGINT") })
+			if tc.control != "ctrl_c" {
+				if _, _, _, st, jerr := job.Snapshot(); st != mcp.StateKilled || jerr != mcp.ErrSuperseded {
+					t.Fatalf("old job state=%q err=%v, want killed by takeover", st, jerr)
+				}
+			}
+		})
 	}
 }

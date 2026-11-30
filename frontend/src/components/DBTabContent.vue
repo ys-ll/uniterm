@@ -62,7 +62,7 @@
                   @dragend="clearDragState"
                   @drop.prevent="onDocDrop($event, index)"
                 >
-                  <Table2 v-if="doc.kind === 'table' && !doc.isView" :size="'0.75rem'" class="doc-tab-icon" />
+                  <Table v-if="doc.kind === 'table' && !doc.isView" :size="'0.75rem'" class="doc-tab-icon" />
                   <Eye v-else-if="doc.kind === 'table'" :size="'0.75rem'" class="doc-tab-icon" />
                   <Database v-else-if="doc.kind === 'db-objects'" :size="'0.75rem'" class="doc-tab-icon" />
                   <Code2 v-else :size="'0.75rem'" class="doc-tab-icon" />
@@ -196,6 +196,7 @@
                 <DBObjectList
                   :session-id="sessionId"
                   :db-name="doc.dbName"
+                  :db-type="dbType"
                   @open="onSelectTable"
                   @changed="onObjectsChanged"
                   @object-removed="onObjectRemoved"
@@ -211,7 +212,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { Table2, Eye, Code2, Database, MoreHorizontal, PanelLeft } from '@lucide/vue'
+import { Table, Eye, Code2, Database, MoreHorizontal, PanelLeft } from '@lucide/vue'
 import { isNarrowScreen } from '../utils/platform'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
@@ -663,6 +664,9 @@ function onObjectRemoved(payload: { dbName: string; tableName?: string; kind: 't
 }
 
 function onResizeStart(e: MouseEvent) {
+  // Block the mousedown default action so the drag cannot promote into a text
+  // selection / native drag (see AISidebar.onResizeStart for the full story).
+  e.preventDefault()
   resizeStartX = e.clientX
   resizeStartWidth = leftWidth.value
   document.addEventListener('mousemove', onResizeMove)
@@ -688,43 +692,53 @@ function onResizeEnd() {
   overflow: hidden;
 }
 .db-main {
+  /* Chrome tier behind the islands: shows through their rounded corners */
+  background: var(--bg-titlebar);
+
   flex: 1;
   display: flex;
   overflow: hidden;
 }
 .db-left {
+  background: var(--bg-base);
+
   flex-shrink: 0;
-  border-right: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 .db-resizer {
-  /* Hover area floats over the tree edge (negative margin) so it takes
-     no layout width when idle and never blanks the content side. */
+  /* Occupies the gutter between the two islands */
   width: 0.25rem;
-  margin-left: -0.25rem;
   position: relative;
   z-index: 1;
   cursor: col-resize;
-  background: transparent;
+  /* The resizer IS the gutter — tint it with the chrome tier */
+  background: var(--bg-titlebar);
   flex-shrink: 0;
   transition: background 0.15s ease;
 }
-.db-resizer:hover::after {
+.db-resizer:hover::after,
+.db-resizer.hint::after {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 0.1875rem;
+  right: 0;
   background: var(--accent);
   box-shadow: 0 0 0.375rem var(--accent-glow);
 }
 .db-right {
+  background: var(--bg-base);
+
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
 }
 .doc-tabs {
   display: flex;

@@ -1,13 +1,11 @@
 import { defineStore } from 'pinia'
-import { ref, computed, reactive, watch } from 'vue'
+import { ref, computed, reactive } from 'vue'
 import type { AIAttachment, AIMessage, AIContextSummary, ExecutionMode, AISession, AIAgentStatus } from '../types/ai'
 import { activeHistory } from '../services/aiContext'
 import { SaveAISessions, LoadAISessions } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { buildUserContent, redactAttachmentsForLog } from '../services/attachments'
-import { useLocalStateStore } from './localStateStore'
 import { useTabStore } from './tabStore'
 import { usePanelStore } from './panelStore'
-import { isMobilePlatform } from '../utils/platform'
 import { t } from '../i18n'
 
 /**
@@ -129,7 +127,13 @@ export const useAIStore = defineStore('ai', () => {
   const status = ref<AIAgentStatus>('thinking')
   const contextRevision = ref(0)
   const compactionRequestId = ref('')
-  const contextNotice = ref('')
+  // Anchored record of the last compaction attempt, success or failure:
+  // rendered at the cut point in the transcript (afterId) with the elapsed
+  // time baked into the text. Failure records also carry the failure code.
+  const contextRecord = ref<{ text: string; afterId: string; failed: boolean } | null>(null)
+  // Timestamp when the running summarization started, driving the live
+  // elapsed counter in the status row.
+  const compactionStartedAt = ref(0)
   const contextStats = ref<{ beforeTokens: number; afterTokens: number; durationMs: number; fallback: boolean } | null>(null)
   const contextSummary = computed(() => {
     const summary = sessions.value.find(s => s.id === currentSessionId.value)?.contextSummary
@@ -209,19 +213,6 @@ export const useAIStore = defineStore('ai', () => {
   function clearQueue() {
     queuedMessages.value = []
   }
-
-  async function saveVisible() {
-    try {
-      useLocalStateStore().update({ aiSidebarVisible: visible.value })
-    } catch {
-      // ignore save errors
-    }
-  }
-
-  // Auto-persist AI sidebar visibility whenever it changes
-  watch(visible, () => {
-    saveVisible()
-  })
 
   function setDebugInfo(request: unknown, error: string) {
     try {
@@ -330,7 +321,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function clearMessages() {
     invalidateContextSummary()
-    contextNotice.value = ''
+    contextRecord.value = null
     contextStats.value = null
     messages.value = []
     if (currentSessionId.value) {
@@ -352,17 +343,9 @@ export const useAIStore = defineStore('ai', () => {
     currentSessionId.value = null
     initialized.value = true
 
-    // Load sidebar visibility from local state
-    try {
-      const ls = useLocalStateStore()
-      if (!ls.loaded) await ls.init()
-      // Mobile always starts with the AI sidebar closed (see App.vue).
-      visible.value = isMobilePlatform()
-        ? false
-        : (ls.state.aiSidebarVisible ?? false)
-    } catch {
-      // keep default
-    }
+    // Sidebar visibility used to be restored here from LocalState; since the
+    // AI panel became a regular dockable view (uiLayout), the on-screen
+    // state lives in the dock layout and is mirrored INTO visible by App.vue.
 
     // Restore current session or create a new one
     if (currentSessionId.value) {
@@ -457,7 +440,7 @@ export const useAIStore = defineStore('ai', () => {
 
   function createSession(name?: string) {
     contextRevision.value++
-    contextNotice.value = ''
+    contextRecord.value = null
     contextStats.value = null
     const now = Date.now()
     const auto = !name
@@ -487,7 +470,7 @@ export const useAIStore = defineStore('ai', () => {
     const s = sessions.value.find(s => s.id === sessionId)
     if (!s) return
     contextRevision.value++
-    contextNotice.value = ''
+    contextRecord.value = null
     contextStats.value = null
     currentSessionId.value = sessionId
     messages.value = s.messages.map(m => reactive({ ...m }) as AIMessage)
@@ -515,8 +498,11 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   // Issue #756: drop one message (and its tool-result pairs) from the current
-  // session. messages[] and the owning session share the same reactive objects,
-  // so splicing the view array also splices the session; doSave persists it.
+  // session. messages[] and the owning session hold the same messages in the
+  // same order, so the same index range is spliced from both; doSave persists
+  // it. The session array must NOT be aliased to messages.value — addMessage
+  // pushes into both arrays, so sharing one array would store every later
+  // message twice.
   function deleteMessage(messageId: string) {
     const idx = messages.value.findIndex(m => m.id === messageId)
     if (idx === -1) return
@@ -536,19 +522,45 @@ export const useAIStore = defineStore('ai', () => {
     }
     messages.value.splice(idx, end - idx)
     const session = sessions.value.find(s => s.id === currentSessionId.value)
-    if (session) session.messages = messages.value
+    if (session) session.messages.splice(idx, end - idx)
+    doSave()
+  }
+
+  // Drop a user message along with the AI's reply for that turn (everything up
+  // to the next user message) so a mistyped question never leaves orphaned
+  // assistant context behind. For any other message type it behaves like
+  // deleteMessage. Same splice-both-arrays semantics as deleteMessage.
+  function deleteMessageWithReply(messageId: string) {
+    const idx = messages.value.findIndex(m => m.id === messageId)
+    if (idx === -1) return
+    if (messages.value[idx].role !== 'user') {
+      deleteMessage(messageId)
+      return
+    }
+    invalidateContextSummary()
+    // Consume the whole assistant turn that answers this user message: tool
+    // results and follow-up assistant blocks all belong to it, and must not be
+    // left dangling against the deleted prompt.
+    let end = idx + 1
+    while (end < messages.value.length && messages.value[end].role !== 'user') {
+      end++
+    }
+    messages.value.splice(idx, end - idx)
+    const session = sessions.value.find(s => s.id === currentSessionId.value)
+    if (session) session.messages.splice(idx, end - idx)
     doSave()
   }
 
   // Issue #756: drop the message AND everything after it (context rollback,
-  // Trae-style partial deletion). Same shared-array semantics as deleteMessage.
+  // Trae-style partial deletion). Same splice-both-arrays semantics as
+  // deleteMessage.
   function truncateFrom(messageId: string) {
     const idx = messages.value.findIndex(m => m.id === messageId)
     if (idx === -1) return
     invalidateContextSummary()
     messages.value.splice(idx)
     const session = sessions.value.find(s => s.id === currentSessionId.value)
-    if (session) session.messages = messages.value
+    if (session) session.messages.splice(idx)
     doSave()
   }
 
@@ -798,7 +810,8 @@ export const useAIStore = defineStore('ai', () => {
     contextRevision,
     applyContextSummary,
     compactionRequestId,
-    contextNotice,
+    contextRecord,
+    compactionStartedAt,
     contextStats,
     systemPrompt,
     stopRequested,
@@ -810,6 +823,7 @@ export const useAIStore = defineStore('ai', () => {
     switchSession,
     deleteSession,
     deleteMessage,
+    deleteMessageWithReply,
     truncateFrom,
     exportSessionMarkdown,
     renameSession,

@@ -1,5 +1,414 @@
 # Changelog
 
+## v2.0.1
+
+### What's Changed
+
+**Bug Fixes**
+
+- SSH: keepalive is now a per-connection switch with an adjustable interval — servers that answer every global request with a disconnect (e.g. MikroTik RouterOS ROSSSH) no longer kill the session on the first keepalive tick.
+- Network scan (macOS): ARP lookup no longer stalls a scan for minutes on hosts with an unreachable DNS path; the prefilled scan range now prefers an interface that can actually resolve MAC addresses. (@etanman)
+- Packet capture (macOS): capture works again on all local interfaces — the elevated helper now talks to the app over a unix socket, packets decode on non-Ethernet links (VPN utun, loopback), and the admin-elevation prompt is no longer suppressed by macOS TCC when launched from Dock / Finder. (@etanman)
+- AI (web builds): the AI terminal tools (foreground tasks, screen capture, send key, interrupt) work again in server builds — they were misclassified into the deny-by-default method group and every call failed with "unknown bound method id".
+- Database: GoldenDB, HighGo and Vastbase now show their proper type labels.
+- UI: narrow-dock layout issues — tab strips now degrade gracefully when a dock is too narrow (labels fold into the "..." menu with the active tab kept visible) and all docks share a unified 180px minimum size; the three docks are rebuilt on a shared sidebar shell.
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @etanman for their contribution to this release (listed in order of first appearance in this changelog).
+
+### 更新内容
+
+**问题修复**
+
+- SSH：keepalive 改为按连接可开关、间隔可调——对任何全局请求直接断连的服务端（如 MikroTik RouterOS ROSSSH）不再在首个 keepalive 心跳时断开会话。
+- 网络扫描（macOS）：DNS 不可达时 ARP 查询不再让扫描卡死数分钟；预填扫描范围改为优先选择能解析出 MAC 地址的网卡。(@etanman)
+- 抓包（macOS）：本机所有网卡抓包恢复正常——提权助手改经 unix socket 与应用通信，非以太网链路（VPN utun、回环）的报文可正常解析，从 Dock / Finder 启动时提权确认弹窗不再被 macOS TCC 拦截。(@etanman)
+- AI（Docker web端）：AI 终端工具（前台任务、屏幕捕获、发送按键、中断）在服务器构建中恢复可用——此前被误归入默认拒绝的方法分组，所有调用都报 "unknown bound method id"。
+- 数据库：GoldenDB、HighGo、Vastbase 显示正确的类型标签。
+- 界面：修复窄停靠区的布局问题——停靠区过窄时标签页优雅降级（折叠进 "..." 菜单且当前页保持可见），统一 180px 最小尺寸；三个停靠区重构为共享的侧栏外壳。
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @etanman 对本版本发布的贡献。
+
+## v2.0.0
+
+### What's Changed
+
+**New Features**
+
+- UI: a floating-island visual refresh — function panels are presented as floating cards with clear hierarchy and airy spacing; three dockable side rails are added, and every panel (including the AI assistant) can be dragged, docked or hidden to compose your own workspace.
+- Database: support for over 20 new relational databases, including Dameng, KingbaseES, GBase and TiDB.
+- Database: ClickHouse support — schema browsing, table data with paging and editing, export, backed by the pure-Go native driver.
+- Tools: a new toolbox tab with a dozen-plus everyday utilities — Base64, URL, timestamp, JSON and more. (@AuroraLZDF)
+- CLI: a `uniterm://` URL scheme deep link and new launch flags — start minimized to tray, or start the MCP server, from the command line or a `uniterm://mcp/start` link; flags and URLs from a second instance are forwarded to the running app. (@surenwuyuwuqiu)
+
+**Improvements**
+
+- Database grid: multi-cell selection by dragging (plus Ctrl / Shift modes and full row / column ranges) with TSV copy, a long-text cell editor with syntax highlight and search, and a context menu for copy / edit / set-null.
+- Database: the Redis client switched from go-redis to redigo.
+- Import: FinalShell connection directory import — config folders are scanned and entries become connections.
+- Files: optional local and remote start paths per connection — file panels open at the configured directories instead of home.
+- SSH: the file-transfer protocol gains a "disabled" option — no companion session, no directory probing, the file sidebar shows a static notice.
+- Kubernetes: ingress rule URLs are derived and clickable from the resource list. (@it-linnan)
+- RDP: connections can be opened in the Windows Remote Desktop client (mstsc) from the context menu — address, port, username and domain are pre-filled (Windows only).
+- Remote desktop: a send-keys menu for system-reserved shortcuts (Ctrl+Alt+Del and friends) on RDP / VNC / SPICE sessions.
+- SSH: the current TOTP code is now visible — live in the connection form and from the connection right-click menu, with a countdown and one-click copy, for authenticator binding on a bastion's web console. (@surenwuyuwuqiu)
+- Kubernetes: ConfigMaps support viewing and inline editing, and the resource detail drawer presents Labels as chips, shows Annotations and Conditions, and renders Ingress rules / TLS as tables. (@it-linnan)
+- Security: server (web) mode runs under a default-deny operator policy with an App allowlist and tenant local-path confinement — unauthorized calls fail closed. (@zielony360)
+- Web: browser deployments now hide desktop-only features (SSH tunnels, X11 desktop, capture / firewall / local-services panels, log & recording menus, tray / window settings), and zmodem sz downloads stream straight to the browser's download bar.
+- AI: a proposed command that echoes lines seen in terminal output, file reads or remote MCP results requires confirmation in every confirm mode — bypass and self-composed commands are unchanged. (@zielony360)
+
+**Bug Fixes**
+
+- Startup: the launch black / white flash is gone — the first frame uses a single theme source, and non-critical init (shell probe, update check) no longer competes with first paint.
+- Gateway: the web session cookie is browser-scoped.
+- Gateway: sessions require re-authentication after an app restart — cookies issued before a restart no longer work. (@AnxysUaen)
+- Update: release downloads fail closed on missing checksums, are restricted to the official GitHub / Gitee hosts over HTTPS (every redirect hop included), and are re-verified before install. (@zielony360)
+- Local file server: requests are served through an os.Root handle, so containment holds after symlink resolution — anything resolving outside the root returns 403. (@zielony360)
+- ZMODEM: large sz downloads no longer fail mid-transfer with moving CRC errors (oversized event payloads are coalesced instead of swept), and a download whose target file is transiently locked retries instead of aborting.
+- TFTP: transfers with clients that don't negotiate blksize now use RFC 1350 512-byte blocks — network devices (e.g. Huawei) no longer stop after exactly 512 bytes; the WRQ / OACK handshake is hardened and transient UDP errors are retried. (@etanman)
+- FTP: directory entries whose names carry column-padding spaces parse correctly.
+- RDP: the selected quality tier is always sent to the server, fixing rendering quality. (@zielony360)
+- RDP: sessions to Windows Server 2012 hosts now render correctly — the client was missing EGFX graphics channel support.
+- RDP: launching mstsc from the context menu keeps the native client window visible — it previously opened invisibly because the console-hide flag was passed along.
+- RDP: adaptive resolution allows only one reconnect per target size — a server that can't hold the requested resolution no longer enters a resize / reconnect loop (observed on mobile).
+- Terminal: the line model resyncs after shell Tab completion.
+- Terminal: local shell output works again on macOS. (@surenwuyuwuqiu)
+- Terminal: the MobaXterm Default palette matches the official colors. (@etanman)
+- SSH / WSL: the cwd-hook ready scanner no longer spins forever when the marker is empty. (@surenwuyuwuqiu)
+- AI: a race on the block map no longer crashes the chat mid-stream. (@guberm)
+- MCP: an empty wrapper list no longer panics while stripping tool-result wrappers, and handler panics are recovered. (@surenwuyuwuqiu)
+- Database: PostgreSQL row CRUD handles schema-qualified table names. (@surenwuyuwuqiu)
+- Kubernetes: selected text in the resource detail drawer can be copied. (@it-linnan)
+- Notes / editor: the notes editor and the code editor default to line wrapping, and notes preview styles match the AI typography.
+- Connections: an empty auth type defaults to password when editing.
+- Connections: container connections wait for the save to finish before opening and no longer offer connect-only. (@AnxysUaen)
+- Sync: the sync base path is prefilled with the real default — leaving it empty no longer silently targets the server root (WebDAV mkdir 403).
+- Android: the status-bar padding is painted with the app theme color — no more black bars around light themes.
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+- Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
+
+Thanks to @AuroraLZDF, @it-linnan, @surenwuyuwuqiu, @AnxysUaen, @etanman, @zielony360 and @guberm for their contributions to this release.
+
+### 更新内容
+
+**新功能**
+
+- 界面：浮岛式视觉焕新——各功能面板改为悬浮卡片式呈现，层次分明、留白通透；新增三个可停靠边栏，所有面板（含 AI 面板）均可拖动、停靠或隐藏，自由搭配你的工作区。
+- 数据库：新增支持达梦、金仓、南大通用 GBase、TiDB 等 20 余种关系型数据库。
+- 数据库：新增 ClickHouse 支持——基于纯 Go 原生驱动，支持 schema 浏览、表数据分页与编辑、导出。
+- 工具箱：新增工具箱标签页，内置 Base64、URL、时间戳、JSON 等十余种常用小工具。(@AuroraLZDF)
+- 命令行：新增 `uniterm://` URL scheme 深链接与启动参数——可通过命令行或 `uniterm://mcp/start` 链接启动 MCP 服务、启动即最小化到托盘；第二实例的参数和链接会转发给已运行实例。(@surenwuyuwuqiu)
+
+**改进**
+
+- 数据库表格：支持拖拽多选单元格（另支持 Ctrl / Shift 组合与整行 / 整列选择），选区可 TSV 复制；新增带语法高亮与搜索的长文本单元格编辑器，以及复制 / 编辑 / 置空等右键菜单。
+- 数据库：Redis 客户端由 go-redis 切换为 redigo。
+- 导入：支持导入 FinalShell 连接配置目录，自动扫描并转换为连接。
+- 文件：连接可配置本地 / 远程起始路径——文件面板打开时直接定位到配置目录而非家目录。
+- SSH：文件传输协议新增「禁用」选项——不再创建伴随会话、不做目录探测，文件侧栏显示静态提示。
+- Kubernetes：资源列表中的 Ingress 规则 URL 自动推导并可点击打开。(@it-linnan)
+- RDP：连接右键菜单支持用 Windows 远程桌面客户端（mstsc）打开——自动预填地址、端口、用户名和域名（仅 Windows）。
+- 远程桌面：RDP / VNC / SPICE 会话新增按键发送菜单，可发送 Ctrl+Alt+Del 等系统保留快捷键。
+- SSH：新增当前 TOTP 验证码展示——连接编辑表单内实时显示，连接右键菜单也能随时打开，带倒计时与一键复制，方便在堡垒机 Web 页面完成验证器绑定。(@surenwuyuwuqiu)
+- Kubernetes：ConfigMap 支持查看与内联编辑，资源详情抽屉展示优化——Labels 以标签片呈现，新增 Annotations、Conditions 展示，Ingress 规则 / TLS 以表格呈现。(@it-linnan)
+- 安全：服务器（Web）模式启用默认拒绝的操作策略，配合 App 白名单与租户本地路径收窄——未授权调用一律失败。(@zielony360)
+- Web：浏览器端部署自动隐藏桌面专属功能（SSH 隧道、X11 桌面、抓包 / 防火墙 / 本地服务面板、日志与录制菜单、托盘 / 窗口设置）；zmodem sz 下载改为直接推送浏览器下载栏。
+- AI：建议执行的命令若复述自终端输出、文件读取或远程 MCP 结果，在任何确认模式下都必须确认——绕过模式与自行输入的命令不受影响。(@zielony360)
+
+**问题修复**
+
+- 启动：启动时的黑 / 白屏闪烁不再出现——首帧统一主题来源，非关键初始化（shell 探测、更新检查）不再与首帧渲染抢占资源。
+- 网关：Web 会话 Cookie 改为浏览器维度隔离。
+- 网关：应用重启后会话需重新认证——重启前签发的 Cookie 不再有效。(@AnxysUaen)
+- 更新：缺少校验和时下载直接失败；下载与每一级重定向仅限官方 GitHub / Gitee 的 HTTPS 地址，安装前重新校验。(@zielony360)
+- 本地文件服务：请求统一通过 os.Root 句柄提供，符号链接解析后仍受根目录约束——解析到根目录外一律返回 403。(@zielony360)
+- ZMODEM：大文件 sz 下载不再中途中断并报 CRC 错误（超大事件载荷改为合并发送、不再被超时清扫），目标文件被临时占用时下载会重试而非直接失败。
+- TFTP：对不协商 blksize 的客户端改用 RFC 1350 规定的 512 字节块——网络设备（如华为）传输不再恰好停在 512 字节；加固 WRQ / OACK 握手，瞬时 UDP 错误会自动重试。(@etanman)
+- FTP：LIST 解析结果中名字带对齐空格的目录项可正确识别。
+- RDP：画质档位始终发送到服务端，修复渲染质量问题。(@zielony360)
+- RDP：连接 Windows Server 2012 主机可正常显示画面——客户端此前缺少 EGFX 图形通道支持。
+- RDP：右键菜单用 mstsc 打开时原生客户端窗口保持可见——此前隐藏控制台的标志被连带传入，窗口打开后不可见。
+- RDP：自适应分辨率对同一目标尺寸只允许一次重连——服务端无法维持请求分辨率时不再陷入缩放 / 重连循环（移动端曾出现）。
+- 终端：shell Tab 补全后行模型重新同步。
+- 终端：macOS 本地终端输出恢复正常。(@surenwuyuwuqiu)
+- 终端：MobaXterm Default 配色与官方颜色对齐。(@etanman)
+- SSH / WSL：cwd 钩子的就绪标记为空时扫描器不再陷入死循环。(@surenwuyuwuqiu)
+- AI：修复块映射竞态导致的对话中途崩溃。(@guberm)
+- MCP：工具结果包装列表为空时不再触发切片越界 panic，处理器 panic 已被捕获恢复。(@surenwuyuwuqiu)
+- 数据库：PostgreSQL 行级增删改支持带 schema 前缀的表名。(@surenwuyuwuqiu)
+- Kubernetes：资源详情抽屉中选中的文本可以复制。(@it-linnan)
+- 笔记 / 编辑器：笔记编辑器与代码编辑器默认开启自动换行，笔记预览样式与 AI 排版一致。
+- 连接：编辑时认证方式为空默认按密码处理。
+- 连接：容器连接等待保存完成后再打开，且不再显示仅连接选项。(@AnxysUaen)
+- 同步：同步基础路径预填真实默认值——留空不再静默指向服务器根目录（WebDAV mkdir 403）。
+- Android：状态栏留白区域按应用主题色绘制，浅色主题下不再出现黑色边条。
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @AuroraLZDF、@it-linnan、@surenwuyuwuqiu、@AnxysUaen、@etanman、@zielony360、@guberm 对本版本发布的贡献。
+
+## v1.12.4
+
+### What's Changed
+
+**New Features**
+
+- Traffic capture: capture packets on local network adapters or on a remote host over SSH (tcpdump), with BPF-style filters, per-protocol field tree, hex view, and CSV / PCAP export; the entry lives in the header Network Toolbox menu. (@etanman)
+- Firewall management: remote firewall management over SSH — view status, turn the firewall on / off, toggle boot auto-start, and add / remove persistent inbound allow rules for firewalld and ufw, with a self-lockout check that keeps your SSH port reachable. (@etanman)
+- Notes: a dockable notes panel with free-form category tags and a Markdown editor / preview; notes join the cloud-sync exchange.
+- Import: Devolutions Remote Desktop Manager (.rdm) exports — folders map to groups, SSH / Telnet / RDP entries become connections with their credentials, and SSH gateway entries become jump hosts; secrets protected by RDM's SafePassword scheme are reported as warnings. (@rsipka)
+- Files: new "local file" and "WSL file" connection types — a dual-pane browser over the local filesystem with cross-pane copy / move wired into the transfer panel's progress and conflict handling, and the WSL file browser with a distro picker and start path; the file sidebar now also works with local terminals, with directory tracking for PowerShell, git-bash and more.
+
+**Improvements**
+
+- UI: context menus slimmed down — the tab menu and the SFTP file / batch menus collapse into submenus, the AI input toolbar merges attach / # / slash into a single + menu, and the duplicated sidebar-tabs card is removed from Settings.
+- Theme: dark and deep-blue themes lift the title bar / sidebar background for better contrast against the terminal area.
+- Database: the PostgreSQL driver switched from lib/pq (maintenance mode) to pgx v5 — same DSN keywords and identical scan behavior.
+- AI: the chat send shortcut is configurable, the Enter key during IME composition no longer sends the message, and double-press Ctrl (Cmd on macOS) toggles the AI sidebar.
+- AI: compaction summary requests now carry the model session header, matching chat requests.
+- Terminal: clear-screen gains a "preserve history" toggle (clear scrolls the viewport into scrollback instead of wiping it, standard wipe still available) and configurable shortcuts for reset output / clear scrollback.
+- Terminal: configurable ZMODEM idle timeout (was a fixed 20 s). (@caibingxin666)
+- Session log: a global auto-start setting — the first session on each panel starts its output log automatically; "open log folder" now always opens the effective log directory (creating it on demand), and the filename template gains a year token.
+- Mosh: UDP port range and locale options for the mosh-server launch — works behind firewalls that only forward a fixed UDP range and on servers whose default locale is not UTF-8.
+- Shortcuts: platform tab-cycle keys — Ctrl+PageDown / PageUp on Windows & Linux, Cmd+Shift+] / [ on macOS — plus opt-in toggle shortcuts for the tunnels / history / personalization / command-send panel views. (@chenxiaoqiang)
+- Start page: the brand line above the search box can be hidden from the layout menu.
+- Proxy: every network-capable connection type can route through the configured proxy — RDP, VNC / SPICE, FTP, SMB, WebDAV / S3 / Elasticsearch, Redis, MongoDB, all database types, Kubernetes, X11 desktop and container SSH; an unreachable proxy now fails the connection instead of silently dialing direct.
+- Terminal: minimize to tray (optional) — the minimize button hides the window into the tray instead of the taskbar; tabs, sessions and background services keep running and are restored from the tray icon.
+- FTP: remote copy streams through a temporary file instead of buffering the whole file in memory, and directory existence is checked with a CWD on the control connection instead of a LIST over a new data connection for every path level. (@zcy85611)
+
+**Bug Fixes**
+
+- AI: deleting a user message no longer causes later messages in the session to be saved twice.
+- Terminal: the PTY starts at the measured grid instead of 80×24 — output drawn at boot no longer stays wrapped after the resize correction.
+- Terminal: in standard clear mode, ED3 (erase scrollback) passes through natively so "clear + erase scrollback" aliases can wipe the scrollback.
+- Windows: portable-mode window geometry is read from the resolved data dir — the size you picked survives a restart.
+- Windows: after an app update, the WebView2 cache no longer pins the old UI (index.html is served with no-store).
+- SSH: reconnecting a terminal session rebuilds its companion SFTP / monitor sessions — the file sidebar no longer keeps failing until you switch tabs back and forth; the sidebar also shows the connect error instead of a blank list.
+- SSH: automatic TOTP also fills when the server echoes the one-time-code prompt (some bastion hosts set echo=true); MFA option-selection questions are excluded from auto-fill so the code is never sent as a method choice.
+- SFTP: Windows-style absolute remote paths (drive letter / UNC) are recognized on Windows SSH hosts — they were wrongly joined onto the cwd, failing every read / write / list.
+- SFTP: the file filter clears when you change directory — a new folder is no longer listed through the previous filter text — and the show-hidden toggle is remembered per pane.
+- FTP: legacy / embedded servers (e.g. Xbox 360 Aurora, PS3) connect again — when the server rejects the "OPTS UTF8 ON" negotiation the connection retries with UTF-8 disabled, directories are listed via CWD + LIST where "LIST <path>" returns an empty response, and "." / ".." are filtered out of listings. (@zcy85611)
+- FTP: concurrent access to the session cwd / control connection is locked, and an upload whose local read fails mid-transfer aborts instead of finishing with a truncated file. (@zcy85611)
+- Telnet: window-size negotiation is gated behind the RFC 1073 handshake — peers without NAWS no longer see "s)" garbage typed into their login prompt.
+- Local Telnet service: arrow keys are dropped so the client cursor and cmd's cursor stay in sync — Del no longer deletes invisible characters after arrow keys were used. (@etanman)
+- MCP: SSH file transfers reuse the terminal's authenticated transport — interactive logins no longer require a second authentication. (@surenwuyuwuqiu)
+- Sync: opt-in skills sync works across devices with mismatched sync scopes, and skill edits publish immediately under auto-sync. (#1517) (@surenwuyuwuqiu)
+- RDP: sessions taken over / re-attached mid-logon no longer disconnect — late license PDUs from the server are tolerated instead of tearing the connection down.
+- RDP: legacy TLS 1.0-only servers (Server 2008 era) complete NLA — the TLS 1.0 CBC record split that broke schannel is dropped.
+- RDP: the fallback to standard RDP security now actually fires on Server 2003-era servers (the NEG_FAILURE response was mangled before it reached the fallback).
+- RDP: Shift works again on keyboards that report it with the E0 extended prefix (e.g. right Shift as E0-36) — uppercase and Shift chords were silently dead.
+- Redis: the db list is built from the server-reported database count instead of a fixed 16.
+- Database: SQLite / rqlite paging had LIMIT and OFFSET bound in swapped order — table trees stuck at "N tables, 0 loaded" now load their pages.
+- Database: a failed table list shows the real error instead of a silent blank list. (@etanman)
+- Database: SQL Server 2008 no longer shows an empty table list — SQL Server pagination switched from `OFFSET ... FETCH NEXT` (a 2012+ syntax that errored on 2008) to a ROW_NUMBER wrap that works on 2005 and up too. Note: SQL Server 2000/7.0-era servers are still unsupported because the go-mssqldb driver cannot complete its prelogin handshake with them. (@etanman)
+- Database tree: selecting a table no longer jumps the list — with a single database it no longer scrolled all the way back to the top. (@etanman)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+- Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
+
+Thanks to @etanman, @surenwuyuwuqiu, @rsipka, @caibingxin666, @chenxiaoqiang and @zcy85611 for their contributions to this release.
+
+### 更新内容
+
+**新功能**
+
+- 流量捕获：支持对本地网卡或远程主机（经 SSH 执行 tcpdump）实时抓包，内置 BPF 风格过滤器、按协议分层的字段树、十六进制视图，可导出 CSV / PCAP；入口在顶部「网络工具箱」菜单。(@etanman)
+- 防火墙管理：新增基于 SSH 的远程防火墙管理——查看状态、开启 / 关闭防火墙、切换开机自启，为 firewalld 和 ufw 增删持久化的入站放行规则，并带端口 22 自锁检测，保证 SSH 端口始终可达。(@etanman)
+- 笔记：新增可停靠的笔记面板，支持自由分类标签与 Markdown 编辑 / 预览；笔记纳入云同步。
+- 导入：支持导入 Devolutions Remote Desktop Manager（.rdm）导出——文件夹映射为分组，SSH / Telnet / RDP 条目连同凭据转为连接，SSH 网关条目转为跳板机；受 RDM SafePassword 保护的密文无法导入，会在结果中以警告列出。(@rsipka)
+- 文件：新增「本地文件」和「WSL 文件」连接类型——本地文件系统的双栏浏览器，跨栏复制 / 移动接入传输面板的进度与冲突处理，WSL 文件浏览器可选发行版与起始路径；文件侧栏额外支持本地终端，PowerShell、git-bash 等本地终端的目录跟踪现已可用。
+
+**改进**
+
+- 界面：精简各级右键菜单——标签页菜单与 SFTP 文件 / 批量菜单归入子菜单，AI 输入栏的附件 / # / 斜杠命令合并为一个 + 菜单；设置页移除与标签栏右键重复的侧栏卡片。
+- 主题：dark 与 deep-blue 主题调亮标题栏 / 侧栏背景，与终端区域对比更清晰。
+- 数据库：PostgreSQL 驱动由 lib/pq（已停止维护）切换为 pgx v5——DSN 关键字与扫描行为不变。
+- AI：聊天发送快捷键可配置，输入法组词期间的 Enter 不再直接发送消息；双击 Ctrl（macOS 为 Cmd）可开关 AI 侧栏。
+- AI：上下文压缩的摘要请求与聊天请求一致携带模型会话头。
+- 终端：清屏新增「保留历史」开关（清屏先把当前屏滚入回滚区，也可切回标准清屏），以及「重置输出 / 清空回滚区」的可配置快捷键。
+- 终端：ZMODEM 空闲超时可配置（原为固定 20 秒）。(@caibingxin666)
+- 会话日志：新增全局「自动开始记录」开关——每个面板的首个会话自动开启输出日志；「打开日志目录」始终打开实际生效的日志目录（按需创建）；文件名模板支持年份占位符。
+- Mosh：新增 mosh-server 启动的 UDP 端口范围与 locale 选项——只放行固定 UDP 段的防火墙、以及默认 locale 非 UTF-8 的服务器均可使用。
+- 快捷键：新增平台习惯的标签页循环键——Windows / Linux 为 Ctrl+PageDown / PageUp，macOS 为 Cmd+Shift+] / [；隧道 / 历史 / 个性化 / 命令发送等面板视图新增可选配的开关快捷键。(@chenxiaoqiang)
+- 起始页：搜索框上方的品牌行可在布局菜单中隐藏。
+- 代理：所有具备网络能力的连接类型均可走已配置的代理——RDP、VNC / SPICE、FTP、SMB、WebDAV / S3 / Elasticsearch、Redis、MongoDB、各类数据库、Kubernetes、X11 桌面与容器 SSH；代理不可达时连接直接失败，不再静默回退直连。
+- 终端：支持「最小化到托盘」（默认关闭）——最小化按钮把窗口收进托盘，标签页、会话与后台服务保持运行，可从托盘图标恢复。
+- FTP：远程复制改为经临时文件流式传输，不再整文件读入内存；目录存在性检查改用控制连接上的 CWD，不再为每级路径开一条数据连接做 LIST。(@zcy85611)
+
+**问题修复**
+
+- AI：删除用户消息不再导致会话中后续消息被重复保存。
+- 终端：PTY 按实测网格启动而非 80×24——启动阶段绘制的输出在后续纠正尺寸后不再保持错误换行。
+- 终端：标准清屏模式下 ED3（擦除回滚区）原样透传，「清屏 + 擦除回滚区」类别名可以真正清空回滚区。
+- Windows：便携模式读取已保存的窗口位置 / 尺寸——用户设置的大小重启后不再丢失。
+- Windows：应用更新后 WebView2 缓存不再卡住旧界面（index.html 以 no-store 下发）。
+- SSH：终端会话重连后自动重建配套的 SFTP / 监控会话——文件侧栏不再需要来回切换标签才恢复；侧栏以空状态显示连接错误而非空白列表。
+- SSH：服务器回显一次性验证码提示（部分堡垒机设置 echo=true）时自动 TOTP 也能正常填入；MFA 认证方式选择类问题不参与自动填充，验证码不会被误当作选项发送。
+- SFTP：识别 Windows 风格的绝对远程路径（盘符 / UNC）——此前会被错误拼接到 cwd 上，导致对 Windows SSH 主机的读 / 写 / 列目录全部失败。
+- SFTP：切换目录时自动清除文件过滤器——新目录不再被上一次的过滤词过滤；「显示隐藏文件」开关按面板各自记忆。
+- FTP：旧式 / 嵌入式 FTP 服务器（如 Xbox 360 Aurora、PS3）可正常连接——服务器拒绝 "OPTS UTF8 ON" 协商时自动回退，对 "LIST <path>" 返回空响应的服务器改用 CWD + LIST 列目录，列表过滤 "." / ".."。(@zcy85611)
+- FTP：修复会话 cwd / 控制连接的并发访问；上传过程中本地读取失败时中止传输，不再以截断的文件「完成」。(@zcy85611)
+- Telnet：窗口大小协商按 RFC 1073 握手流程进行——不支持 NAWS 的对端（如 IRIS / Cache ctelnetd）登录提示符不再出现 "s)" 垃圾字符。
+- 本地 Telnet 服务：丢弃方向键序列，客户端光标与 cmd 逻辑光标保持同步——按过方向键后 Del 不再删除不可见字符。(@etanman)
+- MCP：SSH 文件传输复用终端已认证的传输通道——交互式登录的主机不再要求二次认证。(@surenwuyuwuqiu)
+- 同步：技能（skills.json）同步在不同设备同步范围不一致时也能正常工作，且技能编辑在自动同步下立即发布。(#1517) (@surenwuyuwuqiu)
+- RDP：接管 / 中途重连的会话不再断开——容忍服务器在连接序列之外补发的 license PDU。
+- RDP：仅支持 TLS 1.0 的旧服务器（Server 2008 时代）可完成 NLA 认证——去掉了破坏 schannel 的 TLS 1.0 CBC 记录拆分。
+- RDP：回退到标准 RDP 安全层的逻辑真正生效（此前 NEG_FAILURE 响应被改坏，回退从未触发）。
+- RDP：以 E0 扩展前缀上报 Shift 键的键盘（如右 Shift 为 E0-36）大写与 Shift 组合键恢复正常。
+- Redis：数据库列表按服务器上报的数据库总数生成，不再固定 16 个。
+- 数据库：SQLite / rqlite 分页的 LIMIT 与 OFFSET 绑定顺序颠倒——表树停在「N tables, 0 loaded」的现在能正常加载。
+- 数据库：表列表加载失败时显示真实错误，而非无提示的空白列表。(@etanman)
+- 数据库：SQL Server 2008 不再显示空表列表——SQL Server 分页由 `OFFSET ... FETCH NEXT`（2012 才支持的语法，2008 会报错）改为 ROW_NUMBER 包一层，2005 及以上版本均兼容。注意：SQL Server 2000/7.0 时代的服务器仍不支持，因 go-mssqldb 驱动无法与其完成 prelogin 握手。(@etanman)
+- 数据库树：选中表不再引发列表跳动——单数据库时不再整列表滚回顶部。(@etanman)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+- Android：自 1.11.0 起，Android 应用改用基于 uniterm 域名的新 application ID（`net.uniterm.app`）——如果安装过 1.11.0 之前的版本，请先卸载旧版再安装新版。
+
+感谢 @etanman、@surenwuyuwuqiu、@rsipka、@caibingxin666、@chenxiaoqiang、@zcy85611 对本版本发布的贡献。
+
+## v1.12.3
+
+### What's Changed
+
+**New Features**
+
+- SSH: per-host automatic TOTP authentication — attach a TOTP secret to a connection and the 2FA code is filled automatically at login. (@surenwuyuwuqiu)
+- Terminal: multi-line paste confirmation — pasting multi-line clipboard content shows an editable preview first (line numbers, word-wrap toggle); what you confirm is exactly what gets pasted, with a "don't ask again" switch.
+- Terminal: command send panel — a dockable multi-line editor that sends to the current terminal (broadcast-aware), the whole workspace or every tab; execute line-by-line or as a whole, with drafts surviving restarts.
+
+**Improvements**
+
+- AI: compaction reworked — history is sent in one pass on the chat request shape (chunking only beyond 100k tokens) with a raised summary budget, so thinking models no longer fail compaction; compaction records anchor at the cut point with live elapsed timers, and answered ask_user interactions stay in the transcript as read-only records.
+- AI: streaming renders are throttled — long responses no longer lag typing and scrolling across the whole app while an answer streams in.
+- AI: user messages in a conversation can be copied or deleted — delete removes the message together with the whole reply of that turn, after confirmation; user messages render as right-aligned bubbles by default (switchable to plain left-aligned in the AI settings), and message timestamps show a clock for today, a relative word for yesterday and the date for older ones, locale-aware. (@etanman)
+- Database: schema-aware two-level tree for SQL Server and PostgreSQL — database → schema → tables, with per-schema pagination / lazy loading / search, a schema dropdown in the object-list tab, and reorganized context menus (destructive items in a Danger submenu, exports in an Export submenu).
+- MCP: a "Maximum concurrent commands" setting (default 8, range 1–64) is added; commands that time out or stall no longer keep holding their concurrency slot, and long-running commands return a pollable ID promptly. (@surenwuyuwuqiu)
+- MCP: file transfers (upload_file / download_file) accept any local path — the SFTP-bookmark allowlist is dropped, and both transfers raise the approval dialog showing the full source and destination paths (download is now treated as a write).
+- Remote desktop: the RDP / VNC / SPICE status bars are simplified — host:port and select titles are dropped, selects are narrower, and resolution presets show the full size.
+- Android: remote desktop (RDP / VNC / SPICE) gains touch input (tap = left click, long-press = right click / drag, two-finger drag = wheel scroll, native fullscreen) plus soft keyboard input and an on-screen key bar; CJK characters without a scancode are sent via the protocol's Unicode input path.
+- RDP: on scaled displays the remote session now renders at the local DPI scale — remote UI no longer appears physically smaller than local apps.
+- RDP: legacy protocol support — servers that only offer the old standard RDP security (e.g. Windows Server 2003) are now reachable, covering its four classic encryption levels (40-bit / 56-bit / 128-bit RC4 and FIPS).
+- RDP: NLA support for Windows Server 2008-era servers — the TLS handshake matches the system's built-in RDP client, so these servers connect instead of failing during authentication.
+- SFTP: a failed SFTP connection now hints that the host may not have the SFTP subsystem enabled and that the protocol can be switched to SCP in the connection settings.
+- Serial: high-speed baud presets (1M / 1.5M / 2M / 3M / 4M) for common SoC debug UARTs.
+- UI: header menu entries are grouped into Connection / Network / AI submenus.
+- Local Network Services: the built-in Telnet service is reworked — negotiation bytes no longer leak into input, the password is no longer echoed, and output uses real CRLFs with a native-style PowerShell prompt. (@etanman)
+- Credentials: keystore identity auth now covers password-based connection types beyond the SSH family (RDP, VNC, telnet, FTP, databases and more); editing the password once in the keystore updates every connection that references it.
+
+**Bug Fixes**
+
+- AI: a foreground execution that never completes (command typed into a non-shell prompt or a TUI program, or killed by Ctrl+C) no longer wedges the session with "session is busy" until the TTL — a newer command takes over the wedged holder, and manual keyboard input finishes the active job.
+- FTP: transfers stalled at 0% on single-threaded servers are unblocked; cancel / pause now take effect immediately, and truncated downloads no longer report success.
+- FTP: a deadline leaked onto the control connection made every command fail with i/o timeout ~30 s after the first data operation; the deadline is now cleared.
+- Windows: Alt+F4, taskbar close and taskkill now run the full shutdown path — window state is saved and sessions / tunnels are torn down; the process no longer lingers and blocks relaunching.
+- Windows: the IME candidate window keeps caret anchoring after switching between apps — it no longer jumps to a corner of the screen, in text fields as well as inside the terminal.
+- Windows: when the app is launched by double-click (no stderr handle), panic and fatal-error output is captured to `panic-stderr.log` next to the main log instead of being lost, so crash reports carry the stack trace.
+- Windows: heavy focus toggling on remote-desktop sessions no longer aborts with "fatal error: too many callback functions" (syscall callback leak in the main-window HWND lookup).
+- RDP: connections no longer intermittently fail with "unexpected server message" while the remote is mid-logon.
+- RDP: legacy connections keep NLA enabled by default.
+- Telnet: an IAC sequence spanning a read boundary no longer leaks protocol bytes into the output, and CR NUL padding no longer reaches the terminal or session logs.
+- Telnet: auto-login waits for the real username / password prompts, so credentials are no longer echoed; the post-login script waits for the shell prompt; the configured proxy is no longer ignored.
+- Telnet: a large burst of output (e.g. listing a big directory) no longer freezes for ~3 s between the front half and the rest of the output. (@etanman)
+- Telnet: active negotiation no longer offers BINARY (Cisco IOS echoed passwords in cleartext), and 0xFF is escaped in the window-size sub-negotiation.
+- SFTP / editor: the file size cap is raised from 1MB to 10MB with a confirmation before opening large files, and typing in multi-MB files no longer lags.
+- SFTP: the bookmark control in the path breadcrumb stays visible and clickable when a long path overflows the side panel. (@dajiaohuang)
+- Containers: on hosts where docker is installed outside the default PATH (e.g. under /usr/local/bin), non-interactive SSH commands find the binary again.
+- Docker web mode: copy / paste works via the browser clipboard, and all export / save flows hand files to the browser download manager instead of a native dialog.
+- Docker web mode: identity / proxy / AI / MCP saves no longer fail closed, and browser-created identities survive a reload.
+- Docker web mode: the headless server binary is fully statically linked again — on linux/arm64 the user worker no longer fails to start right after login.
+- Tunnels: the upstream proxy password in tunnels.json is no longer stored unprotected.
+- Database: exporting a PostgreSQL table's structure no longer fails with "column a.adbin does not exist" — the default-value expression is read from the right catalog table, and columns without a default export as NULL.
+- Terminal: the context menu now closes when the multi-line paste dialog opens instead of lingering underneath.
+- Terminal theme: the mobaxterm-default palette matches the theme it replicates, and bold text in the scrollback screen preview uses brighter colors instead of washing out. (@etanman)
+- UI: splitter drags no longer promote into native drags that stall the UI or crash the WebView2 renderer, and right-clicks inside our own menus are ignored.
+- Update: .deb / .rpm package installs are now updated through the package manager instead of failing to overwrite the root-owned binary. (@rsipka)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+- Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
+
+Thanks to @surenwuyuwuqiu, @etanman, @dajiaohuang and @rsipka for their contributions to this release (listed in order of first appearance in this changelog).
+
+### 更新内容
+
+**新功能**
+
+- SSH：支持按主机配置自动 TOTP 认证——为连接绑定 TOTP 密钥后，登录时自动填写动态验证码。(@surenwuyuwuqiu)
+- 终端：多行粘贴确认——粘贴多行剪贴板内容时先弹出可编辑预览（行号、自动换行开关），确认的内容就是实际粘贴的内容，支持"不再询问"开关。
+- 终端：命令发送面板——可停靠的多行编辑器，可发送到当前终端（支持广播）、当前工作区或所有标签页，逐行或整段执行，草稿重启后保留。
+
+**改进**
+
+- AI：上下文压缩重构——历史以单次请求发送（超过 100k token 才分块），摘要输出预算上调，思考型模型不再压缩失败；压缩记录锚定在对话截断位置并显示实时耗时；已回答的 ask_user 交互以只读记录保留在对话中。
+- AI：流式渲染节流——长回答输出期间不再拖慢全应用的输入与滚动。
+- AI：会话中的用户消息支持复制与删除——删除会连同该轮的完整回复一起移除，删除前确认；用户消息默认以右对齐气泡展示（可在 AI 设置中切回左对齐布局），消息时间按"今天显示时刻、昨天显示相对词、更早显示日期"降级展示，多语言自适应。(@etanman)
+- 数据库：按 schema 分组的两级树，支持 SQL Server 和 PostgreSQL——数据库 → schema → 表，每个 schema 独立分页 / 懒加载 / 搜索，对象列表新增 schema 下拉框，右键菜单重组（危险操作、导出归入子菜单）。
+- MCP：新增「最大并发命令数」设置（默认 8，范围 1–64）；超时或卡住的命令不再一直占用并发额度，长时间命令立即返回可轮询的 ID。(@surenwuyuwuqiu)
+- MCP：文件传输（upload_file / download_file）接受任意本地路径——取消 SFTP 书签目录白名单，两种传输都会弹出展示源 / 目标完整路径的确认对话框（下载现在也按写操作确认）。
+- 远程桌面：RDP / VNC / SPICE 状态栏精简——去掉 host:port 与下拉框标题，分辨率预设完整显示尺寸。
+- Android：远程桌面（RDP / VNC / SPICE）支持触控输入（单击=左键、长按=右键 / 拖拽、双指拖动=滚轮、原生全屏）与软键盘输入、屏幕按键栏；无扫描码的中日韩字符走协议的 Unicode 输入路径。
+- RDP：缩放屏下远程会话按本地 DPI 缩放渲染，远程界面不再比本地应用"小一圈"。
+- RDP：适配旧版 RDP 协议——仅提供旧式标准 RDP 安全层的服务器（如 Windows Server 2003）现在可以连接，覆盖其四种加密级别（40 / 56 / 128 位 RC4 与 FIPS）。
+- RDP：支持 Windows Server 2008 等开启 NLA 的旧服务器——TLS 握手与系统自带 RDP 客户端一致，认证阶段不再失败。
+- SFTP：SFTP 连接失败时提示主机可能未开启 SFTP 子系统，可在连接设置中把传输协议切换为 SCP。
+- 串口：新增高速波特率预设（1M / 1.5M / 2M / 3M / 4M），常见 SoC 调试串口可直接选择。
+- 界面：顶部菜单按「连接 / 网络 / AI」子菜单分组。
+- 本地网络服务：内置 Telnet 服务重做——协商字节不再混入输入，密码不再回显，输出使用真实 CRLF 并按原生布局展示 PowerShell 提示符。(@etanman)
+- 凭据：密钥库身份认证扩展到 SSH 系列之外的用户名 + 密码类连接（RDP、VNC、telnet、FTP、数据库等）；在密钥库中改一次密码，所有引用该身份的连接同步生效。
+
+**问题修复**
+
+- AI：前台执行等不到完成标记时（命令被键入非 shell 提示符、TUI 程序，或被 Ctrl+C 终止），不再让会话一直报 "session is busy" 直到超时——新命令会接管卡住的持有者，手动键入也会结束当前任务。
+- FTP：单线程服务器上传输卡在 0% 的问题已解决；取消 / 暂停立即生效；被截断的下载不再误报成功。
+- FTP：控制连接上残留的绝对超时导致首次数据操作约 30 秒后所有命令报 i/o timeout；该超时现在读取回复后立即清除。
+- Windows：Alt+F4、任务栏关闭与 taskkill 现在走完整退出流程——保存窗口状态、清理会话与隧道；进程不再残留占用单实例锁导致无法再次启动。
+- Windows：应用前后台切换后输入法候选框保持光标锚定，不再跑到屏幕角落（普通输入框与终端内均适用）。
+- Windows：双击启动（无 stderr 句柄）时，panic 与致命错误输出会捕获到主日志旁的 `panic-stderr.log`，不再丢失，崩溃报告因此带上堆栈。
+- Windows：远程桌面中频繁切换焦点不再以 "fatal error: too many callback functions" 崩溃（主窗口 HWND 查找的 syscall 回调泄漏）。
+- RDP：远端登录过程中不再间歇性报 "unexpected server message"。
+- RDP：旧连接默认优先开启 NLA。
+- Telnet：跨读取边界的 IAC 序列不再把协议字节漏进输出，CR NUL 填充不再进入终端与会话日志。
+- Telnet：自动登录等待真实的用户名 / 密码提示符，凭据不再被回显；登录后脚本等提示符稳定后再执行；连接遵循已配置的代理。
+- Telnet：大量输出瞬间到达时（如列大目录），前后两段输出之间不再出现约 3 秒的卡顿。(@etanman)
+- Telnet：主动协商不再提供 BINARY（Cisco IOS 曾因此明文回显密码）；窗口大小子协商转义 0xFF。
+- SFTP / 编辑器：可编辑文件上限从 1MB 提升到 10MB，打开较大文件前先确认；在数 MB 的文件中输入不再卡顿。
+- SFTP：路径过长撑出侧栏时，面包屑中的书签按钮保持可见、可点击。(@dajiaohuang)
+- 容器：docker 安装在默认 PATH 之外（如 /usr/local/bin）的主机上，非交互 SSH 命令现在能找到可执行文件，容器功能恢复正常。
+- Docker Web 模式：复制 / 粘贴走浏览器剪贴板，所有导出 / 保存流程改为交给浏览器下载。
+- Docker Web 模式：身份 / 代理 / AI / MCP 的保存不再失败，浏览器里创建的身份刷新后仍在。
+- Docker Web 模式：headless server 二进制恢复完全静态链接——linux/arm64 下登录后用户 worker 不再启动失败。
+- 隧道：tunnels.json 中的上游代理密码不再以不受保护的方式存储。
+- 数据库：导出 PostgreSQL 表结构不再报 "column a.adbin does not exist"——默认值表达式改从正确的系统表读取，无默认值的列按 NULL 导出。
+- 终端：多行粘贴对话框弹出时同步关闭右键菜单，不再残留。
+- 终端主题：mobaXterm-default 配色与其复刻的主题一致，回滚区屏幕预览中的加粗文字使用更亮的颜色，不再发灰。(@etanman)
+- 界面：分隔条拖拽不再被提升为原生拖拽（UI 卡死、WebView2 渲染进程崩溃）；自家菜单内右键不再弹原生菜单。
+- 更新：.deb / .rpm 包安装的版本改为通过包管理器升级，不再因覆盖 root 属主的二进制而报权限错误。(@rsipka)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+- Android：自 1.11.0 起，Android 应用改用基于 uniterm 域名的新 application ID（`net.uniterm.app`）——如果安装过 1.11.0 之前的版本，请先卸载旧版再安装新版。
+
+感谢 @surenwuyuwuqiu、@etanman、@dajiaohuang、@rsipka 对本版本发布的贡献。
+
 ## v1.12.2
 
 ### What's Changed
@@ -28,7 +437,7 @@
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 - Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
 
-Thanks to @surenwuyuwuqiu, @etanman, @sonnartliao, @gezerui888 and @kevin9327 for their contributions to this release.
+Thanks to @surenwuyuwuqiu, @etanman, @sonnartliao, @gezerui888 and @kevin9327 for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -123,7 +532,7 @@ Thanks to @surenwuyuwuqiu, @etanman, @sonnartliao, @gezerui888 and @kevin9327 fo
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 - Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
 
-Thanks to @NatureLProokie, @etanman, @laigcss, @dungvv, @surenwuyuwuqiu, @boltomli, @macoladik, @lijinxiao1982, @mikemikimike, @wuqiang57 and @sonnartliao for their contributions to this release.
+Thanks to @NatureLProokie, @etanman, @laigcss, @dungvv, @surenwuyuwuqiu, @boltomli, @macoladik, @lijinxiao1982, @mikemikimike, @wuqiang57 and @sonnartliao for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -211,7 +620,7 @@ Thanks to @NatureLProokie, @etanman, @laigcss, @dungvv, @surenwuyuwuqiu, @boltom
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 - Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
 
-Thanks to @etanman and @dungvv for their contributions to this release.
+Thanks to @etanman and @dungvv for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -253,7 +662,7 @@ Thanks to @etanman and @dungvv for their contributions to this release.
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 - Android app: since version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
 
-Thanks to @surenwuyuwuqiu for their contribution to this release.
+Thanks to @surenwuyuwuqiu for their contribution to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -316,7 +725,7 @@ Thanks to @surenwuyuwuqiu for their contribution to this release.
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 - Android app: starting with version 1.11.0, the Android app uses a new application ID based on the uniterm domain (`net.uniterm.app`) — if a version before 1.11.0 is installed, uninstall it first before installing the new version.
 
-Thanks to @laigcss, @surenwuyuwuqiu, @Merrcurys, @lutzr400 and @zhongqian97 for their contributions to this release.
+Thanks to @laigcss, @surenwuyuwuqiu, @Merrcurys, @lutzr400 and @zhongqian97 for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -417,7 +826,7 @@ Thanks to @laigcss, @surenwuyuwuqiu, @Merrcurys, @lutzr400 and @zhongqian97 for 
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @surenwuyuwuqiu, @dungvv, @andreafunicelli, @chris-edstrom, @IBRAHIMELAMRABET, @zhongqian97 and @laigcss for their contributions to this release.
+Thanks to @surenwuyuwuqiu, @dungvv, @andreafunicelli, @chris-edstrom, @IBRAHIMELAMRABET, @zhongqian97 and @laigcss for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -515,7 +924,7 @@ Thanks to @surenwuyuwuqiu, @dungvv, @andreafunicelli, @chris-edstrom, @IBRAHIMEL
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @surenwuyuwuqiu, @boltomli, @Teejer and @sonnartliao for their contributions to this release.
+Thanks to @surenwuyuwuqiu, @boltomli, @Teejer and @sonnartliao for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -610,7 +1019,7 @@ Thanks to @surenwuyuwuqiu, @boltomli, @Teejer and @sonnartliao for their contrib
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @surenwuyuwuqiu, @zhangsir1211 and @sonnartliao for their contributions to this release.
+Thanks to @surenwuyuwuqiu, @zhangsir1211 and @sonnartliao for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -732,7 +1141,7 @@ Thanks to @surenwuyuwuqiu, @zhangsir1211 and @sonnartliao for their contribution
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @windtear, @kxn, @surenwuyuwuqiu, @boltomli, @Sunshow, and @feuvan for their contributions to this release.
+Thanks to @windtear, @kxn, @surenwuyuwuqiu, @boltomli, @Sunshow, and @feuvan for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -846,7 +1255,7 @@ Thanks to @windtear, @kxn, @surenwuyuwuqiu, @boltomli, @Sunshow, and @feuvan for
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @surenwuyuwuqiu for their contribution to this release.
+Thanks to @surenwuyuwuqiu for their contribution to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -948,7 +1357,7 @@ Thanks to @surenwuyuwuqiu for their contribution to this release.
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @iCarrear, @boltomli, @surenwuyuwuqiu, and @wangxufeng for their contributions to this release.
+Thanks to @iCarrear, @boltomli, @surenwuyuwuqiu, and @wangxufeng for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1064,7 +1473,7 @@ Thanks to @iCarrear, @boltomli, @surenwuyuwuqiu, and @wangxufeng for their contr
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @surenwuyuwuqiu and @jiayunora for their contributions to this release.
+Thanks to @surenwuyuwuqiu and @jiayunora for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1171,7 +1580,7 @@ Thanks to @surenwuyuwuqiu and @jiayunora for their contributions to this release
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @coderstory, @wangxufeng, and @surenwuyuwuqiu for their contributions to this release.
+Thanks to @coderstory, @wangxufeng, and @surenwuyuwuqiu for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1251,7 +1660,7 @@ Thanks to @coderstory, @wangxufeng, and @surenwuyuwuqiu for their contributions 
 **Notes**
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
-Thanks to @surenwuyuwuqiu for their contributions to this release.
+Thanks to @surenwuyuwuqiu for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1345,7 +1754,7 @@ Thanks to @surenwuyuwuqiu for their contributions to this release.
 - Fixed tab duplicate for terminal / SFTP / database tabs, which regressed after v1.5.0 (multi-minute black screen or missing session bind). (@surenwuyuwuqiu)
 - Fixed the tab rename input being unable to take focus because the terminal focus guard immediately stole it back. (@surenwuyuwuqiu)
 
-Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this release.
+Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1399,7 +1808,7 @@ Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this releas
 - Fixed the tab "+" button ignoring clicks when the event was swallowed by header drag detection on Windows.
 - Fixed terminal losing focus after quick command execution, drag, or scrollbar interaction.
 
-Thanks to @wangxufeng and @surenwuyuwuqiu for their contributions to this release.
+Thanks to @wangxufeng and @surenwuyuwuqiu for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1462,7 +1871,7 @@ Thanks to @wangxufeng and @surenwuyuwuqiu for their contributions to this releas
 - Fixed SSH disconnect when full-screen apps (vim/less/tmux) query the terminal in alternate screen. Terminal query responses are now filtered in both screens, preventing stray ESC sequences from being forwarded to the remote app. (@surenwuyuwuqiu)
 - Fixed model form dialog not clearing state between edits: clicking "Add Model" after editing now correctly creates a new model instead of updating the previous one, and test connection results no longer carry over across different model edits.
 
-Thanks to @surenwuyuwuqiu for contributions to this release.
+Thanks to @surenwuyuwuqiu for contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1517,7 +1926,7 @@ Thanks to @surenwuyuwuqiu for contributions to this release.
 - Fixed window geometry not being clamped and saving incorrectly when minimized, which could cause the next launch to restore an off-screen or minuscule window. Added `MinWidth=400, MinHeight=300` and skip geometry save while minimized.
 - Fixed database connection advanced configuration toggle not responding when creating or editing database connections. The SSH tunnel selector was incorrectly nested inside the FTP type template, causing it to not render for non-FTP connection types.
 
-Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this release.
+Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1566,7 +1975,7 @@ Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this releas
 - Fixed SSH connection failures with older servers by adding legacy key exchange algorithms (diffie-hellman-group1-sha1, diffie-hellman-group14-sha1, diffie-hellman-group-exchange-sha1).
 - Fixed version comparison incorrectly treating pre-release versions (e.g. 1.3.3-alpha) as older than stable releases. (@wangxufeng)
 
-Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this release.
+Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1612,7 +2021,7 @@ Thanks to @surenwuyuwuqiu and @wangxufeng for their contributions to this releas
 - Fixed horizontal scrollbar appearing on the start tab when the window is narrow. Content width calculation now matches the actual CSS padding.
 - Removed drag-out-to-desktop download feature to eliminate confusing forbidden cursor icon.
 
-Thanks to @surenwuyuwuqiu for their contribution to this release.
+Thanks to @surenwuyuwuqiu for their contribution to this release (listed in order of first appearance in this changelog).
 
 ### 更新内容
 
@@ -1694,7 +2103,7 @@ Thanks to @surenwuyuwuqiu for their contribution to this release.
 - **bugfix** Fixed mouse scroll wheel misbehavior after reactivating a background tab.
 - **bugfix** Fixed extra newlines when pasting text into vim due to CRLF line endings.
 
-Thanks to @surenwuyuwuqiu for their contribution to this release.
+Thanks to @surenwuyuwuqiu for their contribution to this release (listed in order of first appearance in this changelog).
 
 ---
 
@@ -1738,7 +2147,7 @@ Thanks to @surenwuyuwuqiu for their contribution to this release.
 - **bugfix** Fixed Ctrl+Shift+N opening connection form instead of start tab.
 - **bugfix** Fixed settings page column width being squeezed.
 
-Thanks to @surenwuyuwuqiu for contributions to this release.
+Thanks to @surenwuyuwuqiu for contributions to this release (listed in order of first appearance in this changelog).
 
 ---
 
@@ -1774,7 +2183,7 @@ Thanks to @surenwuyuwuqiu for contributions to this release.
 
 - **bugfix** Fixed garbled CJK input and broken editing keys (Backspace, etc.) in zsh on macOS local terminal. (@surenwuyuwuqiu)
 
-Thanks to @surenwuyuwuqiu for contributions to this release.
+Thanks to @surenwuyuwuqiu for contributions to this release (listed in order of first appearance in this changelog).
 
 ---
 
@@ -1813,7 +2222,7 @@ Thanks to @surenwuyuwuqiu for contributions to this release.
 - **bugfix** Fixed database grid not refreshing immediately after inline edit/delete.
 - **bugfix** Fixed missing key file picker logic in connection form.
 
-Thanks to @yuwei5380 and @surenwuyuwuqiu for their contributions to this release.
+Thanks to @yuwei5380 and @surenwuyuwuqiu for their contributions to this release (listed in order of first appearance in this changelog).
 
 ---
 

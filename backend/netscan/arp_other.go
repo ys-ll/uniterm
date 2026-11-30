@@ -2,8 +2,13 @@
 
 package netscan
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+)
 
-func arpCommand() *exec.Cmd {
-	return exec.Command("arp", "-a")
+// arpCommand returns the ARP-table command in numeric mode (-n): without it,
+// macOS resolves every entry via DNS and can hang for minutes.
+func arpCommand(ctx context.Context) *exec.Cmd {
+	return exec.CommandContext(ctx, "arp", "-a", "-n")
 }

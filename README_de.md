@@ -7,7 +7,7 @@
 
 <div align="center">
 
-<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; Deutsch &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a>
+<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; Deutsch &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a> &nbsp;|&nbsp; <a href="README_tr.md">Türkçe</a>
 
 <br>
 
@@ -49,11 +49,10 @@
 
 Remote-Terminal, lokale und serielle Terminals, Dateiübertragung, Remote-Desktop, Datenbanken, Container und Serverüberwachung — deckt sämtliche Anforderungen an den Remote-Zugriff ab.
 
-- **Remote-Terminal** — SSH / Telnet / Mosh / Raw TCP mit Passwort- oder Schlüsselauthentifizierung; inklusive SSH-Tunnel-Portweiterleitung, sodass jede Verbindung über einen SSH-Jump-Host geroutet werden kann.
-- **Lokale und serielle Terminals** — PowerShell / CMD / Git Bash / WSL sowie serielle Verbindungen mit konfigurierbarer Baudrate, Datenbits, Stoppbits, Parität und lokalem Echo.
-- **Dateiübertragung** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem mit Zweifenster-Browsing und `rz`/`sz`-Unterstützung in SSH-Terminals.
+- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Seriell, plus lokale Shells (PowerShell / CMD / Git Bash / WSL).
+- **Dateiübertragung** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Lokale Dateien / WSL-Dateien / Zmodem mit Zweifenster-Browsing und `rz`/`sz`-Unterstützung in SSH-Terminals.
 - **Remote-Desktop** — RDP (Windows-Remote-Desktop), VNC (Fernsteuerung von Linux), SPICE (KVM/QEMU-VMs), X11 (X-Window-Weiterleitung)
-- **Datenbank-Client** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / rqlite / Redis / MongoDB / Elasticsearch, mit KI-gestützten Abfragen in natürlicher Sprache und Bearbeitung von Datenzeilen.
+- **Datenbank-Client** — Über 30 Datenbanken, darunter MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, mit KI-gestützten Abfragen in natürlicher Sprache und Bearbeitung von Datenzeilen.
 - **Kubernetes & Container** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, mit Verwaltung von Cluster-Ressourcen und Images, Pod-Protokollen und Exec-Terminals sowie CPU-/Speicher-Metriken.
 - **Serverüberwachung** — CPU, Speicher, Festplatten, Netzwerk, Prozesse, Ports und Netzwerkschnittstellen in Echtzeit.
 
@@ -65,17 +64,17 @@ Autonomer KI-Agent, der selbstständig Shell-Befehle über mehrere Runden hinweg
 - **Flexible Ausführungsmodi** — Umgehung, nur gefährliche, gefährliche + schreibende oder alle Befehle bestätigen — Sie bestimmen, wie viel Kontrolle der KI-Agent benötigt.
 - **Terminal-Integration** — KI-Befehle werden direkt im aktiven Terminal-Tab ausgeführt, optional an einen bestimmten Tab angeheftet oder dem aktiven Tab folgend. Zusammenarbeit Seite an Seite in geteilten Bereichen, jeder mit seinem eigenen Terminal-Kontext.
 - **MCP-Server** — Integrierter MCP-Server, mit dem externe KI-Agenten (Claude Code, Codex, Gemini CLI, ...) Befehle ausführen und Dateien auf gespeicherten Verbindungen übertragen können — Zugangsdaten verlassen die App nie.
-- **Skills & Befehle** — Wiederverwendbare Skill-Workflows und Befehle auf Prompt-Vorlagenbasis, angehängt mit `/` in der KI-Eingabe; die KI kann auch selbst neue Skills speichern.
+- **Skills & Befehle** — Wiederverwendbare Skill-Workflows und Befehle auf Prompt-Vorlagenbasis, angehängt mit `/` in der KI-Eingabe; die KI kann auch selbst neue Skills speichern; externe MCP-Server können angebunden werden, um den Werkzeugkasten der KI zu erweitern.
 - **Intelligente Vervollständigung** — Vervollständigung in Echtzeit während der Eingabe, basierend auf dem Befehlsverlauf und KI-Fähigkeiten.
 
 ### Personalisierung
 
 Verbindungsverwaltung, geteilte Bereiche, Cloud-Sync, Themes & Internationalisierung — Ihr Terminal, Ihre Art.
 
-- **Verbindungsmanager** — Serververbindungen gruppieren, schnell durchsuchen, erstellen und im Stapel bearbeiten.
+- **Verbindungsmanager** — Serververbindungen gruppieren, durchsuchen und im Stapel verwalten; verschlüsselter Import/Export sowie Import aus anderen Terminal-Apps (MobaXterm, Xshell usw.).
 - **Workspace** — Terminal-Tabs per Drag & Drop in den Inhaltsbereich ziehen, um sie frei zu teilen und zu einem Workspace zu kombinieren; Panelränder ziehen, um Größe und Anordnung anzupassen.
+- **Netzwerk-Toolbox** — Netzwerkscan, SSH-Port-Weiterleitungs-Tunnel, Traffic-Capture, Firewall-Verwaltung und lokale Dienste zum Betreiben temporärer Server für andere Geräte.
 - **Cloud-Sync** — Verschlüsselte Cloud-Synchronisierung in fünf Modi: Git-Repository, WebDAV, SFTP, S3 und SMB — keine Sorge um Datenverlust oder Datenlecks, und nahtloses Weiterarbeiten über Geräte hinweg.
-- **Eigene Tastenkombinationen** — Tastenkürzel für jede Aktion frei zuweisen für eine vollständig tastaturgesteuerte Bedienung, die Hände bleiben auf der Tastatur.
 - **Themes & Internationalisierung** — 28 Terminal-Themes sowie 3 UI-Themes (Dark / Deep Blue / Light) und ein anpassbares Hintergrundbild; UI in 11 Sprachen: Englisch, Deutsch, Spanisch, Französisch, Russisch, Portugiesisch, Japanisch, Koreanisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Vietnamesisch.
 
 ## Unterstützte Protokolle
@@ -95,6 +94,8 @@ Verbindungsverwaltung, geteilte Bereiche, Cloud-Sync, Themes & Internationalisie
 | Dateiübertragung | SMB | Windows-Freigaben, Dateizugriff auf NAS |
 | Dateiübertragung | WebDAV | Dateiverwaltung auf WebDAV-Servern |
 | Dateiübertragung | S3 | Amazon-S3-kompatibler Objektspeicher |
+| Dateiübertragung | Lokale Dateien | Zweifenster-Browser für das lokale Dateisystem |
+| Dateiübertragung | WSL-Dateien | Dateibrowser für WSL-Distributionen (nur Windows) |
 | Dateiübertragung | Zmodem | Dateiübertragung im Terminal über rz/sz-Befehle |
 | Remote-Desktop | RDP | Remote-Desktop-Verwaltung von Windows-Servern |
 | Remote-Desktop | VNC | Fernsteuerung von Linux-Servern |
@@ -105,7 +106,10 @@ Verbindungsverwaltung, geteilte Bereiche, Cloud-Sync, Themes & Internationalisie
 | Datenbank | Oracle Database | Oracle-Database-Verbindungen über einen reinen Go-Treiber |
 | Datenbank | SQL Server | SQL-Server-Verbindungen über einen reinen Go-Treiber |
 | Datenbank | SQLite | Eingebettete lokale Datenbank, Verbindung durch Öffnen der Datenbankdatei |
+| Datenbank | ClickHouse | Spaltenorientierte OLAP-Datenbank über das native Protokoll |
 | Datenbank | rqlite | Leichtgewichtige verteilte DB auf SQLite-Basis mit Raft-Konsens |
+| Datenbank | DM (Dameng) | DM8-Verbindungen über einen reinen Go-Treiber |
+| Datenbank | GBase 8s | GBase-8s-Verbindungen über einen reinen Go-Treiber |
 | Datenbank | Redis | In-Memory-Schlüssel-Wert-Speicher mit visueller Schlüsselverwaltung und -bearbeitung |
 | Datenbank | MongoDB | Dokumentendatenbank mit Baumansicht, Abfrage-Editor und Inline-Bearbeitung |
 | Datenbank | Elasticsearch | Verteilte Such- und Analyse-Engine mit Index- und Dokumentenverwaltung |
@@ -350,6 +354,22 @@ Dank an die folgenden Personen für Code-Beiträge und Verbesserungen sowie an a
     <td align="center"><a href="https://github.com/kevin9327">@kevin9327</a></td>
     <td align="center"><a href="https://github.com/gezerui888">@gezerui888</a></td>
     <td align="center"><a href="https://github.com/eltociear">@eltociear</a></td>
+    <td align="center"><a href="https://github.com/dajiaohuang">@dajiaohuang</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/rsipka">@rsipka</a></td>
+    <td align="center"><a href="https://github.com/caibingxin666">@caibingxin666</a></td>
+    <td align="center"><a href="https://github.com/zcy85611">@zcy85611</a></td>
+    <td align="center"><a href="https://github.com/AuroraLZDF">@AuroraLZDF</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/guberm">@guberm</a></td>
+    <td align="center"><a href="https://github.com/zielony360">@zielony360</a></td>
+    <td align="center"><a href="https://github.com/AnxysUaen">@AnxysUaen</a></td>
+    <td align="center"><a href="https://github.com/it-linnan">@it-linnan</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
   </tr>
 </table>
 

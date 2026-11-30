@@ -50,6 +50,10 @@ export interface SyncConfig {
   syncScope: string[] | null
   remote: RemoteConfig
   lastSyncedHash: string
+  // Scope the lastSyncedHash was aggregated over (snapshot mode). Managed
+  // by the backend; the UI only round-trips it so a settings save never
+  // drops the sync anchor's provenance.
+  lastSyncedScope: string[] | null
   lastSyncAt: string
   lastSyncStatus: string
   lastSyncError: string
@@ -61,6 +65,7 @@ export interface SyncConfig {
 export const SYNC_FILE_ITEMS: { file: string; label: string }[] = [
   { file: 'settings.json', label: 'settings.basic' },
   { file: 'quickCommands.json', label: 'quickCommands.quickCommandsTab' },
+  { file: 'notes.json', label: 'notes.notesTab' },
   { file: 'connections.json', label: 'startTab.connections' },
   { file: 'favorites.json', label: 'sidebar.favorites' },
   { file: 'tunnels.json', label: 'settings.tunnels' },
@@ -104,6 +109,7 @@ export const useSyncStore = defineStore('sync', () => {
     syncScope: null,
     remote: emptyRemoteConfig(),
     lastSyncedHash: '',
+    lastSyncedScope: null,
     lastSyncAt: '',
     lastSyncStatus: '',
     lastSyncError: '',
@@ -140,6 +146,7 @@ export const useSyncStore = defineStore('sync', () => {
           share: cfg.remote?.share ?? '',
         },
         lastSyncedHash: cfg.lastSyncedHash ?? (cfg as any).LastSyncedHash ?? '',
+        lastSyncedScope: cfg.lastSyncedScope ?? (cfg as any).LastSyncedScope ?? null,
         lastSyncAt: cfg.lastSyncAt || '',
         lastSyncStatus: cfg.lastSyncStatus || '',
         lastSyncError: cfg.lastSyncError || '',
@@ -160,6 +167,7 @@ export const useSyncStore = defineStore('sync', () => {
       cfg.syncScope = config.value.syncScope ?? undefined
       cfg.remote = { ...config.value.remote }
       cfg.lastSyncedHash = config.value.lastSyncedHash
+      cfg.lastSyncedScope = config.value.lastSyncedScope ?? undefined
       cfg.lastSyncAt = config.value.lastSyncAt
       cfg.lastSyncStatus = config.value.lastSyncStatus
       cfg.lastSyncError = config.value.lastSyncError

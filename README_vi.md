@@ -7,7 +7,7 @@
 
 <div align="center">
 
-<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; Tiếng Việt
+<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; Tiếng Việt &nbsp;|&nbsp; <a href="README_tr.md">Türkçe</a>
 
 <br>
 
@@ -49,11 +49,10 @@
 
 Terminal từ xa, terminal cục bộ & cổng serial, truyền tệp, máy tính từ xa, cơ sở dữ liệu, container và giám sát máy chủ — đáp ứng mọi nhu cầu truy cập từ xa.
 
-- **Terminal từ xa** — SSH / Telnet / Mosh / Raw TCP với xác thực bằng mật khẩu hoặc khóa; hỗ trợ chuyển tiếp cổng qua đường hầm SSH để mọi kết nối đều có thể đi qua máy chủ nhảy (jump host) SSH.
-- **Terminal cục bộ & cổng serial** — PowerShell / CMD / Git Bash / WSL cùng với kết nối serial cho phép cấu hình baud rate, data bits, stop bits, parity và local echo.
-- **Truyền tệp** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem với duyệt tệp hai khung và hỗ trợ `rz`/`sz` trong terminal SSH.
+- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Serial, cùng các shell cục bộ (PowerShell / CMD / Git Bash / WSL).
+- **Truyền tệp** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Tệp cục bộ / Tệp WSL / Zmodem với duyệt tệp hai khung và hỗ trợ `rz`/`sz` trong terminal SSH.
 - **Máy tính từ xa** — RDP (Remote Desktop của Windows), VNC (điều khiển từ xa Linux), SPICE (máy ảo KVM/QEMU), X11 (chuyển tiếp X Window)
-- **Ứng dụng khách cơ sở dữ liệu** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / rqlite / Redis / MongoDB / Elasticsearch, với truy vấn ngôn ngữ tự nhiên hỗ trợ bởi AI và chỉnh sửa trực tiếp các dòng dữ liệu.
+- **Ứng dụng khách cơ sở dữ liệu** — Hơn 30 cơ sở dữ liệu, bao gồm MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, với truy vấn ngôn ngữ tự nhiên hỗ trợ bởi AI và chỉnh sửa trực tiếp các dòng dữ liệu.
 - **Kubernetes & Container** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, với quản lý tài nguyên & image của cluster, log Pod và terminal exec, cùng chỉ số CPU/bộ nhớ.
 - **Giám sát máy chủ** — CPU, bộ nhớ, ổ đĩa, mạng, tiến trình, cổng và giao diện mạng theo thời gian thực.
 
@@ -65,17 +64,17 @@ AI Agent tự động lập kế hoạch và thực thi các chuỗi lệnh shel
 - **Chế độ thực thi linh hoạt** — Bỏ qua xác nhận, chỉ với lệnh nguy hiểm, lệnh nguy hiểm + ghi, hoặc xác nhận tất cả — bạn quyết định mức giám sát mà AI Agent cần.
 - **Tích hợp terminal** — Lệnh của AI được thực thi trực tiếp trong tab terminal đang hoạt động, có thể ghim vào một tab cụ thể hoặc đi theo tab đang hoạt động. Phối hợp song song trong các khung chia đôi, mỗi khung có ngữ cảnh terminal riêng.
 - **Máy chủ MCP** — Máy chủ MCP tích hợp cho phép các AI Agent bên ngoài (Claude Code, Codex, Gemini CLI, ...) chạy lệnh và truyền tệp trên các kết nối đã lưu — thông tin xác thực không bao giờ rời khỏi ứng dụng.
-- **Kỹ năng & Lệnh** — Các quy trình kỹ năng (skill) và lệnh mẫu prompt có thể tái sử dụng, đính kèm bằng `/` trong ô nhập của AI; AI cũng có thể tự lưu kỹ năng mới.
+- **Kỹ năng & Lệnh** — Các quy trình kỹ năng (skill) và lệnh mẫu prompt có thể tái sử dụng, đính kèm bằng `/` trong ô nhập của AI; AI cũng có thể tự lưu kỹ năng mới; cũng có thể kết nối MCP server bên ngoài để mở rộng công cụ cho AI.
 - **Hoàn thành thông minh** — Gợi ý hoàn thành theo thời gian thực khi đang gõ, dựa trên lịch sử lệnh và khả năng của AI.
 
 ### Cá nhân hóa
 
 Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa ngôn ngữ — terminal của bạn, theo cách của bạn.
 
-- **Trình quản lý kết nối** — Nhóm, tìm kiếm nhanh, tạo và thao tác hàng loạt các kết nối máy chủ.
+- **Trình quản lý kết nối** — Nhóm, tìm kiếm và quản lý hàng loạt các kết nối máy chủ; nhập/xuất mã hóa và nhập từ các ứng dụng terminal khác (MobaXterm, Xshell, v.v.).
 - **Không gian làm việc** — Kéo tab terminal vào vùng nội dung để chia tách tự do và kết hợp chúng thành một không gian làm việc; kéo mép các khung để thay đổi kích thước và sắp xếp lại.
+- **Bộ công cụ mạng** — Quét mạng, đường hầm chuyển tiếp cổng SSH, bắt gói tin, quản lý tường lửa và dịch vụ cục bộ để chạy máy chủ tạm thời cho các thiết bị khác.
 - **Đồng bộ đám mây** — Đồng bộ đám mây mã hóa với năm chế độ: kho lưu trữ Git, WebDAV, SFTP, S3 và SMB — không lo mất dữ liệu hoặc rò rỉ, và tiếp tục công việc liền mạch trên nhiều thiết bị.
-- **Tổ hợp phím tùy chỉnh** — Tự do gán phím tắt cho mọi thao tác để vận hành hoàn toàn bằng bàn phím, tay không bao giờ rời khỏi bàn phím.
 - **Chủ đề & Quốc tế hóa** — 28 chủ đề terminal cùng 3 chủ đề giao diện (Tối / Xanh đậm / Sáng) và hình nền có thể tùy chỉnh; giao diện 11 ngôn ngữ: tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Anh, tiếng Nhật, tiếng Hàn, tiếng Đức, tiếng Tây Ban Nha, tiếng Pháp, tiếng Nga, tiếng Bồ Đào Nha, tiếng Việt.
 
 ## Giao thức được hỗ trợ
@@ -95,6 +94,8 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 | Truyền tệp | SMB | Thư mục chia sẻ Windows, truy cập tệp NAS |
 | Truyền tệp | WebDAV | Quản lý tệp trên máy chủ WebDAV |
 | Truyền tệp | S3 | Lưu trữ đối tượng tương thích Amazon S3 |
+| Truyền tệp | Tệp cục bộ | Trình duyệt hai khung cho hệ thống tệp cục bộ |
+| Truyền tệp | Tệp WSL | Trình duyệt tệp cho các bản phân phối WSL (chỉ Windows) |
 | Truyền tệp | Zmodem | Truyền tệp trong terminal qua các lệnh rz/sz |
 | Máy tính từ xa | RDP | Quản lý máy tính từ xa máy chủ Windows |
 | Máy tính từ xa | VNC | Điều khiển từ xa máy chủ Linux |
@@ -105,7 +106,10 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 | Cơ sở dữ liệu | Oracle Database | Kết nối Oracle Database qua driver thuần Go |
 | Cơ sở dữ liệu | SQL Server | Kết nối SQL Server qua driver thuần Go |
 | Cơ sở dữ liệu | SQLite | Cơ sở dữ liệu cục bộ nhúng, kết nối bằng cách mở tệp cơ sở dữ liệu |
+| Cơ sở dữ liệu | ClickHouse | Cơ sở dữ liệu OLAP hướng cột qua giao thức gốc |
 | Cơ sở dữ liệu | rqlite | Cơ sở dữ liệu phân tán nhẹ được xây dựng trên SQLite với đồng thuận Raft |
+| Cơ sở dữ liệu | DM (Dameng) | Kết nối DM8 qua driver thuần Go |
+| Cơ sở dữ liệu | GBase 8s | Kết nối GBase 8s qua driver thuần Go |
 | Cơ sở dữ liệu | Redis | Kho key-value trong bộ nhớ với duyệt và chỉnh sửa key trực quan |
 | Cơ sở dữ liệu | MongoDB | Cơ sở dữ liệu tài liệu với duyệt dạng cây, trình soạn thảo truy vấn và chỉnh sửa trực tiếp |
 | Cơ sở dữ liệu | Elasticsearch | Công cụ tìm kiếm và phân tích phân tán với quản lý index và tài liệu |
@@ -350,6 +354,22 @@ Cảm ơn những người đã đóng góp mã nguồn và cải tiến dưới
     <td align="center"><a href="https://github.com/kevin9327">@kevin9327</a></td>
     <td align="center"><a href="https://github.com/gezerui888">@gezerui888</a></td>
     <td align="center"><a href="https://github.com/eltociear">@eltociear</a></td>
+    <td align="center"><a href="https://github.com/dajiaohuang">@dajiaohuang</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/rsipka">@rsipka</a></td>
+    <td align="center"><a href="https://github.com/caibingxin666">@caibingxin666</a></td>
+    <td align="center"><a href="https://github.com/zcy85611">@zcy85611</a></td>
+    <td align="center"><a href="https://github.com/AuroraLZDF">@AuroraLZDF</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/guberm">@guberm</a></td>
+    <td align="center"><a href="https://github.com/zielony360">@zielony360</a></td>
+    <td align="center"><a href="https://github.com/AnxysUaen">@AnxysUaen</a></td>
+    <td align="center"><a href="https://github.com/it-linnan">@it-linnan</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
   </tr>
 </table>
 

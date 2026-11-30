@@ -81,6 +81,7 @@
         <el-option v-for="q in RDP_QUALITY_OPTIONS" :key="q.value" :value="q.value" :label="t(q.label)" />
       </el-select>
       <span class="rdp-status-spacer" />
+      <RemoteDesktopKeysMenu :disabled="status !== 'connected'" @send="onSendKeys" @closed="focusDesktop" />
       <button class="rdp-fullscreen-btn" @click="toggleFullscreen">{{ t('remoteDesktop.fullscreen') }}</button>
     </div>
 
@@ -109,6 +110,15 @@
         >
           <el-option v-for="r in resolutionOptions" :key="r.value" :value="r.value" :label="r.label" />
         </el-select>
+      </template>
+      <template #keys>
+        <RemoteDesktopKeysMenu
+          compact
+          :disabled="status !== 'connected'"
+          :teleported="false"
+          @send="onSendKeys"
+          @closed="focusDesktop"
+        />
       </template>
       <!-- Keep the toolbar order identical to the status bar: resolution, zoom, quality. -->
       <template #after-zoom>
@@ -149,6 +159,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
 import { Loader } from '@lucide/vue'
 import RemoteDesktopToolbar from './RemoteDesktopToolbar.vue'
+import RemoteDesktopKeysMenu from './RemoteDesktopKeysMenu.vue'
 import RemoteMobileControls from './RemoteMobileControls.vue'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig } from '../types/session'
@@ -164,7 +175,7 @@ import { RdpClipboardSync, RdpInputQueue } from '../utils/rdpClipboard'
 import { RdpFileTransfer } from '../utils/rdpFileTransfer'
 import { adaptiveRdpSize, rdpPointerPosition } from '../utils/rdpGeometry'
 import type { RdpDesktopSize } from '../utils/rdpGeometry'
-import { DEFAULT_RDP_QUALITY, normalizeRdpQuality, rdpQualityProfile } from '../utils/rdpQuality'
+import { normalizeRdpQuality, qualityExtensions } from '../utils/rdpQuality'
 import type { RdpQuality } from '../utils/rdpQuality'
 import { RDP_RESOLUTION_PRESETS, resolutionSentinels, seedResolutionChoice } from '../utils/rdpResolutions'
 import type { RdpResolutionChoice } from '../utils/rdpResolutions'
@@ -173,19 +184,34 @@ import { rdpErrorHintKey } from '../utils/rdpErrorHint'
 import { adaptiveSizeRatio, zoomedCssSize } from '../utils/rdpZoom'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
-import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_SCANCODES as KEY_SCANCODES } from '../utils/remoteKeyboard'
+import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES } from '../utils/remoteKeyboard'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
 import { charToScancode } from '../utils/remoteCharInput'
+import { resolveIdentityCredentials } from '../utils/identityCredentials'
+import { useIdentityStore } from '../stores/identityStore'
 
 const { t } = useI18n()
 const panelStore = usePanelStore()
 const connectionStore = useConnectionStore()
+const identityStore = useIdentityStore()
 
 const props = defineProps<{
   panelId: string
   config: ConnectionConfig | null
   sessionId: string | null
 }>()
+
+// The RDP protocol runs in the webview's WASM client, which reads the
+// credentials straight off the panel config — the backend's identity
+// materialization never reaches it. Resolve an identity reference here
+// (password-type identities only; user override per #959 semantics).
+// The store may not be loaded yet on a fresh window; refresh it lazily.
+identityStore.load()
+const identityCreds = computed(() =>
+  props.config ? resolveIdentityCredentials(props.config, identityStore.identities) : null
+)
+const effectiveUser = computed(() => identityCreds.value?.user ?? props.config?.user ?? '')
+const effectivePassword = computed(() => identityCreds.value?.password ?? props.config?.password ?? '')
 
 const status = ref<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting')
 // Graphics/network tier. Seed from the saved connection; the status bar
@@ -324,13 +350,21 @@ async function loadWasm(): Promise<RDPModule> {
 
 // ── Session state ──
 
+type RdpSecurityMode = NonNullable<ConnectionConfig['rdpSecurityMode']>
+
+// The explicit mode field wins; connections saved before it existed map the
+// legacy NLA boolean (false = TLS only, per the old retry-free behavior).
+function resolveSecurityMode(config: ConnectionConfig | null): RdpSecurityMode {
+  return config?.rdpSecurityMode ?? (config?.rdpEnableNLA === false ? 'tls' : 'nla-prefer')
+}
+
 let session: any = null
 let connectTimer: ReturnType<typeof setTimeout> | null = null
 let started = false
 let clientGeneration = 0
-let activeCredSSP = props.config?.rdpEnableNLA ?? false
-let nlaFallbackAttempted = false
-let pendingNlaFallback = false
+let activeSecurityMode = resolveSecurityMode(props.config)
+let securityFallbackAttempted = false
+let pendingSecurityFallback = false
 let clipboardSync: RdpClipboardSync | null = null
 let fileTransfer: RdpFileTransfer | null = null
 let clipboardAck: { resolve: () => void; reject: (error: Error) => void } | null = null
@@ -372,8 +406,7 @@ function resolveDesktopSize(): { width: number; height: number } {
 }
 
 // "DOMAIN\user" falls back to domain like mstsc accepts; rdpDomain wins.
-function splitDomainUser(cfg: ConnectionConfig): { username: string; domain: string } {
-  let username = cfg.user || ''
+function splitDomainUser(username: string, cfg: ConnectionConfig): { username: string; domain: string } {
   let domain = cfg.rdpDomain || ''
   const idx = username.indexOf('\\')
   if (idx > 0 && !domain) {
@@ -385,7 +418,7 @@ function splitDomainUser(cfg: ConnectionConfig): { username: string; domain: str
 
 async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSize) {
   if (started || !props.config || !canvasEl.value) return
-  if (clientGeneration === 0) activeCredSSP = props.config.rdpEnableNLA ?? false
+  if (clientGeneration === 0) activeSecurityMode = resolveSecurityMode(props.config)
   started = true
   const generation = ++clientGeneration
   status.value = 'connecting'
@@ -404,14 +437,14 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
   try {
     const mod = await loadWasm()
     if (generation !== clientGeneration) return
-    const { username, domain } = splitDomainUser(props.config)
+    const { username, domain } = splitDomainUser(effectiveUser.value, props.config)
     const size = desktopSizeOverride ?? resolveDesktopSize()
     lastResizeRequest = desktopSizeOverride ?? null
     lastScaleRequest = null
     scaleSyncAttempts = 0
     displayControlUsable = null
     clearScaleSync()
-    rdpLog(`client start: tier=${activeQuality.value} res=${activeResolution.value} zoom=${zoom.value} size=${size.width}x${size.height} dpi=${localScalePercent()}% credssp=${activeCredSSP} displayControl=${isAdaptive()} gen=${generation}`)
+    rdpLog(`client start: tier=${activeQuality.value} res=${activeResolution.value} zoom=${zoom.value} size=${size.width}x${size.height} dpi=${localScalePercent()}% credssp=${activeSecurityMode !== 'tls' && activeSecurityMode !== 'unencrypted'} securityMode=${activeSecurityMode} displayControl=${isAdaptive()} gen=${generation}`)
 
     // proxyUrl: ws://127.0.0.1:<port>/<token> on desktop, or the same-origin
     // path /api/web/session-proxy/<token> in server mode — the token doubles
@@ -421,25 +454,29 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
 
     const builder = new mod.SessionBuilder()
       .username(username)
-      .password(props.config.password || '')
+      .password(effectivePassword.value)
       .destination(props.config.host)
       .proxyAddress(wsUrl)
       .authToken(authToken)
       .desktopSize(new mod.DesktopSize(size.width, size.height))
       .renderCanvas(canvasEl.value)
     if (domain) builder.serverDomain(domain)
-    builder.extension(new mod.Extension('enable_credssp', activeCredSSP))
+    builder.extension(new mod.Extension('enable_credssp', activeSecurityMode === 'nla-prefer' || activeSecurityMode === 'nla'))
+    // Standard RDP Security (legacy RC4 or no encryption, level dictated by
+    // the server's SC_SECURITY block) for legacy servers that reject TLS and
+    // NLA outright. The engine disables TLS/CredSSP when this is set, so it
+    // wins over the credssp extension above.
+    builder.extension(new mod.Extension('enable_standard_rdp_security', activeSecurityMode === 'unencrypted'))
     // Auto-logon with the saved credentials (mstsc saved-creds equivalent) —
     // requires the autologon extension patch in the WASM build.
-    builder.extension(new mod.Extension('autologon', !!props.config.password))
+    builder.extension(new mod.Extension('autologon', !!effectivePassword.value))
     // Low-bandwidth tiers negotiate a smaller connection_type and strip
     // server-side graphics features (wallpaper, theming, animations). The
-    // default tier equals the engine's built-in values, so it is not sent —
-    // connections keep their current behavior on older WASM builds too.
-    if (activeQuality.value !== DEFAULT_RDP_QUALITY) {
-      const profile = rdpQualityProfile(activeQuality.value)
-      builder.extension(new mod.Extension('connection_type', profile.connectionType))
-      builder.extension(new mod.Extension('performance_flags', profile.performanceFlags))
+    // selected tier is always sent, including the default `balanced`: the
+    // engine's built-in values are LAN/high, so omitting it would silently
+    // keep the server defaults instead of the tier shown in the UI.
+    for (const ext of qualityExtensions(activeQuality.value)) {
+      builder.extension(new mod.Extension(ext.name, ext.value))
     }
     sessionQuality.value = activeQuality.value
     sessionResolution.value = activeResolution.value
@@ -554,7 +591,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     clearConnectTimer()
     const detail = describeError(e)
     rdpLog(`connect failed: ${detail}`)
-    if (retryWithoutNLA(detail)) return
+    if (retryWithSecurityFallback(detail)) return
     errorMessage.value = detail
     status.value = 'error'
     teardownClient()
@@ -562,7 +599,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
 }
 
 function runEnded(reason: string, isError = false) {
-  if (retryWithoutNLA(reason)) return
+  if (retryWithSecurityFallback(reason)) return
   onFocusOut()
   stopClipboardPoll()
   clearResizeProbe()
@@ -600,7 +637,11 @@ async function connect() {
   status.value = 'connecting'
   errorMessage.value = ''
   try {
-    const info = await CreateSession('rdp', { ...props.config, rdpEnableNLA: activeCredSSP })
+    const info = await CreateSession('rdp', {
+      ...props.config,
+      rdpSecurityMode: activeSecurityMode,
+      rdpEnableNLA: activeSecurityMode !== 'tls',
+    })
     currentSessionId.value = info.id
     panelStore.bindSession(props.panelId, info.id)
     if (info.proxyAddr) {
@@ -632,30 +673,49 @@ async function reconnect() {
     await connect()
   } finally {
     reconnecting = false
-    if (pendingNlaFallback) {
-      pendingNlaFallback = false
+    if (pendingSecurityFallback) {
+      pendingSecurityFallback = false
       void reconnect()
     }
   }
 }
 
-function retryWithoutNLA(reason: string): boolean {
-  if (!activeCredSSP || nlaFallbackAttempted || framebufferSize.value) return false
-  if (!/remote error: tls: internal error/i.test(reason)) return false
-  nlaFallbackAttempted = true
-  activeCredSSP = false
-  status.value = 'connecting'
-  errorMessage.value = ''
-  rdpLog(`NLA handshake failed (${reason}); retrying with TLS login`)
-  if (reconnecting) pendingNlaFallback = true
-  else void reconnect()
-  return true
+// nla-prefer walks the security modes until one sticks: NLA → TLS when the
+// server's CredSSP handshake breaks (TLS alert inside the NTLM exchange),
+// then → unencrypted when the server reports it only accepts Standard RDP
+// Security. Servers express that two ways: an engine connector error naming
+// STANDARD_RDP_SECURITY (server picks PROTOCOL_RDP directly) or a NEG_FAILURE
+// code=2 "server only supports Standard RDP Security" Display string — match
+// both. The pinned modes stay as configured.
+function retryWithSecurityFallback(reason: string): boolean {
+  if ((activeSecurityMode !== 'nla-prefer' && !securityFallbackAttempted) || framebufferSize.value) return false
+  if (activeSecurityMode === 'nla-prefer' && /remote error: tls: internal error/i.test(reason)) {
+    securityFallbackAttempted = true
+    activeSecurityMode = 'tls'
+    status.value = 'connecting'
+    errorMessage.value = ''
+    rdpLog(`NLA handshake failed (${reason}); retrying with TLS login`)
+    if (reconnecting) pendingSecurityFallback = true
+    else void reconnect()
+    return true
+  }
+  if (/STANDARD_RDP_SECURITY|Standard RDP Security/i.test(reason)) {
+    securityFallbackAttempted = true
+    activeSecurityMode = 'unencrypted'
+    status.value = 'connecting'
+    errorMessage.value = ''
+    rdpLog(`server requires Standard RDP Security (${reason}); retrying unencrypted`)
+    if (reconnecting) pendingSecurityFallback = true
+    else void reconnect()
+    return true
+  }
+  return false
 }
 
 function retryConnection() {
   if (reconnecting) return
-  activeCredSSP = props.config?.rdpEnableNLA ?? false
-  nlaFallbackAttempted = false
+  activeSecurityMode = resolveSecurityMode(props.config)
+  securityFallbackAttempted = false
   void reconnect()
 }
 
@@ -758,6 +818,28 @@ function queueKey(scancode: number, down: boolean, repeat: boolean, ctrl: boolea
     inputQueue.enqueue(() => syncLocalClipboardNow())
   }
   inputQueue.enqueue(() => sendScancode(scancode, down))
+}
+
+// Combos the local OS reserves before they can reach the webview
+// (Ctrl+Alt+Del, Win+L) plus a few conveniences, each sent as one
+// press-then-release scancode transaction — the same sequence mstsc sends.
+function sendCombo(scancodes: number[]) {
+  if (!session || !wasmModule) return
+  try {
+    const tx = new wasmModule.InputTransaction()
+    for (const code of scancodes) tx.addEvent(wasmModule.DeviceEvent.keyPressed(code))
+    for (const code of [...scancodes].reverse()) tx.addEvent(wasmModule.DeviceEvent.keyReleased(code))
+    session.applyInputs(tx)
+  } catch (err) {
+    rdpLog(`key combo send failed: ${String(err)}`)
+  }
+}
+
+function onSendKeys(id: string) {
+  const combo = REMOTE_KEY_COMBOS[id]
+  if (!combo || status.value !== 'connected') return
+  sendCombo(combo)
+  focusDesktop()
 }
 
 function ownsRemoteKeyboard(): boolean {
@@ -1109,6 +1191,11 @@ let canvasObserver: MutationObserver | null = null
 let pixelRatioQuery: MediaQueryList | null = null
 let reconnecting = false
 let lastResizeRequest: RdpDesktopSize | null = null
+// Target the last reconnect was issued for. A fresh connection at this size
+// that STILL doesn't land on it means the server won't hold it (clamps the
+// negotiated size, or DPI sync readjusts it) — reconnecting again just loops,
+// so every reconnect path checks this before dialing the same size twice.
+let reconnectSizeTarget: RdpDesktopSize | null = null
 // Desktop scale percent reported over the Display Control channel with the
 // last resize, or null before the first send after (re)connect.
 let lastScaleRequest: number | null = null
@@ -1189,13 +1276,20 @@ function onPixelRatioChange() {
 async function reconnectWithSize(width: number, height: number) {
   if (reconnecting) return
   reconnecting = true
+  reconnectSizeTarget = { width, height }
   try {
     teardownClient()
     if (currentSessionId.value) {
       try { await CloseSession(currentSessionId.value) } catch (_) {}
       currentSessionId.value = null
     }
-    const cfg = { ...(props.config || {}), rdpFixedWidth: width, rdpFixedHeight: height, rdpEnableNLA: activeCredSSP }
+    const cfg = {
+      ...(props.config || {}),
+      rdpFixedWidth: width,
+      rdpFixedHeight: height,
+      rdpSecurityMode: activeSecurityMode,
+      rdpEnableNLA: activeSecurityMode !== 'tls',
+    }
     const info = await CreateSession('rdp', cfg)
     currentSessionId.value = info.id
     panelStore.bindSession(props.panelId, info.id)
@@ -1212,8 +1306,8 @@ async function reconnectWithSize(width: number, height: number) {
     status.value = 'error'
   } finally {
     reconnecting = false
-    if (pendingNlaFallback) {
-      pendingNlaFallback = false
+    if (pendingSecurityFallback) {
+      pendingSecurityFallback = false
       void reconnect()
     }
     // Catch viewport changes that happened while the handshake was running.
@@ -1232,6 +1326,11 @@ function requestAdaptiveResize() {
   const targetSize = adaptiveDesktopSize()
   if (!targetSize) return
   const { width, height } = targetSize
+  // A new target re-arms the one-reconnect-per-target guard; only repeats at
+  // the same size stay blocked.
+  if (lastResizeRequest?.width !== width || lastResizeRequest?.height !== height) {
+    reconnectSizeTarget = null
+  }
   const cur = currentDesktopSize()
   const sizeChanged = cur?.width !== width || cur.height !== height
   if (displayControlUsable === false) {
@@ -1287,12 +1386,22 @@ function requestAdaptiveResize() {
         displayControlUsable = true
       } else {
         displayControlUsable = false
+        // One reconnect per exact target: if a fresh connection at this size
+        // still doesn't hold it, accept the server's size instead of looping
+        // (mobile links can also exceed the 2s probe, making the first fail
+        // spurious — a real viewport change re-arms the guard via the new
+        // target above).
+        if (reconnectSizeTarget?.width === width && reconnectSizeTarget.height === height) {
+          rdpLog(`adaptive resize: reconnect at ${width}x${height} did not stick (server at ${now?.width}x${now?.height}); keeping server size`)
+          return
+        }
         reconnectWithSize(width, height)
       }
     }, 2000)
   } catch (e) {
     rdpLog(`adaptive resize failed: ${String(e)}`)
     displayControlUsable = false
+    if (reconnectSizeTarget?.width === width && reconnectSizeTarget.height === height) return
     reconnectWithSize(width, height)
   }
 }
@@ -1343,7 +1452,7 @@ onMounted(() => {
         break
       case 'error':
         rdpLog(`session error: ${data.errorMessage || '(empty)'}`)
-        if (retryWithoutNLA(backendErrorTextOf(data.errorMessage || ''))) break
+        if (retryWithSecurityFallback(backendErrorTextOf(data.errorMessage || ''))) break
         clearConnectTimer()
         status.value = 'error'
         errorMessage.value = backendErrorTextOf(data.errorMessage || '')

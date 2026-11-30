@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       preview:
-        description: 'Create a snapshot release (fixed tag, prerelease, rolling)'
+        description: 'Create a snapshot release (unique tag per run, prerelease)'
         type: boolean
         required: false
         default: false
@@ -144,7 +144,16 @@ jobs:
         shell: bash
         run: |
           export PATH="$(go env GOPATH)/bin:$PATH"
-          wails3 task common:update:build-assets
+          # Bundle metadata (Info.plist, info.json) must carry the release
+          # version, not the static placeholder in build/config.yml. Pass it
+          # through to the generator; dev-<sha> builds have no numeric version
+          # (the Windows version resource requires one), so keep the
+          # placeholder for those.
+          BUNDLE_VERSION=""
+          case "$VERSION" in
+            v[0-9]*|[0-9]*) BUNDLE_VERSION="${VERSION#v}" ;;
+          esac
+          wails3 task common:update:build-assets VERSION="$BUNDLE_VERSION"
 
       ## ---- Build: wails3 compiles the binary; packaging happens below ----
 
@@ -453,13 +462,15 @@ jobs:
             echo "PRERELEASE=false" >> $GITHUB_ENV
           fi
 
-      - name: Update snapshot tag
+      - name: Create snapshot tag
         if: github.event_name == 'workflow_dispatch' && inputs.preview == true
         run: |
+          SNAPSHOT_TAG="snapshot-$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
+          echo "SNAPSHOT_TAG=$SNAPSHOT_TAG" >> $GITHUB_ENV
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f main-snapshot
-          git push -f origin main-snapshot
+          git tag "$SNAPSHOT_TAG"
+          git push origin "$SNAPSHOT_TAG"
 
       - name: Download docker image archives
         if: github.event_name == 'push' || inputs.preview == true
@@ -468,10 +479,11 @@ jobs:
           name: docker-image-archives
 
       - name: Create Release
+        if: github.event_name == 'push' || inputs.preview == true
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && 'main-snapshot' || github.ref_name }}
-          name: ${{ github.event_name == 'workflow_dispatch' && 'Main Snapshot' || github.ref_name }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && env.SNAPSHOT_TAG || github.ref_name }}
+          name: ${{ github.event_name == 'workflow_dispatch' && env.SNAPSHOT_TAG || github.ref_name }}
           prerelease: ${{ env.PRERELEASE == 'true' }}
           body_path: release_body.md
           files: |
@@ -515,6 +527,7 @@ jobs:
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
+        id: buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Login to Docker Hub
@@ -556,9 +569,25 @@ jobs:
           # First published tag (dev-<sha>, or the version tag without v).
           FIRST_TAG="${IMAGE_TAGS%%,*}"
           FIRST_TAG="${FIRST_TAG#uniterm/uniterm:}"
+          # Export each platform as a standalone docker archive through the
+          # docker-container builder created above, so the per-arch builds hit
+          # the buildx cache instead of rebuilding from scratch. docker pull +
+          # docker save is not usable here: with the containerd image store
+          # both platforms end up cached under the same tag and
+          # `docker save <tag>` exports all of them, which is how an arm64
+          # archive once shipped an amd64 image.
+          # The builder name comes from the setup action's output — parsing
+          # `docker buildx ls --format json` breaks on newer buildx versions
+          # whose JSON shape the jq filter cannot handle.
+          BUILDER="${{ steps.buildx.outputs.name }}"
           for arch in amd64 arm64; do
-            docker pull --platform="linux/$arch" "uniterm/uniterm:${FIRST_TAG}"
-            docker save "uniterm/uniterm:${FIRST_TAG}" | gzip > "uniterm-docker-${arch}-${VERSION}.tar.gz"
+            BUILDER_FLAG=""
+            [ -n "$BUILDER" ] && BUILDER_FLAG="--builder ${BUILDER}"
+            docker buildx build ${BUILDER_FLAG} --platform "linux/$arch" \
+              --build-arg VERSION="${VERSION}" \
+              -t "uniterm/uniterm:${FIRST_TAG}" \
+              --output "type=docker,dest=uniterm-docker-${arch}-${VERSION}.tar" .
+            gzip -f "uniterm-docker-${arch}-${VERSION}.tar"
           done
           ls -la uniterm-docker-*.tar.gz
 

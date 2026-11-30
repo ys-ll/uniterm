@@ -14,11 +14,25 @@ type LocalState struct {
 	// Bottom panel (docked panel under the tab area) visibility. Local-only
 	// UI state, never synced.
 	BottomPanelVisible bool `json:"bottomPanelVisible"`
+	// PanelTabLabels controls the dock-strip tabs' text labels: "" or
+	// "active" (default) shows the active tab's panel name, "all" labels
+	// every tab, "none" is icon-only. Local-only UI preference, never synced.
+	PanelTabLabels string `json:"panelTabLabels"`
 	// Sidebar widths in px. Local-only UI state, never synced; 0 means an
 	// older config without the key and keeps the component default.
 	SidebarWidth      int      `json:"sidebarWidth"`
 	AISidebarWidth    int      `json:"aiSidebarWidth"`
-	CollapsedGroupIds []string `json:"collapsedGroupIds"`
+	// NotesListWidth is the notes panel's list-column width in px (wide /
+	// bottom-panel layout). Local-only UI state, never synced; 0 means an
+	// older config and keeps the component default.
+	NotesListWidth int `json:"notesListWidth"`
+	// NotesPreviewMode starts the notes editor in markdown-preview mode
+	// instead of editing. Local-only UI preference, never synced.
+	NotesPreviewMode bool `json:"notesPreviewMode"`
+	// NotesCategoriesCollapsed collapses the notes panel's category chip row
+	// to a single line. Local-only UI preference, never synced.
+	NotesCategoriesCollapsed bool     `json:"notesCategoriesCollapsed"`
+	CollapsedGroupIds        []string `json:"collapsedGroupIds"`
 	// Collapsed quick-command group ids (plus "__ungrouped__"). Local-only
 	// UI state, never synced; groups absent from the list stay expanded.
 	CollapsedQuickCommandGroupIds []string `json:"collapsedQuickCommandGroupIds"`
@@ -43,6 +57,11 @@ type LocalState struct {
 	// context menu (type/modTime/size/permission/owner/group). Local-only UI
 	// state, never synced; columns absent from the list stay visible.
 	SftpHiddenColumns []string `json:"sftpHiddenColumns,omitempty"`
+	// Show-hidden-files toggles of the SFTP file list, one per pane mode
+	// (local vs remote). Shared by every file list of the same mode;
+	// local-only UI preference, never synced.
+	SftpShowHiddenLocal  bool `json:"sftpShowHiddenLocal"`
+	SftpShowHiddenRemote bool `json:"sftpShowHiddenRemote"`
 	// SftpDialogDir is the last directory used by the SFTP upload/download
 	// pickers (one shared path for both). Local-only, never synced. The
 	// backend skips it when it no longer exists (resolveDialogDir).
@@ -58,6 +77,14 @@ type LocalState struct {
 	// (types/tabSnapshot.ts); local-only, never synced, and holds no
 	// secrets — host references are connectionIds re-resolved at restore.
 	LastTabsSnapshot json.RawMessage `json:"lastTabsSnapshot,omitempty"`
+	// CommandSendDraft keeps the command-send panel's edited content across
+	// restarts (issue #1341). Opaque text written by the frontend; local-only,
+	// never synced. Pointer + omitempty so older local_state.json still loads.
+	CommandSendDraft *string `json:"commandSendDraft,omitempty"`
+	// CommandSendWrap toggles word wrap in the command-send editor.
+	// Local-only UI preference, never synced; true for older configs keeps
+	// the wrapped default.
+	CommandSendWrap bool `json:"commandSendWrap"`
 }
 
 // AILocalState holds device-local selections, separate from the synced model catalog.
@@ -127,6 +154,7 @@ func defaultLocalState() LocalState {
 		BackgroundOpacity:             60,
 		BackgroundBlur:                3,
 		BackgroundFit:                 "cover",
+		CommandSendWrap:               true,
 	}
 }
 

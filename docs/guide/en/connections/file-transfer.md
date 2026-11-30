@@ -13,7 +13,7 @@ A secure file transfer protocol based on SSH, and the default file transfer meth
 | Host | Server IP or domain name |
 | Port | Default 22 |
 | Username | Login username |
-| Auth Type | Same as SSH: Identity (keystore) / Password / Key Path / Key Text / Kerberos / SSH Agent |
+| Auth Type | Same as SSH: Identity / Password / Key Path / Key Text / Kerberos / SSH Agent |
 | SSH Tunnel | Optional, connect to intranet hosts via a jump host |
 | Proxy | Optional, connect through a specified proxy or the system proxy |
 
@@ -28,7 +28,7 @@ A file copy protocol based on SSH, compatible with hosts without an SFTP subsyst
 | Host | Server IP or domain name |
 | Port | Default 22 |
 | Username | Login username |
-| Auth Type | Same as SSH: Identity (keystore) / Password / Key Path / Key Text / Kerberos / SSH Agent |
+| Auth Type | Same as SSH: Identity / Password / Key Path / Key Text / Kerberos / SSH Agent |
 | SSH Tunnel | Optional, connect to intranet hosts via a jump host |
 | Proxy | Optional, connect through a specified proxy or the system proxy |
 | Max Concurrent File Transfers | Maximum number of simultaneous file transfers, 0 for unlimited |
@@ -79,6 +79,26 @@ Amazon S3 API-compatible object storage. Also supports MinIO, Alibaba Cloud OSS,
 | Bucket | Bucket name (optional; leave empty to list all buckets) |
 | Region | Region |
 | URL Style | Virtual-hosted (default) for Alibaba Cloud OSS / Tencent COS / Huawei OBS; Path for AWS S3 / MinIO |
+
+### Local File
+
+Use the dual-pane file browser over the local filesystem — both sides are local directories (the right side is a second local view with its own path; on Windows the root synthesizes drive entries).
+
+| Parameter | Description |
+|------|------|
+| Name | Connection name |
+
+### WSL File
+
+Browse the filesystem inside WSL distributions (Windows only).
+
+| Parameter | Description |
+|------|------|
+| Name | Connection name |
+| Distribution | Pick an installed WSL distribution |
+| Start Path | Optional, POSIX path to enter on open |
+
+> The terminal context-menu "Open WSL File" entry still opens the current distribution's file browser directly, without creating a connection.
 
 
 ## File Browser
@@ -155,6 +175,6 @@ SFTP / SCP sessions use SSH keepalive, so idle transfer connections are no longe
 ---
 
 ::: tip Related
-- [Remote Terminal](/en/connections/remote-terminal) -- SSH connections (SFTP / SCP are based on SSH)
+- [Terminal](/en/connections/terminal) -- SSH connections (SFTP / SCP are based on SSH)
 - [Sidebar](/en/features/sidebar) -- Files sidebar and "Follow terminal path"
 :::

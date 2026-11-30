@@ -55,14 +55,6 @@
         >
           <Radio :size="'0.875rem'" />
         </button>
-        <button
-          class="panel-ai-lock"
-          :class="{ locked: isAILocked }"
-          @click.stop="emit('toggleAiLock', panel.id)"
-          :title="isAILocked ? t('terminal.aiLockedToPanel') : t('terminal.lockAIToPanel')"
-        >
-          <Sparkles :size="'0.875rem'" />
-        </button>
         <div class="panel-more-wrapper">
           <button
             class="panel-more"
@@ -80,18 +72,22 @@
               {{ t('tab.duplicateChannel') }}
             </MenuItem>
             <MenuItem @click="forceReconnect(); moreMenuVisible = false">{{ t('tab.reconnect') }}</MenuItem>
-            <MenuItem v-if="serverHost" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
-            <MenuItem :shortcut="menuShortcut('lockAI')" @click="toggleAiLockFromMenu">
-              {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
-            </MenuItem>
-            <MenuItem @click="renamePanel">{{ t('tab.rename') }}</MenuItem>
-            <MenuItem v-if="panel.config?.id" @click="locateConnection">{{ t('tab.locate') }}</MenuItem>
-            <MenuItem
-              v-if="(panel.type === 'ssh' || panel.type === 'local' || panel.type === 'wsl') && workspaceId"
-              @click="toggleBroadcastTarget"
-            >
-              {{ isPanelBroadcastTarget ? t('tab.unbroadcast') : t('tab.broadcast') }}
-            </MenuItem>
+            <!-- Tab-management items collapsed into a "标签" submenu, same
+                 folding as the tab context menu; hidden when every child is. -->
+            <MenuSubmenu v-if="hasPanelTabMenu" :label="t('tab.tabMenu')">
+              <MenuItem v-if="serverHost" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
+              <MenuItem :shortcut="menuShortcut('lockAI')" @click="toggleAiLockFromMenu">
+                {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
+              </MenuItem>
+              <MenuItem @click="renamePanel">{{ t('tab.rename') }}</MenuItem>
+              <MenuItem v-if="panel.config?.id" @click="locateConnection">{{ t('tab.locate') }}</MenuItem>
+              <MenuItem
+                v-if="(panel.type === 'ssh' || panel.type === 'local' || panel.type === 'wsl') && workspaceId"
+                @click="toggleBroadcastTarget"
+              >
+                {{ isPanelBroadcastTarget ? t('tab.unbroadcast') : t('tab.broadcast') }}
+              </MenuItem>
+            </MenuSubmenu>
 
             <!-- ② 会话文本操作 -->
             <MenuDivider />
@@ -110,7 +106,8 @@
               <MenuItem @click="triggerResetOutput(); moreMenuVisible = false">{{ t('terminal.resetOutput') }}</MenuItem>
               <MenuItem @click="triggerClearScrollback(); moreMenuVisible = false">{{ t('terminal.clearScrollback') }}</MenuItem>
             </MenuSubmenu>
-            <MenuSubmenu :label="t('session.logRecordMenu')">
+            <MenuItem v-if="webServerMode" @click="triggerExport(); moreMenuVisible = false">{{ t('terminal.export') }}</MenuItem>
+            <MenuSubmenu v-if="!webServerMode" :label="t('session.logRecordMenu')">
               <MenuItem @click="toggleOutputLog(); moreMenuVisible = false">
                 {{ isOutputLogOn ? t('session.stopLog') : t('session.startLog') }}
               </MenuItem>
@@ -128,7 +125,7 @@
 
             <!-- ③ 连接功能（ssh） -->
             <MenuDivider />
-            <MenuSubmenu v-if="panel.type === 'ssh'" :label="t('terminal.transfer')">
+            <MenuSubmenu v-if="panel.type === 'ssh' && connectFileMenuKey(panel.config)" :label="t('terminal.transfer')">
               <MenuItem @click="connectSftp(); moreMenuVisible = false">{{ t(connectFileMenuKey(panel.config)) }}</MenuItem>
               <MenuItem @click="uploadFileRz(); moreMenuVisible = false">{{ t('terminal.uploadFileRz') }}</MenuItem>
             </MenuSubmenu>
@@ -158,7 +155,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onMounted, onUnmounted, inject } from 'vue'
-import { Radio, Sparkles, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2 } from '@lucide/vue'
+import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2 } from '@lucide/vue'
 import BaseTerminal from './BaseTerminal.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -172,17 +169,13 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatKeyBinding, panelDigitShortcutsSuppressed, panelDigitShortcutPrefix, formatDigitShortcut } from '../composables/useKeyboardShortcuts'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
+import { useOutputLog } from '../composables/useOutputLog'
 import type { ShortcutAction } from '../types/settings'
 import {
   CreateSession,
   CloseSession,
   K8sExecSession,
   ContainerExecSession,
-  EnableSessionOutputLog,
-  DisableSessionOutputLog,
-  GetSessionOutputLogInfo,
-  DefaultSessionLogDir,
-  OpenPathInExplorer,
   SessionStart,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../services/message'
@@ -206,6 +199,11 @@ import { Clipboard } from '@wailsio/runtime'
 const RESET_MOUSE_MODES = '\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l'
 
 const { t } = useI18n()
+// Session logs and recordings live on the worker's disk — hide the
+// 日志与录制 menu group in web deployments.
+import { isWebServerMode } from '../services/webSftpBridge'
+const webServerMode = ref(false)
+isWebServerMode().then((v) => { webServerMode.value = v })
 
 const props = defineProps<{
   panel: Panel
@@ -306,10 +304,12 @@ const editInputRef = ref<HTMLInputElement>()
 const moreMenuVisible = ref(false)
 const moreMenuRef = ref<InstanceType<typeof Menu> | null>(null)
 
-// Session output log state — mirrors TabItem so both surfaces stay in sync
-// via panelStore.setOutputLog. Refreshed when the more menu opens and on mount.
-const isOutputLogOn = ref(false)
-const outputLogPath = ref('')
+// Session output log state + menu operations, shared with BaseTerminal /
+// TabItem via the useOutputLog composable. Refreshed when the more menu
+// opens and on mount; stays in sync with TabItem through
+// panelStore.setOutputLog and the watch below.
+const { isOutputLogOn, outputLogPath, refreshOutputLogState, toggleOutputLog, openLogDir } =
+  useOutputLog({ getPanelId: () => props.panel.id })
 
 const panelIcon = computed(() => {
   const t = props.panel.type
@@ -339,6 +339,15 @@ function onHeaderContextMenu(e: MouseEvent) {
 // Connection host (IP or hostname) — empty for local/wsl/serial panels.
 const serverHost = computed(() => props.panel.config?.host || '')
 
+/* The "标签" submenu is shown only when at least one of its children is
+   visible (mirrors TabItem's hasTabMenu) */
+const hasPanelTabMenu = computed(
+  () =>
+    !!serverHost.value ||
+    !!props.panel.config?.id ||
+    ((props.panel.type === 'ssh' || props.panel.type === 'local' || props.panel.type === 'wsl') && !!props.workspaceId)
+)
+
 const isPanelBroadcastTarget = computed(() =>
   tabStore.isPanelBroadcasting(props.panel.id)
 )
@@ -367,62 +376,6 @@ async function copyHostAddress() {
     try { await navigator.clipboard.writeText(host) } catch { /* no clipboard */ }
   }
   msg.success(t('tab.hostCopied', { host }))
-}
-
-async function refreshOutputLogState() {
-  try {
-    const info = await GetSessionOutputLogInfo(props.panel.id)
-    isOutputLogOn.value = !!info.enabled
-    outputLogPath.value = info.path || ''
-    panelStore.setOutputLog(props.panel.id, { enabled: isOutputLogOn.value, path: outputLogPath.value })
-  } catch {
-    isOutputLogOn.value = false
-    outputLogPath.value = ''
-  }
-}
-
-async function toggleOutputLog() {
-  try {
-    if (isOutputLogOn.value) {
-      await DisableSessionOutputLog(props.panel.id)
-      const prev = outputLogPath.value
-      isOutputLogOn.value = false
-      outputLogPath.value = ''
-      panelStore.setOutputLog(props.panel.id, { enabled: false, path: '' })
-      msg.info(t('session.logStopped', { path: prev }))
-      return
-    }
-    const path = await EnableSessionOutputLog(props.panel.id, '')
-    if (!path) {
-      msg.error(t('session.logFailed', { error: 'unknown' }))
-      return
-    }
-    isOutputLogOn.value = true
-    outputLogPath.value = path
-    panelStore.setOutputLog(props.panel.id, { enabled: true, path })
-    msg.success(t('session.logStarted', { path }))
-  } catch (e: any) {
-    msg.error(t('session.logFailed', { error: String(e?.message ?? e) }))
-  }
-}
-
-async function openLogDir() {
-  // Always available: without a running panel log, fall back to the
-  // OS-default session log directory.
-  let dir = outputLogPath.value
-  if (!dir) {
-    try {
-      dir = await DefaultSessionLogDir()
-    } catch {
-      return
-    }
-  }
-  if (!dir) return
-  try {
-    await OpenPathInExplorer(dir)
-  } catch (e: any) {
-    msg.error(String(e?.message ?? e))
-  }
 }
 
 // Cast v2 recording controls (same session-keyed recorder the terminal uses).
@@ -785,11 +738,10 @@ watch(() => props.panel.outputLog, (val) => {
 }
 .panel-active .panel-header {
   background: var(--bg-elevated);
-  border-bottom-color: var(--accent);
 }
 /* The AI-locked panel header keeps its normal surface (issue #928: an
    alpha-tinted warning background turns muddy on dark themes); the state is
-   carried by the Sparkles button below, which lights up solid amber. */
+   carried by the title-bar type icon, which lights up solid amber. */
 .panel-title {
   font-size: 0.75rem;
   color: var(--text-secondary);
@@ -885,25 +837,6 @@ watch(() => props.panel.outputLog, (val) => {
 .broadcast-icon {
   display: inline-block;
   line-height: 1;
-}
-.panel-ai-lock {
-  background: none;
-  border: none;
-  color: var(--text-muted);
-  padding: 0.125rem 0.25rem;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-}
-.ai-lock-icon {
-  display: block;
-}
-.panel-ai-lock:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-.panel-ai-lock.locked {
-  color: var(--warning);
 }
 .panel-duplicate {
   background: none;

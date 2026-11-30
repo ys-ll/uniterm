@@ -21,7 +21,7 @@ type K8sContextInfo = k8s.ContextInfo
 // K8sListContexts 解析给定 kubeconfig 内容并返回 context 列表。
 // source 为文件路径或 YAML 内联字符串；根据 sourceIsPath 区分。
 func (a *App) K8sListContexts(source string, sourceIsPath bool) ([]K8sContextInfo, error) {
-	raw, err := readKubeconfigSource(source, sourceIsPath)
+	raw, err := a.readKubeconfigSource(source, sourceIsPath)
 	if err != nil {
 		return nil, err
 	}
@@ -31,14 +31,38 @@ func (a *App) K8sListContexts(source string, sourceIsPath bool) ([]K8sContextInf
 // K8sConnect 建立到 kubeconfig 中指定 context 的连接，返回 connID。
 // 若 tunnelSSHConnID 非空，会先起一条 SSH 隧道，把到 apiserver 的 TCP 拨号
 // 劫持到本地 loopback；TLS 校验仍按 kubeconfig 里的原 hostname 走。
+// 无隧道时 proxyID 非空则把到 apiserver 的拨号路由经 SOCKS5/HTTP 代理。
 func (a *App) K8sConnect(source string, sourceIsPath bool, contextName string,
-	tunnelSSHConnID, tunnelSSHUser, tunnelSSHPassword string) (string, error) {
-	raw, err := readKubeconfigSource(source, sourceIsPath)
+	proxyID, tunnelSSHConnID, tunnelSSHUser, tunnelSSHPassword string) (string, error) {
+	raw, err := a.readKubeconfigSource(source, sourceIsPath)
 	if err != nil {
 		return "", err
 	}
 
 	if tunnelSSHConnID == "" {
+		if proxyID != "" {
+			// The "system" sentinel resolves against a concrete target, so the
+			// apiserver address must be known even on the direct path.
+			kc, err := k8s.ParseBytes(raw)
+			if err != nil {
+				return "", fmt.Errorf("kubeconfig: %w", err)
+			}
+			targetHost, targetPort, err := k8sContextServerAddr(kc, contextName)
+			if err != nil {
+				return "", err
+			}
+			mc, err := a.materializeProxy(session.ConnectionConfig{
+				ProxyId: proxyID, Host: targetHost, Port: targetPort,
+			})
+			if err != nil {
+				return "", err
+			}
+			if mc.Proxy != nil {
+				return a.k8sManager.ConnectWith(raw, contextName, k8s.ConnectOptions{
+					DialOverride: session.ProxyDialFunc(mc.Proxy),
+				})
+			}
+		}
 		return a.k8sManager.Connect(a.ctx, raw, contextName)
 	}
 
@@ -48,21 +72,9 @@ func (a *App) K8sConnect(source string, sourceIsPath bool, contextName string,
 	if err != nil {
 		return "", fmt.Errorf("kubeconfig: %w", err)
 	}
-	ctxName := contextName
-	if ctxName == "" {
-		ctxName = kc.CurrentContext
-	}
-	ctxEntry, ok := kc.Contexts[ctxName]
-	if !ok {
-		return "", fmt.Errorf("context %q not found", ctxName)
-	}
-	cluster, ok := kc.Clusters[ctxEntry.Cluster]
-	if !ok {
-		return "", fmt.Errorf("cluster %q not found", ctxEntry.Cluster)
-	}
-	targetHost, targetPort, err := k8s.ParseServerAddr(cluster.Server)
+	targetHost, targetPort, err := k8sContextServerAddr(kc, contextName)
 	if err != nil {
-		return "", fmt.Errorf("parse apiserver url: %w", err)
+		return "", err
 	}
 
 	// 用同一个 key 既做 K8s connID 也做 TunnelService 的 sessionID，
@@ -163,7 +175,7 @@ func (a *App) K8sExecSession(connID, namespace, pod, container string) (*session
 	return &session.SessionInfo{ID: id, Type: "container-exec", Title: pod, Status: session.StatusConnected}, nil
 }
 
-func readKubeconfigSource(source string, sourceIsPath bool) ([]byte, error) {
+func (a *App) readKubeconfigSource(source string, sourceIsPath bool) ([]byte, error) {
 	if !sourceIsPath {
 		return []byte(source), nil
 	}
@@ -173,7 +185,32 @@ func readKubeconfigSource(source string, sourceIsPath bool) ([]byte, error) {
 			source = filepath.Join(home, source[1:])
 		}
 	}
-	return os.ReadFile(source)
+	// Server mode: a path-form kubeconfig is a tenant local file, so it must
+	// stay inside the tenant roots. Inline YAML (sourceIsPath=false) is not
+	// touched. Desktop confinement is a no-op.
+	confined, err := a.confineLocalPath(source)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(confined)
+}
+
+// k8sContextServerAddr resolves the apiserver host:port of a context. The
+// "system" proxy sentinel and the SSH-tunnel target both need it.
+func k8sContextServerAddr(kc *k8s.Kubeconfig, contextName string) (string, int, error) {
+	ctxName := contextName
+	if ctxName == "" {
+		ctxName = kc.CurrentContext
+	}
+	ctxEntry, ok := kc.Contexts[ctxName]
+	if !ok {
+		return "", 0, fmt.Errorf("context %q not found", ctxName)
+	}
+	cluster, ok := kc.Clusters[ctxEntry.Cluster]
+	if !ok {
+		return "", 0, fmt.Errorf("cluster %q not found", ctxEntry.Cluster)
+	}
+	return k8s.ParseServerAddr(cluster.Server)
 }
 
 // ContainerConnect 打开容器连接：解析配置、按 transport 建 Local 或 SSH runner。
@@ -202,6 +239,12 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 	if cfg.Type != "container" {
 		return fmt.Errorf("connection %s is not a container connection", connectionID)
 	}
+	// Transport guard: the worker-local engine is denied unless the operator
+	// enabled workerDocker with iAcceptRisk. The discriminator is
+	// ContainerTransport only; sshUser is optional credential completion.
+	if err := a.checkContainerTransport(cfg.ContainerTransport); err != nil {
+		return err
+	}
 	rt := container.Runtime(cfg.ContainerRuntime)
 
 	if cfg.ContainerTransport == "local" {
@@ -228,6 +271,13 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 		}
 		sshCfg = &m
 	}
+	// Resolve the runner SSH connection's proxy reference so the container
+	// session inherits it (DialSSHClient honors it).
+	pmc, err := a.materializeProxy(*sshCfg)
+	if err != nil {
+		return err
+	}
+	sshCfg = &pmc
 
 	// 临时账密（凭据补全弹窗"直接连接"未保存时）：只填空缺，不覆盖
 	// 已存储或身份库解析的值，与 setupJumpHostTunnel 的内联凭据语义一致。
@@ -450,6 +500,25 @@ func (a *App) createContainerFileSession(config session.ConnectionConfig) (*sess
 	if a.containerManager == nil {
 		return nil, fmt.Errorf("container manager not initialized")
 	}
+	// Same transport rule as ContainerConnect. The frontend normally forwards
+	// the connection config, but a caller can omit ContainerTransport, so fall
+	// back to the stored connection before deciding. A container-file session
+	// can only use an established provider below, and a local provider can only
+	// have been established through the guarded ContainerConnect path.
+	transport := config.ContainerTransport
+	if transport == "" && a.connectionStore != nil {
+		if data, err := a.connectionStore.Load(); err == nil {
+			for _, c := range data.Connections {
+				if c.ID == config.ID {
+					transport = c.ContainerTransport
+					break
+				}
+			}
+		}
+	}
+	if err := a.checkContainerTransport(transport); err != nil {
+		return nil, err
+	}
 	// 按 connID 分发：容器连接走 docker exec/cp，k8s 连接走 exec WebSocket
 	//（k8s 复用 config.ID 作为 k8s 连接 key，config.ContainerID 为 Pod 名）
 	id := uuid.New().String()
@@ -499,6 +568,10 @@ func (a *App) ContainerCancelImageOperation(operationID string) {
 }
 
 func (a *App) ContainerLoadImage(operationID, archivePath string) (string, error) {
+	archivePath, err := a.confineLocalPath(archivePath)
+	if err != nil {
+		return "", err
+	}
 	return a.containerManager.LoadImageFile(operationID, archivePath)
 }
 

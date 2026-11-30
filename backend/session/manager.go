@@ -48,6 +48,9 @@ func (sm *SessionManager) Create(sessionType string, config ConnectionConfig) (S
 	case "wsl-file":
 		s = NewWSLFileSession(config.ID)
 
+	case "local-file":
+		s = NewLocalFileSession(config.ID)
+
 	case "database":
 		s = NewDatabaseSession(config.ID)
 
@@ -88,6 +91,11 @@ func (sm *SessionManager) Create(sessionType string, config ConnectionConfig) (S
 		s = NewMongoSession(config.ID)
 
 	case "elasticsearch":
+		s = NewElasticsearchSession(config.ID)
+
+	// OpenSearch shares the Elasticsearch REST surface; the same session
+	// implementation serves both.
+	case "opensearch":
 		s = NewElasticsearchSession(config.ID)
 
 	case "x11-desktop":

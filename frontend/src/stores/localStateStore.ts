@@ -16,6 +16,12 @@ interface LocalState {
   // Persisted sidebar widths in px (0 = old config, keep component default).
   sidebarWidth: number
   aiSidebarWidth: number
+  // Notes panel list-column width in px (0 = keep the component default).
+  notesListWidth: number
+  // Notes editor starts in markdown-preview mode instead of editing.
+  notesPreviewMode: boolean
+  // Notes category chip row collapsed to a single line.
+  notesCategoriesCollapsed: boolean
   collapsedGroupIds: string[]
   collapsedQuickCommandGroupIds: string[]
   windowX: number
@@ -33,6 +39,11 @@ interface LocalState {
   // SFTP file-list columns the user hid via the header context menu. Columns
   // absent from the list stay visible.
   sftpHiddenColumns: string[]
+  // Show-hidden-files toggle of the SFTP file list, one per pane mode (local
+  // vs remote). Shared by every file list of the same mode; local-only UI
+  // preference, never synced.
+  sftpShowHiddenLocal: boolean
+  sftpShowHiddenRemote: boolean
   // Last directory used by the SFTP upload/download pickers (shared by both).
   // Per device — never synced.
   sftpDialogDir: string
@@ -46,6 +57,17 @@ interface LocalState {
   // config and keeps the frontend default.
   bottomPanelVisible: boolean
   bottomPanelHeight: number
+  // Dock-strip tab labels mode: "active" (default, only the active tab
+  // shows its panel name), "all" (every tab labeled) or "none" (icon-only).
+  // Local-only UI preference, never synced.
+  panelTabLabels: string
+  // Command-send panel's edited content (issue #1341). Local-only text,
+  // never synced; restored when the panel mounts.
+  commandSendDraft: string
+  // Word-wrap toggle of the command-send editor. Local-only UI preference.
+  commandSendWrap: boolean
+  // Command-send: append a trailing Enter on send. Local-only UI preference.
+  commandSendAppendEnter: boolean
 }
 
 const DEFAULT: LocalState = {
@@ -54,6 +76,9 @@ const DEFAULT: LocalState = {
   aiSidebarVisible: true,
   sidebarWidth: 240,
   aiSidebarWidth: 360,
+  notesListWidth: 0,
+  notesPreviewMode: false,
+  notesCategoriesCollapsed: false,
   collapsedGroupIds: [],
   collapsedQuickCommandGroupIds: [],
   windowX: 0,
@@ -69,11 +94,17 @@ const DEFAULT: LocalState = {
   systemTitleBar: false,
   externalEditor: '',
   sftpHiddenColumns: [],
+  sftpShowHiddenLocal: false,
+  sftpShowHiddenRemote: false,
   sftpDialogDir: '',
   mcp: { ...DEFAULT_MCP_SETTINGS },
   lastTabsSnapshot: null,
   bottomPanelVisible: true,
   bottomPanelHeight: 220,
+  panelTabLabels: 'active',
+  commandSendDraft: '',
+  commandSendWrap: true,
+  commandSendAppendEnter: true,
 } as LocalState
 
 export const useLocalStateStore = defineStore('localState', () => {

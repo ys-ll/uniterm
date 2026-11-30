@@ -65,6 +65,11 @@
         style="--el-switch-on-color: var(--success); --el-switch-off-color: var(--text-disabled)"
       />
       <span class="vnc-status-spacer" />
+      <RemoteDesktopKeysMenu
+        :disabled="status !== 'connected' || viewOnly"
+        @send="onSendKeys"
+        @closed="focusDesktop"
+      />
       <button class="vnc-fullscreen-btn" @click="toggleFullscreen">{{ t('remoteDesktop.fullscreen') }}</button>
     </div>
     <RemoteDesktopToolbar
@@ -79,6 +84,15 @@
       @minimize="blurDesktop"
       @error="onToolbarError"
     >
+      <template #keys>
+        <RemoteDesktopKeysMenu
+          compact
+          :disabled="status !== 'connected' || viewOnly"
+          :teleported="false"
+          @send="onSendKeys"
+          @closed="focusDesktop"
+        />
+      </template>
       <template #displays>
         <RemoteDisplaySelect
           :displays="displayState.displays" :width="displayState.width" :height="displayState.height"
@@ -108,9 +122,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, onActivated, onDeactivated, nextTick } from 'vue'
 import { Loader } from '@lucide/vue'
 import RemoteDesktopToolbar from './RemoteDesktopToolbar.vue'
+import RemoteDesktopKeysMenu from './RemoteDesktopKeysMenu.vue'
 import RemoteDisplaySelect from './RemoteDisplaySelect.vue'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import DesktopRegionEditor from './DesktopRegionEditor.vue'
@@ -136,16 +151,31 @@ import type { NativeRdpKey } from '../utils/remoteKeyboard'
 import { RdpClipboardSync, RdpInputQueue } from '../utils/rdpClipboard'
 import { readClipboardText, writeClipboard } from '../composables/useClipboardWrite'
 import { toWebSocketURL } from '../utils/webSocketUrl'
+import { resolveIdentityCredentials } from '../utils/identityCredentials'
+import { useIdentityStore } from '../stores/identityStore'
 const { t } = useI18n()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
 const connectionStore = useConnectionStore()
+const identityStore = useIdentityStore()
 
 const props = defineProps<{
   panelId: string
   config: ConnectionConfig | null
   sessionId: string | null
 }>()
+
+// The VNC protocol runs in the webview's noVNC client, which reads the
+// password straight off the panel config — the backend's identity
+// materialization never reaches it. Resolve an identity reference here
+// (password-type identities only; VNC has no username concept).
+// The store may not be loaded yet on a fresh window; refresh it lazily.
+identityStore.load()
+const effectivePassword = computed(() => {
+  if (!props.config) return ''
+  return resolveIdentityCredentials(props.config, identityStore.identities)?.password
+    ?? props.config.password ?? ''
+})
 
 const status = ref<'connecting' | 'connected' | 'disconnected' | 'error'>('disconnected')
 const lastError = ref<string>('')
@@ -276,7 +306,7 @@ async function connect() {
     sessionStore.initSession(info.id)
     if (info.proxyAddr) {
       panelStore.setProxyAddr(props.panelId, info.proxyAddr)
-      savedPassword.value = props.config.password || ''
+      savedPassword.value = effectivePassword.value
 
       initRFB(info.proxyAddr, savedPassword.value)
     }
@@ -517,6 +547,28 @@ function onMobileSpecial(code: string, down: boolean) {
   queueVncKey(keysym, code, down, () => rfb?.sendKey(keysym, code, down))
 }
 
+// Shortcut menu (Ctrl+Alt+Del etc.) — combos the local OS reserves are
+// injected as keysym press/release pairs, routed through queueVncKey so
+// stuck-key release tracking stays consistent. F4/KeyL have no CODE_KEYSYMS
+// entry, so their X11 keysyms are literal.
+const VNC_KEY_COMBOS: Record<string, [keysym: number, code: string][]> = {
+  cad: [[CODE_KEYSYMS.ControlLeft, 'ControlLeft'], [CODE_KEYSYMS.AltLeft, 'AltLeft'], [CODE_KEYSYMS.Delete, 'Delete']],
+  ctrlShiftEsc: [[CODE_KEYSYMS.ControlLeft, 'ControlLeft'], [CODE_KEYSYMS.ShiftLeft, 'ShiftLeft'], [CODE_KEYSYMS.Escape, 'Escape']],
+  win: [[CODE_KEYSYMS.MetaLeft, 'MetaLeft']],
+  winL: [[CODE_KEYSYMS.MetaLeft, 'MetaLeft'], [0x6c, 'KeyL']],
+  altTab: [[CODE_KEYSYMS.AltLeft, 'AltLeft'], [CODE_KEYSYMS.Tab, 'Tab']],
+  altF4: [[CODE_KEYSYMS.AltLeft, 'AltLeft'], [0xffbe, 'F4']],
+}
+
+function onSendKeys(id: string) {
+  const combo = VNC_KEY_COMBOS[id]
+  if (!combo || !rfb || status.value !== 'connected' || viewOnly.value) return
+  const target = rfb
+  for (const [keysym, code] of combo) queueVncKey(keysym, code, true, () => target.sendKey(keysym, code, true))
+  for (const [keysym, code] of [...combo].reverse()) queueVncKey(keysym, code, false, () => target.sendKey(keysym, code, false))
+  focusDesktop()
+}
+
 function onVisibilityChange() {
   if (document.hidden) onFocusOut()
   else onFocusIn()
@@ -721,10 +773,10 @@ onMounted(() => {
           panelStore.setProxyAddr(props.panelId, data.proxyAddr)
         }
         if (props.config) {
-          savedPassword.value = props.config.password || ''
+          savedPassword.value = effectivePassword.value
         }
         if (data.proxyAddr && props.config) {
-          initRFB(data.proxyAddr, props.config.password || '')
+          initRFB(data.proxyAddr, effectivePassword.value)
         } else {
           const proxy = panelStore.getProxyAddr(props.panelId)
           if (proxy) {
@@ -744,7 +796,7 @@ onMounted(() => {
 
   const storedProxy = panelStore.getProxyAddr(props.panelId)
   if (storedProxy && props.config) {
-    savedPassword.value = props.config.password || ''
+    savedPassword.value = effectivePassword.value
     initRFB(storedProxy, savedPassword.value)
   } else {
     connect()

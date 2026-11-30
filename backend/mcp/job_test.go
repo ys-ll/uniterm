@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -252,6 +253,103 @@ func TestConcurrentStartsShareSessionLock(t *testing.T) {
 	id := r.busy["same-session"]
 	r.mu.Unlock()
 	_ = r.Interrupt(id)
+}
+
+// A command typed after the previous one's wait timed out supersedes it: the
+// wedged job is finished as killed, an interrupt reaches the terminal, and the
+// new command runs — a missed completion marker can no longer wedge the
+// session until the job TTL.
+func TestTakeOverSupersedesTimedOutJob(t *testing.T) {
+	r := NewRegistry()
+	r.takeoverSettle = 0
+	p := &fakePty{alive: true}
+	old, err := r.Start(p, "s", "sleep 60", "\n", 40*time.Millisecond, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, old, StateTimeout)
+
+	next, err := r.Start(p, "s", "next", "\n", time.Second, 0)
+	if err != nil {
+		t.Fatalf("timed-out job did not yield the session: %v", err)
+	}
+	if _, _, _, st, jerr := old.Snapshot(); st != StateKilled || jerr != ErrSuperseded {
+		t.Fatalf("old job state=%q err=%v, want killed/%v", st, jerr, ErrSuperseded)
+	}
+	// First the original command, then the supersede interrupt, then the new
+	// command.
+	if len(p.wrote) != 3 || p.wrote[1] != "\x03" || !strings.Contains(p.wrote[2], "next") {
+		t.Fatalf("unexpected writes: %q", p.wrote)
+	}
+	_ = r.Interrupt(next.ID)
+}
+
+// Same takeover rule for a job that is still nominally running but has held
+// the session longer than the takeover grace (marker will never arrive —
+// typed into a TUI or a non-shell prompt).
+func TestTakeOverGraceSupersedesLongHeldSession(t *testing.T) {
+	r := NewRegistry()
+	r.takeoverGrace = 50 * time.Millisecond
+	r.takeoverSettle = 0
+	p := &fakePty{alive: true}
+	old, err := r.Start(p, "s", "vim", "\n", time.Minute, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(60 * time.Millisecond)
+
+	next, err := r.Start(p, "s", "next", "\n", time.Second, 0)
+	if err != nil {
+		t.Fatalf("long-held job did not yield the session: %v", err)
+	}
+	if _, _, _, st, jerr := old.Snapshot(); st != StateKilled || jerr != ErrSuperseded {
+		t.Fatalf("old job state=%q err=%v, want killed/%v", st, jerr, ErrSuperseded)
+	}
+	_ = r.Interrupt(next.ID)
+}
+
+// Freshly started jobs keep rejecting with ErrSessionBusy so genuinely
+// concurrent tool calls serialize instead of killing each other.
+func TestTakeOverDoesNotKillFreshRunningJob(t *testing.T) {
+	r := NewRegistry()
+	r.takeoverSettle = 0
+	p := &fakePty{alive: true}
+	old, err := r.Start(p, "s", "sleep 60", "\n", time.Minute, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Interrupt(old.ID) })
+	if _, err := r.Start(p, "s", "next", "\n", time.Second, 0); err != ErrSessionBusy {
+		t.Fatalf("fresh running job superseded: %v", err)
+	}
+	if _, _, _, st, _ := old.Snapshot(); st != StateRunning {
+		t.Fatalf("old job state=%q, want running", st)
+	}
+}
+
+// Manual keyboard input on the session finishes the foreground job (the
+// keystrokes land in the running command's stdin, breaking its completion
+// coherence) and frees the lock; input on a session without a job is a no-op.
+func TestUserInputKillsForegroundJob(t *testing.T) {
+	r := NewRegistry()
+	p := &fakePty{alive: true}
+	j, err := r.Start(p, "s", "sleep 60", "\n", time.Minute, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.UserInput("s")
+	if _, _, _, st, jerr := j.Snapshot(); st != StateKilled || jerr != ErrUserInterrupted {
+		t.Fatalf("state=%q err=%v, want killed/%v", st, jerr, ErrUserInterrupted)
+	}
+	next, err := r.Start(p, "s", "next", "\n", time.Second, 0)
+	if err != nil {
+		t.Fatalf("lock not released after user input: %v", err)
+	}
+	t.Cleanup(func() { _ = r.Interrupt(next.ID) })
+	r.UserInput("other-session")
+	if _, _, _, st, _ := next.Snapshot(); st != StateRunning {
+		t.Fatalf("unrelated session input killed the job: state=%q", st)
+	}
 }
 
 func TestOutputCapPreservesPollingOffsets(t *testing.T) {
@@ -877,5 +975,188 @@ func TestRandomBytesByteAtATime(t *testing.T) {
 	s := NewScreen(80, 24)
 	for _, b := range buf {
 		s.Feed([]byte{b})
+	}
+}
+
+func TestRegistryConcurrencySetting(t *testing.T) {
+	r := NewRegistry()
+	r.SetMaxConcurrent(1)
+	var jobs []*Job
+	start := func(id string) (*Job, error) {
+		return r.Start(&fakePty{alive: true}, id, "sleep 30", "\n", time.Minute, 1024)
+	}
+	t.Cleanup(func() {
+		for _, job := range jobs {
+			_ = r.Interrupt(job.ID)
+		}
+	})
+	first, err := start("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs = append(jobs, first)
+	if _, err := start("blocked"); !errors.Is(err, ErrTooMany) || !strings.Contains(err.Error(), "max 1") {
+		t.Fatalf("limit 1: %v", err)
+	}
+	r.SetMaxConcurrent(10)
+	for len(jobs) < 9 {
+		job, err := start(fmt.Sprintf("terminal-%d", len(jobs)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, job)
+	}
+	if _, err := start("first"); !errors.Is(err, ErrSessionBusy) {
+		t.Fatalf("per-terminal lock: %v", err)
+	}
+	r.SetMaxConcurrent(2)
+	if _, err := start("blocked"); !errors.Is(err, ErrTooMany) || !strings.Contains(err.Error(), "max 2") {
+		t.Fatalf("lowered limit: %v", err)
+	}
+	for _, job := range jobs {
+		_, _, _, state, _ := job.Snapshot()
+		if state != StateRunning {
+			t.Fatalf("lowering limit stopped existing task: %s", state)
+		}
+		if err := r.Interrupt(job.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	job, err := start("recovered")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs = append(jobs, job)
+}
+
+
+func TestInterruptSessionReleasesUnknownShell(t *testing.T) {
+	for _, timedOut := range []bool{false, true} {
+		name := "running"
+		if timedOut {
+			name = "timed-out"
+		}
+		t.Run(name, func(t *testing.T) {
+			r := NewRegistry()
+			p := &fakePty{alive: true}
+			unknown := struct{ Pty }{p} // Network CLI without completion markers.
+			j, err := r.Start(unknown, "fortigate", "get system status", "\n", 40*time.Millisecond, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = r.Interrupt(j.ID) })
+			if timedOut {
+				p.emit("FortiGate-60E-POE # ")
+				waitState(t, j, StateTimeout)
+			}
+			if err := r.InterruptSession("fortigate", func() error { return p.Write([]byte{3}) }); err != nil {
+				t.Fatal(err)
+			}
+			_, _, _, state, jobErr := j.Snapshot()
+			if state != StateKilled || jobErr != ErrInterrupted {
+				t.Fatalf("state=%s err=%v", state, jobErr)
+			}
+			if len(p.wrote) != 2 || p.wrote[1] != "\x03" {
+				t.Fatalf("interrupt not delivered: %q", p.wrote)
+			}
+			next, err := r.Start(unknown, "fortigate", "get system status", "\n", time.Second, 0)
+			if err != nil {
+				t.Fatalf("next command blocked after interrupt: %v", err)
+			}
+			t.Cleanup(func() { _ = r.Interrupt(next.ID) })
+		})
+	}
+}
+
+func TestInterruptSessionFailedWriteReleasesLock(t *testing.T) {
+	r := NewRegistry()
+	p := &fakePty{alive: true}
+	j, err := r.Start(p, "s", "sleep 60", "\n", time.Minute, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := errors.New("write failed")
+	if err := r.InterruptSession("s", func() error { return want }); err != want {
+		t.Fatalf("lost write error: %v", err)
+	}
+	// A failed interrupt write must not hold the session lock: the job is
+	// finished as killed anyway, so a wedged PTY cannot wedge the AI.
+	if _, _, _, st, jerr := j.Snapshot(); st != StateKilled || jerr != ErrInterrupted {
+		t.Fatalf("state=%s err=%v, want killed/%v", st, jerr, ErrInterrupted)
+	}
+	next, err := r.Start(p, "s", "next", "\n", time.Second, 0)
+	if err != nil {
+		t.Fatalf("lock not released after failed interrupt write: %v", err)
+	}
+	_ = r.Interrupt(next.ID)
+}
+
+func TestInterruptSessionHangingWriteReleasesLock(t *testing.T) {
+	r := NewRegistry()
+	r.interruptWriteTimeout = 100 * time.Millisecond
+	p := &fakePty{alive: true}
+	j, err := r.Start(p, "s", "sleep 60", "\n", time.Minute, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The write never returns (wedged PTY): InterruptSession must cap it and
+	// still release the session lock.
+	start := time.Now()
+	err = r.InterruptSession("s", func() error {
+		time.Sleep(time.Minute)
+		return nil
+	})
+	if err != ErrWriteTimeout {
+		t.Fatalf("err=%v, want %v", err, ErrWriteTimeout)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("interrupt blocked %v", elapsed)
+	}
+	if _, _, _, st, _ := j.Snapshot(); st != StateKilled {
+		t.Fatalf("state=%s, want killed", st)
+	}
+	next, err := r.Start(p, "s", "next", "\n", time.Second, 0)
+	if err != nil {
+		t.Fatalf("lock not released after hanging interrupt write: %v", err)
+	}
+	_ = r.Interrupt(next.ID)
+}
+
+func TestInterruptSessionDoesNotCancelOtherOrReplacementJob(t *testing.T) {
+	r := NewRegistry()
+	p := &fakePty{alive: true}
+	j, err := r.Start(p, "s", "first", "\n", time.Second, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Interrupt(j.ID) })
+	other, err := r.Start(p, "other", "sleep 60", "\n", time.Minute, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Interrupt(other.ID) })
+	var next *Job
+	err = r.InterruptSession("s", func() error {
+		// Model output completing the old job while the interrupt is sent.
+		p.complete(j, 0)
+		next, err = r.Start(p, "s", "next", "\n", time.Minute, 0)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Interrupt(next.ID) })
+	for _, job := range []*Job{other, next} {
+		_, _, _, state, _ := job.Snapshot()
+		if state != StateRunning {
+			t.Fatalf("unrelated job %s cancelled: %s", job.ID, state)
+		}
+	}
+}
+
+func TestInterruptSessionWithoutJobStillSendsInterrupt(t *testing.T) {
+	sent := false
+	if err := NewRegistry().InterruptSession("s", func() error { sent = true; return nil }); err != nil || !sent {
+		t.Fatalf("interrupt without job: sent=%v err=%v", sent, err)
 	}
 }

@@ -4,32 +4,45 @@
     <div v-if="bgVisible" class="app-bg" :style="bgStyle"></div>
     <AppHeader
       :sidebar-visible="sidebarVisible"
-      @toggle-ai="aiStore.toggle"
+      @toggle-right-panel="onToggleRightPanel"
       @toggle-sidebar="sidebarVisible = !sidebarVisible"
       @open-settings="openSettings"
       @open-netscan="openNetscan"
+      @open-tools="openTools"
+      @open-packetcap="openPacketcap"
+      @open-firewall="openFirewall"
       @open-local-services="openLocalServices"
+      @open-new-connection="onNewConnectionFromStart"
       @close-tab="closeTab"
       @close-tab-batch="closeTabBatch"
+      @disconnect-mcp-session="disconnectMcpSession"
       @toggle-ai-lock="onToggleAiLock"
       @toggle-bottom-panel="onToggleBottomPanel"
       @tab-dragstart="onTabDragStart"
       @new-local-terminal="createNewTab"
     />
     <div class="main-content">
-      <Sidebar ref="sidebarRef" :visible="sidebarVisible" @toggle="sidebarVisible = !sidebarVisible" @connect="onSidebarConnect" @connect-to-workspace="({ config, workspaceId }: any) => onConnect(config, undefined, undefined, true, workspaceId)" @create-workspace="(configs: any) => onCreateWorkspaceFromConfigs(configs)" @connect-only="onConnectOnly" @open-netscan="openNetscan" />
+      <!-- Left dock: the Sidebar shell (dock="sidebar") hosting the panel
+           bodies (SidebarPanels) in its slot. -->
+      <Sidebar ref="sidebarRef" dock="sidebar" :visible="sidebarVisible" @collapse="sidebarVisible = !sidebarVisible" @select="onSidebarStripSelect">
+        <SidebarPanels ref="sidebarPanelsRef" @connect="onSidebarConnect" @connect-to-workspace="onSidebarConnectToWorkspace" @create-workspace="(configs: any) => onCreateWorkspaceFromConfigs(configs)" @connect-only="onConnectOnly" @open-netscan="openNetscan" @open-settings="openSettings" />
+      </Sidebar>
       <div class="center-column">
-      <div class="tab-area">
+      <div class="tab-area" :class="{ frameless: tabAreaFrameless }">
         <template v-if="activeTab">
           <KeepAlive>
             <TerminalTabContent
               v-if="activeTab.type === 'terminal'"
               :key="activeTab.id"
               :tab="activeTab"
+              :mcp-session="!!tabStore.activeMcpTab"
               @close="closeTab"
             />
             <SettingsTabContent
               v-else-if="activeTab.type === 'settings'"
+            />
+            <ToolsTabContent
+              v-else-if="activeTab.type === 'tools'"
             />
             <WorkspaceContent
               v-else-if="activeTab.type === 'workspace'"
@@ -88,7 +101,7 @@
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
             />
             <ElasticsearchTabContent
-              v-else-if="activeTab.type === 'elasticsearch'"
+              v-else-if="activeTab.type === 'elasticsearch' || activeTab.type === 'opensearch'"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
             />
@@ -127,10 +140,17 @@
           </KeepAlive>
         </template>
       </div>
-      <BottomPanel @select="onBottomPanelSelect" />
+      <!-- Bottom + right docks: the same Sidebar shell as the left dock,
+           hosting the views docked there. Tab clicks route inside the shell
+           (active view + companion sessions); collapse hides the dock. -->
+      <Sidebar dock="bottom" body-id="bottom-panel-body" @collapse="uiLayout.setBottomPanelVisible(false)" />
       </div>
-      <AISidebar ref="aiSidebarRef" @open-settings="openSettings" />
+      <Sidebar dock="right" body-id="right-panel-body" @collapse="uiLayout.setRightPanelVisible(false)" />
     </div>
+    <!-- Universal ＋ junctions: four-way grips wherever a vertical drag bar
+         (workspace splitter / sidebar / AI sidebar handle) crosses a
+         horizontal one (row splitter / bottom panel handle) -->
+    <SplitterCrossings />
     <ConnectionForm v-model="showConnectionForm" :edit-config="editConfig" :default-group-id="pendingGroupId" @save="onSaveOnly" @connect="(c: ConnectionConfig, ko?: boolean) => { const wasEdit = !!editConfig?.id; editConfig = null; onConnect(c, ko, wasEdit) }" @connect-only="onConnectOnly" @cancel="editConfig = null" />
 
     <CredentialPrompt
@@ -159,12 +179,18 @@
     <SyncConflictDialog />
     <UpdateDialog />
     <WorkspaceSaveDialog />
+    <MultilinePasteDialog />
     <DataDirDialog v-model:visible="dataDirVisible" :first-run="credStore.firstRun || credStore.dataDirInfo.firstRun" @done="onDataDirDone" />
     <EncryptionModeDialog v-model:visible="encryptVisible" :existing-secrets="credStore.status.existingSecrets" @done="onEncryptDone" />
     <CredentialUnlockDialog v-model:visible="unlockVisible" @done="onUnlockDone" @reset="onReset" />
     <MobileKeyBar v-if="keyBarSessionId" :key="keyBarSessionId" :session-id="keyBarSessionId" />
     <NetworkScanTabContent v-model:visible="netscanVisible" @new-connection="onNetscanNewConnection" />
-    <LocalServices v-model:visible="localServicesVisible" />
+    <!-- Policy-gated panels: mounted only when the server policy bound their
+         feature group, so a default-deny web deployment never calls an
+         unbound method (the capture panel fetches interfaces on mount). -->
+    <PacketCaptureTabContent v-if="features.enabled('packetCapture')" v-model:visible="packetcapVisible" />
+    <FirewallTabContent v-if="features.enabled('firewall')" v-model:visible="firewallVisible" />
+    <LocalServices v-if="features.enabled('localServices')" v-model:visible="localServicesVisible" />
     <HostKeyChangedDialog />
   </div>
   </el-config-provider>
@@ -190,7 +216,10 @@ import { isMobilePlatform } from './utils/platform'
 import { startAndroidKeepAlive, stopAndroidKeepAlive } from './utils/androidKeepAlive'
 import { writeClipboard } from './composables/useClipboardWrite'
 import SettingsTabContent from './components/SettingsTabContent.vue'
+import ToolsTabContent from './components/ToolsTabContent.vue'
 import NetworkScanTabContent from './components/netscan/NetworkScanTabContent.vue'
+import PacketCaptureTabContent from './components/packetcap/PacketCaptureTabContent.vue'
+import FirewallTabContent from './components/firewall/FirewallTabContent.vue'
 import HostKeyChangedDialog from './components/HostKeyChangedDialog.vue'
 import LocalServices from './components/localsrv/LocalServices.vue'
 import WorkspaceContent from './components/WorkspaceContent.vue'
@@ -208,10 +237,11 @@ import K8sTabContent from './components/K8sTabContent.vue'
 import ContainerTabContent from './components/ContainerTabContent.vue'
 import StartTabContent from './components/StartTabContent.vue'
 import ConnectionForm from './components/ConnectionForm.vue'
-import AISidebar from './components/AISidebar.vue'
-import BottomPanel from './components/BottomPanel.vue'
+import SidebarPanels from './components/SidebarPanels.vue'
+import SplitterCrossings from './components/SplitterCrossings.vue'
 import SyncConflictDialog from './components/SyncConflictDialog.vue'
 import WorkspaceSaveDialog from './components/WorkspaceSaveDialog.vue'
+import MultilinePasteDialog from './components/MultilinePasteDialog.vue'
 import UpdateDialog from './components/UpdateDialog.vue'
 import DataDirDialog from './components/DataDirDialog.vue'
 import EncryptionModeDialog from './components/EncryptionModeDialog.vue'
@@ -230,19 +260,22 @@ import { useSessionStore } from './stores/sessionStore'
 import { useAIStore } from './stores/aiStore'
 import { useCompanionStore } from './stores/companionStore'
 import { useSettingsStore } from './stores/settingsStore'
+import { deferToIdle } from './utils/deferToIdle'
 import { useQuickCommandStore } from './stores/quickCommandStore'
+import { useNotesStore } from './stores/notesStore'
 import { useSkillStore } from './stores/skillStore'
 import { useCommandStore } from './stores/commandStore'
 import { useTunnelStore } from './stores/tunnelStore'
 import { useLocalStateStore } from './stores/localStateStore'
 import { useUiLayoutStore } from './stores/uiLayoutStore'
+import { useFeaturesStore } from './stores/featuresStore'
 import type { SidebarView } from './stores/uiLayoutStore'
 import { useContainerStore } from './stores/containerStore'
 import { useSyncStore } from './stores/syncStore'
 import { useCredentialStore } from './stores/credentialStore'
 import { disposeSessionStore } from './stores/sessionStore'
 import { useUpdateCheck } from './composables/useUpdateCheck'
-import { loadKeybindings, installGlobalListener, uninstallGlobalListener, matchDigitShortcut, isRebinding, isTabRenameShortcut } from './composables/useKeyboardShortcuts'
+import { loadKeybindings, installGlobalListener, uninstallGlobalListener, matchDigitShortcut, matchTabCycleShortcut, isRebinding, isTabRenameShortcut } from './composables/useKeyboardShortcuts'
 import { focusPanelTerminal, installTerminalFocusRestore } from './composables/useFocusTerminal'
 import { useDuplicateSession } from './composables/useDuplicateSession'
 import { useTunnelCredentials } from './composables/useTunnelCredentials'
@@ -258,7 +291,7 @@ import { Application, Clipboard, Events } from '@wailsio/runtime'
 import { parseQuickConnect } from './utils/quickConnect'
 import { getShellLabel as getShellLabelBase, parseWslFromShell } from './utils/shellLabel'
 import { reconnectFileTransferPanel } from './composables/usePanelReconnect'
-import { launchConnection, launchFileBrowser, launchMonitor, launchWslFileBrowser, launchContainerFileBrowser, persistConnection, configureLauncher } from './composables/connectionLauncher'
+import { launchConnection, launchFileBrowser, launchMonitor, launchWslFileBrowser, launchLocalFileBrowser, launchContainerFileBrowser, persistConnection, configureLauncher } from './composables/connectionLauncher'
 import { isWebServerMode, logoutWebUser } from './services/webSftpBridge'
 
 // Headless server deployments hide OS-bound chrome; resolve once at startup.
@@ -310,6 +343,17 @@ const bgStyle = computed(() => {
 const connectionStore = useConnectionStore()
 const tabStore = useTabStore()
 const activeTab = computed(() => tabStore.activeTab)
+
+/* Tabs whose content draws its own island panels (left tree + right pane,
+   or a multi-panel workspace grid): the tab-area frame would be a second
+   ring around them, so it hides. */
+const FRAMELESS_TAB_TYPES = new Set(['database', 'elasticsearch', 'opensearch', 'mongodb', 'redis', 'k8s', 'container', 'sftp'])
+const tabAreaFrameless = computed(() => {
+  const tab = activeTab.value
+  if (!tab) return false
+  if (tab.type === 'workspace') return 'panelIds' in tab && tab.panelIds.length > 1
+  return FRAMELESS_TAB_TYPES.has(tab.type)
+})
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
 
@@ -388,6 +432,7 @@ const uiLayout = useUiLayoutStore()
 const containerStore = useContainerStore()
 const syncStore = useSyncStore()
 const tunnelStore = useTunnelStore()
+const features = useFeaturesStore()
 const updateCheck = useUpdateCheck()
 let uninstallFocusRestore: (() => void) | null = null
 // Unsubscribers for module-level Wails EventsOn listeners (FE-03).
@@ -395,6 +440,8 @@ let uninstallFocusRestore: (() => void) | null = null
 let unsubTrayOpenSettings: (() => void) | null = null
 let unsubTrayOpenAbout: (() => void) | null = null
 let unsubTrayOpenNetscan: (() => void) | null = null
+let unsubTrayOpenPacketcap: (() => void) | null = null
+let unsubDeepLink: (() => void) | null = null
 // Records every terminal's cwd reports app-wide (see companionStore.sessionCwd).
 let unsubTerminalCwd: (() => void) | null = null
 const { t, locale } = useI18n()
@@ -409,6 +456,8 @@ const dataDirVisible = ref(false)
 const encryptVisible = ref(false)
 const unlockVisible = ref(false)
 const netscanVisible = ref(false)
+const packetcapVisible = ref(false)
+const firewallVisible = ref(false)
 const localServicesVisible = ref(false)
 
 // Determine which credential dialog (recovery-unlock / setup) to show based
@@ -451,6 +500,7 @@ function onDataDirDone(restart: boolean) {
   connectionStore.load()
   settingsStore.reload()
   useQuickCommandStore().load()
+  useNotesStore().reload()
   useSkillStore().reload()
   useCommandStore().reload()
   tunnelStore.load()
@@ -497,7 +547,14 @@ async function checkCredentials() {
 const showConnectionForm = ref(false)
 const sidebarVisible = ref(false)
 const sidebarRef = ref<any>(null)
-const aiSidebarRef = ref<any>(null)
+// The left dock's panel bodies (connection tree, view hosts, dialogs) —
+// mounted inside the Sidebar shell's slot.
+const sidebarPanelsRef = ref<any>(null)
+
+// Sidebar strip click: opening the connections view focuses its search box.
+function onSidebarStripSelect(view: string) {
+  if (view === 'connections') sidebarPanelsRef.value?.focusSearch()
+}
 
 
 // Input context menu state
@@ -557,13 +614,22 @@ function onMcpApprovalResolve(approved: boolean, reason: string) {
   if (req) ResolveMCPApproval(req.id, approved, reason).catch(() => {})
 }
 
-// MCP-created sessions follow the same terminal mounting and sizing flow as UI sessions.
-async function onMcpSessionCreated(payload: { sessionId: string; type: string; name?: string; host?: string; config: ConnectionConfig }) {
+async function onMcpSessionCreated(payload: { sessionId: string; type: string; name?: string; host?: string; config: ConnectionConfig; background?: boolean }) {
   const cfg = payload.config
   const panel = panelStore.createPanel(cfg, payload.type as PanelType)
   const title = payload.name || payload.host || payload.type
   panelStore.updateTitle(panel.id, title)
   panelStore.bindSession(panel.id, payload.sessionId)
+  if (payload.background) {
+    // The backend has already started this connection. Preserve any status
+    // or output that arrived before the creation event.
+    if (!sessionStore.sessions.has(payload.sessionId)) sessionStore.initSession(payload.sessionId)
+    const tab = tabStore.createMcpTab(panel.title, panel.id)
+    panelStore.movePanelToTab(panel.id, tab.id)
+    return
+  }
+
+  // Foreground MCP sessions use the same sizing flow as ordinary terminals.
   sessionStore.initSession(payload.sessionId)
   sessionStore.updateStatus(payload.sessionId, 'connecting')
   const tab = tabStore.activeTab?.type === 'start'
@@ -687,6 +753,25 @@ function inputMenuPaste() {
   const selection = inputMenuSelection
   closeInputMenu()
   if (!el || !selection) return
+  // AI input (contenteditable .ai-editable): its attachment list lives in
+  // AISidebar, so let it try a clipboard image first — the same
+  // `navigator.clipboard.read()` path Ctrl+V uses — then fall back to plain
+  // text so right-click "Paste" behaves like Ctrl+V without ever dropping input.
+  if (el.isContentEditable && el.classList.contains('ai-editable')) {
+    restoreInputMenuSelection(el, selection)
+    const hook = (window as any).__aiSidebarPasteFromClipboard
+    if (typeof hook === 'function') {
+      void hook().then((handled: boolean) => {
+        if (handled) return
+        Clipboard.Text().then(text => {
+          restoreInputMenuSelection(el, selection)
+          insertTextAtContentEditable(el, text)
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+        }).catch(() => {})
+      })
+      return
+    }
+  }
   Clipboard.Text().then(text => {
     if (el.isContentEditable) {
       restoreInputMenuSelection(el, selection)
@@ -778,10 +863,60 @@ function onWheel(e: WheelEvent) {
 // hide. Panel maximizing moved to the configurable keyboard settings
 // (maximizePanel action).
 let isMac = false
+
+// Mirror the AI view's on-screen state into aiStore.visible so the AI
+// internals (timers, auto-open paths, collapsed styling) keep their single
+// source of truth without reaching into the dock layout.
+watch(() => uiLayout.aiShown, (shown) => { aiStore.visible = shown }, { immediate: true })
+
+// Toggle the AI panel with the same dock contract as every other panel
+// (sidebarViewShortcut): foreground → collapse its dock; otherwise open its
+// dock and bring AI to the front. Terminal focus returns on hide, the chat
+// input takes it on show. Shared by the keyboard action and double-Ctrl.
+function toggleAISidebar() {
+  const showing = !uiLayout.aiShown
+  sidebarViewShortcut('ai')
+  if (showing) {
+    nextTick(() => sidebarPanelsRef.value?.focusAIInput())
+  } else {
+    const pid = tabStore.getActivePanelId()
+    if (pid) nextTick(() => focusPanelTerminal(pid))
+  }
+}
+
+// Double-Ctrl (double-Cmd on macOS, both bound there) opens/closes the AI
+// sidebar: two plain keydowns of the SAME modifier within the window, with no
+// other key pressed in between (a chord like Ctrl+1 breaks the pair) and no
+// auto-repeat (holding the key must not trigger it).
+const DOUBLE_CTRL_WINDOW_MS = 400
+let lastModKey = ''
+let lastModDownAt = 0
+let modPairBroken = false
+
 function onPlatformSystemShortcut(e: KeyboardEvent) {
   // Stand down while the settings page captures a rebind — otherwise
   // recording e.g. Ctrl+1 would switch tabs (and Cmd+Q would quit on mac).
   if (e.defaultPrevented || isRebinding() || remoteDesktopOwnsKey(e)) return
+  if (e.key === 'Control' || e.key === 'Meta') {
+    if (e.repeat) return
+    const now = Date.now()
+    if (!modPairBroken && e.key === lastModKey && now - lastModDownAt <= DOUBLE_CTRL_WINDOW_MS) {
+      lastModKey = ''
+      lastModDownAt = 0
+      modPairBroken = false
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      toggleAISidebar()
+      return
+    }
+    lastModKey = e.key
+    lastModDownAt = now
+    modPairBroken = false
+    return
+  }
+  // Any other key (chords included — their modifier keydown already ran above)
+  // breaks a forming double-modifier pair.
+  modPairBroken = true
   // F2 opens the active tab's rename box (issue #1336 补充说明). Renaming
   // start/settings/netscan tabs is meaningless but harmless, same as dblclick.
   if (isTabRenameShortcut(e)) {
@@ -816,6 +951,18 @@ function onPlatformSystemShortcut(e: KeyboardEvent) {
       return
     }
   }
+  // Platform tab-cycling convention: Cmd+Shift+] / Cmd+Shift+[ on macOS,
+  // Ctrl+PageDown / Ctrl+PageUp on Windows/Linux. Fixed aliases, so a user
+  // binding for the same combo (handled by the window-level listener first)
+  // and the configurable nextTab/prevTab actions are left untouched.
+  const cycle = matchTabCycleShortcut(e, isMac)
+  if (cycle) {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (cycle === 'next') tabStore.nextTab()
+    else tabStore.prevTab()
+    return
+  }
   if (!isMac || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
   const key = e.key.toLowerCase()
   if (key === 'q') {
@@ -829,9 +976,16 @@ function onPlatformSystemShortcut(e: KeyboardEvent) {
 }
 
 onMounted(async () => {
+  // Feature flags come from the backend's server policy; load them first so
+  // policy-gated panels (capture/firewall/local services) know whether to
+  // mount at all.
+  features.load()
   connectionStore.load()
   aiStore.init()
-  updateCheck.initAutoCheck()
+  // Update check does an IPC roundtrip (GetAppInfo/isWebServerMode) and
+  // schedules network requests — nothing on screen depends on it, so keep it
+  // off the startup critical path.
+  deferToIdle(() => updateCheck.initAutoCheck())
 
   // Load local-only state (sidebar visibility, background image, etc.)
   await localStateStore.init()
@@ -845,6 +999,8 @@ onMounted(async () => {
     : (localStateStore.state.sidebarVisible ?? false)
   // Pre-load quick commands so suggestions can read them immediately
   useQuickCommandStore().load()
+  // Pre-load notes so the panel opens instantly
+  useNotesStore().load()
   // Pre-load tunnels so auto-start state and the panel are ready
   useTunnelStore().load()
   // Auto-open start tab if no tabs are open
@@ -870,10 +1026,6 @@ onMounted(async () => {
     }
   )
   installTabSnapshotSaver()
-  // Pre-load noVNC so VNC tab switches don't pay the dynamic import cost.
-  import('@novnc/novnc').then((m: any) => {
-    ;(window as any).__novnc_RFB = m.default || m
-  }).catch(() => {})
   window.addEventListener('input:contextmenu', onInputContextMenu)
   // Capture phase: xterm v6's viewport stopPropagation()s wheel events it
   // scrolls, but bails on defaultPrevented — so we must preempt it.
@@ -901,6 +1053,25 @@ onMounted(async () => {
   unsubTrayOpenSettings = Events.On('app:open-settings', () => openSettings())
   unsubTrayOpenAbout = Events.On('app:open-about', () => openSettings('about'))
   unsubTrayOpenNetscan = Events.On('app:open-netscan', () => openNetscan())
+  unsubTrayOpenPacketcap = Events.On('app:open-packetcap', () => openPacketcap())
+  unsubDeepLink = Events.On('app:deeplink', (ev) => {
+    const p = ev?.data as { action?: string; connectionId?: string; section?: string } | undefined
+    if (!p?.action) return
+    if (p.action === 'settings') {
+      openSettings(p.section || undefined)
+    } else if (p.action === 'open' && p.connectionId) {
+      void (async () => {
+        if (connectionStore.connections.length === 0) {
+          await connectionStore.load()
+        }
+        const conn = connectionStore.connections.find(c => c.id === p.connectionId)
+        if (conn) await onConnect(conn)
+      })()
+    }
+  })
+  try {
+    Events.Emit('app:deeplink-ready')
+  } catch { /* non-Wails test environment */ }
   // MCP (external AI agents): approval dialogs + session takeover.
   unsubMcpApproval = Events.On('mcp:approval-request', (ev) => {
     mcpApprovalRequest.value = ev.data as MCPApprovalRequest
@@ -954,6 +1125,9 @@ onMounted(async () => {
   }) as EventListener)
   window.addEventListener('app:connect-wsl-file', ((e: CustomEvent) => {
     const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; launchWslFileBrowser(c, { prevStart: prev?.type === 'start' ? prev : undefined, afterTabId: d?.sourceTabId, initialPath: d?.initialPath }) }
+  }) as EventListener)
+  window.addEventListener('app:connect-local-file', ((e: CustomEvent) => {
+    const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; launchLocalFileBrowser(c, { prevStart: prev?.type === 'start' ? prev : undefined, afterTabId: d?.sourceTabId, initialPath: d?.initialPath }) }
   }) as EventListener)
   window.addEventListener('app:connect-container-file', ((e: CustomEvent) => {
     const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; launchContainerFileBrowser(c, { prevStart: prev?.type === 'start' ? prev : undefined, afterTabId: d?.sourceTabId, initialPath: d?.initialPath }) }
@@ -1045,27 +1219,35 @@ function closeSidebar() {
   if (pid) nextTick(() => focusPanelTerminal(pid))
 }
 
-// Toggle a view on whichever dock it currently lives in (left sidebar or
-// bottom panel): not in the foreground → open it there; already in the
-// foreground → collapse its dock and hand focus back to the terminal.
+// Toggle a view on whichever dock it currently lives in (left sidebar, right
+// rail or bottom panel): not in the foreground → open it there; already in
+// the foreground → collapse its dock and hand focus back to the terminal.
 function sidebarViewShortcut(view: SidebarView, usePanelOpener = false) {
-  const atBottom = uiLayout.panelLocation(view) === 'bottom'
-  const isForeground = atBottom
-    ? uiLayout.bottomPanelVisible && uiLayout.bottomActiveView === view
-    : sidebarVisible.value && sidebarRef.value?.activeView === view
+  const loc = uiLayout.effectiveLocation(view)
+  const isForeground =
+    loc === 'bottom'
+      ? uiLayout.bottomPanelVisible && uiLayout.bottomActiveView === view
+      : loc === 'right'
+        ? uiLayout.rightPanelVisible && uiLayout.rightActiveView === view
+        : sidebarVisible.value && sidebarPanelsRef.value?.activeView === view
   if (isForeground) {
-    if (atBottom) uiLayout.setBottomPanelVisible(false)
+    if (loc === 'bottom') uiLayout.setBottomPanelVisible(false)
+    else if (loc === 'right') uiLayout.setRightPanelVisible(false)
     else closeSidebar()
     return
   }
-  if (atBottom) {
+  // Re-show a view hidden via the panel menu, then surface its dock.
+  uiLayout.setViewVisible(view, true)
+  if (loc === 'bottom') {
     if (!uiLayout.bottomPanelVisible) uiLayout.setBottomPanelVisible(true)
+  } else if (loc === 'right') {
+    if (!uiLayout.rightPanelVisible) uiLayout.setRightPanelVisible(true)
   } else {
     sidebarVisible.value = true
   }
   nextTick(() => {
-    if (usePanelOpener) sidebarRef.value?.openQuickCommands()
-    else sidebarRef.value?.openTab(view)
+    if (usePanelOpener) sidebarPanelsRef.value?.openQuickCommands()
+    else sidebarPanelsRef.value?.openTab(view)
   })
 }
 
@@ -1075,12 +1257,19 @@ function onToggleBottomPanel() {
   uiLayout.setBottomPanelVisible(!uiLayout.bottomPanelVisible)
 }
 
+// Header right-rail button: show/hide the whole dock (same as the left
+// sidebar and bottom panel toggles). The AI panel itself is toggled by the
+// keyboard action / double-Ctrl gesture, not here.
+function onToggleRightPanel() {
+  uiLayout.setRightPanelVisible(!uiLayout.rightPanelVisible)
+}
+
 // Bottom-panel tab click: route through Sidebar.openTab so files/monitor
 // tabs keep their companion-session open logic; activeView lives in the
 // shared uiLayout store, so both strips highlight the same view.
-function onBottomPanelSelect(view: string) {
-  sidebarRef.value?.openTab(view)
-}
+// Bottom/right dock tab clicks route inside the Sidebar shell (active
+// view + companion sessions), so the old select handlers that bounced
+// through sidebarRef.openTab are gone.
 
 const actionHandlers: Record<ShortcutAction, () => void> = {
   nextTab: () => tabStore.nextTab(),
@@ -1090,6 +1279,12 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
   toggleFilePanel: () => sidebarViewShortcut('files'),
   toggleMonitor: () => sidebarViewShortcut('monitor'),
   openQuickCommands: () => sidebarViewShortcut('quickCommands', true),
+  toggleNotes: () => sidebarViewShortcut('notes'),
+  // Tunnels UI is desktop-only; the shortcut is a no-op in web deployments.
+  toggleTunnels: () => { if (!webServerMode.value) sidebarViewShortcut('tunnels') },
+  toggleHistory: () => sidebarViewShortcut('history'),
+  togglePersonalization: () => sidebarViewShortcut('personalization'),
+  toggleCommandSend: () => sidebarViewShortcut('commandSend'),
   focusTerminal: () => {
     const pid = tabStore.getActivePanelId()
     if (pid) focusPanelTerminal(pid)
@@ -1112,16 +1307,7 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
     }
     if (panelId) onToggleAiLock(panelId)
   },
-  focusAI: () => {
-    if (aiStore.visible) {
-      aiStore.visible = false
-      const pid = tabStore.getActivePanelId()
-      if (pid) nextTick(() => focusPanelTerminal(pid))
-    } else {
-      aiStore.visible = true
-      nextTick(() => aiSidebarRef.value?.focusInput())
-    }
-  },
+  focusAI: () => toggleAISidebar(),
   closePanel: () => {
     const t = tabStore.activeTab
     if (!t) return
@@ -1168,6 +1354,14 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
     const pid = tabStore.getActivePanelId()
     if (pid) window.dispatchEvent(new CustomEvent('terminal:paste', { detail: { panelId: pid } }))
   },
+  resetOutput: () => {
+    const pid = tabStore.getActivePanelId()
+    if (pid) window.dispatchEvent(new CustomEvent('terminal:reset-output', { detail: { panelId: pid } }))
+  },
+  clearScrollback: () => {
+    const pid = tabStore.getActivePanelId()
+    if (pid) window.dispatchEvent(new CustomEvent('terminal:clear-scrollback', { detail: { panelId: pid } }))
+  },
   navigatePrev: () => navigatePanel(-1),
   navigateNext: () => navigatePanel(1),
   openSettings: () => openSettings(),
@@ -1211,6 +1405,8 @@ onUnmounted(() => {
   unsubTrayOpenSettings?.()
   unsubTrayOpenAbout?.()
   unsubTrayOpenNetscan?.()
+  unsubTrayOpenPacketcap?.()
+  unsubDeepLink?.()
   unsubMcpApproval?.()
   unsubMcpSessionCreated?.()
   unsubTerminalCwd?.()
@@ -1241,8 +1437,29 @@ function openSettings(category?: string) {
   }
 }
 
+function openTools() {
+  // Check if tools tab already exists
+  const existingTab = tabStore.tabs.find(t => t.type === 'tools')
+  if (existingTab) {
+    tabStore.setActiveTab(existingTab.id)
+  } else {
+    const panel = panelStore.createPanel(null, 'tools')
+    panelStore.updateTitle(panel.id, t('tools.title'))
+    const tab = tabStore.createTab('tools', t('tools.title'), panel.id)
+    panelStore.movePanelToTab(panel.id, tab.id)
+  }
+}
+
 function openNetscan() {
   netscanVisible.value = true
+}
+
+function openPacketcap() {
+  packetcapVisible.value = true
+}
+
+function openFirewall() {
+  firewallVisible.value = true
 }
 
 // Open the shared connection form prefilled with a network-scan result.
@@ -1261,6 +1478,7 @@ function openLocalServices() {
 }
 
 async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
+  if (tabStore.hideMcpTab(tabId)) return
   // Close session before removing panel to clean up Go-side resources
   const tab = tabStore.tabs.find(t => t.id === tabId)
   if (tab?.locked) return
@@ -1339,7 +1557,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
     }
   }
   // Close redis session
-  if (tab && (tab.type === 'redis' || tab.type === 'mongodb' || tab.type === 'elasticsearch')) {
+  if (tab && (tab.type === 'redis' || tab.type === 'mongodb' || tab.type === 'elasticsearch' || tab.type === 'opensearch')) {
     const p = panelStore.getPanel(tab.panelId)
     if (p?.sessionId) {
       try { await CloseSession(p.sessionId) } catch (_) {}
@@ -1399,6 +1617,34 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
   })
 }
 
+async function disconnectMcpSession(tabId: string) {
+  const tab = tabStore.mcpTabs.find(tab => tab.id === tabId)
+  if (!tab) return
+  const sessionId = panelStore.getPanel(tab.panelId)?.sessionId
+  const status = sessionId ? sessionStore.getStatus(sessionId) : 'disconnected'
+  if (status === 'connecting') return
+  if (status === 'connected') {
+    try {
+      await ElMessageBox.confirm(t('mcp.sessions.disconnectConfirm'), t('mcp.sessions.disconnect'), {
+        confirmButtonText: t('mcp.sessions.disconnect'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning',
+      })
+    } catch {
+      return
+    }
+  }
+  if (panelStore.getPanel(tab.panelId)?.sessionId !== sessionId || !tabStore.removeMcpTab(tabId)) return
+  if (sessionId) await CloseSession(sessionId).catch(() => {})
+  await companionStore.disposeForPanel(tab.panelId).catch(() => {})
+  if (sessionId) {
+    unregisterTransferRoute(sessionId)
+    sessionStore.removeSession(sessionId)
+  }
+  panelStore.removeTransferTasks(tab.panelId)
+  panelStore.removePanel(tab.panelId)
+}
+
 // Batch close (close left/right/others). Consolidate the "has connected
 // sessions" confirmation into a single dialog so users don't get one prompt
 // per tab, and honor "don't show again" for the current batch too.
@@ -1410,7 +1656,7 @@ async function closeTabBatch(tabIds: string[]) {
   if (!targets.length) return
 
   const connectedCount = targets.reduce((n, tab) => {
-    if (tab.type === 'settings' || tab.type === 'start' || tab.type === 'netscan') return n
+    if (tab.type === 'settings' || tab.type === 'tools' || tab.type === 'start' || tab.type === 'netscan') return n
     const panelIds = tab.type === 'workspace' ? tab.panelIds : 'panelId' in tab ? [tab.panelId] : []
     const hit = panelIds.some(pid => {
       const p = panelStore.getPanel(pid)
@@ -1480,6 +1726,7 @@ function onSaveOnly(saveOnlyConfig: ConnectionConfig) {
 // Transient connection ("connect only"): connect a new form config without
 // persisting it to the connection list. Reuses onConnect with persist=false.
 function onConnectOnly(config: ConnectionConfig) {
+  if (uiLayout.narrowLayout) sidebarVisible.value = false
   editConfig.value = null
   onConnect(config, undefined, false, false)
 }
@@ -1488,12 +1735,22 @@ function onConnectOnly(config: ConnectionConfig) {
 // sidebar's `kind` routing and the app:connect-sftp / app:connect-monitor
 // window events).
 function onSidebarConnect(config: ConnectionConfig, kind?: 'file' | 'wsl-file' | 'monitor') {
+  // Narrow layout: the sidebar overlays the whole screen — get it out of the
+  // way as soon as a connect is triggered so the new tab stays visible.
+  if (uiLayout.narrowLayout) sidebarVisible.value = false
   const prev = tabStore.activeTab
   const prevStart = prev?.type === 'start' ? prev : undefined
   if (kind === 'file') return void openFileBrowser(config, prevStart)
   if (kind === 'monitor') return void openMonitorPanel(config, prevStart)
   if (kind === 'wsl-file') return void launchWslFileBrowser(config, { prevStart })
   return onConnect(config)
+}
+
+// Sidebar "connect to workspace" entry: same narrow-layout panel close as
+// onSidebarConnect before the members start connecting.
+function onSidebarConnectToWorkspace(payload: { config: ConnectionConfig; workspaceId: string }) {
+  if (uiLayout.narrowLayout) sidebarVisible.value = false
+  onConnect(payload.config, undefined, undefined, true, payload.workspaceId)
 }
 
 function openFileBrowser(config: ConnectionConfig, prevStart?: any, afterTabId?: string, initialPath?: string) {
@@ -1675,7 +1932,7 @@ async function reconnectDatabasePanel(panel: { id: string; sessionId: string | n
   if (!cfg) return
   // Standalone NoSQL types carry their session type in config.type; the SQL
   // family stays on the generic 'database' session.
-  const sessionType = cfg.type === 'redis' || cfg.type === 'mongodb' || cfg.type === 'elasticsearch'
+  const sessionType = cfg.type === 'redis' || cfg.type === 'mongodb' || cfg.type === 'elasticsearch' || cfg.type === 'opensearch'
     ? cfg.type
     : 'database'
   try {
@@ -1722,7 +1979,7 @@ async function reconnectSftpPanel(panel: { id: string; sessionId: string | null;
 
 // Panel kinds whose sessions are created in connectionLauncher's database
 // family spec (shared 'database' panel type + own session kind).
-const DB_FAMILY_PANEL_TYPES = ['database', 'redis', 'mongodb', 'elasticsearch']
+const DB_FAMILY_PANEL_TYPES = ['database', 'redis', 'mongodb', 'elasticsearch', 'opensearch']
 
 function onPanelReconnectEvent(e: Event) {
   const panelId = (e as CustomEvent)?.detail?.panelId
@@ -1772,15 +2029,15 @@ function onEditConnection(config: ConnectionConfig) {
 }
 
 function onChangeGroupFromStart(config: ConnectionConfig) {
-  sidebarRef.value?.openChangeGroupFor([config.id])
+  sidebarPanelsRef.value?.openChangeGroupFor([config.id])
 }
 
 function onChangeGroupFromStartIds(ids: string[]) {
-  sidebarRef.value?.openChangeGroupFor(ids)
+  sidebarPanelsRef.value?.openChangeGroupFor(ids)
 }
 
 function onChangeGroupParentFromStart(groupId: string) {
-  sidebarRef.value?.openChangeGroupForGroup(groupId)
+  sidebarPanelsRef.value?.openChangeGroupForGroup(groupId)
 }
 
 function onToggleAiLock(panelId: string) {
@@ -1928,15 +2185,22 @@ watch(
   flex-direction: column;
   width: 100%;
   height: 100%;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
+  /* The gutters between floating panels show this color — same tier as the
+     title bar so the chrome (bar + gutters) reads as one plane */
+  background: var(--bg-titlebar);
   position: relative;
 }
 .main-content {
   display: flex;
   flex: 1;
   overflow: hidden;
-  gap: 0;
+  /* VS Code-style floating panels: 4px gutters between and around the
+     sidebar / center column / AI sidebar so each reads as its own island.
+     Top gutter is tighter so the title bar doesn't drift too far from
+     the content. */
+  gap: 0.25rem;
+  /* Outer frame margin, same width as the inner gutters */
+  padding: 0 0.25rem 0.25rem;
   position: relative;
   z-index: 1;
 }
@@ -1947,6 +2211,18 @@ watch(
   flex-direction: column;
   overflow: hidden;
   background: var(--bg-base);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+/* Multi-panel workspace: the panels carry their own island borders, so the
+   enclosing frame would read as a second ring around them. Border goes away;
+   the tab-area radius still clips the grid's outer corners. */
+.tab-area.frameless {
+  /* Remove the border entirely: transparent-color kept a 1px empty ring
+     around self-framing views (workspace/sftp/db/container/...) */
+  border: none;
+  /* Keep the plain content floor here — only the gutter elements themselves
+     are tinted chrome (see the per-view gutter rules) */
 }
 
 /* Center column between the left sidebar and the AI sidebar: active tab
@@ -1957,6 +2233,8 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* Gutter between the tab area and the docked bottom panel */
+  gap: 0.25rem;
 }
 
 .group-list {
@@ -2172,6 +2450,7 @@ body > .conn-context-menu {
 /* 边栏毛玻璃 */
 .app-container.has-bg .main-content :deep(.sidebar),
 .app-container.has-bg .main-content :deep(.ai-sidebar),
+.app-container.has-bg .main-content :deep(.right-panel),
 .app-container.has-bg .main-content :deep(.companion-sidebar) {
   backdrop-filter: blur(0.5rem);
 }

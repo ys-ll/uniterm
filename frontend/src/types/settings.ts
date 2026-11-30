@@ -6,7 +6,7 @@ export const SUPPORTED_LOCALES = [
 export type Locale = typeof SUPPORTED_LOCALES[number]
 export type Language = Locale | 'system'
 export type Theme = 'dark' | 'deep-blue' | 'light' | 'system'
-export type TerminalTheme = 'uniterm-dark' | 'uniterm-light' | 'solarized-dark' | 'solarized-light' | 'monokai' | 'dracula' | 'molokai' | 'tomorrow-night' | 'tomorrow-night-bright' | 'tomorrow' | 'one-dark' | 'one-light' | 'github-dark' | 'github-light' | 'gotham' | 'hybrid' | 'nord' | 'gruvbox-dark' | 'gruvbox-light' | 'catppuccin-mocha' | 'catppuccin-latte' | 'tokyo-night' | 'tokyo-day' | 'rose-pine' | 'rose-pine-dawn' | 'everforest-dark' | 'everforest-light' | 'xshell-xterm' | 'xshell-ansi-black' | 'xshell-new-black' | 'mobaxterm-default' | 'mobaxterm-ubuntu' | 'finalshell-dark' | 'finalshell-light'
+export type TerminalTheme = 'uniterm-dark' | 'uniterm-darkblue' | 'uniterm-light' | 'solarized-dark' | 'solarized-light' | 'monokai' | 'dracula' | 'molokai' | 'tomorrow-night' | 'tomorrow-night-bright' | 'tomorrow' | 'one-dark' | 'one-light' | 'github-dark' | 'github-light' | 'gotham' | 'hybrid' | 'nord' | 'gruvbox-dark' | 'gruvbox-light' | 'catppuccin-mocha' | 'catppuccin-latte' | 'tokyo-night' | 'tokyo-day' | 'rose-pine' | 'rose-pine-dawn' | 'everforest-dark' | 'everforest-light' | 'xshell-xterm' | 'xshell-ansi-black' | 'xshell-new-black' | 'mobaxterm-default' | 'mobaxterm-ubuntu' | 'finalshell-dark' | 'finalshell-light'
 
 // Magic value for `AppSettings.terminal.theme`: the effective built-in theme
 // is derived from the current app theme (dark / deep-blue -> uniterm-dark,
@@ -72,6 +72,11 @@ export interface TerminalSettings {
   selectionAction: 'none' | 'copy'
   rightClickAction: 'none' | 'menu' | 'paste' | 'copyOrPaste'
   middleClickAction: 'none' | 'paste' | 'menu'
+  // Multi-line paste protection (issue #1370): 'confirm' opens an editable
+  // preview dialog before anything with multiple lines reaches the terminal,
+  // 'direct' pastes without asking. Defaults to 'confirm' — a multi-line
+  // clipboard pasted unattended runs every line as its own command.
+  multilinePaste: 'confirm' | 'direct'
   // Ctrl/Cmd + mouse wheel zooms the terminal font. Can be turned off (issue
   // #671) for scroll-sensitive mice; defaults to enabled.
   ctrlWheelZoom?: boolean
@@ -96,8 +101,17 @@ export interface TerminalSettings {
   // Default local directory for files received with ZMODEM sz. Empty keeps
   // the existing behavior of asking for a directory on every transfer.
   zmodemDownloadDir: string
-  // Filename template: %S session, %H host, %M month, %D day, %h hour, %m minute.
+  // Idle timeout for in-terminal ZMODEM (rz/sz) transfers, in seconds.
+  // If no protocol activity is observed for this long, the transfer is aborted.
+  // Defaults to 20 to preserve historical behavior.
+  zmodemIdleTimeoutSec: number
+  // Filename template: %S session, %H host, %Y year, %M month, %D day, %h hour, %m minute.
   sessionLogFilename: string
+  // Start the session output log automatically for every new panel
+  // (and the first session on it). Individual sessions can still be
+  // toggled from the right-click menu. Defaults to false: logging
+  // stays manual unless enabled here or per connection.
+  sessionLogAutoStart: boolean
   // Characters that act as word boundaries for xterm.js's double-click
   // word selection. Default mirrors the built-in xterm separators
   // extended with the most common shell / path punctuation, so that
@@ -114,6 +128,20 @@ export interface TerminalSettings {
   // Display template for the timestamp column. Tokenized: YYYY/YY (year),
   // MM/DD (month/day), HH/mm/ss (hour/minute/second), literals pass through.
   timestampFormat: string
+  // How the command-send panel delivers multi-line content (issue #1341):
+  // 'lines' converts each newline to Enter so every line executes (works on
+  // cmd/PowerShell too), 'bracketed' sends the whole block wrapped in
+  // bracketed-paste markers without executing — targets without bracketed
+  // paste enabled fall back to 'lines' per target. Defaults to 'lines'.
+  commandSendMode?: 'lines' | 'bracketed'
+  // What a clear-screen sequence (ED2, e.g. the shell's `clear`) does (issue
+  // #1551). true (default): the current viewport is scrolled
+  // into the scrollback before the screen clears, so history is never lost,
+  // and ED3 (erase scrollback) is stripped so remote output can never wipe
+  // the scrollback. false (standard terminal): ED2 and ED3 pass through
+  // natively — clear wipes the screen and erase-scrollback sequences clear
+  // the history.
+  clearToScrollback: boolean
 }
 
 export interface AIModelConfig {
@@ -150,6 +178,10 @@ export interface AISettings {
   autoCompact?: boolean
   contextTokenBudget?: number
   summaryModelId?: string
+  userMessageStyle?: 'plain' | 'bubble'
+  // AI-panel send shortcut: 'enter' (default) sends on Enter,
+  // 'ctrl-enter' sends on Ctrl/Cmd+Enter and Enter inserts a newline.
+  sendKey?: 'enter' | 'ctrl-enter'
   models: AIModelConfig[]
 }
 
@@ -185,6 +217,13 @@ export type ShortcutAction =
   | 'zoomFontOut'
   | 'toggleFilePanel'    // 切换文件边栏
   | 'toggleMonitor'      // 切换资源监控边栏
+  | 'toggleNotes'        // 切换笔记面板（no default binding — opt-in）
+  | 'toggleTunnels'      // 切换隧道边栏（no default binding — opt-in）
+  | 'toggleHistory'      // 切换历史命令边栏（no default binding — opt-in）
+  | 'togglePersonalization' // 切换个性化边栏（no default binding — opt-in）
+  | 'toggleCommandSend'  // 切换命令发送面板（no default binding — opt-in）
+  | 'resetOutput'        // 清空终端输出：wipe screen + scrollback（no default binding — opt-in）
+  | 'clearScrollback'    // 清除滚动缓冲（no default binding — opt-in）
 
 // User-facing bindings only use ctrl/shift/alt. On macOS the runtime mirrors
 // every ctrl combo to Cmd (per-action shortcuts register both; the digit
@@ -238,6 +277,13 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   zoomFontOut: 'shortcut.zoomFontOut',
   toggleFilePanel: 'shortcut.toggleFilePanel',
   toggleMonitor: 'shortcut.toggleMonitor',
+  toggleNotes: 'shortcut.toggleNotes',
+  toggleTunnels: 'shortcut.toggleTunnels',
+  toggleHistory: 'shortcut.toggleHistory',
+  togglePersonalization: 'shortcut.togglePersonalization',
+  toggleCommandSend: 'shortcut.toggleCommandSend',
+  resetOutput: 'shortcut.resetOutput',
+  clearScrollback: 'shortcut.clearScrollback',
 }
 
 export const DEFAULT_KEYBOARD: KeyboardSettings = {
@@ -299,6 +345,8 @@ export interface StartPageSettings {
   visible: Record<StartPageBlock, boolean>
   // Render order of the content sections.
   order: StartPageBlock[]
+  // Brand line above the search box; false hides it.
+  showLogo: boolean
 }
 
 export const START_PAGE_BLOCK_LABEL_KEYS: Record<StartPageBlock, string> = {
@@ -310,6 +358,7 @@ export const START_PAGE_BLOCK_LABEL_KEYS: Record<StartPageBlock, string> = {
 export const START_PAGE_DEFAULTS: StartPageSettings = {
   visible: { favorites: true, recent: true, groups: true },
   order: ['favorites', 'recent', 'groups'],
+  showLogo: true,
 }
 
 export interface AppSettings {
@@ -346,6 +395,11 @@ export interface AppSettings {
   // Whether the system tray icon (macOS menu bar status item) is shown.
   // Mirrors ShowTrayIcon in backend/store/settings_store.go.
   showTrayIcon: boolean
+  // The minimize button sends the window to the tray instead of the taskbar:
+  // tabs and sessions keep running, restore via the tray icon (forced on
+  // while this is enabled). Close paths are untouched and keep quitting.
+  // Mirrors MinimizeToTray in backend/store/settings_store.go (issue #1556).
+  minimizeToTray: boolean
   // How the host list opens the connection menu: hover "⋯"/star buttons
   // ("button") or right-click only, with the hover buttons hidden
   // ("rightclick"). The right-click menu works in both modes.
@@ -366,9 +420,9 @@ export interface AppSettings {
   // Which connection-sidebar tab icons are visible, keyed by view id.
   // Missing keys fall back to SIDEBAR_TAB_DEFAULTS.
   sidebarTabs: Record<string, boolean>
-  // Dock position per sidebar view ("sidebar" | "bottom"). Missing keys
-  // fall back to PANEL_LOCATION_DEFAULTS. Layout companion of sidebarTabs.
-  panelLocations: Record<string, 'sidebar' | 'bottom'>
+  // Dock position per sidebar view ("sidebar" | "right" | "bottom"). Missing
+  // keys fall back to PANEL_LOCATION_DEFAULTS. Layout companion of sidebarTabs.
+  panelLocations: Record<string, 'sidebar' | 'right' | 'bottom'>
   // Global tab order across both docks (view ids); views absent from the
   // list append in SIDEBAR_TAB_ORDER order.
   panelOrder: string[]
@@ -389,6 +443,9 @@ export const SIDEBAR_TAB_DEFAULTS: Record<string, boolean> = {
   quickCommands: true,
   history: true,
   personalization: true,
+  commandSend: true,
+  notes: true,
+  ai: true,
 }
 
 // Canonical sidebar tab order shared by the tab-strip context menu and the
@@ -401,21 +458,26 @@ export const SIDEBAR_TAB_ORDER: { key: string; labelKey: string }[] = [
   { key: 'quickCommands', labelKey: 'quickCommands.quickCommandsTab' },
   { key: 'history', labelKey: 'quickCommands.historyTab' },
   { key: 'personalization', labelKey: 'sidebar.personalization' },
+  { key: 'commandSend', labelKey: 'sidebar.commandSend' },
+  { key: 'notes', labelKey: 'notes.notesTab' },
+  { key: 'ai', labelKey: 'ai.title' },
 ]
 
-// Default dock position per sidebar view: "sidebar" (left) or "bottom"
-// (docked panel under the tab area). Views absent from a saved
-// PanelLocations map fall back to these. Everything ships docked to the
-// left sidebar by default; the bottom panel starts empty and is only used
-// when the user moves views into it.
-export const PANEL_LOCATION_DEFAULTS: Record<string, 'sidebar' | 'bottom'> = {
+// Default dock position per sidebar view: "sidebar" (left), "right" (right
+// rail) or "bottom" (docked panel under the tab area). Views absent from a
+// saved PanelLocations map fall back to these; the mapping itself lives in
+// the table below.
+export const PANEL_LOCATION_DEFAULTS: Record<string, 'sidebar' | 'right' | 'bottom'> = {
   connections: 'sidebar',
   files: 'sidebar',
   monitor: 'sidebar',
-  personalization: 'sidebar',
-  tunnels: 'sidebar',
-  quickCommands: 'sidebar',
   history: 'sidebar',
+  ai: 'right',
+  tunnels: 'right',
+  personalization: 'right',
+  quickCommands: 'bottom',
+  commandSend: 'bottom',
+  notes: 'bottom',
 }
 
 // Monitor sections with their default enabled state. Disabled sections are
@@ -467,6 +529,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     selectionAction: 'none',
     rightClickAction: 'menu',
     middleClickAction: 'paste',
+    multilinePaste: 'confirm',
     maxHistoryLines: 2500,
     smartCompletion: true,
     suggestionPopup: true,
@@ -479,17 +542,23 @@ export const DEFAULT_SETTINGS: AppSettings = {
     minimumContrast: 4.5,
     sessionLogDir: '',
     zmodemDownloadDir: '',
-    sessionLogFilename: '%S_%H_%M%D_%h%m.log',
+    zmodemIdleTimeoutSec: 20,
+    sessionLogFilename: '%S_%H_%Y%M%D_%h%m.log',
+    sessionLogAutoStart: false,
     wordSeparator: '\\ :;~`!@#$%^&*()=+|[]{}\'",<>?',
     showLineNumbers: false,
     showTimestamps: false,
-    timestampFormat: 'HH:mm:ss'
+    timestampFormat: 'HH:mm:ss',
+    commandSendMode: 'lines',
+    clearToScrollback: true
   },
   ai: {
     maxTurns: 20,
     autoCompact: true,
     contextTokenBudget: DEFAULT_CONTEXT_TOKEN_BUDGET,
     summaryModelId: '',
+    userMessageStyle: 'bubble',
+    sendKey: 'enter',
     models: [
       {
         id: 'model-default',
@@ -518,9 +587,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tabCloseButton: 'left',
   showTabShortcutHints: true,
   showTrayIcon: true,
+  minimizeToTray: false,
   hostListMenuStyle: 'button',
   connectionsDisplayMode: 'full',
-  quickCommandsDisplayMode: 'list',
+  quickCommandsDisplayMode: 'buttons',
   monitorSections: { ...MONITOR_SECTION_DEFAULTS },
   newTabAction: 'startPage',
   sidebarTabs: { ...SIDEBAR_TAB_DEFAULTS },
@@ -528,13 +598,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   panelOrder: [],
   startPage: {
     visible: { ...START_PAGE_DEFAULTS.visible },
-    order: [...START_PAGE_DEFAULTS.order]
+    order: [...START_PAGE_DEFAULTS.order],
+    showLogo: START_PAGE_DEFAULTS.showLogo
   }
 }
 
 export interface TerminalThemeEntry { label: string; value: string; type: 'dark' | 'light' }
 export const TERMINAL_THEMES: TerminalThemeEntry[] = [
   { label: 'uniTerm Dark', value: 'uniterm-dark', type: 'dark' },
+  { label: 'uniTerm Dark Blue', value: 'uniterm-darkblue', type: 'dark' },
   { label: 'uniTerm Light', value: 'uniterm-light', type: 'light' },
   { label: 'Solarized Dark', value: 'solarized-dark', type: 'dark' },
   { label: 'Solarized Light', value: 'solarized-light', type: 'light' },

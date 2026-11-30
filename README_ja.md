@@ -7,7 +7,7 @@
 
 <div align="center">
 
-<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; 日本語 &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a>
+<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; <a href="README_zh-TW.md">繁體中文</a> &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; 日本語 &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a> &nbsp;|&nbsp; <a href="README_tr.md">Türkçe</a>
 
 <br>
 
@@ -49,11 +49,10 @@
 
 リモートターミナル、ローカルとシリアルのターミナル、ファイル転送、リモートデスクトップ、データベース、コンテナ、サーバーの監視まで、リモートアクセスに必要なものをすべてカバーします。
 
-- **リモートターミナル** — パスワードまたは鍵認証による SSH / Telnet / Mosh / Raw TCP。SSH トンネルのポートフォワーディングも備えており、どの接続も SSH の踏み台ホストを経由させられます。
-- **ローカルとシリアルのターミナル** — PowerShell / CMD / Git Bash / WSL に加えて、ボーレート、データビット、ストップビット、パリティ、ローカルエコーを設定できるシリアル接続。
-- **ファイル転送** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem。2 ペインでのブラウジングと、SSH のターミナルでの `rz`/`sz` に対応しています。
+- **ターミナル** — SSH / Telnet / Mosh / Raw TCP / シリアル、さらにローカルシェル（PowerShell / CMD / Git Bash / WSL）。
+- **ファイル転送** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / ローカルファイル / WSL ファイル / Zmodem。2 ペインでのブラウジングと、SSH のターミナルでの `rz`/`sz` に対応しています。
 - **リモートデスクトップ** — RDP（Windows のリモートデスクトップ）、VNC（Linux のリモート操作）、SPICE（KVM/QEMU の仮想マシン）、X11（X Window のフォワーディング）
-- **データベースのクライアント** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / rqlite / Redis / MongoDB / Elasticsearch。AI による自然言語でのクエリと、データの行の編集に対応しています。
+- **データベースのクライアント** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch を含む 30 以上のデータベースに対応。AI による自然言語でのクエリと、データの行の編集に対応しています。
 - **Kubernetes とコンテナ** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC。クラスターのリソースとイメージの管理、Pod のログと exec のターミナル、CPU/メモリーのメトリクスに対応しています。
 - **サーバーの監視** — CPU、メモリー、ディスク、ネットワーク、プロセス、ポート、ネットワークインターフェースをリアルタイムで表示します。
 
@@ -65,17 +64,17 @@
 - **柔軟な実行モード** — バイパス、危険なもののみ、危険なもの + 書き込み、すべて確認から選べます。AI エージェントをどれだけ監督するかを、あなたが決められます。
 - **ターミナルとの統合** — AI のコマンドはアクティブなターミナルのタブで直接実行され、特定のタブに固定するか、アクティブなタブに追従させるかを選べます。分割したペインで並べて協働でき、それぞれのペインが独自のターミナルのコンテキストを持ちます。
 - **MCP サーバー** — 外部の AI エージェント（Claude Code、Codex、Gemini CLI など）が、保存した接続でコマンドを実行したりファイルを転送したりできる、MCP サーバーを内蔵しています。認証情報がアプリの外に出ることはありません。
-- **スキルとコマンド** — 再利用できるスキルのワークフローと、プロンプトのテンプレートのコマンドを、AI の入力欄で `/` を使って添付できます。AI が自分で新しいスキルを保存することもできます。
+- **スキルとコマンド** — 再利用できるスキルのワークフローと、プロンプトのテンプレートのコマンドを、AI の入力欄で `/` を使って添付できます。AI が自分で新しいスキルを保存することもできます。また、外部の MCP サーバーに接続して AI のツールを拡張することもできます。
 - **スマートな補完** — コマンドの履歴と AI の能力に基づいて、入力中にリアルタイムで補完します。
 
 ### パーソナライズ
 
 接続の管理、分割ペイン、クラウド同期、テーマと多言語対応。あなたのターミナルを、あなたのやり方で。
 
-- **接続マネージャー** — サーバーへの接続をグループ化、すばやく検索、作成、一括操作できます。
+- **接続マネージャー** — サーバーへの接続をグループ化・検索・一括管理。暗号化されたインポート/エクスポートや、他のターミナルアプリからのインポート（MobaXterm、Xshell など）に対応。
 - **ワークスペース** — ターミナルのタブをコンテンツの領域にドラッグして自由に分割し、ワークスペースとして組み合わせられます。パネルの端をドラッグして、サイズの変更や並べ替えもできます。
+- **ネットワークツールボックス** — ネットワークスキャン、SSH ポート転送トンネル、トラフィックキャプチャ、ファイアウォール管理、他のデバイス向けに一時サーバーを立てるローカルサービス。
 - **クラウド同期** — Git のリポジトリ、WebDAV、SFTP、S3、SMB の 5 つのモードで暗号化されたクラウド同期を行えます。データの消失や漏洩を心配することなく、デバイスをまたいでシームレスに作業を再開できます。
-- **カスタムのキーバインド** — あらゆる操作にキーボードショートカットを自由に割り当てられ、キーボードから手を離すことなく、すべてをキーボードで操作できます。
 - **テーマと国際化** — 28 種類のターミナルのテーマと 3 種類の UI のテーマ（ダーク / ディープブルー / ライト）、カスタマイズ可能な背景画像。UI は 11 言語に対応しています：簡体字中国語、繁体字中国語、英語、日本語、韓国語、ドイツ語、スペイン語、フランス語、ロシア語、ポルトガル語、ベトナム語。
 
 ## 対応プロトコル
@@ -95,6 +94,8 @@
 | ファイル転送 | SMB | Windows の共有フォルダー、NAS のファイルへのアクセス |
 | ファイル転送 | WebDAV | WebDAV サーバーのファイルの管理 |
 | ファイル転送 | S3 | Amazon S3 互換のオブジェクトストレージ |
+| ファイル転送 | ローカルファイル | ローカルファイルシステムの 2 ペインブラウザ |
+| ファイル転送 | WSL ファイル | WSL ディストリビューション向けのファイルブラウザ (Windows のみ) |
 | ファイル転送 | Zmodem | rz/sz コマンドによるターミナル内でのファイル転送 |
 | リモートデスクトップ | RDP | Windows サーバーのリモートデスクトップの管理 |
 | リモートデスクトップ | VNC | Linux サーバーのリモート操作 |
@@ -105,7 +106,10 @@
 | データベース | Oracle Database | 純粋な Go のドライバーによる Oracle Database への接続 |
 | データベース | SQL Server | 純粋な Go のドライバーによる SQL Server への接続 |
 | データベース | SQLite | 組み込みのローカルデータベース。データベースのファイルを開いて接続します |
+| データベース | ClickHouse | ネイティブプロトコルによる列指向の OLAP データベース |
 | データベース | rqlite | Raft の合意アルゴリズムを使い、SQLite の上に構築された軽量な分散 DB |
+| データベース | DM (達夢) | 純粋な Go のドライバーによる DM8 への接続 |
+| データベース | GBase 8s | 純粋な Go のドライバーによる GBase 8s への接続 |
 | データベース | Redis | キーの閲覧と編集を視覚的に行えるインメモリーのキーバリューストア |
 | データベース | MongoDB | ツリーでの閲覧、クエリエディター、インラインでの編集に対応したドキュメントデータベース |
 | データベース | Elasticsearch | インデックスとドキュメントの管理に対応した分散型の検索・分析エンジン |
@@ -350,6 +354,22 @@ Issue、提案、フィードバックは [GitHub Issues](https://github.com/ys-
     <td align="center"><a href="https://github.com/kevin9327">@kevin9327</a></td>
     <td align="center"><a href="https://github.com/gezerui888">@gezerui888</a></td>
     <td align="center"><a href="https://github.com/eltociear">@eltociear</a></td>
+    <td align="center"><a href="https://github.com/dajiaohuang">@dajiaohuang</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/rsipka">@rsipka</a></td>
+    <td align="center"><a href="https://github.com/caibingxin666">@caibingxin666</a></td>
+    <td align="center"><a href="https://github.com/zcy85611">@zcy85611</a></td>
+    <td align="center"><a href="https://github.com/AuroraLZDF">@AuroraLZDF</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/guberm">@guberm</a></td>
+    <td align="center"><a href="https://github.com/zielony360">@zielony360</a></td>
+    <td align="center"><a href="https://github.com/AnxysUaen">@AnxysUaen</a></td>
+    <td align="center"><a href="https://github.com/it-linnan">@it-linnan</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
   </tr>
 </table>
 

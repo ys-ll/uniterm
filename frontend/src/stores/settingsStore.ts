@@ -7,6 +7,8 @@ import { Events } from '@wailsio/runtime'
 import { setLocale } from '../i18n'
 import { useAIConfigStore } from './aiConfigStore'
 import { useLocalStateStore } from './localStateStore'
+import { deferToIdle } from '../utils/deferToIdle'
+import { setAndroidSystemBarBackground } from '../utils/androidSystemBars'
 
 // Module-level un-subscriber for the cross-window store:settings:changed listener.
 // Tracked at module scope so re-imports under HMR can detach the previous
@@ -35,6 +37,12 @@ export const useSettingsStore = defineStore('settings', () => {
     // 'dark' and 'deep-blue' are both dark.
     return 'dark'
   })
+  // The app theme choice with 'system' resolved but 'deep-blue' kept distinct —
+  // the terminal's follow-app mapping gives deep-blue its own navy palette.
+  const rawAppTheme = computed<'dark' | 'deep-blue' | 'light'>(() => {
+    if (settings.value.theme === 'system') return systemPrefersDark.value ? 'dark' : 'light'
+    return settings.value.theme
+  })
 
   const activeModel = computed(() =>
     settings.value.ai.models.find(m => m.id === useLocalStateStore().state.ai?.activeModelId) || settings.value.ai.models[0]
@@ -61,6 +69,8 @@ export const useSettingsStore = defineStore('settings', () => {
       autoCompact: aiCfg.autoCompact,
       contextTokenBudget: aiCfg.contextTokenBudget,
       summaryModelId: aiCfg.summaryModelId,
+      userMessageStyle: aiCfg.userMessageStyle,
+      sendKey: aiCfg.sendKey,
       models,
     }
   }
@@ -74,6 +84,8 @@ export const useSettingsStore = defineStore('settings', () => {
     aiCfg.autoCompact = settings.value.ai.autoCompact ?? true
     aiCfg.contextTokenBudget = normalizeContextTokenBudget(settings.value.ai.contextTokenBudget)
     aiCfg.summaryModelId = settings.value.ai.summaryModelId || ''
+    aiCfg.userMessageStyle = settings.value.ai.userMessageStyle === 'plain' ? 'plain' : 'bubble'
+    aiCfg.sendKey = settings.value.ai.sendKey === 'ctrl-enter' ? 'ctrl-enter' : 'enter'
     aiCfg.models = settings.value.ai.models
     aiCfg.save()
   }
@@ -97,6 +109,11 @@ export const useSettingsStore = defineStore('settings', () => {
       theme = prefersDark ? 'dark' : 'light'
     }
     document.documentElement.dataset.theme = theme
+    // On Android, paint the system-bar/cutout padding with the theme's
+    // chrome background so the bars around the app don't stay the hard-coded
+    // default color (issue #1599). No-op on desktop builds.
+    const barBg = getComputedStyle(document.documentElement).getPropertyValue('--bg-titlebar').trim()
+    if (barBg) setAndroidSystemBarBackground(barBg)
     // Cache the resolved theme for the pre-paint script in index.html (issue
     // #1135): it applies this before the first paint so the window doesn't
     // flash the dark no-[data-theme] default while settings load.
@@ -147,11 +164,17 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     lastSavedAiJson = JSON.stringify(settings.value.ai)
     applyUiFontSize()
-    try {
-      availableShells.value = await GetAvailableShells()
-    } catch {
-      availableShells.value = []
-    }
+    // The shell probe enumerates installed shells (slow IPC: process
+    // spawning on the Go side) and is only needed by the settings UI and the
+    // "+" button — keep it off the startup critical path so first paint and
+    // the remaining init IPCs are not delayed behind it. Consumers read the
+    // reactive availableShells and already handle the empty (not-yet-loaded)
+    // state.
+    deferToIdle(() => {
+      GetAvailableShells()
+        .then(shells => { availableShells.value = shells })
+        .catch(() => { availableShells.value = [] })
+    })
     // Push the persisted log directory override to the backend so
     // logs enabled before the user opens the settings tab already
     // respect it. Fire-and-forget; the backend has a safe empty fallback.
@@ -366,6 +389,7 @@ export const useSettingsStore = defineStore('settings', () => {
       aiCfg.autoCompact = data.autoCompact ?? true
       aiCfg.contextTokenBudget = normalizeContextTokenBudget(data.contextTokenBudget)
       aiCfg.summaryModelId = data.summaryModelId || ''
+      aiCfg.sendKey = data.sendKey === 'ctrl-enter' ? 'ctrl-enter' : 'enter'
       aiCfg.models = data.models?.length ? data.models : aiCfg.models
       const wasApplyingSettings = applyingLoadedSettings
       applyingLoadedSettings = true
@@ -393,6 +417,7 @@ export const useSettingsStore = defineStore('settings', () => {
     refreshAvailableShells,
     theme,
     resolvedAppTheme,
+    rawAppTheme,
     language,
     terminal,
     ai,
@@ -458,9 +483,10 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     tabCloseButton: loaded.tabCloseButton || DEFAULT_SETTINGS.tabCloseButton,
     showTabShortcutHints: loaded.showTabShortcutHints ?? DEFAULT_SETTINGS.showTabShortcutHints,
     showTrayIcon: loaded.showTrayIcon ?? DEFAULT_SETTINGS.showTrayIcon,
+    minimizeToTray: loaded.minimizeToTray ?? DEFAULT_SETTINGS.minimizeToTray,
     hostListMenuStyle: loaded.hostListMenuStyle || DEFAULT_SETTINGS.hostListMenuStyle,
     connectionsDisplayMode: loaded.connectionsDisplayMode === 'compact' ? 'compact' : 'full',
-    quickCommandsDisplayMode: loaded.quickCommandsDisplayMode === 'buttons' ? 'buttons' : 'list',
+    quickCommandsDisplayMode: loaded.quickCommandsDisplayMode === 'list' ? 'list' : 'buttons',
     monitorSections: {
       ...DEFAULT_SETTINGS.monitorSections,
       ...(loaded.monitorSections || {})
@@ -497,5 +523,7 @@ function mergeStartPage(loaded: AppSettings['startPage']): AppSettings['startPag
   const known = DEFAULT_SETTINGS.startPage.order
   const persisted = (loaded?.order || []).filter(b => known.includes(b))
   const order = [...persisted, ...known.filter(b => !persisted.includes(b))]
-  return { visible, order }
+  // Brand line defaults to visible; only an explicit false hides it.
+  const showLogo = loaded?.showLogo !== false
+  return { visible, order, showLogo }
 }

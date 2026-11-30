@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+
+	"github.com/ys-ll/uniterm/backend/commandlimit"
 )
 
 const settingsFileName = "settings.json"
@@ -21,6 +23,11 @@ type TerminalSettings struct {
 	SelectionAction   string `json:"selectionAction"`
 	RightClickAction  string `json:"rightClickAction"`
 	MiddleClickAction string `json:"middleClickAction"`
+	// MultilinePaste controls multi-line paste protection (issue #1370):
+	// "confirm" opens an editable preview dialog before multi-line clipboard
+	// content is written to the terminal, "direct" pastes without asking.
+	// Empty means the frontend falls back to "confirm".
+	MultilinePaste string `json:"multilinePaste,omitempty"`
 	MaxHistoryLines   int    `json:"maxHistoryLines"`
 	SmartCompletion   *bool  `json:"smartCompletion"`
 	SuggestionPopup   *bool  `json:"suggestionPopup"`
@@ -44,9 +51,19 @@ type TerminalSettings struct {
 	// ZmodemDownloadDir is the device-local default directory for files
 	// received with sz. Empty preserves the directory picker behavior.
 	ZmodemDownloadDir string `json:"zmodemDownloadDir,omitempty"`
+	// ZmodemIdleTimeoutSec is the rz/sz idle watchdog in seconds (frontend
+	// clamps to 5-600, default 20). Zero means the frontend falls back to
+	// its default — omitempty so older settings.json files still load.
+	ZmodemIdleTimeoutSec int `json:"zmodemIdleTimeoutSec,omitempty"`
 	// SessionLogFilename controls names for new output logs. Supported tokens:
-	// %S session name, %H host, %M month, %D day, %h hour, %m minute.
+	// %S session name, %H host, %Y year, %M month, %D day, %h hour, %m minute.
 	SessionLogFilename string `json:"sessionLogFilename,omitempty"`
+	// SessionLogAutoStart, when true, starts the session output log
+	// automatically when a session registers with a panel (new tab or
+	// reconnect). Pointer + omitempty so older settings.json files (which
+	// lack this field) still load; the frontend defaults to false when
+	// nil, preserving manual per-panel logging.
+	SessionLogAutoStart *bool `json:"sessionLogAutoStart,omitempty"`
 	// WordSeparator overrides xterm.js's double-click word-selection
 	// separators. Empty means the frontend falls back to its built-in
 	// default. Mirrors the `wordSeparator` Terminal option.
@@ -74,6 +91,21 @@ type TerminalSettings struct {
 	// TimestampFormat renders the gutter time column (e.g. "HH:mm:ss").
 	// Empty means the frontend falls back to its built-in default.
 	TimestampFormat string `json:"timestampFormat,omitempty"`
+	// CommandSendMode controls how the command-send panel delivers
+	// multi-line content (issue #1341): "lines" converts each newline to
+	// Enter so every line executes, "bracketed" sends the block wrapped in
+	// bracketed-paste markers without executing. Empty means the frontend
+	// falls back to "lines".
+	CommandSendMode string `json:"commandSendMode,omitempty"`
+	// ClearToScrollback controls what a clear-screen sequence (ED2, e.g. the
+	// shell's `clear`) does (issue #1551). Pointer + omitempty so settings.json
+	// written by older builds still loads; nil means true (the frontend
+	// default): scroll the viewport into the scrollback before clearing,
+	// preserving history, and strip ED3 (erase scrollback) so remote output
+	// can never wipe the scrollback. false is standard terminal behaviour:
+	// ED2 wipes only the screen and ED3 passes through, so erase-scrollback
+	// sequences (e.g. a `clear && printf '\e[3J'` alias) clear the history.
+	ClearToScrollback *bool `json:"clearToScrollback,omitempty"`
 }
 
 // TerminalThemeColors mirrors xterm.js's ITheme shape: the 4 base colors
@@ -136,7 +168,14 @@ type AISettings struct {
 	AutoCompact        *bool           `json:"autoCompact,omitempty"`
 	ContextTokenBudget int             `json:"contextTokenBudget,omitempty"`
 	SummaryModelID     string          `json:"summaryModelId,omitempty"`
-	Models             []AIModelConfig `json:"models"`
+	// UserMessageStyle controls how user messages render in the AI panel:
+	// "" (plain, default) keeps the shared left-aligned full-width layout,
+	// "bubble" right-aligns a content-sized chat bubble (issue #1478).
+	UserMessageStyle string          `json:"userMessageStyle,omitempty"`
+	// SendKey selects the AI-panel send shortcut: "enter" (default) sends on
+	// Enter, "ctrl-enter" sends on Ctrl/Cmd+Enter and Enter inserts a newline.
+	SendKey          string          `json:"sendKey,omitempty"`
+	Models           []AIModelConfig `json:"models"`
 	// Read only for migration to local_state.json. New clients omit this field.
 	ActiveModelID string `json:"activeModelId,omitempty"`
 }
@@ -168,14 +207,18 @@ type MCPSettings struct {
 	// (mcpExecMode in app_mcp.go). Takes effect on the next MCP server start
 	// (StartMCP runs after every SaveLocalState).
 	ExecMode string `json:"execMode,omitempty"`
+	// MaxConcurrentCommands applies independently to the global background command
+	// and foreground job budgets. 0 uses the default; valid limits are 1–64.
+	MaxConcurrentCommands int `json:"maxConcurrentCommands,omitempty"`
 }
 
 // DefaultMCPSettings is the off-by-default MCP block for settings.json.
 func DefaultMCPSettings() MCPSettings {
 	return MCPSettings{
-		Enabled:  false,
-		Policy:   "confirm_write",
-		ExecMode: "background",
+		Enabled:               false,
+		Policy:                "confirm_write",
+		ExecMode:              "background",
+		MaxConcurrentCommands: commandlimit.Default,
 	}
 }
 
@@ -233,6 +276,13 @@ type AppSettings struct {
 	// Pointer + omitempty so settings.json written by older builds still
 	// loads; nil means "show" (the frontend default).
 	ShowTrayIcon *bool `json:"showTrayIcon,omitempty"`
+	// MinimizeToTray sends the minimize button to the tray instead of the
+	// taskbar (issue #1556): tabs and sessions keep running, restore via the
+	// tray icon — which is forced on while this is enabled so the hidden
+	// window stays recoverable. Close paths are untouched and keep quitting.
+	// Pointer + omitempty so settings.json written by older builds still
+	// loads; nil means "off" (minimise as usual).
+	MinimizeToTray *bool `json:"minimizeToTray,omitempty"`
 	// HostListMenuStyle selects how the host list opens the connection
 	// menu: "button" (hover buttons) or "rightclick". Empty means the
 	// frontend falls back to `button`.
@@ -245,10 +295,8 @@ type AppSettings struct {
 	// "full" (each connection shows a subtitle line) or "compact"
 	// (single-line rows). Empty means the frontend falls back to "full".
 	ConnectionsDisplayMode string `json:"connectionsDisplayMode,omitempty"`
-	// QuickCommandsDisplayMode selects the quick-commands panel display
-	// style: "list" (rows with name + command) or "buttons" (name-only
-	// buttons tiled horizontally). Empty means the frontend falls back to
-	// "list".
+	// Display style of the quick-commands panel ("list"/"buttons"); the
+	// frontend owns the fallback when empty.
 	QuickCommandsDisplayMode string `json:"quickCommandsDisplayMode,omitempty"`
 	// MonitorSections toggles which monitor sections are enabled (basic/
 	// cpu/allCpu/memory/disk/allDisk/network). Disabled sections are hidden
@@ -291,6 +339,10 @@ type SFTPBookmarks struct {
 type StartPageSettings struct {
 	Visible map[string]bool `json:"visible,omitempty"`
 	Order   []string        `json:"order,omitempty"`
+	// ShowLogo toggles the brand line above the start page's search box.
+	// Pointer + omitempty so settings.json written by older builds (which
+	// lack this field) still loads; nil means "show" (the frontend default).
+	ShowLogo *bool `json:"showLogo,omitempty"`
 }
 
 type SettingsStore struct {

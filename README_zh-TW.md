@@ -7,7 +7,7 @@
 
 <div align="center">
 
-<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; 繁體中文 &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a>
+<a href="README_zh-CN.md">简体中文</a> &nbsp;|&nbsp; 繁體中文 &nbsp;|&nbsp; <a href="README.md">English</a> &nbsp;|&nbsp; <a href="README_ja.md">日本語</a> &nbsp;|&nbsp; <a href="README_ko.md">한국어</a> &nbsp;|&nbsp; <a href="README_de.md">Deutsch</a> &nbsp;|&nbsp; <a href="README_es.md">Español</a> &nbsp;|&nbsp; <a href="README_fr.md">Français</a> &nbsp;|&nbsp; <a href="README_ru.md">Русский</a> &nbsp;|&nbsp; <a href="README_pt.md">Português</a> &nbsp;|&nbsp; <a href="README_vi.md">Tiếng Việt</a> &nbsp;|&nbsp; <a href="README_tr.md">Türkçe</a>
 
 <br>
 
@@ -49,11 +49,10 @@
 
 遠端終端機、本地與序列埠終端機、檔案傳輸、遠端桌面、資料庫、容器與伺服器監控 —— 涵蓋所有遠端存取需求。
 
-- **遠端終端機** — SSH / Telnet / Mosh / Raw TCP，支援密碼或金鑰認證；內含 SSH 隧道連接埠轉發，任何連線皆可經由 SSH 跳板機轉發。
-- **本地與序列埠終端機** — PowerShell / CMD / Git Bash / WSL，以及序列埠連線（可設定鮑率、資料位元、停止位元、同位檢查與本地回顯）。
-- **檔案傳輸** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem，雙窗格瀏覽，並在 SSH 終端機內支援 `rz`/`sz`。
+- **終端機** — SSH / Telnet / Mosh / Raw TCP / 序列埠，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
+- **檔案傳輸** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 本機檔案 / WSL 檔案 / Zmodem，雙窗格瀏覽，並在 SSH 終端機內支援 `rz`/`sz`。
 - **遠端桌面** — RDP（Windows 遠端桌面）、VNC（Linux 遠端控制）、SPICE（KVM/QEMU 虛擬機器）、X11（X Window 轉發）
-- **資料庫用戶端** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / rqlite / Redis / MongoDB / Elasticsearch，支援 AI 自然語言查詢與資料列編輯。
+- **資料庫用戶端** — 支援 30 餘種資料庫，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支援 AI 自然語言查詢與資料列編輯。
 - **Kubernetes 與容器** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC，叢集資源與映像檔管理、Pod 日誌與 exec 終端機、CPU/記憶體指標。
 - **伺服器監控** — 即時監控 CPU、記憶體、磁碟、網路、程序、連接埠與網路介面。
 
@@ -65,17 +64,17 @@
 - **彈性執行模式** — 提供免確認、僅高危確認、寫入操作確認、全部確認四種模式，自主程度由你掌控。
 - **終端機整合** — AI 指令直接在目前終端機分頁中執行，可釘選至特定分頁或跟隨目前使用中的分頁。可在分割窗格中並肩協作，各自擁有獨立的終端機環境。
 - **MCP Server** — 內建 MCP 伺服器，讓 Claude Code、Codex、Gemini CLI 等外部 AI Agent 能安全地在已儲存的連線上執行指令、傳輸檔案 —— 憑證不會離開應用程式。
-- **技能與指令** — 可重複使用的 Skill 工作流程與提示詞範本指令，在 AI 輸入框輸入 `/` 即可掛載使用，AI 也能自行儲存新技能。
+- **技能與指令** — 可重複使用的 Skill 工作流程與提示詞範本指令，在 AI 輸入框輸入 `/` 即可掛載使用，AI 也能自行儲存新技能；也可接入外部 MCP 伺服器，擴充 AI 的工具能力。
 - **智慧補全** — 輸入時依據指令歷史紀錄與 AI 能力即時補全。
 
 ### 個人化
 
 連線管理、自由分割窗格、雲端同步、主題與國際化 —— 你的終端機由你做主。
 
-- **連線管理員** — 伺服器連線分組管理，快速搜尋、快速建立，支援批次操作。
+- **連線管理員** — 分組、搜尋和批次管理伺服器連線；支援加密匯入/匯出，以及從其他終端機軟體匯入（MobaXterm、Xshell 等）。
 - **工作區** — 將終端機分頁拖曳至內容區即可自由分割，任意組合成工作區；拖曳面板邊緣可調整大小與重新排列。
+- **網路工具箱** — 網路掃描、SSH 連接埠轉發隧道、流量擷取、防火牆管理，以及為其他裝置執行臨時伺服器的本地服務。
 - **雲端同步** — 提供 Git 儲存庫、WebDAV、SFTP、S3 與 SMB 五種模式的加密雲端同步，不必擔心資料遺失或外洩，並能在多裝置間無縫接續工作。
-- **自訂快速鍵** — 自由為各項操作綁定鍵盤快速鍵，實現全鍵盤操作，雙手不離鍵盤。
 - **主題與國際化** — 28 種終端機主題、3 種介面主題（深色 / 深藍 / 淺色）以及可自訂的背景圖片；支援 11 種語言介面：繁體中文、簡體中文、英文、日文、韓文、德文、西班牙文、法文、俄文、葡萄牙文、越南文。
 
 ## 支援的協定
@@ -95,6 +94,8 @@
 | 檔案傳輸 | SMB | Windows 共用資料夾、NAS 檔案存取 |
 | 檔案傳輸 | WebDAV | WebDAV 伺服器檔案管理 |
 | 檔案傳輸 | S3 | 相容 Amazon S3 的物件儲存 |
+| 檔案傳輸 | 本機檔案 | 本機檔案系統的雙窗格瀏覽器 |
+| 檔案傳輸 | WSL 檔案 | WSL 發行版檔案瀏覽器（僅 Windows） |
 | 檔案傳輸 | Zmodem | 在終端機內透過 rz/sz 指令傳輸檔案 |
 | 遠端桌面 | RDP | Windows 伺服器遠端桌面管理 |
 | 遠端桌面 | VNC | Linux 伺服器遠端控制 |
@@ -105,7 +106,10 @@
 | 資料庫 | Oracle Database | 透過純 Go 驅動連線 Oracle Database |
 | 資料庫 | SQL Server | 透過純 Go 驅動連線 SQL Server |
 | 資料庫 | SQLite | 本地嵌入式資料庫，直接開啟資料庫檔案即可連線 |
+| 資料庫 | ClickHouse | 透過純 Go 原生驅動連線的列式 OLAP 資料庫 |
 | 資料庫 | rqlite | 以 SQLite 為基礎、採用 Raft 共識的輕量級分散式資料庫 |
+| 資料庫 | DM (達夢) | 透過純 Go 驅動連線 DM8 |
+| 資料庫 | GBase 8s | 透過純 Go 驅動連線 GBase 8s |
 | 資料庫 | Redis | 記憶體鍵值資料庫，提供視覺化鍵值瀏覽與編輯 |
 | 資料庫 | MongoDB | 文件型資料庫，支援樹狀瀏覽、查詢編輯與行內編輯 |
 | 資料庫 | Elasticsearch | 分散式搜尋與分析引擎，支援索引與文件管理 |
@@ -350,6 +354,22 @@ uniTerm/
     <td align="center"><a href="https://github.com/kevin9327">@kevin9327</a></td>
     <td align="center"><a href="https://github.com/gezerui888">@gezerui888</a></td>
     <td align="center"><a href="https://github.com/eltociear">@eltociear</a></td>
+    <td align="center"><a href="https://github.com/dajiaohuang">@dajiaohuang</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/rsipka">@rsipka</a></td>
+    <td align="center"><a href="https://github.com/caibingxin666">@caibingxin666</a></td>
+    <td align="center"><a href="https://github.com/zcy85611">@zcy85611</a></td>
+    <td align="center"><a href="https://github.com/AuroraLZDF">@AuroraLZDF</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/guberm">@guberm</a></td>
+    <td align="center"><a href="https://github.com/zielony360">@zielony360</a></td>
+    <td align="center"><a href="https://github.com/AnxysUaen">@AnxysUaen</a></td>
+    <td align="center"><a href="https://github.com/it-linnan">@it-linnan</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
   </tr>
 </table>
 

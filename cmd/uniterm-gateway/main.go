@@ -54,6 +54,7 @@ type SessionClaims struct {
 	Role     string `json:"r"`
 	Iat      int64  `json:"iat,omitempty"`
 	Exp      int64  `json:"exp"`
+	Epoch    string `json:"epoch,omitempty"`
 }
 
 // WorkerInstance tracks a per-user headless `uniterm-server` worker process.
@@ -77,6 +78,10 @@ type WorkerInstance struct {
 	// token is the per-worker shared secret the gateway injects on every
 	// proxied request; the worker rejects /api/web calls without it.
 	token string
+	// adminToken is a second per-worker secret used only for the gateway's
+	// own credential-admin calls. The tenant proxy strips any client-supplied
+	// admin header, so tenants cannot reach reset/rekey.
+	adminToken string
 	// hasMasterPassword records whether the process was spawned with a login
 	// password forwarded (UNITERM_MASTER_PASSWORD). A worker without one can
 	// never silently unlock its credential store — the browser would bounce
@@ -92,6 +97,7 @@ type MultiUserGateway struct {
 	usersFile         string
 	workerBinary      string
 	jwtSecret         []byte
+	sessionEpoch      string
 	workerIdleTimeout time.Duration
 	baseWorkerPort    int
 
@@ -176,6 +182,7 @@ func NewMultiUserGateway(dataRoot, workerBinary string, idleTimeout time.Duratio
 		usersFile:         filepath.Join(gatewayDir, "users.json"),
 		workerBinary:      workerBinary,
 		jwtSecret:         secret,
+		sessionEpoch:      newTransferID(),
 		workerIdleTimeout: idleTimeout,
 		baseWorkerPort:    19000,
 		users:             make(map[string]UserAccount),
@@ -215,6 +222,7 @@ func (gw *MultiUserGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 3. Verify authenticated user session
 	claims, err := gw.authenticateRequest(r)
 	if err != nil {
+		clearSessionCookie(w)
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/wails/") {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
@@ -524,6 +532,7 @@ func (gw *MultiUserGateway) getOrSpawnWorker(username string, forwardPassword bo
 
 		targetURL, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
 		workerToken := newTransferID()
+		workerAdminToken := newTransferID()
 		masterPassword := gw.cachedPassword(username, forwardPassword)
 		cmd := exec.Command(gw.workerBinary)
 		cmd.Dir = userHome
@@ -538,6 +547,7 @@ func (gw *MultiUserGateway) getOrSpawnWorker(username string, forwardPassword bo
 			"WAILS_SERVER_PORT="+strconv.Itoa(port),
 			"UNITERM_TENANT_USER="+username,
 			"UNITERM_WORKER_TOKEN="+workerToken,
+			"UNITERM_WORKER_ADMIN_TOKEN="+workerAdminToken,
 			"UNITERM_MASTER_PASSWORD="+masterPassword,
 		)
 		// The Go standard library ignores HOME/XDG_* on Windows and macOS:
@@ -564,19 +574,7 @@ func (gw *MultiUserGateway) getOrSpawnWorker(username string, forwardPassword bo
 			return nil, fmt.Errorf("start %s failed: %w", gw.workerBinary, err)
 		}
 
-		proxy := httputil.NewSingleHostReverseProxy(targetURL)
-		proxy.FlushInterval = -1 // Flush immediately for SSE, WebSocket, and streaming SFTP downloads
-		proxy.Director = func(req *http.Request) {
-			req.URL.Scheme = targetURL.Scheme
-			req.URL.Host = targetURL.Host
-			// Rewrite Host to 127.0.0.1:<port> so Wails v3 Loopback Host Check passes cleanly
-			req.Host = targetURL.Host
-			if req.Header.Get("Origin") != "" {
-				req.Header.Set("Origin", "http://"+targetURL.Host)
-			}
-			// Set (not Add) so a client-supplied header cannot smuggle past.
-			req.Header.Set("X-Uniterm-Worker-Token", workerToken)
-		}
+		proxy := newWorkerProxy(targetURL, workerToken)
 
 		instance := &WorkerInstance{
 			Username:          username,
@@ -588,6 +586,7 @@ func (gw *MultiUserGateway) getOrSpawnWorker(username string, forwardPassword bo
 			done:              make(chan struct{}),
 			ready:             make(chan struct{}),
 			token:             workerToken,
+			adminToken:        workerAdminToken,
 			hasMasterPassword: masterPassword != "",
 		}
 		gw.workers[username] = instance
@@ -799,6 +798,28 @@ func (gw *MultiUserGateway) runningWorker(username string) (*WorkerInstance, err
 	return inst, nil
 }
 
+// newWorkerProxy builds the per-tenant reverse proxy. It strips any
+// client-supplied credential-admin header and replaces the worker token, so a
+// same-origin tenant browser can only reach tenant-facing routes; only the
+// gateway's own postToWorker sets the admin token.
+func newWorkerProxy(targetURL *url.URL, workerToken string) *httputil.ReverseProxy {
+	proxy := httputil.NewSingleHostReverseProxy(targetURL)
+	proxy.FlushInterval = -1 // Flush immediately for SSE, WebSocket, and streaming SFTP downloads
+	proxy.Director = func(req *http.Request) {
+		req.URL.Scheme = targetURL.Scheme
+		req.URL.Host = targetURL.Host
+		// Rewrite Host to 127.0.0.1:<port> so Wails v3 Loopback Host Check passes cleanly
+		req.Host = targetURL.Host
+		if req.Header.Get("Origin") != "" {
+			req.Header.Set("Origin", "http://"+targetURL.Host)
+		}
+		// Set (not Add) so a client-supplied header cannot smuggle past.
+		req.Header.Del("X-Uniterm-Worker-Admin-Token")
+		req.Header.Set("X-Uniterm-Worker-Token", workerToken)
+	}
+	return proxy
+}
+
 // postToWorker issues an authenticated POST against a running worker.
 func (gw *MultiUserGateway) postToWorker(inst *WorkerInstance, path string, body []byte) (int, []byte, error) {
 	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("http://127.0.0.1:%d%s", inst.Port, path), bytes.NewReader(body))
@@ -807,6 +828,7 @@ func (gw *MultiUserGateway) postToWorker(inst *WorkerInstance, path string, body
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Uniterm-Worker-Token", inst.token)
+	req.Header.Set("X-Uniterm-Worker-Admin-Token", inst.adminToken)
 	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
 	if err != nil {
 		return 0, nil, err
@@ -1003,6 +1025,9 @@ func (gw *MultiUserGateway) authenticateRequest(r *http.Request) (*SessionClaims
 	if err != nil {
 		return nil, err
 	}
+	if claims.Epoch == "" || subtle.ConstantTimeCompare([]byte(claims.Epoch), []byte(gw.sessionEpoch)) != 1 {
+		return nil, errors.New("session belongs to a previous gateway process")
+	}
 	gw.usersMu.RLock()
 	user, exists := gw.users[claims.Username]
 	gw.usersMu.RUnlock()
@@ -1132,8 +1157,12 @@ func (gw *MultiUserGateway) handleLogin(w http.ResponseWriter, r *http.Request) 
 		Role:     user.Role,
 		Iat:      time.Now().Unix(),
 		Exp:      time.Now().Add(24 * time.Hour).Unix(),
+		Epoch:    gw.sessionEpoch,
 	})
 
+	// No MaxAge: this is a browser-session cookie, so closing the browser
+	// ends the session. The 24h token expiry above stays as a backstop for
+	// cookies captured before the browser was closed.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
@@ -1141,7 +1170,6 @@ func (gw *MultiUserGateway) handleLogin(w http.ResponseWriter, r *http.Request) 
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   os.Getenv("UNITERM_COOKIE_SECURE") == "true",
-		MaxAge:   86400,
 	})
 
 	writeGatewayJSON(w, http.StatusOK, map[string]any{
@@ -1161,18 +1189,24 @@ func (gw *MultiUserGateway) handleLogin(w http.ResponseWriter, r *http.Request) 
 }
 
 func (gw *MultiUserGateway) handleLogout(w http.ResponseWriter, r *http.Request) {
+	clearSessionCookie(w)
+	if r.Method == http.MethodGet {
+		http.Redirect(w, r, "/login", http.StatusFound)
+		return
+	}
+	writeGatewayJSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
+}
+
+func clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
 		MaxAge:   -1,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   os.Getenv("UNITERM_COOKIE_SECURE") == "true",
 	})
-	if r.Method == http.MethodGet {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-	writeGatewayJSON(w, http.StatusOK, map[string]any{"status": "logged_out"})
 }
 
 func (gw *MultiUserGateway) handleChangePassword(w http.ResponseWriter, r *http.Request, claims *SessionClaims) {
