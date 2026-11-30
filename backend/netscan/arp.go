@@ -1,23 +1,33 @@
 package netscan
 
 import (
+	"context"
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 )
 
+// arpTableTimeout bounds the ARP-table lookup. On macOS a bare `arp -a` tries
+// to reverse-resolve every entry, which hangs for minutes when DNS is
+// unreachable — and because this runs after the last progress event, a hang
+// would swallow the scan's "done" event (UI stuck on "scanning").
+const arpTableTimeout = 4 * time.Second
+
 // readARPTable returns the system ARP cache as an IP → MAC map. It shells out
-// to `arp -a` (present on Windows/macOS/Linux-with-net-tools), falling back to
+// to `arp -an` (present on Windows/macOS/Linux-with-net-tools), falling back to
 // `ip neigh` where arp is missing. The parser matches only the IP/MAC pair
 // pattern, so it is immune to localized column headers and layout differences
 // (e.g. German or Chinese `arp -a` output).
 func readARPTable() map[string]string {
-	if out, err := arpCommand().Output(); err == nil {
+	ctx, cancel := context.WithTimeout(context.Background(), arpTableTimeout)
+	defer cancel()
+	if out, err := arpCommand(ctx).Output(); err == nil {
 		return parseARPTable(string(out))
 	}
 	// Minimal Linux systems without net-tools: `ip neigh` prints lines like
 	// "10.0.0.1 dev eth0 lladdr aa:bb:cc:dd:ee:ff REACHABLE" — same regex fits.
-	if out, err := exec.Command("ip", "neigh").Output(); err == nil {
+	if out, err := exec.CommandContext(ctx, "ip", "neigh").Output(); err == nil {
 		return parseARPTable(string(out))
 	}
 	return nil

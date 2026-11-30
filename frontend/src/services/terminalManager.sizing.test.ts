@@ -109,8 +109,10 @@ vi.mock('../stores/tabStore', () => ({
 import { getTerminalSize, waitForTerminalSize, acquireTerminal, attachTerminal, disposeTerminal } from './terminalManager'
 import { SessionResize } from '../../bindings/github.com/ys-ll/uniterm/app'
 
-// attachTerminal waits for document.fonts.ready, then two rAFs, before
-// fitting. Stub both so the chain drains on plain setTimeout ticks.
+// attachTerminal waits for ensureFontsLoaded (document.fonts.load), then two
+// rAFs, before fitting. The stub's font set has neither load() nor
+// addEventListener(), so the preload resolves immediately and the chain
+// drains on plain setTimeout ticks.
 function stubDomFonts(ready: Promise<void>) {
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
     setTimeout(() => cb(0), 0)

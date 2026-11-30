@@ -28,7 +28,7 @@ export interface GroupedConnections {
 // Applied on load and on add so imports/synced stores are covered too.
 export function migrateLegacyDatabaseTypes(connections: ConnectionConfig[]): ConnectionConfig[] {
   for (const c of connections) {
-    if (c.type === 'database' && (c.dbType === 'redis' || c.dbType === 'mongodb' || c.dbType === 'elasticsearch')) {
+    if (c.type === 'database' && (c.dbType === 'redis' || c.dbType === 'mongodb' || c.dbType === 'elasticsearch' || c.dbType === 'opensearch')) {
       c.type = c.dbType
       delete c.dbType
     }
@@ -45,7 +45,15 @@ export const useConnectionStore = defineStore('connection', () => {
     loading.value = true
     try {
       const data = await LoadConnections() as { groups?: ConnectionGroup[]; connections?: ConnectionConfig[] }
-      groups.value = data.groups || []
+      const loadedGroups = data.groups || []
+      // Repair data written by the #1683 bug: the "(无分组)" sentinel could
+      // land in parentId as a literal "__none__", hiding the group from every
+      // view that filters root groups by `!parentId`. Normalize on load so
+      // affected installs self-heal.
+      for (const g of loadedGroups) {
+        if ((g as any).parentId === '__none__') (g as any).parentId = undefined
+      }
+      groups.value = loadedGroups
       connections.value = migrateLegacyDatabaseTypes((data.connections || []) as ConnectionConfig[])
     } catch (e) {
       console.error('Failed to load connections:', e)
@@ -54,18 +62,20 @@ export const useConnectionStore = defineStore('connection', () => {
     }
   }
 
-  async function save() {
+  async function save(): Promise<boolean> {
     try {
       await SaveConnections({
         groups: groups.value,
         connections: connections.value
       } as any)
+      return true
     } catch (e) {
       // A failed save must be loud: the entry is already in the in-memory
       // list, and a silent failure makes it look saved until the next reload
       // drops it (the server-mode wiring regression in issue #1423).
       console.error('Failed to save connections:', e)
       msg.error(backendErrorText(e) || String(e))
+      return false
     }
   }
 
@@ -75,18 +85,19 @@ export const useConnectionStore = defineStore('connection', () => {
       config.id = `conn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     }
     if (connections.value.some(c => c.id === config.id)) {
-      return
+      return true
     }
     connections.value.push(config)
-    await save()
+    return save()
   }
 
   async function update(id: string, config: Partial<ConnectionConfig>) {
     const idx = connections.value.findIndex(c => c.id === id)
     if (idx >= 0) {
       connections.value[idx] = { ...connections.value[idx], ...config }
-      await save()
+      return save()
     }
+    return false
   }
 
   async function remove(id: string) {
@@ -178,6 +189,9 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function reparentGroup(groupId: string, newParentId: string | undefined) {
+    // The "(无分组)" tree-select sentinel means the root level — never a
+    // literal parent id (issue #1683).
+    if (newParentId === '__none__') newParentId = undefined
     // Prevent self-parenting and cycles
     if (newParentId === groupId) return
     if (newParentId && isDescendantOf(groupId, newParentId)) return
@@ -257,6 +271,7 @@ export const useConnectionStore = defineStore('connection', () => {
   // it within the groups array so it lands right before beforeId sibling
   // (or at the end of its new parent when beforeId is omitted).
   async function moveGroup(groupId: string, newParentId: string | undefined, beforeId?: string) {
+    if (newParentId === '__none__') newParentId = undefined
     if (newParentId === groupId) return
     if (newParentId && isDescendantOf(groupId, newParentId)) return
 

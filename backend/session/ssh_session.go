@@ -758,7 +758,15 @@ func (s *SSHSession) runPostLoginScript(script string) {
 }
 
 func (s *SSHSession) startKeepAlive() {
-	ticker := time.NewTicker(sshKeepAliveInterval)
+	// Per-connection switch and cadence (issue #1696): some servers (MikroTik
+	// RouterOS) drop the whole transport on any global request, so the user
+	// must be able to turn the keepalive off and rely on the OS TCP keepalive.
+	ka := sshKeepAliveCadence(s.ConnectionConfig())
+	if ka <= 0 {
+		log.Writef("ssh: keepalive disabled by connection config (session=%s)", s.id)
+		return
+	}
+	ticker := time.NewTicker(ka)
 	defer ticker.Stop()
 
 	for {

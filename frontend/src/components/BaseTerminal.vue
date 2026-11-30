@@ -94,7 +94,10 @@
         <MenuItem :shortcut="menuShortcut('resetOutput')" @click="menu.closeMenu(); resetTerminalOutput()">{{ t('terminal.resetOutput') }}</MenuItem>
         <MenuItem :shortcut="menuShortcut('clearScrollback')" @click="menu.closeMenu(); clearScrollback()">{{ t('terminal.clearScrollback') }}</MenuItem>
       </MenuSubmenu>
-      <MenuSubmenu :label="t('session.logRecordMenu')">
+      <!-- Web keeps only export from the group below: the log/record entries
+           are worker-disk features. -->
+      <MenuItem v-if="webServerMode" @click="menu.closeMenu(); exportContent()">{{ t('terminal.export') }}</MenuItem>
+      <MenuSubmenu v-if="!webServerMode" :label="t('session.logRecordMenu')">
         <MenuItem v-if="supportsOutputLog" @click="menu.closeMenu(); toggleOutputLog()">
           {{ isOutputLogOn ? t('session.stopLog') : t('session.startLog') }}
         </MenuItem>
@@ -110,7 +113,7 @@
 
       <!-- ④ 连接功能（SSH） -->
       <MenuDivider />
-      <MenuSubmenu v-if="isSsh" :label="t('terminal.transfer')">
+      <MenuSubmenu v-if="isSsh && connectFileMenuKey(panel?.config)" :label="t('terminal.transfer')">
         <MenuItem @click="openSftp">{{ t(connectFileMenuKey(panel?.config)) }}</MenuItem>
         <MenuItem @click="uploadFileRz">{{ t('terminal.uploadFileRz') }}</MenuItem>
       </MenuSubmenu>
@@ -169,7 +172,7 @@ import { useNativeFileDrop } from '../composables/useFilePanel'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { isMobilePlatform } from '../utils/platform'
 import { tryAndroidSave } from '../utils/androidSave'
-import { openExternalUrl, saveBase64InWebServerMode } from '../services/webSftpBridge'
+import { openExternalUrl, saveBase64InWebServerMode, isWebServerMode } from '../services/webSftpBridge'
 import { applyMobileCtrl } from '../utils/mobileCtrlKey'
 import { msg } from '../services/message'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -254,6 +257,10 @@ function menuShortcut(action: ShortcutAction): string {
 const sessionStore = useSessionStore()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
+// Session logs and recordings live on the worker's disk — meaningless to a
+// browser user; hide the whole 日志与录制 submenu in web deployments.
+const webServerMode = ref(false)
+isWebServerMode().then((v) => { webServerMode.value = v })
 const zmodemStore = useZmodemStore()
 const localStateStore = useLocalStateStore()
 const { t } = useI18n()
@@ -748,9 +755,10 @@ function refreshGhostText() {
 }
 
 // The popup keeps its pre-hint behaviour: it opens on its own when items
-// arrive. The inline hint runs alongside it (see ghostSuggestion), and Tab is
-// likewise untouched — it applies a popup selection when the user has
-// navigated to one, and reaches the shell's own completion otherwise.
+// arrive. The inline hint runs alongside it (see ghostSuggestion). Tab only
+// applies a popup selection the user has explicitly navigated to; otherwise
+// it reaches the shell's own completion, whose echo is re-read into the line
+// model so the hint matches the post-completion text (see noteTabPress).
 
 // Suggestions land 150ms after the last keystroke; the hint must follow them.
 // close() assigns a fresh empty array, so this clears the hint too.
@@ -1446,6 +1454,9 @@ onMounted(() => {
       onResetSuppress: () => {
         suggestions.resetSuppress()
       },
+      onLineResync: () => {
+        refreshGhostText()
+      },
     })
     suggestions.loadHistory()
     // The login shell's history is this machine's, so it only makes sense for
@@ -1595,9 +1606,7 @@ onMounted(() => {
         // Right arrow at end of line accepts the inline hint, fish-style. The
         // hint only shows while the popup is closed, so this never races the
         // list; readline does nothing for → at end of line, so swallowing the
-        // key costs bash/zsh nothing either. Tab stays the shell's: it applies
-        // a popup selection when one is navigated to (below) and otherwise
-        // reaches the shell's own completion untouched.
+        // key costs bash/zsh nothing either.
         if (data === '\x1b[C') {
           const ghost = ghostSuggestion()
           if (ghost) {
@@ -1626,6 +1635,16 @@ onMounted(() => {
             suggestions.close()
             return
           }
+        }
+
+        // Tab always reaches the shell's own completion. Its echo never passes
+        // through handleInput, so the local lineBuffer would stay at the
+        // pre-Tab keystrokes and the inline hint would keep matching the
+        // un-completed input. noteTabPress arms a resync: once the completion
+        // echo arrives, syncFromTerminal re-reads the real line from the
+        // terminal buffer so hint and token match the completed text.
+        if (data === '\t' && terminalInput) {
+          terminalInput.noteTabPress()
         }
 
         // Defer suggestion update/close so SessionWrite is not blocked
@@ -2198,6 +2217,9 @@ watch(() => props.sessionId, (newId, oldId) => {
         onResetSuppress: () => {
           suggestions.resetSuppress()
         },
+        onLineResync: () => {
+          refreshGhostText()
+        },
       })
       suggestions.loadHistory()
       // The login shell's history is this machine's, so it only makes
@@ -2309,7 +2331,7 @@ function toggleSearchOption(key: 'caseSensitive' | 'regex' | 'wholeWord') {
 function applyXtermTheme(themeName: string) {
   if (!terminal) return
   const theme = resolveXtermBackground(
-    getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.resolvedAppTheme), settingsStore.settings.customTerminalThemes),
+    getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.rawAppTheme), settingsStore.settings.customTerminalThemes),
     localStateStore.state.backgroundEnabled,
     localStateStore.state.backgroundImage
   )
@@ -2360,7 +2382,7 @@ watch(
 
 // Re-apply when the app theme flips so FOLLOW_APP_THEME tracks it live.
 watch(
-  () => settingsStore.resolvedAppTheme,
+  () => settingsStore.rawAppTheme,
   () => applyXtermTheme(settingsStore.settings.terminal.theme || 'dark')
 )
 

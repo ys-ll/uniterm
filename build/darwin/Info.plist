@@ -16,6 +16,14 @@
     <string>1.0.0</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0.0</string>
+    <!-- Required by macOS 10.15+ (TCC) for uniTerm to drive osascript / Apple
+         Events. Without this declaration, Authorization Services will not show
+         the admin-password dialog when the app is launched from the Finder/Dock
+         (non-terminal), so packet capture's elevated daemon never starts. -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>uniTerm 需要控制系统以便以管理员权限运行抓包助手。</string>
+    <key>NSUserNotificationUsageDescription</key>
+    <string>uniTerm 会在需要管理员权限抓包时通知您。</string>
     <!-- Localization declaration. Together with the matching .lproj bundles
          (see build/darwin/*.lproj) this lets AppKit localize the
          framework-provided window-management menu (the traffic-light zoom
@@ -37,6 +45,17 @@
         <string>ru</string>
         <string>pt</string>
         <string>vi</string>
+    </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>net.uniterm.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>uniterm</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

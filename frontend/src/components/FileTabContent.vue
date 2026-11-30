@@ -2,6 +2,7 @@
   <div class="sftp-tab-content">
     <div class="panes-area">
       <div
+        v-if="!webServerMode"
         class="local-pane"
         @dragover.prevent="onDragOver"
         @dragenter.prevent="onDragEnter('local')"
@@ -179,6 +180,7 @@ import {
   SftpOpenExternalEditor, OpenExternalEditorLocal, ListSessions,
   SftpOpenWithSystem, OpenWithSystemLocal,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { isWebServerMode } from '../services/webSftpBridge'
 
 import FileList from './FileList.vue'
 import TransferPanel from './TransferPanel.vue'
@@ -205,6 +207,10 @@ const props = defineProps<{
 
 const panelStore = usePanelStore()
 const settingsStore = useSettingsStore()
+// The "local" pane browses the worker's filesystem — meaningless (and
+// misleading) in a browser deployment; show a full-width remote pane there.
+const webServerMode = ref(false)
+isWebServerMode().then((v) => { webServerMode.value = v })
 const transferTasks = panelStore.getTransferTasks(props.panelId)
 const transferHeight = ref(130)
 const { t } = useI18n()
@@ -371,6 +377,7 @@ const {
   onCancelTransfer, onPauseTransfer, onResumeTransfer, onRetryTransfer, clearFinishedTransfers,
   onSaveBookmark, onRemoveBookmark,
   uploadPaths,
+  uploadDrop,
 } = remotePanel
 const {
   clipboard: localClipboard, cutItemNames: localCutItemNames,
@@ -661,6 +668,8 @@ async function onDropRemote(e: DragEvent) {
   e.preventDefault()
   clearDragState()
 
+  if (uploadDrop(e)) return
+
   // OS file drops (resource manager) are handled natively via
   // common:WindowFilesDropped (onNativeFileDrop) so we upload by absolute path;
   // skip the HTML5 content path that base64-escapes whole files into memory.
@@ -687,22 +696,29 @@ async function onDropRemote(e: DragEvent) {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  /* Gutter between the file panes and the transfer panel below */
+  gap: 0.25rem;
+  background: var(--bg-titlebar);
 }
 .panes-area {
   flex: 1;
   display: flex;
   overflow: hidden;
+  /* Gutter between the local and remote islands */
+  gap: 0.25rem;
+  /* Only the gutter shows the chrome tier; the panes stay on the content floor */
+  background: var(--bg-titlebar);
 }
 .local-pane, .remote-pane {
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-right: 1px solid var(--border-subtle);
+  /* Island look, matching the shell's floating panels */
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
   position: relative;
-}
-.remote-pane {
-  border-right: none;
 }
 .drop-overlay {
   position: absolute;

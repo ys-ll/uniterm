@@ -20,6 +20,7 @@ import { SessionResize } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { disposeSessionRecorder, getSessionRecorder } from './terminalRecorder'
 import type { CustomTerminalTheme } from '../types/settings'
 import { formatFontFamily } from '../utils/formatFontFamily'
+import { ensureFontsLoaded } from '../utils/fontPreload'
 import { MIN_LINE_NUMBER_DIGITS } from '../utils/terminalGutter'
 import { installImeCompatibilityPatch } from '../utils/xtermImeCompatibility'
 import {
@@ -336,7 +337,7 @@ export function acquireTerminal(
       || '\\ :;~`!@#$%^&*()=+|[]{}\'",<>?'
     const ls = useLocalStateStore()
     const theme = resolveXtermBackground(
-      getXtermTheme(resolveTerminalThemeName(options.themeName, useSettingsStore().resolvedAppTheme), customThemes),
+      getXtermTheme(resolveTerminalThemeName(options.themeName, useSettingsStore().rawAppTheme), customThemes),
       ls.state.backgroundEnabled,
       ls.state.backgroundImage
     )
@@ -360,6 +361,7 @@ export function acquireTerminal(
     // not a production bug — a smoke test asserting
     // terminal.modes.bracketedPasteMode after writing the sequence
     // would catch a regression on future upgrades.
+    installFontReloadListener()
     const terminal = new Terminal({
       fontSize: options.fontSize ?? 13,
       fontFamily: formatFontFamily(options.fontFamily ?? 'JetBrains Mono Variable', options.fallbackFont),
@@ -640,39 +642,80 @@ export function attachTerminal(sessionId: string, container: HTMLElement): void 
   applyTerminalBgVar(managed.terminal, managed.terminal.options.theme ?? {})
 
   // Wait for the font to actually paint before measuring cell width — if
-  // we measure while JetBrains Mono Variable (or whatever the user picked)
-  // is still loading, fitAddon reads a fallback width and reports wrong
-  // cols. document.fonts.ready resolves once every face in the page is
-  // loaded; that's the signal Claude Code (and any TUI app) needs to see
-  // a consistent terminal size from the first byte.
-  const fontReady = (typeof document !== 'undefined' && document.fonts && document.fonts.ready)
-    ? document.fonts.ready
-    : Promise.resolve()
+  // we measure while the user's webfont face (JetBrains Mono Variable or
+  // whatever else is bundled) is still loading, fitAddon reads a fallback
+  // width and reports wrong cols. fonts.ready is NOT used here: it resolves
+  // when every *already in-flight* load finishes, so on a cold start where
+  // the fetch has not been issued yet it resolves immediately and we would
+  // measure fallback metrics anyway. ensureFontsLoaded issues the request
+  // itself and resolves when the faces are really loaded.
+  const t = managed.terminal
+  const fontReady = ensureFontsLoaded(
+    String(t.options.fontFamily ?? ''),
+    t.options.fontSize ?? 13,
+    typeof t.options.fontWeight === 'number' ? t.options.fontWeight : 400
+  )
   fontReady.finally(() => {
     // Two rAFs: one for the .xterm element to receive its size, one for
     // the canvas to render with the now-loaded font.
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      managed.fitAddon.fit()
-      // fit() no-ops on a zero-size container (hidden tab / not yet laid
-      // out) — only mark the size real, and push it to the backend, when
-      // the container actually has pixels. Until then getTerminalSize
-      // keeps reporting 0x0 so waitForTerminalSize callers keep waiting
-      // instead of picking up the 80x24 constructor defaults.
-      const rect = managed.container?.getBoundingClientRect()
-      if (!rect || rect.width === 0 || rect.height === 0) return
-      managed.hasFitted = true
-      // Push the font-measured grid to the PTY: BaseTerminal's mount
-      // retries fire before the fonts finish loading and may already have
-      // sent fallback-font dimensions. Skipped when unchanged so
-      // re-attaches (every tab switch) don't spam redundant resizes.
-      const t = managed.terminal
-      if (t.cols > 0 && t.rows > 0 &&
-          (t.cols !== managed.lastSyncedCols || t.rows !== managed.lastSyncedRows)) {
-        managed.lastSyncedCols = t.cols
-        managed.lastSyncedRows = t.rows
-        SessionResize(sessionId, t.cols, t.rows).catch(() => {})
-      }
+      fitAndSync(sessionId, managed)
     }))
+  })
+}
+
+// fit() a terminal whose container actually has pixels, and push the
+// font-measured grid to the PTY. Shared by attachTerminal's font-ready fit
+// and the loadingdone safety net. Skipped when unchanged so re-attaches
+// (every tab switch) don't spam redundant resizes.
+function fitAndSync(sessionId: string, managed: ManagedTerminal): void {
+  managed.fitAddon.fit()
+  // fit() no-ops on a zero-size container (hidden tab / not yet laid
+  // out) — only mark the size real, and push it to the backend, when
+  // the container actually has pixels. Until then getTerminalSize
+  // keeps reporting 0x0 so waitForTerminalSize callers keep waiting
+  // instead of picking up the 80x24 constructor defaults.
+  const rect = managed.container?.getBoundingClientRect()
+  if (!rect || rect.width === 0 || rect.height === 0) return
+  managed.hasFitted = true
+  // BaseTerminal's mount retries fire before the fonts finish loading and
+  // may already have sent fallback-font dimensions.
+  const t = managed.terminal
+  if (t.cols > 0 && t.rows > 0 &&
+      (t.cols !== managed.lastSyncedCols || t.rows !== managed.lastSyncedRows)) {
+    managed.lastSyncedCols = t.cols
+    managed.lastSyncedRows = t.rows
+    SessionResize(sessionId, t.cols, t.rows).catch(() => {})
+  }
+}
+
+// Safety net for webfont loads that complete after a terminal was already
+// fitted (any path that slipped past ensureFontsLoaded — a face requested
+// late by other UI, a retried load, a font picked at runtime that loads
+// async). Without this the DOM renderer keeps fallback glyph advances inside
+// cells measured for them: letters render wide and the grid never corrects
+// itself, because nothing re-measures when the face arrives.
+let fontReloadListenerInstalled = false
+function installFontReloadListener(): void {
+  if (fontReloadListenerInstalled) return
+  const fonts = typeof document !== 'undefined' ? document.fonts : null
+  if (!fonts || typeof fonts.addEventListener !== 'function') return
+  fontReloadListenerInstalled = true
+  fonts.addEventListener('loadingdone', () => {
+    for (const [sessionId, managed] of terminals) {
+      if (!managed.hasFitted) continue
+      // Two rAFs let the DOM relayout with the newly loaded face before we
+      // re-measure (mirrors attachTerminal's font-ready chain).
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        // Re-measure cell size: xterm only measures on fontFamily/fontSize
+        // option changes, never on font loads. Internal API — same one
+        // useTerminal.ts reads render dimensions from; a future xterm that
+        // drops it just skips the re-measure and keeps the refit.
+        const core = (managed.terminal as unknown as { _core?: { _charSizeService?: { measure?: () => void } } })._core
+        core?._charSizeService?.measure?.()
+        fitAndSync(sessionId, managed)
+      }))
+    }
   })
 }
 

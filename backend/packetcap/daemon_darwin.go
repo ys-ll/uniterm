@@ -4,13 +4,17 @@ package packetcap
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,11 +62,16 @@ type darwinDaemonEvent struct {
 // ---------------------------------------------------------------------------
 
 // serverDarwinDaemon returns true when this process was re-launched as the
-// resident elevated capture daemon, and parks in runDarwinDaemon (no GUI).
+// resident elevated capture daemon, and parks in runDarwinDaemon (no GUI). The
+// optional "=<socket>" suffix tells the daemon where the parent is listening.
 func serverDarwinDaemon(args []string) bool {
 	for _, a := range args {
-		if a == darwinDaemonArgPrefix {
-			if err := runDarwinDaemon(); err != nil {
+		if a == darwinDaemonArgPrefix || strings.HasPrefix(a, darwinDaemonArgPrefix+"=") {
+			sock := ""
+			if i := strings.Index(a, "="); i >= 0 {
+				sock = a[i+1:]
+			}
+			if err := runDarwinDaemon(sock); err != nil {
 				os.Stderr.WriteString("packetcap daemon: " + err.Error() + "\n")
 			}
 			return true
@@ -77,11 +86,29 @@ type darwinDaemonSession struct {
 	cancel context.CancelFunc
 }
 
-// runDarwinDaemon is the elevated daemon's main loop. It reads commands from
-// stdin until EOF — the parent closing stdin (process exit) makes EOF, which
-// exits the daemon and cleans up the root process. It writes events to stdout.
-func runDarwinDaemon() error {
-	w := bufio.NewWriter(os.Stdout)
+// runDarwinDaemon is the elevated daemon's main loop. It reads commands until
+// the connection closes — the parent closing it (process exit) makes EOF, which
+// exits the daemon and cleans up the root process. It writes events back on the
+// same connection.
+//
+// The protocol runs over a unix socket when sockPath is set, because AppleScript's
+// `do shell script` captures the child's stdout and gives it no usable stdin —
+// i.e. a pipe-based protocol would die the moment it was spawned.
+func runDarwinDaemon(sockPath string) error {
+	var (
+		r   io.Reader = os.Stdin
+		out io.Writer = os.Stdout
+	)
+	if sockPath != "" {
+		c, err := net.Dial("unix", sockPath)
+		if err != nil {
+			return fmt.Errorf("connect to parent: %w", err)
+		}
+		defer c.Close()
+		r, out = c, c
+	}
+
+	w := bufio.NewWriter(out)
 	fmt.Fprintln(w, darwinDaemonHello)
 	if err := w.Flush(); err != nil {
 		return err
@@ -90,7 +117,7 @@ func runDarwinDaemon() error {
 	var daemonMu sync.Mutex
 	var cur *darwinDaemonSession
 
-	sc := bufio.NewScanner(os.Stdin)
+	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		var cmd darwinDaemonCmd
@@ -125,6 +152,9 @@ func runDarwinDaemon() error {
 				})
 				if err != nil && err != errStopped {
 					reason = "error"
+					// 把具体失败原因打到 stderr，方便在提权助手侧排查（GUI 无法读取
+					// root 进程的 stderr，这里主要供命令行复现时使用）。
+					fmt.Fprintf(os.Stderr, "packetcap daemon: capture failed: %v\n", err)
 				}
 				_ = enc.Encode(darwinDaemonEvent{Event: "stopped", ID: s.id, Reason: reason, Count: count})
 				_ = w.Flush()
@@ -157,9 +187,9 @@ var darwinDaemonSingleton struct {
 
 // darwinDaemon is the parent-side handle to the resident elevated daemon.
 type darwinDaemon struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout io.Reader
+	cmd  *exec.Cmd
+	conn net.Conn
+	rd   *bufio.Reader
 
 	active atomic.Pointer[darwinActiveCapture]
 }
@@ -187,54 +217,86 @@ func getDarwinDaemon() (*darwinDaemon, error) {
 }
 
 // startDarwinDaemon spawns the daemon elevated (via osascript with
-// administrator privileges, one prompt), synchronizes its hello, and installs
-// the stdout reader goroutine.
+// administrator privileges, one prompt), waits for it to connect back over a
+// unix socket, synchronizes its hello, and installs the reader goroutine.
 func startDarwinDaemon() (*darwinDaemon, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("locate executable: %w", err)
 	}
-	cmd, err := startDarwinElevated(exe, []string{darwinDaemonArgPrefix})
+
+	// `do shell script` captures the child's stdout and gives it no usable
+	// stdin, so the JSON protocol cannot use pipes. Instead the parent listens
+	// on a unix socket and the elevated daemon dials back to it.
+	sockPath := filepath.Join("/tmp", fmt.Sprintf("uniTerm-pktcap-%d.sock", os.Getpid()))
+	_ = os.Remove(sockPath)
+	ln, err := net.Listen("unix", sockPath)
+	if err != nil {
+		return nil, fmt.Errorf("listen for daemon: %w", err)
+	}
+	defer os.Remove(sockPath)
+	defer ln.Close()
+
+	cmd, err := startDarwinElevated(exe, []string{darwinDaemonArgPrefix + "=" + sockPath})
 	if err != nil {
 		return nil, err
 	}
-	// Both pipes must be retrieved BEFORE Start (os/exec requirement).
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
+	// Keep osascript's stderr so a failed elevation reports its real reason
+	// ("not authorized", "execution error", ...) instead of a bare timeout.
+	var osaErr bytes.Buffer
+	cmd.Stderr = io.MultiWriter(os.Stderr, &osaErr)
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start elevated daemon: %w", err)
 	}
 
-	d := &darwinDaemon{cmd: cmd, stdin: stdin, stdout: stdout}
-
-	// Sync on the hello with a bounded timeout; the pipe stays open afterwards.
-	if err := darwinAwaitHello(stdout, darwinDaemonHello, 30*time.Second); err != nil {
+	if ul, ok := ln.(*net.UnixListener); ok {
+		_ = ul.SetDeadline(time.Now().Add(60 * time.Second))
+	}
+	conn, err := ln.Accept()
+	if err != nil {
 		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		log.Printf("pktcap darwin daemon connect failed: exe=%s osascriptStderr=%q", exe, strings.TrimSpace(osaErr.String()))
+		if s := strings.TrimSpace(osaErr.String()); s != "" {
+			return nil, fmt.Errorf("daemon connect: %w（osascript: %s）", err, s)
+		}
+		return nil, fmt.Errorf("daemon connect: %w", err)
+	}
+	_ = ln.Close()
+
+	rd := bufio.NewReaderSize(conn, 64*1024)
+	d := &darwinDaemon{cmd: cmd, conn: conn, rd: rd}
+
+	// Sync on the hello; the connection stays open afterwards.
+	if err := darwinAwaitHello(rd, darwinDaemonHello, 15*time.Second); err != nil {
+		_ = conn.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, fmt.Errorf("daemon handshake: %w", err)
 	}
 	go d.readerLoop()
 
-	// If the daemon dies, cancel the active session so a pending capture ends
-	// instead of blocking forever.
+	// If the daemon dies, drop the cached handle (so a later Start can retry)
+	// and end any pending capture instead of blocking forever.
 	go func() {
 		_ = cmd.Wait()
-		sess := d.active.Load()
-		if sess != nil {
-			close(sess.stopCh)
+		_ = conn.Close()
+		darwinDaemonSingleton.mu.Lock()
+		if darwinDaemonSingleton.d == d {
+			darwinDaemonSingleton.d = nil
+		}
+		darwinDaemonSingleton.mu.Unlock()
+		if a := d.active.Load(); a != nil && d.active.CompareAndSwap(a, nil) {
+			close(a.stopCh)
 		}
 	}()
 	return d, nil
 }
 
-// readerLoop drains the daemon's stdout and routes events to the active capture.
+// readerLoop drains the daemon's event stream and routes events to the active
+// capture.
 func (d *darwinDaemon) readerLoop() {
-	sc := bufio.NewScanner(d.stdout)
+	sc := bufio.NewScanner(d.rd)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
@@ -276,7 +338,7 @@ func darwinDaemonCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*
 	a := &darwinActiveCapture{id: id, onPacket: onPacket, stopCh: make(chan struct{})}
 	d.active.Store(a)
 
-	enc := json.NewEncoder(d.stdin)
+	enc := json.NewEncoder(d.conn)
 	if err := enc.Encode(darwinDaemonCmd{Cmd: "start", ID: id, Iface: cfg.InterfaceIP, Filter: cfg.Filter}); err != nil {
 		d.active.CompareAndSwap(a, nil)
 		return fmt.Errorf("启动抓包失败: %w", err)
@@ -306,20 +368,28 @@ func darwinDaemonCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*
 // authentication dialog once; because the spawned helper stays resident, the
 // privilege is held until the app closes (no per-capture prompts).
 func startDarwinElevated(exe string, args []string) (*exec.Cmd, error) {
-	var b strings.Builder
-	b.WriteString("do shell script \"")
-	b.WriteString(escapeAppleScript(exe))
-	b.WriteString(" ")
+	// Build ONE AppleScript string literal holding the whole shell command:
+	// AppleScript has no implicit concatenation of adjacent literals, so the
+	// arguments must be shell-quoted inside a single literal rather than passed
+	// as separate quoted strings.
+	var cmdline strings.Builder
+	cmdline.WriteString(posixQuote(exe))
 	for _, a := range args {
-		b.WriteString(escapeAppleScript(a))
-		b.WriteString(" ")
+		cmdline.WriteString(" ")
+		cmdline.WriteString(posixQuote(a))
 	}
-	b.WriteString("\" with administrator privileges")
+	script := "do shell script " + escapeAppleScript(cmdline.String()) + " with administrator privileges"
 	osascript, err := exec.LookPath("osascript")
 	if err != nil {
 		return nil, errors.New("未找到 osascript：无法以管理员权限启动抓包助手")
 	}
-	return exec.Command(osascript, "-e", b.String()), nil
+	return exec.Command(osascript, "-e", script), nil
+}
+
+// posixQuote single-quotes s for /bin/sh (used by AppleScript's do shell
+// script), escaping embedded single quotes.
+func posixQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // escapeAppleScript wraps a string in double quotes, escaping embedded quotes
@@ -329,17 +399,16 @@ func escapeAppleScript(s string) string {
 	return "\"" + r.Replace(s) + "\""
 }
 
-// darwinAwaitHello reads the first line from r expecting want, bounded by a
-// timeout and the process's liveness.
-func darwinAwaitHello(r io.Reader, want string, timeout time.Duration) error {
+// darwinAwaitHello reads the first line from rd expecting want, bounded by a
+// timeout. rd is the shared buffered reader so no bytes are lost afterwards.
+func darwinAwaitHello(rd *bufio.Reader, want string, timeout time.Duration) error {
 	type res struct {
 		line string
 		err  error
 	}
 	result := make(chan res, 1)
 	go func() {
-		sc := bufio.NewReaderSize(r, 64*1024)
-		line, err := sc.ReadString('\n')
+		line, err := rd.ReadString('\n')
 		result <- res{line: line, err: err}
 	}()
 	select {

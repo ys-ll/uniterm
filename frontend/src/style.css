@@ -1,23 +1,21 @@
 :root {
-  /* Core palette - near-black window floor against lighter panels, so the
-     layer contrast reads clearly */
-  --bg-base: #0f0f0f;
-  --bg-elevated: #202020;
-  --bg-surface: #242424;
-  --bg-overlay: #2b2b2b;
-  --bg-hover: #303030;
-  --bg-active: #383838;
+  /* Neutral grays inspired by VS Code Dark Modern; keep color in the accents. */
+  --bg-base: #101010;
+  --bg-elevated: #252525;
+  --bg-surface: #303030;
+  --bg-overlay: #383838;
+  --bg-hover: #404040;
+  --bg-active: #484848;
+  --bg-titlebar: #181818;
 
-  /* Text */
-  --text-primary: #ffffff;
-  --text-secondary: #cccccc;
-  --text-muted: #9a9a9a;
-  --text-disabled: #636363;
+  --text-primary: #f4f4f4;
+  --text-secondary: #dedede;
+  --text-muted: #b8b8b8;
+  --text-disabled: #888888;
 
-  /* Accent - brightened one step so it stays vivid on the near-black base */
   --accent: #3794ff;
   --accent-glow: rgba(55, 148, 255, 0.25);
-  --accent-subtle: rgba(55, 148, 255, 0.1);
+  --accent-subtle: rgba(55, 148, 255, 0.12);
 
   /* Info - secondary link/informational blue, distinct from --accent */
   --info: #4c9df0;
@@ -49,9 +47,9 @@
   --error-subtle: rgba(248, 113, 113, 0.06);
   --error-glow: rgba(248, 113, 113, 0.15);
 
-  /* Borders - separators read slightly heavier than hairlines */
-  --border-subtle: rgba(255, 255, 255, 0.16);
-  --border-hover: rgba(255, 255, 255, 0.22);
+  /* Opaque strokes keep the same contrast over every panel. */
+  --border-subtle: #484848;
+  --border-hover: #606060;
 
   /* Shadows */
   --shadow-sm: 0 1px 0.125rem rgba(0, 0, 0, 0.3);
@@ -67,14 +65,14 @@
   --font-ui: -apple-system, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
 
-  /* Spacing - two-tier radius: 4px controls, 8px surfaces */
-  --radius-sm: 0.25rem;
+  /* Spacing - two-tier radius: 8px controls, 8px surfaces */
+  --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.5rem;
 
   /* Scrollbar */
-  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
 
   /* Element Plus theme overrides */
   /* Primary color family - align Element Plus internals (el-select focus ring,
@@ -84,19 +82,21 @@
      currently-applied [data-theme] defines. */
   --el-color-primary: var(--accent);
   --el-input-focus-border-color: var(--accent);
-  --el-bg-color: #1a1a1a;
-  --el-bg-color-page: #0f0f0f;
-  --el-fill-color-blank: #1f1f1f;
-  --el-fill-color: #1a1a1a;
-  --el-fill-color-light: #262626;
-  --el-fill-color-lighter: #2d2d2d;
-  --el-text-color-primary: #ffffff;
-  --el-text-color-regular: #cccccc;
-  --el-text-color-secondary: #9a9a9a;
-  --el-text-color-placeholder: #636363;
-  --el-border-color: rgba(255, 255, 255, 0.14);
-  --el-border-color-light: rgba(255, 255, 255, 0.1);
-  --el-border-color-lighter: rgba(255, 255, 255, 0.08);
+  /* Keep EP component corners in sync with our control radius (--radius-sm) */
+  --el-border-radius-base: var(--radius-sm);
+  --el-bg-color: #202020;
+  --el-bg-color-page: #101010;
+  --el-fill-color-blank: #2b2b2b;
+  --el-fill-color: #202020;
+  --el-fill-color-light: #343434;
+  --el-fill-color-lighter: #3c3c3c;
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-disabled);
+  --el-border-color: var(--border-subtle);
+  --el-border-color-light: color-mix(in srgb, #ffffff 7%, var(--bg-base));
+  --el-border-color-lighter: color-mix(in srgb, #ffffff 5%, var(--bg-base));
   /* Loading mask: uniform dark overlay matching the project's .loading-overlay convention (no white flash on refresh) */
   --el-mask-color: var(--scrim);
 
@@ -115,26 +115,29 @@
   --el-font-size-extra-large: 1.25rem;
 }
 
-/* Deep blue - oceanic dark */
+/* Deep blue: navy surfaces at v1.12.4's muted tone (hue ~219°, saturation
+   38-46%) riding the current lightness ramp, so the layer contrast is kept
+   while the color cast stays deep-ocean rather than electric blue. */
 [data-theme="deep-blue"] {
-  --bg-base: #0b111e;
-  --bg-elevated: #142036;
-  --bg-surface: #182338;
-  --bg-overlay: #1e2c49;
-  --bg-hover: #243256;
-  --bg-active: #2b3a5f;
+  --bg-base: #0c1321;
+  --bg-elevated: #16233c;
+  --bg-surface: #202f4b;
+  --bg-overlay: #2c3d5d;
+  --bg-hover: #324974;
+  --bg-active: #3e598c;
+  --bg-titlebar: #0e1726;
 
-  --text-primary: #ffffff;
-  --text-secondary: #c3cfdd;
-  --text-muted: #8fa1bd;
-  --text-disabled: #5f6f8a;
+  --text-primary: #e8eef8;
+  --text-secondary: #c8d5e8;
+  --text-muted: #93a8c8;
+  --text-disabled: #6b84a8;
 
-  --accent: #38bdf8;
-  --accent-glow: rgba(56, 189, 248, 0.18);
-  --accent-subtle: rgba(56, 189, 248, 0.08);
+  --accent: #53caf9;
+  --accent-glow: rgba(83, 202, 249, 0.22);
+  --accent-subtle: rgba(83, 202, 249, 0.12);
 
   --info: #5eb3f5;
-  --info-subtle: rgba(94, 179, 245, 0.1);
+  --info-subtle: rgba(94, 179, 245, 0.12);
   --on-accent: #ffffff;
 
   --chart-1: #4ade80;
@@ -159,42 +162,45 @@
   --border-subtle: rgba(255, 255, 255, 0.16);
   --border-hover: rgba(255, 255, 255, 0.22);
 
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+
   --shadow-sm: 0 1px 0.125rem rgba(0, 0, 0, 0.4);
   --shadow-md: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.6);
 
-  --el-bg-color: #121c30;
-  --el-bg-color-page: #0b111e;
-  --el-fill-color-blank: #182338;
-  --el-fill-color: #121c30;
-  --el-fill-color-light: #1e2c49;
-  --el-fill-color-lighter: #243256;
-  --el-text-color-primary: #ffffff;
-  --el-text-color-regular: #c3cfdd;
-  --el-text-color-secondary: #8fa1bd;
-  --el-text-color-placeholder: #5f6f8a;
-  --el-border-color: rgba(255, 255, 255, 0.14);
-  --el-border-color-light: rgba(255, 255, 255, 0.1);
-  --el-border-color-lighter: rgba(255, 255, 255, 0.08);
+  --el-bg-color: #16233c;
+  --el-bg-color-page: #0c1321;
+  --el-fill-color-blank: #202f4b;
+  --el-fill-color: #16233c;
+  --el-fill-color-light: #2c3d5d;
+  --el-fill-color-lighter: #324974;
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-disabled);
+  --el-border-color: var(--border-subtle);
+  --el-border-color-light: color-mix(in srgb, #ffffff 7%, var(--bg-base));
+  --el-border-color-lighter: color-mix(in srgb, #ffffff 5%, var(--bg-base));
 
   --el-input-height: 1.75rem;
   --el-component-size: 1.75rem;
 }
 
 [data-theme="light"] {
-  /* Core palette - clean neutral grays */
+  /* White window floor with darker panels and chrome. */
   --bg-base: #ffffff;
-  --bg-elevated: #f5f5f5;
+  --bg-elevated: #f8f8f8;
   --bg-surface: #ebebeb;
-  --bg-overlay: #e0e0e0;
-  --bg-hover: #d5d5d5;
-  --bg-active: #c8c8c8;
+  --bg-overlay: #f2f2f2;
+  --bg-hover: #e2e2e2;
+  --bg-active: #d8d8d8;
+  --bg-titlebar: #ededed;
 
-  /* Text - pure black primary, heavier grays for contrast on white */
-  --text-primary: #000000;
-  --text-secondary: #3d3d3d;
-  --text-muted: #5c5c5c;
-  --text-disabled: #8a8a8a;
+  --text-primary: #101010;
+  --text-secondary: #262626;
+  --text-muted: #505050;
+  --text-disabled: #777777;
 
   /* Accent - system blue */
   --accent: #0078d4;
@@ -227,9 +233,8 @@
   --error-subtle: rgba(209, 52, 56, 0.06);
   --error-glow: rgba(209, 52, 56, 0.15);
 
-  /* Borders - cool light grays */
-  --border-subtle: rgba(0, 0, 0, 0.12);
-  --border-hover: rgba(0, 0, 0, 0.18);
+  --border-subtle: #cbcbcb;
+  --border-hover: #b3b3b3;
 
   /* Scrim - translucent white so dark loading text stays legible */
   --scrim: rgba(255, 255, 255, 0.6);
@@ -243,16 +248,16 @@
   --el-bg-color: #ffffff;
   --el-bg-color-page: #ffffff;
   --el-fill-color-blank: #ffffff;
-  --el-fill-color: #f5f5f5;
+  --el-fill-color: #f4f4f4;
   --el-fill-color-light: #ebebeb;
-  --el-fill-color-lighter: #e0e0e0;
-  --el-text-color-primary: #000000;
-  --el-text-color-regular: #3d3d3d;
-  --el-text-color-secondary: #6e6e6e;
-  --el-text-color-placeholder: #8a8a8a;
-  --el-border-color: rgba(0, 0, 0, 0.12);
-  --el-border-color-light: rgba(0, 0, 0, 0.08);
-  --el-border-color-lighter: rgba(0, 0, 0, 0.06);
+  --el-fill-color-lighter: #dedede;
+  --el-text-color-primary: var(--text-primary);
+  --el-text-color-regular: var(--text-secondary);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-disabled);
+  --el-border-color: var(--border-subtle);
+  --el-border-color-light: color-mix(in srgb, #000000 8%, var(--bg-base));
+  --el-border-color-lighter: color-mix(in srgb, #000000 6%, var(--bg-base));
 
   --el-input-height: 1.75rem;
   --el-component-size: 1.75rem;
@@ -315,6 +320,17 @@
   box-sizing: border-box;
 }
 
+/* Native <button> elements carry the Chromium UA font (10pt/13.33px) and do
+   NOT inherit from their parent, so icon-only buttons sized via 1em boxes
+   (el-icon, lucide svgs) stayed fixed while the rest of the UI scaled with
+   the uiFontSize setting. Inherit font like normalize.css does. Components
+   that set their own font-size override this as usual. */
+button {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 /* Global monospace baseline: pre/code/kbd/samp would otherwise render in the
    browser's default mono stack, bypassing JetBrains Mono. Components with
    their own rules override this as usual. */
@@ -343,51 +359,11 @@ html, body, #app {
 
 body {
   box-sizing: border-box;
-  /* 1px inner inset: WebView2's CSS viewport runs ~1 physical px past the
-     visible window at fractional DPI (125%/150% — wails' frameless
-     WM_NCCALCSIZE workaround), so anything painted at the very edge gets
-     clipped. Insetting the app root keeps its window frame line visible. */
-  padding: 1px;
   font-family: var(--font-ui);
   background: var(--bg-base);
   color: var(--text-primary);
   user-select: none;
   -webkit-user-select: none;
-}
-
-/* Subtle vertical gradient instead of a flat fill so large empty areas don't
-   read as a single dead slab. Always lighter at the top: the dark themes lift
-   the top off --bg-base, while light's --bg-base is already white so it dims
-   the bottom instead. The :not() arm covers the first paint before
-   applyTheme() sets data-theme. */
-html:not([data-theme]) body,
-[data-theme="dark"] body {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-surface) 40%, var(--bg-base)) 0%, var(--bg-base) 100%);
-}
-
-[data-theme="deep-blue"] body {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-surface) 40%, var(--bg-base)) 0%, var(--bg-base) 100%);
-}
-
-[data-theme="light"] body {
-  background: linear-gradient(180deg, var(--bg-base) 0%, color-mix(in srgb, var(--bg-base) 95%, #000) 100%);
-}
-
-/* Noise texture overlay for atmosphere */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.015;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 8rem;
-}
-
-[data-theme="light"] body::before {
-  opacity: 0.006;
 }
 
 /* Scrollbar - minimal */
@@ -480,10 +456,16 @@ body::before {
    becomes a traffic-light dot on the left. Platform comes from
    documentElement.dataset.platform (set in App.vue's GetPlatform callback). */
 .el-dialog {
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
+  /* Island layout (trial): the dialog chrome sits on the title-bar tone and
+     body+footer float as one raised card inside it. */
+  background: var(--bg-titlebar) !important;
+  /* Outer edge softened: plain --border-subtle reads too strong against the
+     dark title-bar chrome, so keep only ~40% of it. */
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 40%, transparent) !important;
   border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-lg) !important;
+  /* Windows-style window shadow: the themed directional drop plus an ambient
+     halo that wraps all four edges instead of only falling downward */
+  box-shadow: var(--shadow-lg), 0 0 1.25rem rgba(0, 0, 0, 0.2) !important;
   /* EP pads the dialog element itself (16px), which insets the header/footer
      so their dividers never reach the edges and the title bar reads taller
      than it is. Flush the chrome sections instead — body padding rules below
@@ -511,6 +493,8 @@ body::before {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  /* Match the app title bar (AppHeader) so the dialog reads as a mini window */
+  background: var(--bg-titlebar);
   /* Positioning context for the absolute close button — without it the
      button centres against the whole dialog and disappears under the body */
   position: relative;
@@ -525,7 +509,35 @@ body::before {
      specificity); keep the pointer neutral so the title bar doesn't read as
      a web drag handle */
   cursor: default !important;
-  border-bottom: 1px solid var(--border-subtle);
+}
+/* Dialog header only: the island cap (see ::before below) is pinned inside
+   the header's bottom edge, so grow the header by half the cap height —
+   fully absorbing it read as extra headroom — and pad the title to centre
+   in the dark area above the cap. MessageBox has no cap and keeps the
+   plain 2.25rem header above. */
+.el-dialog__header {
+  height: calc(2.25rem + 0.25rem);
+  padding-bottom: var(--radius-md) !important;
+}
+/* Island cap: a thin elevated strip pinned to the header's bottom edge that
+   draws the island card's rounded top corners (border line included), so the
+   scrolling body below can stay square. Rounding the body itself would force
+   a composited rounded-rect mask on the scroller, which drops subpixel
+   antialiasing and blurs form text on fractional-DPI displays (Windows
+   125%/150%). Pure background painting — no mask, no blur. Inset 4px on the
+   sides to match the body's island margins. */
+.el-dialog__header::before {
+  content: "";
+  position: absolute;
+  left: 0.25rem;
+  right: 0.25rem;
+  bottom: 0;
+  height: var(--radius-md);
+  box-sizing: border-box;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 .el-dialog__title,
 .el-message-box__title {
@@ -547,9 +559,9 @@ body::before {
    minimise/maximise hover boxes. */
 .el-dialog__headerbtn,
 .el-message-box__headerbtn {
-  top: 50%;
+  /* Centre in the 2.25rem title bar: (2.25rem - 1.75rem button) / 2 = 0.25rem */
+  top: 0.25rem;
   right: 0.25rem;
-  transform: translateY(-50%);
   width: 1.875rem;
   height: 1.75rem;
   font-size: 0.875rem;
@@ -598,19 +610,30 @@ body::before {
 .el-message-box__headerbtn:active {
   background: #f1707a;
 }
+/* Dialog-only: recentre the close key in the dark area above the island cap
+   (header 2.5rem, cap 0.5rem → dark area 2rem). MessageBox keeps 0.25rem. */
+.el-dialog__headerbtn {
+  top: 0.125rem;
+}
 /* Darwin close key: traffic-light dot on the left, glyph shows on hover. */
 :root[data-platform="darwin"] .el-dialog__headerbtn,
 :root[data-platform="darwin"] .el-message-box__headerbtn {
-  top: 50%;
+  /* Centre in the 2.25rem title bar: (2.25rem - 0.75rem dot) / 2 = 0.75rem */
+  top: 0.75rem;
   right: auto;
   left: 0.875rem;
-  transform: translateY(-50%);
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 50%;
   background: #ff5f57;
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15);
   transition: filter 0.15s ease;
+}
+/* Dialog-only darwin dot: recentre in the dark area above the island cap
+   (header 2.5rem, cap 0.5rem → dark area 2rem): (2rem - 0.75rem) / 2. Same
+   specificity as the shared darwin rule above; this later rule wins. */
+:root[data-platform="darwin"] .el-dialog__headerbtn {
+  top: 0.625rem;
 }
 :root[data-platform="darwin"] .el-dialog__headerbtn:hover,
 :root[data-platform="darwin"] .el-message-box__headerbtn:hover {
@@ -641,9 +664,28 @@ body::before {
 }
 .el-dialog__body {
   color: var(--text-primary);
-  padding: 0.75rem 1rem;
-  /* Whole dialog sits on the surface colour (matches the title bar) */
-  background: var(--bg-surface);
+  /* No top padding: the island cap in the header above already provides the
+     visual gap between the title bar and the content */
+  padding: 0 1rem 0.75rem;
+  /* Island card: raised surface floating on the title-bar chrome, flush to
+     the header on top, inset 4px on the other sides; the footer below closes
+     the card's bottom edge. NOTE: border-radius here forces a composited
+     rounded-rect mask on this scrolling element, which drops subpixel
+     antialiasing — form text looks slightly blurry on fractional-DPI
+     displays (Windows 125%/150%). Remove the radius if sharpness matters
+     more than the rounded island look. */
+  /* Island card at the panel tone (elevated), floating on the title-bar chrome */
+  background: var(--bg-elevated);
+  /* Side edges only — the island cap in the header above draws the top edge
+     and its rounded corners; the footer's border-top is the bottom divider.
+     No border-radius here either: rounding a scrolling element forces a
+     composited rounded-rect mask (intermediate texture + resample), which
+     drops subpixel antialiasing and blurs form text on fractional-DPI
+     displays (Windows 125%/150%). */
+  border: 1px solid var(--border-subtle);
+  border-top: none;
+  border-bottom: none;
+  margin: 0 0.25rem 0;
   /* Scrollable middle section of the capped-height dialog: take the leftover
      space and scroll when content exceeds it (min-height: 0 lets flex shrink
      below the content's intrinsic height) */
@@ -651,10 +693,18 @@ body::before {
   min-height: 0;
   overflow-y: auto;
 }
+/* Dialogs rendered without a footer close the island themselves */
+.el-dialog__body:last-child {
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 0.25rem;
+}
 .el-dialog__footer {
   padding: 0.625rem 1rem;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  /* Island edge (sides+bottom); the top edge is the body/footer divider */
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  margin: 0 0.25rem 0.25rem;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   /* Keep the command bar pinned while the body scrolls */
   flex-shrink: 0;
   /* Buttons wrap onto a second row at narrow widths: inline flow packs the
@@ -689,21 +739,27 @@ body::before {
 /* Message box (ElMessageBox.confirm/prompt) — mirror .el-dialog above so k8s
    delete/scale/restart/drain confirms share the same native chrome. */
 .el-message-box {
-  background: var(--bg-surface) !important;
-  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-titlebar) !important;
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 40%, transparent) !important;
   border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-lg) !important;
+  box-shadow: var(--shadow-lg), 0 0 1.25rem rgba(0, 0, 0, 0.2) !important;
   padding: 0 !important;
 }
 .el-message-box__content {
   color: var(--text-primary);
   padding: 0.875rem 1rem;
-  background: var(--bg-surface);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-bottom: none;
+  margin: 0 0.25rem 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 .el-message-box__btns {
   padding: 0.625rem 1rem;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  margin: 0 0.25rem 0.25rem;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
 }
 
 .el-form-item {
@@ -754,11 +810,19 @@ body::before {
   /* EP's default-button hover mixes --el-color-primary with white
      (--el-color-primary-light-9/7), which reads as an inverted near-white
      fill on dark themes. Use the app's neutral highlight instead (same as
-     .btn-default / .start-action-btn); typed buttons override these vars
-     with their own values, so this only hits default buttons. */
+     .btn-default / .start-action-btn). Scoped to default (untyped) buttons:
+     this rule ties on specificity with EP's typed classes (.el-button--*
+     also 0-1-0) and wins by source order, so unscoped it would also defeat
+     EP's white hover text on typed buttons — primary hover text turned
+     dark-on-accent in light themes. */
   --el-button-hover-text-color: var(--text-primary);
   --el-button-hover-border-color: var(--border-hover);
   --el-button-hover-bg-color: var(--bg-hover);
+}
+.el-button:is(.el-button--primary, .el-button--success, .el-button--warning, .el-button--danger, .el-button--info, .el-button--error) {
+  /* Typed buttons keep their on-accent hover text (EP's white) — see the
+     scoping note above. */
+  --el-button-hover-text-color: var(--on-accent);
 }
 
 /* ============================================================
@@ -879,7 +943,8 @@ body::before {
   line-height: 1.25rem !important;
   font-family: var(--font-ui);
   font-size: 0.75rem !important;
-  border-radius: var(--radius-sm);
+  /* No blanket radius: EP's own first/last-child rules round only the group
+     ends, keeping middle segments square (segmented control) */
   transition: all 0.15s ease;
   background: var(--bg-base) !important;
   border-color: var(--border-subtle) !important;
@@ -1121,6 +1186,10 @@ body::before {
   background: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-ui);
+  /* Rounded table corners at the control radius; clipped so the header/row
+     fills don't poke past the corners */
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 .el-table__body,
 .el-table__footer,
@@ -1550,6 +1619,21 @@ button:disabled,
   .conn-dialog .subtype-btn {
     flex-shrink: 0;
   }
+  /* The SQL "更多数据库类型" list wraps onto rows instead of joining the
+     pinned row's single-line horizontal scroller (the generic .subtype-grid
+     rule above). width/min-width pin its used width to the form column —
+     as a flex item of EP's .el-form-item__content its intrinsic main size is
+     the single-line max-content, which would stretch it past the dialog's
+     right edge where .conn-main's overflow-x:hidden clips the outer tiles
+     out of reach. Height handling stays with the component's own rule
+     (max-height + overflow-y: auto), so the list scrolls vertically. */
+  .conn-dialog .subtype-grid.subtype-grid-more {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    overflow-x: hidden;
+  }
   /* conn-main is a flex column with overflow-y:auto; without flex-shrink:0
      its children compress (overflow!=visible zeroes their automatic minimum
      size) instead of the area scrolling. min-width:0/max-width:100% let the
@@ -1571,17 +1655,18 @@ button:disabled,
   .conn-dialog .expect-row {
     grid-template-columns: 1.625rem minmax(3rem, 1fr) minmax(3rem, 1fr) minmax(2.5rem, 4rem) minmax(1.5rem, 2.5rem) 1.875rem;
   }
-  /* Phone mode: the connection sidebar and the AI panel float fullscreen over
-     the content (same treatment as the AI panel's own "maximized" state)
-     instead of squeezing the terminal column. :not(.collapsed) leaves closed
-     panels as the in-flow zero-width stub; width !important beats the inline
-     resize width, and the .main-content prefix out-specifies the components'
-     scoped position: relative. */
-  .main-content .sidebar:not(.collapsed),
-  .main-content .ai-sidebar:not(.collapsed) {
+  /* Phone mode: the connection sidebar floats fullscreen over the content
+     (same treatment as the AI panel's own "maximized" state) instead of
+     squeezing the terminal column. :not(.collapsed) leaves closed panels as
+     the in-flow zero-width stub; width auto beats the inline resize width,
+     and the .main-content prefix out-specifies the components' scoped
+     position: relative. The overlay keeps the app's outer 4px gutters —
+     same insets as .main-content's own padding — so its border reads as a
+     normal island edge instead of a line flush against the screen border. */
+  .main-content .sidebar:not(.collapsed) {
     position: absolute;
-    inset: 0;
-    width: 100% !important;
+    inset: 0 0.25rem 0.25rem;
+    width: auto !important;
     max-width: 100%;
     z-index: 100;
   }
@@ -1671,4 +1756,17 @@ button:disabled,
 /* Compact query editors on narrow screens: less reserved editor height. */
 @media (max-width: 640px) {
   .sql-editor-wrap { min-height: 4rem !important; }
+}
+
+/* ── Background-image mode: selection rings ──────────────────────────────
+   The has-bg wildcard forces every fill transparent, so selection state
+   (which is fill-only since the panel refresh) becomes invisible over the
+   image. Restore the pre-refresh accent ring on selected items there. */
+.app-container.has-bg .tab-item.active,
+.app-container.has-bg .sidebar-tab.active,
+.app-container.has-bg .bottom-panel-tab.active,
+.app-container.has-bg .connection-item.active,
+.app-container.has-bg .qc-item.active,
+.app-container.has-bg .note-item.active {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
