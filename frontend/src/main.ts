@@ -9,8 +9,18 @@ import './style.css'
 import { Window } from '@wailsio/runtime'
 import { useSettingsStore } from './stores/settingsStore'
 import { setLocale } from './i18n'
+import { ensureFontsLoaded } from './utils/fontPreload'
 
 Window.SetTitle('uniTerm')
+
+// Warm the bundled UI/terminal webfont before mount. DOM font loading is
+// lazy — without this explicit request the 'JetBrains Mono Variable' fetch
+// only starts when some element first lays out with the face, and anything
+// measuring the font before then (xterm's char-size measurement on a
+// restored-session terminal) reads fallback metrics. Requesting it here puts
+// the fetch in flight for both the --font-mono UI text and the terminal, so
+// the first paint already uses the real face and cell sizes measure correctly.
+void ensureFontsLoaded('JetBrains Mono Variable', 13, 400)
 
 // Set ElDialog draggable by default
 if (ElDialog.props) {
