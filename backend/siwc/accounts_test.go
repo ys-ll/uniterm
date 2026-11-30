@@ -2,6 +2,7 @@ package siwc
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,18 @@ func (m *memorySecrets) Get(key string) (string, error) {
 }
 func (m *memorySecrets) Set(key, value string) error { m.values[key] = value; return nil }
 func (m *memorySecrets) Delete(key string) error     { delete(m.values, key); return nil }
+
+type sizeLimitedSecrets struct {
+	*memorySecrets
+	maxBytes int
+}
+
+func (s sizeLimitedSecrets) Set(key, value string) error {
+	if len(value) > s.maxBytes {
+		return errors.New("data passed to Set was too big")
+	}
+	return s.memorySecrets.Set(key, value)
+}
 
 func TestAccountIDIsStableAndRegistrationSpecific(t *testing.T) {
 	first := NewAccountID("client-a", "subject-1")
@@ -96,6 +109,60 @@ func TestAccountStoreKeepsTokensBackendOnly(t *testing.T) {
 	}
 	if loaded.AccessToken != account.AccessToken || loaded.RefreshToken != account.RefreshToken {
 		t.Fatal("backend credential record did not round-trip")
+	}
+}
+
+func TestAccountStoreChunksCredentialsWithinKeychainLimit(t *testing.T) {
+	store := sizeLimitedSecrets{memorySecrets: newMemorySecrets(), maxBytes: 2560}
+	account := Account{
+		ClientID: "client", Subject: "subject", Email: "user@example.com", Name: "Test 🧪",
+		IDToken: strings.Repeat("i", 5000), AccessToken: strings.Repeat("a", 5000),
+		RefreshToken: strings.Repeat("r", 5000), TokenType: "Bearer",
+		ExpiresAt: time.Now().Add(time.Hour), Scopes: []string{"openid", "chatgpt.tokens.use.direct"},
+	}
+	id, err := SaveAccount(store, account)
+	if err != nil {
+		t.Fatalf("SaveAccount() with Windows-sized credential entries: %v", err)
+	}
+	loaded, err := LoadAccount(store, id)
+	if err != nil {
+		t.Fatalf("LoadAccount() after chunked save: %v", err)
+	}
+	if loaded.IDToken != account.IDToken || loaded.AccessToken != account.AccessToken || loaded.RefreshToken != account.RefreshToken || loaded.Name != account.Name {
+		t.Fatal("chunked credential payload did not round-trip")
+	}
+	for key, value := range store.values {
+		if len(value) > store.maxBytes {
+			t.Errorf("keychain entry %q is %d bytes, exceeds limit %d", key, len(value), store.maxBytes)
+		}
+	}
+	if err := DeleteAccount(store, id); err != nil {
+		t.Fatalf("DeleteAccount() after chunked save: %v", err)
+	}
+	for key := range store.values {
+		if strings.HasPrefix(key, accountKey(id)) {
+			t.Errorf("DeleteAccount() left credential entry %q", key)
+		}
+	}
+}
+
+func TestLoadAccountSupportsLegacySingleEntryFormat(t *testing.T) {
+	store := newMemorySecrets()
+	account := Account{ClientID: "legacy-client", Subject: "legacy-subject", AccessToken: "legacy-token"}
+	id := NewAccountID(account.ClientID, account.Subject)
+	data, err := json.Marshal(account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.values[accountKey(id)] = string(data)
+	store.values[accountIndexKey] = `["` + id + `"]`
+
+	loaded, err := LoadAccount(store, id)
+	if err != nil {
+		t.Fatalf("LoadAccount() legacy entry: %v", err)
+	}
+	if loaded.AccessToken != account.AccessToken {
+		t.Fatalf("legacy access token = %q, want %q", loaded.AccessToken, account.AccessToken)
 	}
 }
 

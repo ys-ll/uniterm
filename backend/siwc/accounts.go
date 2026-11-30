@@ -6,17 +6,86 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/ys-ll/uniterm/backend/credentials"
 )
 
 const (
-	accountIndexKey = "chatgpt/accounts-index"
-	hostIDKey       = "chatgpt/ext-agent-host-id"
+	accountIndexKey      = "chatgpt/accounts-index"
+	hostIDKey            = "chatgpt/ext-agent-host-id"
+	accountChunkSize     = 1800
+	maxAccountChunks     = 1024
+	accountStorageFormat = "chatgpt-account-chunks-v1"
 )
+
+type accountManifest struct {
+	StorageFormat string `json:"storage_format"`
+	Generation    string `json:"generation"`
+	ChunkCount    int    `json:"chunk_count"`
+	PayloadSHA256 string `json:"payload_sha256"`
+}
+
+func accountChunkKey(id, generation string, index int) string {
+	return accountKey(id) + "/" + generation + "/" + strconv.Itoa(index)
+}
+
+func splitAccountPayload(payload string) []string {
+	var chunks []string
+	for len(payload) > accountChunkSize {
+		end := accountChunkSize
+		for end > 0 && !utf8.RuneStart(payload[end]) {
+			end--
+		}
+		chunks = append(chunks, payload[:end])
+		payload = payload[end:]
+	}
+	if payload != "" {
+		chunks = append(chunks, payload)
+	}
+	return chunks
+}
+
+func readAccountPayload(store SecretStore, id, rootValue string) (string, error) {
+	var manifest accountManifest
+	if err := json.Unmarshal([]byte(rootValue), &manifest); err != nil || manifest.StorageFormat != accountStorageFormat {
+		// Pre-chunking versions stored the account JSON directly in one entry.
+		return rootValue, nil
+	}
+	if manifest.Generation == "" || manifest.ChunkCount < 1 || manifest.ChunkCount > maxAccountChunks {
+		return "", errors.New("stored ChatGPT credential manifest is invalid")
+	}
+	var payload strings.Builder
+	for i := 0; i < manifest.ChunkCount; i++ {
+		chunk, err := store.Get(accountChunkKey(id, manifest.Generation, i))
+		if err != nil {
+			return "", fmt.Errorf("load ChatGPT credential chunk %d: %w", i, err)
+		}
+		if len(chunk) > accountChunkSize || !utf8.ValidString(chunk) {
+			return "", errors.New("stored ChatGPT credential chunk is invalid")
+		}
+		payload.WriteString(chunk)
+	}
+	data := payload.String()
+	digest := sha256.Sum256([]byte(data))
+	if hex.EncodeToString(digest[:]) != manifest.PayloadSHA256 {
+		return "", errors.New("stored ChatGPT credentials failed integrity check")
+	}
+	return data, nil
+}
+
+func deleteAccountChunks(store SecretStore, id string, manifest accountManifest) {
+	if manifest.StorageFormat != accountStorageFormat || manifest.Generation == "" || manifest.ChunkCount < 1 || manifest.ChunkCount > maxAccountChunks {
+		return
+	}
+	for i := 0; i < manifest.ChunkCount; i++ {
+		_ = store.Delete(accountChunkKey(id, manifest.Generation, i))
+	}
+}
 
 // SecretStore is implemented by the desktop OS keychain. Values handled by
 // this interface must never be returned to the renderer or written to config.
@@ -92,7 +161,9 @@ func GetOrCreateHostID(store SecretStore) (string, error) {
 
 // SaveAccount stores verified account credentials and updates an index containing
 // only opaque IDs. Accounts without plan-use permission remain visible in
-// Settings, but AccountToken refuses to use them for inference.
+// Settings, but AccountToken refuses to use them for inference. The serialized
+// credential record is split across bounded keychain entries because some
+// OS credential stores impose a per-item size limit.
 func SaveAccount(store SecretStore, account Account) (string, error) {
 	if store == nil {
 		return "", errors.New("ChatGPT credential store is unavailable")
@@ -105,25 +176,80 @@ func SaveAccount(store SecretStore, account Account) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode ChatGPT credentials: %w", err)
 	}
-	key := accountKey(id)
-	if err := store.Set(key, string(data)); err != nil {
-		return "", fmt.Errorf("store ChatGPT credentials: %w", err)
+	chunks := splitAccountPayload(string(data))
+	if len(chunks) == 0 || len(chunks) > maxAccountChunks {
+		return "", errors.New("ChatGPT credential record is too large")
 	}
 	ids, err := readAccountIndex(store)
 	if err != nil {
-		_ = store.Delete(key)
 		return "", err
 	}
-	for _, known := range ids {
-		if known == id {
-			return id, nil
+	rootKey := accountKey(id)
+	oldRoot, oldErr := store.Get(rootKey)
+	oldExists := oldErr == nil
+	if oldErr != nil && !errors.Is(oldErr, credentials.ErrKeychainNotFound) {
+		return "", fmt.Errorf("read existing ChatGPT credentials: %w", oldErr)
+	}
+	var oldManifest accountManifest
+	if oldExists {
+		_ = json.Unmarshal([]byte(oldRoot), &oldManifest)
+	}
+
+	generation := uuid.NewString()
+	written := make([]string, 0, len(chunks))
+	cleanupNew := func() {
+		for _, key := range written {
+			_ = store.Delete(key)
 		}
 	}
-	ids = append(ids, id)
-	if err := writeAccountIndex(store, ids); err != nil {
-		_ = store.Delete(key)
-		return "", err
+	for i, chunk := range chunks {
+		chunkKey := accountChunkKey(id, generation, i)
+		if err := store.Set(chunkKey, chunk); err != nil {
+			cleanupNew()
+			return "", fmt.Errorf("store ChatGPT credential chunk %d: %w", i, err)
+		}
+		written = append(written, chunkKey)
 	}
+	digest := sha256.Sum256(data)
+	manifestData, err := json.Marshal(accountManifest{
+		StorageFormat: accountStorageFormat,
+		Generation:    generation,
+		ChunkCount:    len(chunks),
+		PayloadSHA256: hex.EncodeToString(digest[:]),
+	})
+	if err != nil {
+		cleanupNew()
+		return "", fmt.Errorf("encode ChatGPT credential manifest: %w", err)
+	}
+	if err := store.Set(rootKey, string(manifestData)); err != nil {
+		cleanupNew()
+		return "", fmt.Errorf("store ChatGPT credential manifest: %w", err)
+	}
+
+	known := false
+	for _, existingID := range ids {
+		if existingID == id {
+			known = true
+			break
+		}
+	}
+	if !known {
+		ids = append(ids, id)
+		if err := writeAccountIndex(store, ids); err != nil {
+			var restoreErr error
+			if oldExists {
+				restoreErr = store.Set(rootKey, oldRoot)
+			} else {
+				restoreErr = store.Delete(rootKey)
+			}
+			if restoreErr != nil {
+				return "", fmt.Errorf("%v; restore prior ChatGPT credentials: %w", err, restoreErr)
+			}
+			cleanupNew()
+			return "", err
+		}
+	}
+	deleteAccountChunks(store, id, oldManifest)
 	return id, nil
 }
 
@@ -135,6 +261,10 @@ func LoadAccount(store SecretStore, id string) (Account, error) {
 	data, err := store.Get(accountKey(id))
 	if err != nil {
 		return Account{}, fmt.Errorf("load ChatGPT credentials: %w", err)
+	}
+	data, err = readAccountPayload(store, id, data)
+	if err != nil {
+		return Account{}, err
 	}
 	var account Account
 	if err := json.Unmarshal([]byte(data), &account); err != nil {
@@ -173,14 +303,22 @@ func DeleteAccount(store SecretStore, id string) error {
 	if err != nil {
 		return err
 	}
+	rootKey := accountKey(id)
+	root, err := store.Get(rootKey)
+	if err != nil {
+		return fmt.Errorf("read ChatGPT credentials before deletion: %w", err)
+	}
+	var manifest accountManifest
+	_ = json.Unmarshal([]byte(root), &manifest)
+	deleteAccountChunks(store, id, manifest)
+	if err := store.Delete(rootKey); err != nil {
+		return fmt.Errorf("delete ChatGPT credentials: %w", err)
+	}
 	filtered := ids[:0]
 	for _, known := range ids {
 		if known != id {
 			filtered = append(filtered, known)
 		}
-	}
-	if err := store.Delete(accountKey(id)); err != nil {
-		return fmt.Errorf("delete ChatGPT credentials: %w", err)
 	}
 	if err := writeAccountIndex(store, filtered); err != nil {
 		return err
