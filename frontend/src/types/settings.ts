@@ -150,7 +150,10 @@ export interface AIModelConfig {
   apiKey: string
   baseURL: string
   model: string
-  protocol: 'anthropic' | 'openai' | 'responses'
+  protocol: 'anthropic' | 'openai' | 'responses' | 'chatgpt'
+  // Opaque local reference to a Sign in with ChatGPT account; credentials stay
+  // in the desktop OS keychain and are never copied into this config.
+  chatGPTAccountID?: string
   // See the persistence-contract note on TerminalSettings: this field MUST
   // also exist in the Go AIModelConfig (backend/store/settings_store.go).
   userAgent?: string

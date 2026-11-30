@@ -1688,10 +1688,47 @@
             <el-option label="Anthropic Messages API" value="anthropic" />
             <el-option label="OpenAI Chat Completions API" value="openai" />
             <el-option label="OpenAI Responses API" value="responses" />
+            <el-option label="ChatGPT plan (sign in)" value="chatgpt" />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('settings.modelBaseURL')">
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt'" :label="t('settings.modelBaseURL')">
           <el-input v-model="modelForm.baseURL" :placeholder="modelForm.protocol === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
+        </el-form-item>
+        <el-form-item v-if="modelForm.protocol === 'chatgpt'" label="ChatGPT account">
+          <div class="inline-add-row">
+            <el-select
+              v-model="modelForm.chatGPTAccountID"
+              filterable
+              style="flex: 1; min-width: 0"
+              placeholder="Select a signed-in account"
+              @focus="loadChatGPTAccounts"
+            >
+              <el-option
+                v-for="account in chatGPTAccounts"
+                :key="account.id"
+                :label="`${account.name || account.email || 'ChatGPT'}${!account.hasCredentials ? ' — signed out' : account.canUsePlan ? '' : ' — plan access not granted'}`"
+                :value="account.id"
+              />
+            </el-select>
+            <el-button :disabled="webServerMode || chatGPTDisconnecting" :loading="chatGPTSigningIn" @click="signInWithChatGPT()">
+              Sign in
+            </el-button>
+            <el-button
+              v-if="modelForm.chatGPTAccountID && selectedChatGPTAccount?.hasCredentials"
+              :disabled="webServerMode || chatGPTSigningIn || chatGPTDisconnecting"
+              :loading="chatGPTDisconnecting"
+              @click="disconnectChatGPTAccount(modelForm.chatGPTAccountID)"
+            >
+              Sign out
+            </el-button>
+          </div>
+          <div v-if="selectedChatGPTAccount && !selectedChatGPTAccount.canUsePlan" class="setting-desc">
+            <span v-if="selectedChatGPTAccount.hasCredentials">This account is signed in, but ChatGPT plan access was not granted.</span>
+            <span v-else>This account is signed out; its local registration is retained for a future sign-in.</span>
+            <el-button link type="primary" :disabled="chatGPTDisconnecting" :loading="chatGPTSigningIn" @click="signInWithChatGPT(selectedChatGPTAccount.id)">
+              {{ selectedChatGPTAccount.hasCredentials ? 'Request plan access again' : 'Sign in again' }}
+            </el-button>
+          </div>
         </el-form-item>
         <el-form-item :label="t('settings.modelUserAgent')">
           <el-select v-model="modelForm.userAgent" style="width: 100%" filterable allow-create>
@@ -1703,7 +1740,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('settings.modelApiKey')">
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt'" :label="t('settings.modelApiKey')">
           <el-input v-model="modelForm.apiKey" type="password" show-password />
         </el-form-item>
         <el-form-item :label="t('conn.proxy')">
@@ -1723,7 +1760,7 @@
             </el-button>
           </div>
         </el-form-item>
-        <el-form-item :label="t('settings.modelSessionHeader')">
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt'" :label="t('settings.modelSessionHeader')">
           <el-input v-model="modelForm.sessionHeader" :placeholder="t('settings.modelSessionHeaderPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('settings.modelModel')">
@@ -1842,7 +1879,7 @@ import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from
 // MCP server exposure); resolve once at setup and reuse in templates.
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
-import { FetchModels, ChatCompletion, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -3130,10 +3167,85 @@ const modelForm = reactive({
   baseURL: '',
   model: '',
   apiKey: '',
-  protocol: 'anthropic' as 'anthropic' | 'openai' | 'responses',
+  protocol: 'anthropic' as 'anthropic' | 'openai' | 'responses' | 'chatgpt',
+  chatGPTAccountID: '' as string,
   userAgent: 'uniTerm' as string,
   proxyId: '' as string,
   sessionHeader: '' as string,
+})
+
+type ChatGPTAccountSummary = { id: string; email?: string; name?: string; hasCredentials: boolean; canUsePlan: boolean }
+const chatGPTAccounts = ref<ChatGPTAccountSummary[]>([])
+const chatGPTSigningIn = ref(false)
+const chatGPTDisconnecting = ref(false)
+const selectedChatGPTAccount = computed(() =>
+  chatGPTAccounts.value.find(account => account.id === modelForm.chatGPTAccountID),
+)
+
+async function loadChatGPTAccounts() {
+  if (webServerMode.value) return false
+  try {
+    chatGPTAccounts.value = await GetChatGPTAccounts() || []
+    return true
+  } catch {
+    chatGPTAccounts.value = []
+    return false
+  }
+}
+
+async function signInWithChatGPT(existingAccountID = '') {
+  if (webServerMode.value) return
+  chatGPTSigningIn.value = true
+  try {
+    const account = await SignInWithChatGPT(existingAccountID)
+    await loadChatGPTAccounts()
+    modelForm.chatGPTAccountID = account.id
+    if (account.canUsePlan) {
+      msg.success('ChatGPT account connected')
+    } else {
+      msg.warning('Signed in, but plan-use permission was not granted. Choose “Request plan access again” to retry.')
+    }
+  } catch (error: any) {
+    msg.error(backendErrorText(error))
+  } finally {
+    chatGPTSigningIn.value = false
+  }
+}
+
+async function disconnectChatGPTAccount(accountID: string) {
+  try {
+    await ElMessageBox.confirm('Sign out of this ChatGPT account in uniTerm? The local registration will remain for a future sign-in.', 'Sign out')
+    chatGPTDisconnecting.value = true
+    let disconnectError: unknown
+    try {
+      await DisconnectChatGPTAccount(accountID)
+    } catch (error) {
+      disconnectError = error
+    }
+    const refreshed = await loadChatGPTAccounts()
+    if (!refreshed) {
+      msg.error(disconnectError ? backendErrorText(disconnectError) : 'Could not refresh ChatGPT accounts')
+      return
+    }
+    const stillSignedIn = chatGPTAccounts.value.find(account => account.id === accountID)?.hasCredentials ?? false
+    if (disconnectError) {
+      const text = backendErrorText(disconnectError)
+      if (!stillSignedIn && text.includes('signed out locally')) msg.warning(text)
+      else msg.error(text)
+    } else if (!stillSignedIn) {
+      msg.success('Signed out of ChatGPT. The local registration is retained for future sign-in.')
+    } else {
+      msg.error('ChatGPT account is still signed in')
+    }
+  } catch (error: any) {
+    if (error !== 'cancel' && error !== 'close') msg.error(backendErrorText(error))
+  } finally {
+    chatGPTDisconnecting.value = false
+  }
+}
+
+watch(() => modelForm.protocol, protocol => {
+  if (protocol === 'chatgpt') void loadChatGPTAccounts()
 })
 
 // ── Provider quick presets ───────────────────────────────────────
@@ -3147,7 +3259,7 @@ interface ProviderEndpoint {
   labelKey?: string
   /** Raw label, kept in English for plan names ("Coding Plan", "Agent Plan"). */
   label?: string
-  protocol: 'anthropic' | 'openai' | 'responses'
+  protocol: 'anthropic' | 'openai' | 'responses' | 'chatgpt'
   baseURL: string
 }
 
@@ -3162,7 +3274,10 @@ const EP_PAYG = 'settings.endpointPayAsYouGo'
 const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   openai: {
     name: 'OpenAI',
-    endpoints: [{ labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.openai.com/v1' }],
+    endpoints: [
+      { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.openai.com/v1' },
+      { label: 'ChatGPT plan', protocol: 'chatgpt', baseURL: '' },
+    ],
   },
   anthropic: {
     name: 'Anthropic',
@@ -3321,6 +3436,12 @@ function onProviderSelect(index: string) {
   modelForm.name = provider.name
   modelForm.protocol = endpoint.protocol
   modelForm.baseURL = endpoint.baseURL
+  if (endpoint.protocol === 'chatgpt') {
+    modelForm.apiKey = ''
+    modelForm.chatGPTAccountID = ''
+    modelForm.sessionHeader = ''
+    void loadChatGPTAccounts()
+  }
   modelForm.model = ''
   // Clear any stale fetched model suggestions so "Fetch models" starts fresh.
   modelSuggestions.value = []
@@ -3382,6 +3503,7 @@ function saveModel() {
       model: modelForm.model,
       apiKey: modelForm.apiKey,
       protocol: modelForm.protocol,
+      chatGPTAccountID: modelForm.chatGPTAccountID || undefined,
       userAgent: modelForm.userAgent || undefined,
       proxyId: modelForm.proxyId || undefined,
       sessionHeader: modelForm.sessionHeader || undefined
@@ -3399,6 +3521,7 @@ function resetModelForm() {
   modelForm.model = ''
   modelForm.apiKey = ''
   modelForm.protocol = 'anthropic'
+  modelForm.chatGPTAccountID = ''
   modelForm.userAgent = 'uniTerm'
   modelForm.proxyId = ''
   modelForm.sessionHeader = ''
@@ -3406,15 +3529,20 @@ function resetModelForm() {
 }
 
 async function fetchModelList() {
-  if (!modelForm.apiKey || !modelForm.baseURL) {
+  const credentialRef = modelForm.protocol === 'chatgpt' ? modelForm.chatGPTAccountID : modelForm.apiKey
+  if (!credentialRef || (modelForm.protocol !== 'chatgpt' && !modelForm.baseURL)) {
     msg.warning(t('settings.fetchModelsHint'))
+    return
+  }
+  if (modelForm.protocol === 'chatgpt' && !selectedChatGPTAccount.value?.canUsePlan) {
+    msg.warning('This account has not granted ChatGPT plan access yet.')
     return
   }
   modelFetching.value = true
   modelSuggestions.value = []
   try {
-    const models = await FetchModels(modelForm.apiKey, modelForm.baseURL, modelForm.protocol, modelForm.proxyId || '')
-    modelSuggestions.value = (models || []).map(m => ({
+    const models = await FetchModels(credentialRef, modelForm.baseURL, modelForm.protocol, modelForm.proxyId || '')
+    modelSuggestions.value = (models || []).map((m: { id: string; display_name: string }) => ({
       value: m.id,
       label: m.display_name || m.id
     }))
@@ -3427,8 +3555,13 @@ async function fetchModelList() {
 }
 
 async function testConnection() {
-  if (!modelForm.apiKey || !modelForm.baseURL || !modelForm.model) {
+  const credentialRef = modelForm.protocol === 'chatgpt' ? modelForm.chatGPTAccountID : modelForm.apiKey
+  if (!credentialRef || (modelForm.protocol !== 'chatgpt' && !modelForm.baseURL) || !modelForm.model) {
     msg.warning(t('settings.testConnectionHint'))
+    return
+  }
+  if (modelForm.protocol === 'chatgpt' && !selectedChatGPTAccount.value?.canUsePlan) {
+    msg.warning('This account has not granted ChatGPT plan access yet.')
     return
   }
   testingConnection.value = true
@@ -3442,7 +3575,7 @@ async function testConnection() {
       messages: [{ role: 'user', content: 'Say ok' }]
     })
     await ChatCompletion(
-      modelForm.apiKey,
+      credentialRef,
       modelForm.baseURL,
       modelForm.model,
       testMsg,
