@@ -1694,24 +1694,24 @@
         <el-form-item v-if="modelForm.protocol !== 'chatgpt'" :label="t('settings.modelBaseURL')">
           <el-input v-model="modelForm.baseURL" :placeholder="modelForm.protocol === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
         </el-form-item>
-        <el-form-item v-if="modelForm.protocol === 'chatgpt'" label="ChatGPT account">
+        <el-form-item v-if="modelForm.protocol === 'chatgpt'" :label="t('settings.chatgptAccount')">
           <div class="inline-add-row">
             <el-select
               v-model="modelForm.chatGPTAccountID"
               filterable
               style="flex: 1; min-width: 0"
-              placeholder="Select a signed-in account"
+              :placeholder="t('settings.chatgptSelectAccount')"
               @focus="loadChatGPTAccounts"
             >
               <el-option
                 v-for="account in chatGPTAccounts"
                 :key="account.id"
-                :label="`${account.name || account.email || 'ChatGPT'}${!account.hasCredentials ? ' — signed out' : account.canUsePlan ? '' : ' — plan access not granted'}`"
+                :label="`${account.name || account.email || 'ChatGPT'}${!account.hasCredentials ? ' — ' + t('settings.chatgptSignedOut') : account.canUsePlan ? '' : ' — ' + t('settings.chatgptPlanNotGranted')}`"
                 :value="account.id"
               />
             </el-select>
             <el-button :disabled="webServerMode || chatGPTDisconnecting" :loading="chatGPTSigningIn" @click="signInWithChatGPT()">
-              Sign in
+              {{ t('settings.chatgptSignIn') }}
             </el-button>
             <el-button
               v-if="modelForm.chatGPTAccountID && selectedChatGPTAccount?.hasCredentials"
@@ -1719,14 +1719,14 @@
               :loading="chatGPTDisconnecting"
               @click="disconnectChatGPTAccount(modelForm.chatGPTAccountID)"
             >
-              Sign out
+              {{ t('settings.chatgptSignOut') }}
             </el-button>
           </div>
           <div v-if="selectedChatGPTAccount && !selectedChatGPTAccount.canUsePlan" class="setting-desc">
-            <span v-if="selectedChatGPTAccount.hasCredentials">This account is signed in, but ChatGPT plan access was not granted.</span>
-            <span v-else>This account is signed out; its local registration is retained for a future sign-in.</span>
+            <span v-if="selectedChatGPTAccount.hasCredentials">{{ t('settings.chatgptPlanNotGrantedDesc') }}</span>
+            <span v-else>{{ t('settings.chatgptSignedOutDesc') }}</span>
             <el-button link type="primary" :disabled="chatGPTDisconnecting" :loading="chatGPTSigningIn" @click="signInWithChatGPT(selectedChatGPTAccount.id)">
-              {{ selectedChatGPTAccount.hasCredentials ? 'Request plan access again' : 'Sign in again' }}
+              {{ selectedChatGPTAccount.hasCredentials ? t('settings.chatgptRequestPlanAgain') : t('settings.chatgptSignInAgain') }}
             </el-button>
           </div>
         </el-form-item>
@@ -3201,9 +3201,9 @@ async function signInWithChatGPT(existingAccountID = '') {
     await loadChatGPTAccounts()
     modelForm.chatGPTAccountID = account.id
     if (account.canUsePlan) {
-      msg.success('ChatGPT account connected')
+      msg.success(t('settings.chatgptConnected'))
     } else {
-      msg.warning('Signed in, but plan-use permission was not granted. Choose “Request plan access again” to retry.')
+      msg.warning(t('settings.chatgptPlanNotGrantedHint'))
     }
   } catch (error: any) {
     msg.error(backendErrorText(error))
@@ -3214,7 +3214,7 @@ async function signInWithChatGPT(existingAccountID = '') {
 
 async function disconnectChatGPTAccount(accountID: string) {
   try {
-    await ElMessageBox.confirm('Sign out of this ChatGPT account in uniTerm? The local registration will remain for a future sign-in.', 'Sign out')
+    await ElMessageBox.confirm(t('settings.chatgptSignOutConfirm'), t('settings.chatgptSignOut'))
     chatGPTDisconnecting.value = true
     let disconnectError: unknown
     try {
@@ -3224,7 +3224,7 @@ async function disconnectChatGPTAccount(accountID: string) {
     }
     const refreshed = await loadChatGPTAccounts()
     if (!refreshed) {
-      msg.error(disconnectError ? backendErrorText(disconnectError) : 'Could not refresh ChatGPT accounts')
+      msg.error(disconnectError ? backendErrorText(disconnectError) : t('settings.chatgptRefreshFailed'))
       return
     }
     const stillSignedIn = chatGPTAccounts.value.find(account => account.id === accountID)?.hasCredentials ?? false
@@ -3233,9 +3233,9 @@ async function disconnectChatGPTAccount(accountID: string) {
       if (!stillSignedIn && text.includes('signed out locally')) msg.warning(text)
       else msg.error(text)
     } else if (!stillSignedIn) {
-      msg.success('Signed out of ChatGPT. The local registration is retained for future sign-in.')
+      msg.success(t('settings.chatgptSignedOutOk'))
     } else {
-      msg.error('ChatGPT account is still signed in')
+      msg.error(t('settings.chatgptStillSignedIn'))
     }
   } catch (error: any) {
     if (error !== 'cancel' && error !== 'close') msg.error(backendErrorText(error))
@@ -3535,7 +3535,7 @@ async function fetchModelList() {
     return
   }
   if (modelForm.protocol === 'chatgpt' && !selectedChatGPTAccount.value?.canUsePlan) {
-    msg.warning('This account has not granted ChatGPT plan access yet.')
+    msg.warning(t('settings.chatgptPlanNotGrantedYet'))
     return
   }
   modelFetching.value = true
@@ -3561,7 +3561,7 @@ async function testConnection() {
     return
   }
   if (modelForm.protocol === 'chatgpt' && !selectedChatGPTAccount.value?.canUsePlan) {
-    msg.warning('This account has not granted ChatGPT plan access yet.')
+    msg.warning(t('settings.chatgptPlanNotGrantedYet'))
     return
   }
   testingConnection.value = true
