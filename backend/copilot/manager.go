@@ -36,6 +36,17 @@ func NewManager(openURL func(string) error) *Manager {
 	return &Manager{openURL: openURL, pendingLogin: make(map[string]*pendingLogin)}
 }
 
+func copilotClientOptions(home string) *sdk.ClientOptions {
+	return &sdk.ClientOptions{
+		// ModeEmpty intentionally disables the runtime's OS keychain adapter.
+		// Keep the keychain-capable mode and constrain each uniTerm session with
+		// an explicit AvailableTools allowlist instead.
+		Mode:       sdk.ModeCodingAgent,
+		Runtime:    sdk.ForDefault(&sdk.OwnedRuntimeOptions{BaseDirectory: home}),
+		ClientInfo: &sdk.ClientInfo{ApplicationName: "uniTerm"},
+	}
+}
+
 func (m *Manager) start(ctx context.Context) error {
 	m.startOnce.Do(func() {
 		home, err := copilotHome()
@@ -43,11 +54,7 @@ func (m *Manager) start(ctx context.Context) error {
 			m.startErr = err
 			return
 		}
-		client := sdk.NewClient(&sdk.ClientOptions{
-			Mode:       sdk.ModeEmpty,
-			Runtime:    sdk.ForDefault(&sdk.OwnedRuntimeOptions{BaseDirectory: home}),
-			ClientInfo: &sdk.ClientInfo{ApplicationName: "uniTerm"},
-		})
+		client := sdk.NewClient(copilotClientOptions(home))
 		if err := client.Start(ctx); err != nil {
 			_ = client.Stop()
 			m.startErr = fmt.Errorf("start Copilot runtime: %w", err)
@@ -81,8 +88,8 @@ func (m *Manager) session(ctx context.Context) (*sdk.Session, error) {
 	session, err := m.client.CreateSession(ctx, &sdk.CreateSessionOptions{
 		ClientName: "uniTerm",
 		Tools: sdk.SessionToolOptions{
-			// ModeEmpty requires every session to explicitly opt into tools.
-			// This auth session has no model or tool execution surface.
+			// Keep this auth session limited to account RPCs; no model or host
+			// tool execution surface is available in this session.
 			AvailableTools: []string{},
 		},
 	})
