@@ -17,6 +17,26 @@ type LoginChallenge struct {
 	Interval        int64  `json:"interval"`
 }
 
+// CompletedResultFromStep extracts the result from the SDK's terminal login step.
+// The SDK's generated decoder returns pointers for AuthLoginStep union variants.
+func CompletedResultFromStep(step rpc.AuthLoginStep) (rpc.AuthLoginResultDto, error) {
+	switch value := step.(type) {
+	case rpc.AuthLoginStepCompleted:
+		return value.Result, nil
+	case *rpc.AuthLoginStepCompleted:
+		if value == nil {
+			return rpc.AuthLoginResultDto{}, errors.New("Copilot returned an empty completed sign-in step")
+		}
+		return value.Result, nil
+	default:
+		kind := "unknown"
+		if step != nil {
+			kind = string(step.Kind())
+		}
+		return rpc.AuthLoginResultDto{}, fmt.Errorf("unexpected Copilot sign-in step %q", kind)
+	}
+}
+
 // ChallengeFromStep extracts the GitHub device-code challenge without exposing
 // any SDK credential records. Other experimental login steps fail closed.
 func ChallengeFromStep(step rpc.AuthLoginStep) (LoginChallenge, error) {

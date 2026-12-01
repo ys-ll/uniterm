@@ -27,3 +27,20 @@ func TestChallengeFromStepRejectsUnsupportedLoginStep(t *testing.T) {
 		t.Fatal("ChallengeFromStep() error = nil, want unsupported-step error")
 	}
 }
+
+func TestCompletedResultFromStepAcceptsSDKPointerAndValueForms(t *testing.T) {
+	for name, step := range map[string]rpc.AuthLoginStep{
+		"pointer": &rpc.AuthLoginStepCompleted{Result: rpc.AuthLoginResultDto{Status: rpc.AuthLoginResultStatusCompleted}},
+		"value":   rpc.AuthLoginStepCompleted{Result: rpc.AuthLoginResultDto{Status: rpc.AuthLoginResultStatusCompleted}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, err := CompletedResultFromStep(step)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Status != rpc.AuthLoginResultStatusCompleted {
+				t.Fatalf("result status = %q, want completed", result.Status)
+			}
+		})
+	}
+}

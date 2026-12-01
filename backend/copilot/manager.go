@@ -166,12 +166,12 @@ func (m *Manager) CompleteSignIn(ctx context.Context, flowID string) ([]AccountS
 	if err != nil {
 		return nil, fmt.Errorf("complete GitHub Copilot sign-in: %w", err)
 	}
-	completed, ok := step.(rpc.AuthLoginStepCompleted)
-	if !ok {
-		return nil, fmt.Errorf("unexpected Copilot sign-in step %q", step.Kind())
+	result, err := CompletedResultFromStep(step)
+	if err != nil {
+		return nil, err
 	}
-	if completed.Result.Status != rpc.AuthLoginResultStatusCompleted {
-		return nil, fmt.Errorf("GitHub Copilot sign-in needs unsupported confirmation %q", completed.Result.Status)
+	if result.Status != rpc.AuthLoginResultStatusCompleted {
+		return nil, fmt.Errorf("GitHub Copilot sign-in needs unsupported confirmation %q", result.Status)
 	}
 	return m.Accounts(ctx)
 }
