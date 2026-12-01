@@ -14,6 +14,7 @@
         <el-input
           ref="userInputRef"
           v-model="inputUser"
+          :disabled="busy"
           :placeholder="t('conn.user')"
           @keyup.enter="onConnect"
         />
@@ -23,6 +24,7 @@
         <el-input
           ref="passwordInputRef"
           v-model="inputPassword"
+          :disabled="busy"
           type="password"
           show-password
           :placeholder="t('conn.password')"
@@ -32,14 +34,14 @@
     </div>
     <template #footer>
       <el-button @click="onCancel">{{ t('common.cancel') }}</el-button>
-      <el-button @click="onSaveAndConnect">{{ t('conn.saveConnect') }}</el-button>
-      <el-button type="primary" @click="onConnect">{{ t('credential.connect') }}</el-button>
+      <el-button v-if="allowSave !== false" :disabled="!canConnect" :loading="busy" @click="onSaveAndConnect">{{ t('conn.saveConnect') }}</el-button>
+      <el-button type="primary" :disabled="!canConnect || busy" @click="onConnect">{{ t('credential.connect') }}</el-button>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from '../i18n'
 import type { InputInstance } from 'element-plus'
 
@@ -56,6 +58,9 @@ const props = defineProps<{
   fields: ('user' | 'password')[]
   initialUser?: string
   initialPassword?: string
+  allowSave?: boolean
+  requiredFields?: ('user' | 'password')[]
+  busy?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -69,6 +74,10 @@ const inputUser = ref('')
 const inputPassword = ref('')
 const userInputRef = ref<InputInstance | null>(null)
 const passwordInputRef = ref<InputInstance | null>(null)
+const canConnect = computed(() =>
+  (!props.requiredFields?.includes('user') || !!inputUser.value.trim()) &&
+  (!props.requiredFields?.includes('password') || !!inputPassword.value)
+)
 
 watch(() => props.visible, (v) => {
   if (v) {
@@ -95,6 +104,7 @@ function onCancel() {
 }
 
 function onSaveAndConnect() {
+  if (!canConnect.value || props.busy) return
   emit('resolve', {
     action: 'save_and_connect',
     user: inputUser.value,
@@ -103,6 +113,7 @@ function onSaveAndConnect() {
 }
 
 function onConnect() {
+  if (!canConnect.value || props.busy) return
   emit('resolve', {
     action: 'connect',
     user: inputUser.value,
