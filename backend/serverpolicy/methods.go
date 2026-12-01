@@ -8,9 +8,10 @@ package serverpolicy
 // generated frontend bindings file, and an unclassified method must fail the
 // AST completeness test instead of silently defaulting to "remote".
 //
-// Source inventory: 396 unique exported *App methods: the 388 at base
-// 60dbd999 plus eight added upstream on main (CronNextRuns, EncodeString,
-// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, YamlToJson).
+// Source inventory: 397 unique exported *App methods: the 388 at base
+// 60dbd999 plus nine added upstream on main (CronNextRuns, EncodeString,
+// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, TranslateText,
+// YamlToJson).
 //
 // Regenerate/verify with TestMethodsCoverEveryAppMethod in ast_test.go.
 
@@ -283,12 +284,12 @@ var Methods = map[string]Group{
 	// disabled unconditionally in server mode, so these dial nothing new.
 	// They used to sit in GroupMCPServer and broke the AI terminal tools out
 	// of the box in server builds (#1690).
-	"CaptureScreen":          GroupRemote,
-	"InterruptForeground":    GroupRemote,
-	"PollForeground":         GroupRemote,
-	"SendKey":                GroupRemote,
-	"StartForeground":        GroupRemote,
-	"StartForegroundCapture": GroupRemote,
+	"CaptureScreen":                  GroupRemote,
+	"InterruptForeground":            GroupRemote,
+	"PollForeground":                 GroupRemote,
+	"SendKey":                        GroupRemote,
+	"StartForeground":                GroupRemote,
+	"StartForegroundCapture":         GroupRemote,
 	"AcceptHostKeyChange":            GroupRemote,
 	"AcceptHostKeyOnce":              GroupRemote,
 	"AddColumn":                      GroupRemote,
@@ -296,6 +297,9 @@ var Methods = map[string]Group{
 	"CancelAICompaction":             GroupRemote,
 	"CancelChatStream":               GroupRemote,
 	"ChatCompletion":                 GroupRemote,
+	"GetChatGPTAccounts":             GroupRemote,
+	"SignInWithChatGPT":              GroupRemote,
+	"DisconnectChatGPTAccount":       GroupRemote,
 	"ClipboardAbortFileTransfer":     GroupRemote,
 	"ClipboardBeginFileTransfer":     GroupRemote,
 	"ClipboardFinishFileTransfer":    GroupRemote,
@@ -501,6 +505,7 @@ var Methods = map[string]Group{
 	"SyncVerifyPassword":             GroupRemote,
 	"TestConnection":                 GroupRemote,
 	"TestTunnel":                     GroupRemote,
+	"TranslateText":                  GroupRemote,
 	"TruncateTable":                  GroupRemote,
 	"UnregisterSession":              GroupRemote,
 	// internal

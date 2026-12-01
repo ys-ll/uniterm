@@ -23,8 +23,9 @@ import (
 	"github.com/ys-ll/uniterm/backend/netscan"
 	"github.com/ys-ll/uniterm/backend/packetcap"
 	"github.com/ys-ll/uniterm/backend/platform"
-	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/serverpolicy"
+	"github.com/ys-ll/uniterm/backend/session"
+	"github.com/ys-ll/uniterm/backend/siwc"
 	"github.com/ys-ll/uniterm/backend/store"
 	"github.com/ys-ll/uniterm/backend/sync"
 	"github.com/ys-ll/uniterm/backend/update"
@@ -64,11 +65,11 @@ type App struct {
 	// already-quitting closes pass through to the default close handler.
 	quitting atomic.Bool
 	// Launch / deep-link state (issue #1571).
-	startHidden     bool
-	forceStartMCP   bool
-	deepLinkMu      stdsync.Mutex
-	deepLinkReady   bool
-	pendingDeepLink *DeepLinkAction
+	startHidden          bool
+	forceStartMCP        bool
+	deepLinkMu           stdsync.Mutex
+	deepLinkReady        bool
+	pendingDeepLink      *DeepLinkAction
 	connectionStore      *store.ConnectionStore
 	aiSessionStore       *store.AISessionStore
 	settingsStore        *store.SettingsStore
@@ -139,6 +140,12 @@ type App struct {
 	httpClient     *http.Client
 	httpClientOnce stdsync.Once
 
+	// ChatGPT plan credentials stay in the OS keychain and are only read by
+	// backend inference/model-list calls; no token is exposed to the renderer.
+	chatGPTOnce       stdsync.Once
+	chatGPTManager    *siwc.Manager
+	chatGPTManagerErr error
+
 	// MCP server (external AI agents): listener + token auth + approval
 	// bridge. Lazily created once stores are ready (ensureMCPServer).
 	mcpServer *mcp.Server
@@ -192,10 +199,10 @@ type App struct {
 	// sessionLogAutoStart, when true, starts the log of the first
 	// session on every panel automatically (global default; the
 	// per-connection LogOnConnect still applies independently).
-	customLogDir          string
-	sessionLogFilename    string
-	sessionLogAutoStart   bool
-	sessionLogSettingsMu  stdsync.RWMutex
+	customLogDir         string
+	sessionLogFilename   string
+	sessionLogAutoStart  bool
+	sessionLogSettingsMu stdsync.RWMutex
 
 	// errCh accumulates non-fatal init failures during startup() so the
 	// frontend can surface them (see StartupError / "app:startup-error"
@@ -3478,6 +3485,7 @@ func (a *App) FirewallListRules(connID, user, password string) ([]firewall.PortR
 	}
 	return a.firewallManager.ListRules(r)
 }
+
 // autotestUpdate drives the full update pipeline (check → download → verify →
 // apply → restart) unattended. It is inert unless UNITERM_UPDATE_AUTOTEST=1;
 // combine with UNITERM_UPDATE_API_BASE pointing at a local release server to
@@ -3535,6 +3543,7 @@ func (a *App) autotestUpdate() {
 	relaunchPending.Store(true)
 	a.app.Quit()
 }
+
 // TestConnection returns a short human-readable description on success, or a
 // readable error (never echoing the password) on failure.
 func (a *App) TestConnection(config session.ConnectionConfig) (string, error) {
