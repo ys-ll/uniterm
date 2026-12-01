@@ -68,6 +68,9 @@ interface LocalState {
   commandSendWrap: boolean
   // Command-send: append a trailing Enter on send. Local-only UI preference.
   commandSendAppendEnter: boolean
+  // Root directory of each built-in local server (http/tftp/ssh/ftp/s3),
+  // restored when the Local Services dialog opens. Local-only, never synced.
+  localServiceDirs: Record<string, string>
 }
 
 const DEFAULT: LocalState = {
@@ -105,6 +108,7 @@ const DEFAULT: LocalState = {
   commandSendDraft: '',
   commandSendWrap: true,
   commandSendAppendEnter: true,
+  localServiceDirs: {},
 } as LocalState
 
 export const useLocalStateStore = defineStore('localState', () => {
