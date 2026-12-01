@@ -153,6 +153,9 @@ type AIModelConfig struct {
 	// ChatGPTAccountID is an opaque local account reference; OAuth credentials
 	// remain in the OS keychain rather than in persisted frontend settings.
 	ChatGPTAccountID string `json:"chatGPTAccountID,omitempty"`
+	// CopilotAccountID is an opaque runtime-owned account reference; Copilot
+	// credentials remain in the Copilot profile and are never stored here.
+	CopilotAccountID string `json:"copilotAccountID,omitempty"`
 	// UserAgent overrides the HTTP User-Agent for this model's API calls.
 	// Empty means the frontend/protocol default.
 	UserAgent string `json:"userAgent,omitempty"`

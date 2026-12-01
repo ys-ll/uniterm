@@ -156,6 +156,9 @@ func (a *App) ChatCompletion(apiKey, baseURL, model string, requestJSON string, 
 	if err := validateRequestAttachments(reqBody); err != nil {
 		return "", err
 	}
+	if protocol == "copilot" {
+		return a.chatCompletionCopilot(apiKey, model, reqBody)
+	}
 
 	client, err := a.llmClientFor(proxyID)
 	if err != nil {
@@ -1595,12 +1598,15 @@ func (a *App) SummarizeAIContext(apiKey, baseURL, model, protocol, userAgent, pr
 	if err := json.Unmarshal([]byte(requestJSON), &neutral); err != nil {
 		return "", fmt.Errorf("AI_COMPACTION_INVALID_INPUT")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), aiCompactionTimeout)
+	ctx, cancel := copilotCallContext(a.ctx, aiCompactionTimeout)
 	defer cancel()
 	if _, loaded := a.compactionCancels.LoadOrStore(requestID, cancel); loaded {
 		return "", fmt.Errorf("AI_COMPACTION_DUPLICATE_REQUEST")
 	}
 	defer a.compactionCancels.Delete(requestID)
+	if protocol == "copilot" {
+		return a.summarizeCopilot(ctx, apiKey, model, neutral)
+	}
 	shared, err := a.llmClientFor(proxyID)
 	if err != nil {
 		return "", err
@@ -2048,6 +2054,23 @@ type ModelInfo struct {
 // /v1/models with the x-api-key + anthropic-version headers, mirroring
 // chatCompletionAnthropic's URL and auth handling.
 func (a *App) FetchModels(apiKey, baseURL, protocol string, proxyID string) ([]ModelInfo, error) {
+	if protocol == "copilot" {
+		manager, err := a.copilotAuthManager()
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := copilotCallContext(a.ctx, 30*time.Second)
+		defer cancel()
+		models, err := manager.ListModels(ctx, apiKey)
+		if err != nil {
+			return nil, err
+		}
+		result := make([]ModelInfo, 0, len(models))
+		for _, model := range models {
+			result = append(result, ModelInfo{ID: model.ID, DisplayName: model.Name})
+		}
+		return result, nil
+	}
 	// For the ChatGPT plan provider, apiKey is an opaque local account ID, not
 	// a bearer token. Resolve it in the backend keychain and expose only models.
 	if protocol == "chatgpt" {
