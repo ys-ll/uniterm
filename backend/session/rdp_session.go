@@ -6,11 +6,11 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 
-	utls "github.com/refraction-networking/utls"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"github.com/gorilla/websocket"
+	utls "github.com/refraction-networking/utls"
 	"github.com/ys-ll/uniterm/backend/log"
 	"io"
 	"net"
@@ -77,6 +77,7 @@ func (s *RDPSession) Connect(config ConnectionConfig) error {
 	}
 
 	proxy := NewRDPProxy(target, config.Proxy, hex.EncodeToString(token), RDPOptions{
+		SessionID:     s.id,
 		EnableCredSSP: config.SecurityOffersCredSSP(),
 		AdminSession:  config.RdpAdminSession,
 		Destination:   destination,
@@ -170,6 +171,7 @@ type RDPProxy struct {
 }
 
 type RDPOptions struct {
+	SessionID     string // diagnostic correlation with frontend logs; never the proxy token
 	EnableCredSSP bool
 	AdminSession  bool
 	// Destination is the RDP target the WASM client puts in RDCleanPath.
@@ -400,6 +402,24 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 
 	var relayWG sync.WaitGroup
 	relayWG.Add(2)
+	relayStarted := time.Now()
+	var toServerBytes, toClientBytes int64
+	var toServerMessages, toClientMessages int64
+	var firstClose sync.Once
+	logClose := func(operation string, err error) {
+		firstClose.Do(func() {
+			log.Writef("[RDPProxy] relay first close: session=%s operation=%s stopping=%t elapsed=%s error=%v",
+				p.options.SessionID, operation, p.ctx.Err() != nil, time.Since(relayStarted).Round(time.Millisecond), err)
+		})
+	}
+	log.Writef("[RDPProxy] relay started: session=%s selectedProtocol=0x%x", p.options.SessionID, selected)
+	trace := func(direction string) *credSSPTrace {
+		return &credSSPTrace{log: func(summary string) {
+			log.Writef("[RDPProxy] CredSSP %s: session=%s elapsed=%s %s", direction, p.options.SessionID,
+				time.Since(relayStarted).Round(time.Millisecond), summary)
+		}}
+	}
+	clientTrace, serverTrace := trace("client -> server"), trace("server -> client")
 
 	handshake := &rdpClientHandshake{adminSession: p.options.AdminSession}
 
@@ -410,17 +430,21 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		for {
 			select {
 			case <-p.stopCh:
+				logClose("local stop (client relay)", nil)
 				return
 			default:
 			}
 			msgType, data, err := ws.ReadMessage()
 			if err != nil {
+				logClose("WebSocket read", err)
 				log.Writef("[RDPProxy] WebSocket read error: %v", err)
 				return
 			}
 			if msgType == websocket.BinaryMessage {
+				clientTrace.feed(data)
 				data, err = handshake.rewrite(data)
 				if err != nil {
+					logClose("client handshake", err)
 					reportError(fmt.Errorf("RDP client handshake failed: %w", err))
 					log.Writef("[RDPProxy] Client handshake failed: %v", err)
 					return
@@ -428,7 +452,11 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 				if len(data) == 0 {
 					continue
 				}
-				if _, err := upstreamConn.Write(data); err != nil {
+				n, err := upstreamConn.Write(data)
+				toServerBytes += int64(n)
+				toServerMessages++
+				if err != nil {
+					logClose("TCP write", err)
 					reportError(fmt.Errorf("RDP server write failed: %w", err))
 					log.Writef("[RDPProxy] TCP write error: %v", err)
 					return
@@ -456,20 +484,23 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		for {
 			select {
 			case <-p.stopCh:
+				logClose("local stop (server relay)", nil)
 				return
 			default:
 			}
 			n, err := upstreamConn.Read(buf)
 			if n > 0 {
-				if stage := tsRequestStage(buf[:n]); stage != "" {
-					log.Writef("[RDPProxy] CredSSP server -> client: %s (%dB)", stage, n)
-				}
+				toClientBytes += int64(n)
+				toClientMessages++
+				serverTrace.feed(buf[:n])
 				if writeErr := ws.WriteMessage(websocket.BinaryMessage, buf[:n]); writeErr != nil {
+					logClose("WebSocket write", writeErr)
 					log.Writef("[RDPProxy] WebSocket write error: %v", writeErr)
 					return
 				}
 			}
 			if err != nil {
+				logClose("TCP read", err)
 				if err != io.EOF {
 					reportError(fmt.Errorf("RDP server connection failed: %w", err))
 				}
@@ -479,6 +510,11 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		}
 	}()
 	relayWG.Wait()
+	// Each counter has one writer; read only after both relays have stopped.
+	// Counts include protocol traffic, not just graphics. No payload is logged.
+	log.Writef("[RDPProxy] relay ended: session=%s elapsed=%s stopping=%t clientToServer=%dB/%dMessages serverToClient=%dB/%dReads",
+		p.options.SessionID, time.Since(relayStarted).Round(time.Millisecond), p.ctx.Err() != nil,
+		toServerBytes, toServerMessages, toClientBytes, toClientMessages)
 }
 
 func (p *RDPProxy) upstreamClosedCallback() func() {
@@ -836,7 +872,6 @@ func mstscClientHelloSpec(host string, maxVersion uint16) *utls.ClientHelloSpec 
 		},
 	}
 }
-
 
 // --- X.224 helpers -----------------------------------------------------------
 
@@ -1430,9 +1465,6 @@ func (h *rdpClientHandshake) rewrite(data []byte) ([]byte, error) {
 			return output, nil
 		}
 		record := h.pending[:header+length]
-		if stage := tsRequestStage(record); stage != "" {
-			log.Writef("[RDPProxy] CredSSP client -> server: %s (%dB)", stage, header+length)
-		}
 		output = append(output, record...)
 		h.pending = h.pending[header+length:]
 	}
