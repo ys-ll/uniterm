@@ -37,6 +37,13 @@ func CompletedResultFromStep(step rpc.AuthLoginStep) (rpc.AuthLoginResultDto, er
 	}
 }
 
+func LoginResultError(status rpc.AuthLoginResultStatus) error {
+	if status == rpc.AuthLoginResultStatusNeedsPlaintextConsent {
+		return errors.New("GitHub Copilot could not use secure credential storage; uniTerm will not store your token in plaintext. Check that Windows Credential Manager is available, then try again.")
+	}
+	return fmt.Errorf("GitHub Copilot sign-in needs unsupported confirmation %q", status)
+}
+
 // ChallengeFromStep extracts the GitHub device-code challenge without exposing
 // any SDK credential records. Other experimental login steps fail closed.
 func ChallengeFromStep(step rpc.AuthLoginStep) (LoginChallenge, error) {

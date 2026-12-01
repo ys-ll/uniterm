@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/microsoft/copilot-sdk/go/v2/rpc"
@@ -25,6 +26,16 @@ func TestChallengeFromStepRejectsUnsupportedLoginStep(t *testing.T) {
 	_, err := ChallengeFromStep(rpc.AuthLoginStepAwaiting{})
 	if err == nil {
 		t.Fatal("ChallengeFromStep() error = nil, want unsupported-step error")
+	}
+}
+
+func TestLoginResultErrorExplainsPlaintextConsentIsDenied(t *testing.T) {
+	err := LoginResultError(rpc.AuthLoginResultStatusNeedsPlaintextConsent)
+	if err == nil {
+		t.Fatal("LoginResultError() error = nil, want secure-storage explanation")
+	}
+	if got := err.Error(); !strings.Contains(got, "secure credential storage") || !strings.Contains(got, "will not store your token in plaintext") {
+		t.Fatalf("LoginResultError() = %q, want secure-storage and plaintext-denial explanation", got)
 	}
 }
 

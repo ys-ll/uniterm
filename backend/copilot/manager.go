@@ -178,7 +178,7 @@ func (m *Manager) CompleteSignIn(ctx context.Context, flowID string) ([]AccountS
 		return nil, err
 	}
 	if result.Status != rpc.AuthLoginResultStatusCompleted {
-		return nil, fmt.Errorf("GitHub Copilot sign-in needs unsupported confirmation %q", result.Status)
+		return nil, LoginResultError(result.Status)
 	}
 	return m.Accounts(ctx)
 }
