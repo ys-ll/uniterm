@@ -208,7 +208,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { FolderOpen, Play, Pause } from '@lucide/vue'
 import {
@@ -218,6 +218,7 @@ import {
 } from '../../../bindings/github.com/ys-ll/uniterm/app'
 import { useI18n } from '../../i18n'
 import { msg } from '../../services/message'
+import { useLocalStateStore } from '../../stores/localStateStore'
 
 defineOptions({ name: 'LocalServices' })
 
@@ -391,13 +392,34 @@ function handleState(ev: any) {
   }
 }
 
+// Root directories survive restarts (issue #1703): restore them from the
+// local state when the dialog opens, and save whenever one changes.
+const dirServices = ['http', 'tftp', 'ssh', 'ftp', 's3'] as const
+const localState = useLocalStateStore()
+let dirsRestored = false
+
+for (const key of dirServices) {
+  watch(() => config[key].rootDir, () => {
+    if (!dirsRestored) return
+    const dirs: Record<string, string> = {}
+    for (const k of dirServices) dirs[k] = config[k].rootDir
+    void localState.update({ localServiceDirs: dirs })
+  })
+}
+
 let unsubs: (() => void)[] = []
 
-onMounted(() => {
+onMounted(async () => {
   unsubs = [
     Events.On('localsrv:log', handleLog),
     Events.On('localsrv:state', handleState)
   ]
+  await localState.init()
+  const saved = localState.state.localServiceDirs || {}
+  for (const key of dirServices) {
+    if (saved[key] && !config[key].rootDir) config[key].rootDir = saved[key]
+  }
+  dirsRestored = true
 })
 
 onUnmounted(() => {

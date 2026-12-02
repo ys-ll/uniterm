@@ -189,3 +189,29 @@ func TestSaveGeometryIgnoresTinySize(t *testing.T) {
 			again.WindowX, again.WindowY, again.WindowWidth, again.WindowHeight)
 	}
 }
+
+func TestLocalStateLocalServiceDirs(t *testing.T) {
+	s := NewLocalStateStore(t.TempDir())
+
+	loaded, err := s.Load()
+	if err != nil {
+		t.Fatalf("initial load: %v", err)
+	}
+	if len(loaded.LocalServiceDirs) != 0 {
+		t.Fatalf("default LocalServiceDirs should be empty, got %v", loaded.LocalServiceDirs)
+	}
+
+	loaded.LocalServiceDirs = map[string]string{"tftp": "/srv/tftp", "http": "/srv/www"}
+	if err := s.Save(loaded); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	// A fresh store on the same dir stands in for an app restart.
+	again, err := NewLocalStateStore(s.configDir).Load()
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if again.LocalServiceDirs["tftp"] != "/srv/tftp" || again.LocalServiceDirs["http"] != "/srv/www" {
+		t.Fatalf("LocalServiceDirs not persisted: got %v", again.LocalServiceDirs)
+	}
+}

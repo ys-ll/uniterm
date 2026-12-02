@@ -70,7 +70,7 @@ func NewRDPKeyboardCapture(emit func(RDPKeyEvent), dispatch ...func(func())) (*R
 	}{
 		{"/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", map[string]any{
 			"CGEventTapCreate": &b.tapCreate, "CGEventTapEnable": &b.tapEnable,
-			"CGEventGetIntegerValue": &b.getInteger, "CGEventGetFlags": &b.getFlags,
+			"CGEventGetIntegerValueField": &b.getInteger, "CGEventGetFlags": &b.getFlags,
 			"CGEventSourceKeyState": &b.keyState,
 		}},
 		{"/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", map[string]any{
