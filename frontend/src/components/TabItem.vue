@@ -4,6 +4,8 @@
     :class="{ active: isActive, 'ai-locked': isAILocked }"
     :data-tab-id="tab.id"
     @click="$emit('activate', tab.id)"
+    @mousedown.middle.prevent
+    @auxclick.middle.prevent="$emit('close', tab.id)"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
     draggable="true"
