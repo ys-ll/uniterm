@@ -22,9 +22,9 @@ Feature suggestions are also welcome via [GitHub Issues](https://github.com/ys-l
 
 ### Prerequisites
 
-- [Go](https://go.dev/dl/) 1.23+
+- [Go](https://go.dev/dl/) 1.26+
 - [Node.js](https://nodejs.org/) 20+
-- [Wails CLI](https://wails.io/docs/gettingstarted/installation) v2
+- [wails3 CLI](https://wails.io/docs/) v3.1.0 (install with `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`)
 - **macOS**: Xcode Command Line Tools
 - **Linux**: `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`
 - **Windows**: WebView2 runtime (included in Windows 10+)
@@ -35,13 +35,13 @@ Feature suggestions are also welcome via [GitHub Issues](https://github.com/ys-l
 git clone https://github.com/ys-ll/uniterm.git
 cd uniTerm
 cd frontend && npm install && cd ..
-wails dev                   # Development mode
-wails build                 # Production build
+wails3 dev                  # Development mode
+wails3 build                # Production build
 ```
 
-> **Note:** After modifying frontend code, clear the cache and rebuild manually before running `wails dev`, otherwise changes may not take effect:
+> **Note:** After modifying frontend code, clear the cache and rebuild manually before running `wails3 dev`, otherwise changes may not take effect:
 > ```bash
-> cd frontend && rm -rf dist node_modules/.vite && npm run build && cd .. && wails dev
+> cd frontend && rm -rf dist node_modules/.vite && npm run build && cd .. && wails3 dev
 > ```
 
 ## Development Workflow
@@ -49,7 +49,7 @@ wails build                 # Production build
 1. **Fork** the repository
 2. Create a new branch from `main`: `git checkout -b feature/your-feature` or `fix/your-bugfix`
 3. Make your changes
-4. Test locally with `wails dev`
+4. Test locally with `wails3 dev`
 5. Commit your changes (see [Commit Guidelines](#commit-guidelines) below)
 6. Push and open a pull request to the `main` branch
 
@@ -89,7 +89,7 @@ uniTerm/
 
 | Layer | Technology |
 |-------|-----------|
-| Desktop Framework | Wails v2 |
+| Desktop Framework | Wails v3 |
 | Backend | Go |
 | Frontend | Vue 3 + Pinia + Element Plus |
 | Terminal | xterm.js |
@@ -127,9 +127,9 @@ Thanks again for contributing! ❤️
 
 ### 环境要求
 
-- [Go](https://go.dev/dl/) 1.23+
+- [Go](https://go.dev/dl/) 1.26+
 - [Node.js](https://nodejs.org/) 20+
-- [Wails CLI](https://wails.io/docs/gettingstarted/installation) v2
+- [wails3 CLI](https://wails.io/docs/) v3.1.0（安装：`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`）
 - **macOS**：Xcode Command Line Tools
 - **Linux**：`libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`
 - **Windows**：WebView2 运行时（Windows 10+ 已内置）
@@ -140,13 +140,13 @@ Thanks again for contributing! ❤️
 git clone https://github.com/ys-ll/uniterm.git
 cd uniTerm
 cd frontend && npm install && cd ..
-wails dev                   # 开发模式
-wails build                 # 生产构建
+wails3 dev                  # 开发模式
+wails3 build                # 生产构建
 ```
 
-> **注意：** 修改前端代码后，必须先清理缓存并手动构建再启动 `wails dev`，否则修改可能不生效：
+> **注意：** 修改前端代码后，必须先清理缓存并手动构建再启动 `wails3 dev`，否则修改可能不生效：
 > ```bash
-> cd frontend && rm -rf dist node_modules/.vite && npm run build && cd .. && wails dev
+> cd frontend && rm -rf dist node_modules/.vite && npm run build && cd .. && wails3 dev
 > ```
 
 ## 开发流程
@@ -154,7 +154,7 @@ wails build                 # 生产构建
 1. **Fork** 本仓库
 2. 从 `main` 分支创建新分支：`git checkout -b feature/your-feature` 或 `fix/your-bugfix`
 3. 进行修改
-4. 使用 `wails dev` 本地测试
+4. 使用 `wails3 dev` 本地测试
 5. 提交代码（见下方[提交规范](#提交规范)）
 6. 推送并创建 Pull Request 到 `main` 分支
 
@@ -194,7 +194,7 @@ uniTerm/
 
 | 层级 | 技术 |
 |------|------|
-| 桌面框架 | Wails v2 |
+| 桌面框架 | Wails v3 |
 | 后端 | Go |
 | 前端 | Vue 3 + Pinia + Element Plus |
 | 终端引擎 | xterm.js |
