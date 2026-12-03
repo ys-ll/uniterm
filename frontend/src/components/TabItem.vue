@@ -1,7 +1,8 @@
 <template>
   <div
     class="tab-item"
-    :class="{ active: isActive, 'ai-locked': isAILocked }"
+    :class="{ active: isActive, 'ai-locked': isAILocked, 'tab-colored': !!tabTintRgb }"
+    :style="tabTintRgb ? { '--tab-tint-rgb': tabTintRgb } : undefined"
     :data-tab-id="tab.id"
     @click="$emit('activate', tab.id)"
     @mouseenter="hovered = true"
@@ -178,6 +179,7 @@ import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
 import type { TerminalTab, SettingsTab, NetscanTab, SFTPTab, RDPTab, VNCTab, SPICETab, DBTab, MonitorTab, WorkspaceTab } from '../types/workspace'
 import { connectFileMenuKey, fileTransferProto, canOpenSshTerminal, asSshTerminalConfig } from '../utils/fileTransferUtils'
 import { connectionTypeIconOfKind } from '../utils/connectionTypes'
+import { tabColorRgb } from '../utils/tabColors'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -264,6 +266,22 @@ const tabCloseRight = computed(() => settingsStore.settings.tabCloseButton === '
 const editing = ref(false)
 const editName = ref('')
 const editInputRef = ref<HTMLInputElement>()
+
+// Optional per-connection tab tint. The colour is stored on the backing
+// panel's config snapshot (set when the connection was opened). For a
+// workspace tab with multiple panels, use the first panel that carries a
+// tint so the whole tab reads as one environment.
+const tabTintRgb = computed(() => {
+  const t = props.tab
+  const panelIds: string[] = t.type === 'workspace'
+    ? t.panelIds
+    : 'panelId' in t ? [t.panelId] : []
+  for (const pid of panelIds) {
+    const rgb = tabColorRgb(panelStore.getPanel(pid)?.config?.color)
+    if (rgb) return rgb
+  }
+  return null
+})
 
 const tabIcon = computed(() => {
   const t = props.tab
@@ -790,6 +808,20 @@ onMounted(async () => {
 .tab-item.active {
   background: var(--bg-active);
   color: var(--text-primary);
+}
+/* Per-connection tab tint. Low alpha over the theme background keeps text
+   legible in both light and dark themes; increasing alpha on hover/active
+   preserves the same state feedback as untinted tabs. Status indicators
+   (notification dot, progress bar, recording dot) are separate elements and
+   remain fully visible. */
+.tab-item.tab-colored {
+  background: rgba(var(--tab-tint-rgb), 0.16);
+}
+.tab-item.tab-colored:hover {
+  background: rgba(var(--tab-tint-rgb), 0.28);
+}
+.tab-item.tab-colored.active {
+  background: rgba(var(--tab-tint-rgb), 0.38);
 }
 /* AI-locked tabs are signalled by the tab icon alone: a solid warning-coloured
    icon with a soft glow. No surface tint — low-alpha warning colour over the

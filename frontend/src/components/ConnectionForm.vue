@@ -475,6 +475,28 @@
             <el-form-item :label="t('conn.remark')">
               <el-input v-model="form.remark" type="textarea" :rows="3" />
             </el-form-item>
+            <el-form-item :label="t('conn.tabColor')">
+              <div class="tab-color-row">
+                <el-button
+                  class="tab-color-none"
+                  :class="{ selected: !form.color }"
+                  :title="t('conn.colorNone')"
+                  @click="form.color = ''"
+                >{{ t('conn.colorNone') }}</el-button>
+                <button
+                  v-for="opt in TAB_COLOR_OPTIONS"
+                  :key="opt.key"
+                  type="button"
+                  class="tab-color-swatch"
+                  :class="{ selected: form.color === opt.key }"
+                  :style="{ background: `rgb(${opt.rgb})` }"
+                  :title="t(opt.i18nKey)"
+                  :aria-label="t(opt.i18nKey)"
+                  @click="form.color = opt.key"
+                ><Check v-if="form.color === opt.key" :size="14" /></button>
+              </div>
+              <div class="field-hint">{{ t('conn.tabColorHint') }}</div>
+            </el-form-item>
             <div v-if="showAdvancedToggle" class="advanced-toggle" @click="showAdvanced = !showAdvanced">
               <el-icon class="advanced-arrow" :class="{ expanded: showAdvanced }"><ChevronRight :size="'0.875rem'" /></el-icon>
               <span>{{ t('conn.advanced') }}</span>
@@ -892,7 +914,7 @@ import type { ConnectionConfig, PostLoginExpectStep, SSHAlgoConfig } from '../ty
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound } from '@lucide/vue'
+import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -908,6 +930,7 @@ import {
   readBrowserFileAsText,
 } from '../services/webSftpBridge'
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
+import { TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
@@ -1329,6 +1352,7 @@ const form = reactive<ConnectionConfig>({
   id: '',
   name: '',
   remark: '',
+  color: '',
   type: 'ssh',
   host: '',
   port: 22,
@@ -1807,6 +1831,7 @@ function resetForm() {
   form.id = ''
   form.name = ''
   form.remark = ''
+  form.color = ''
   form.type = 'ssh'
   form.host = ''
   form.port = 22
@@ -2591,6 +2616,41 @@ function onConnect() {
   width: 2rem;
   height: 2rem;
   padding: 0;
+}
+
+/* ── Tab colour swatches ── */
+.tab-color-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+.tab-color-none {
+  margin-right: 0.125rem;
+}
+.tab-color-none.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.tab-color-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.tab-color-swatch:hover {
+  transform: scale(1.1);
+}
+.tab-color-swatch.selected {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--bg-base);
 }
 
 /* ── Host + port row ── */
