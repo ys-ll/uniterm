@@ -2160,6 +2160,7 @@
   "mcp.codexHint": "~/.codex/config.toml에 추가:",
   "mcp.kimiHint": "아무 프로젝트 디렉터리에서 실행:",
   "mcp.geminiHint": "~/.gemini/settings.json의 mcpServers 필드에 추가:",
+  "common.close": "닫기",
   "common.copy": "복사",
   "common.copied": "복사됨",
   "common.done": "완료",

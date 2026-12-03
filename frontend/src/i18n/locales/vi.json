@@ -2156,6 +2156,7 @@
   "mcp.codexHint": "Nối vào ~/.codex/config.toml:",
   "mcp.kimiHint": "Chạy trong thư mục dự án bất kỳ:",
   "mcp.geminiHint": "Nối vào trường mcpServers của ~/.gemini/settings.json:",
+  "common.close": "Đóng",
   "common.copy": "Sao chép",
   "common.copied": "Đã sao chép",
   "common.done": "Xong",
