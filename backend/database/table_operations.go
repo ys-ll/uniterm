@@ -123,7 +123,7 @@ func likeLiteral(s, esc string) string {
 	return strings.ReplaceAll(s, "_", esc+"_")
 }
 
-func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts BrowseOptions) (string, []any, error) {
+func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts BrowseOptions, selectList string) (string, []any, error) {
 	if opts.Limit <= 0 || opts.Limit > 1000 || opts.Offset < 0 || len(opts.Filters) > 20 || len(opts.Sorts) > 10 {
 		return "", nil, errors.New("invalid browse options")
 	}
@@ -176,7 +176,11 @@ func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts Bro
 		}
 		order = append(order, p.Quote(s.Column)+direction)
 	}
-	query := "SELECT * FROM " + p.QualifyTable(tableName)
+	columns := "*"
+	if selectList != "" {
+		columns = selectList
+	}
+	query := "SELECT " + columns + " FROM " + p.QualifyTable(tableName)
 	if len(predicates) > 0 {
 		query += " WHERE " + strings.Join(predicates, " AND ")
 	}
@@ -269,7 +273,14 @@ func BrowseTable(p Provider, db *sql.DB, dbName, tableName string, opts BrowseOp
 			return nil, err
 		}
 	}
-	query, args, err := buildBrowseSQL(p, tableName, cols, opts)
+	// Aggregate-state columns (ClickHouse AggregateFunction) fail to decode in
+	// a plain SELECT *; providers implementing the optional rewriter swap in an
+	// explicit list that finalizes those columns. Lookup failure keeps SELECT *.
+	var selectList string
+	if rw, ok := p.(AggregateStateRewriter); ok {
+		selectList = rw.BrowseSelectList(db, dbName, tableName)
+	}
+	query, args, err := buildBrowseSQL(p, tableName, cols, opts, selectList)
 	if err != nil {
 		return nil, err
 	}

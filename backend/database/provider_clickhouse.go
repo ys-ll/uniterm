@@ -78,14 +78,70 @@ func (p *clickHouseProvider) PrepareExec(db execer, dbName string) error {
 }
 
 func (p *clickHouseProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	if offset > 0 {
-		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.QualifyTable(tableName), limit, offset)
+	return p.DefaultTableQueryWithList(dbName, tableName, "", limit, offset)
+}
+
+// DefaultTableQueryWithList is DefaultTableQuery with an explicit SELECT
+// list; an empty list keeps SELECT *.
+func (p *clickHouseProvider) DefaultTableQueryWithList(dbName, tableName, selectList string, limit, offset int) string {
+	columns := "*"
+	if selectList != "" {
+		columns = selectList
 	}
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d", p.QualifyTable(tableName), limit)
+	if offset > 0 {
+		return fmt.Sprintf("SELECT %s FROM %s LIMIT %d OFFSET %d", columns, p.QualifyTable(tableName), limit, offset)
+	}
+	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d", columns, p.QualifyTable(tableName), limit)
 }
 
 func (p *clickHouseProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.QualifyTable(tableName), limit, offset)
+	return p.PagedTableQueryWithList(dbName, tableName, "", limit, offset)
+}
+
+// PagedTableQueryWithList is PagedTableQuery with an explicit SELECT list;
+// an empty list keeps SELECT *.
+func (p *clickHouseProvider) PagedTableQueryWithList(dbName, tableName, selectList string, limit, offset int) string {
+	columns := "*"
+	if selectList != "" {
+		columns = selectList
+	}
+	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d OFFSET %d", columns, p.QualifyTable(tableName), limit, offset)
+}
+
+// BrowseSelectList returns an explicit SELECT list for browsing tableName.
+// AggregateFunction columns (aggregate states, e.g. the countState() targets
+// of an AggregatingMergeTree) cannot be decoded by clickhouse-go, so a plain
+// SELECT * fails; those columns are selected as finalizeAggregation(col) AS
+// col instead. Returns "" when the lookup fails or the table has no such
+// columns, in which case callers keep their plain queries.
+func (p *clickHouseProvider) BrowseSelectList(db *sql.DB, dbName, tableName string) string {
+	database, table := splitQualifiedName(tableName)
+	if database == "" {
+		database = dbName
+	}
+	rows, err := queryStrings(db, `
+		SELECT name, type
+		FROM system.columns
+		WHERE database = ? AND table = ?
+		ORDER BY position`, database, table)
+	if err != nil || len(rows) == 0 {
+		return ""
+	}
+	hasAgg := false
+	parts := make([]string, 0, len(rows))
+	for _, row := range rows {
+		quoted := p.Quote(row["name"])
+		if strings.HasPrefix(row["type"], "AggregateFunction(") {
+			hasAgg = true
+			parts = append(parts, "finalizeAggregation("+quoted+") AS "+quoted)
+			continue
+		}
+		parts = append(parts, quoted)
+	}
+	if !hasAgg {
+		return ""
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (p *clickHouseProvider) GetCapabilities() DBCapabilities {

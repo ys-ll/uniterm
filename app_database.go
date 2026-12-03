@@ -210,7 +210,7 @@ func (a *App) ExecuteStatement(sessionID string, dbName string, sql string) (*da
 
 func (a *App) DBDefaultTableQuery(sessionID string, dbName string, tableName string, limit int, offset int) (string, error) {
 	log.Writef("[DBDefaultTableQuery] db=%s table=%s entered", dbName, tableName)
-	_, p, err := a.dbProvider(sessionID)
+	ds, p, err := a.dbProvider(sessionID)
 	if err != nil {
 		log.Writef("[DBDefaultTableQuery] db=%s table=%s provider err=%v", dbName, tableName, err)
 		return "", err
@@ -221,16 +221,27 @@ func (a *App) DBDefaultTableQuery(sessionID string, dbName string, tableName str
 	if offset < 0 {
 		offset = 0
 	}
+	// Aggregate-state columns (ClickHouse AggregateFunction) fail to decode in
+	// a plain SELECT *; swap in an explicit finalizeAggregation list when the
+	// provider supports it. Lookup failure keeps the plain query.
+	query := p.DefaultTableQuery(dbName, tableName, limit, offset)
+	if rw, ok := p.(database.AggregateStateRewriter); ok {
+		query = rw.DefaultTableQueryWithList(dbName, tableName, rw.BrowseSelectList(ds.DB(), dbName, tableName), limit, offset)
+	}
 	log.Writef("[DBDefaultTableQuery] db=%s table=%s done", dbName, tableName)
-	return p.DefaultTableQuery(dbName, tableName, limit, offset), nil
+	return query, nil
 }
 
 func (a *App) DBPagedTableQuery(sessionID string, dbName string, tableName string, limit int, offset int) (string, error) {
-	_, p, err := a.dbProvider(sessionID)
+	ds, p, err := a.dbProvider(sessionID)
 	if err != nil {
 		return "", err
 	}
-	return p.PagedTableQuery(dbName, tableName, limit, offset), nil
+	query := p.PagedTableQuery(dbName, tableName, limit, offset)
+	if rw, ok := p.(database.AggregateStateRewriter); ok {
+		query = rw.PagedTableQueryWithList(dbName, tableName, rw.BrowseSelectList(ds.DB(), dbName, tableName), limit, offset)
+	}
+	return query, nil
 }
 
 func (a *App) ExecuteSQLScript(sessionID string, dbName string, script string) (*database.ScriptResult, error) {

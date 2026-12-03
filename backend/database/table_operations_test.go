@@ -68,7 +68,7 @@ func TestBrowseSQLDialects(t *testing.T) {
 		{"oracle", ":1", "ROWNUM", &oracleProvider{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			query, args, err := buildBrowseSQL(test.provider, "items", cols, opts)
+			query, args, err := buildBrowseSQL(test.provider, "items", cols, opts, "")
 			if err != nil {
 				t.Fatal(err)
 			}

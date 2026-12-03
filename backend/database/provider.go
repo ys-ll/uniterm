@@ -114,6 +114,23 @@ type Provider interface {
 	PrepareExec(db execer, dbName string) error
 }
 
+// AggregateStateRewriter is an optional capability for providers whose driver
+// cannot decode aggregate-state columns (clickhouse-go rejects
+// AggregateFunction(...)), so browsing such tables must replace SELECT * with
+// an explicit list that finalizes those columns. All methods treat an empty
+// or failed lookup as "keep the plain query".
+type AggregateStateRewriter interface {
+	// BrowseSelectList returns an explicit SELECT list for browsing, or "" to
+	// keep SELECT *.
+	BrowseSelectList(db *sql.DB, dbName, tableName string) string
+	// DefaultTableQueryWithList is DefaultTableQuery with an explicit SELECT
+	// list; an empty list behaves like DefaultTableQuery.
+	DefaultTableQueryWithList(dbName, tableName, selectList string, limit, offset int) string
+	// PagedTableQueryWithList is PagedTableQuery with an explicit SELECT list;
+	// an empty list behaves like PagedTableQuery.
+	PagedTableQueryWithList(dbName, tableName, selectList string, limit, offset int) string
+}
+
 // execPrepared executes a parameterized statement on a dedicated connection
 // after running the provider's per-database setup (PrepareExec).
 func execPrepared(p Provider, db *sql.DB, dbName, sql string, args []any) error {
