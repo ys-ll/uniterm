@@ -50,6 +50,8 @@ func Parse(format, srcPath string, opts ParseOptions) (*ImportResult, error) {
 		return parseNavicat(srcPath, ParseOptions{})
 	case FormatVirtViewer:
 		return parseVirtViewer(data, srcPath)
+	case FormatNyaTerm:
+		return parseNyaTerm(data, opts)
 	case FormatRDM:
 		return parseRDM(data)
 	default:
