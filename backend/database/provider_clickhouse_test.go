@@ -123,14 +123,14 @@ func TestClickHouseLiveAggregateBrowse(t *testing.T) {
 	if _, err := db.Exec("CREATE DATABASE IF NOT EXISTS chlivedb"); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
-	if _, err := db.Exec(`CREATE TABLE chlivedb.agg_t (k String, c AggregateFunction(count)) ENGINE = AggregatingMergeTree ORDER BY k`); err != nil {
+	if _, err := db.Exec(`CREATE TABLE chlivedb.agg_t (k String, note String, c AggregateFunction(count)) ENGINE = AggregatingMergeTree ORDER BY k`); err != nil {
 		t.Fatalf("create table: %v", err)
 	}
 	defer db.Exec("DROP TABLE chlivedb.agg_t")
-	if _, err := db.Exec(`INSERT INTO chlivedb.agg_t SELECT 'a', countState() FROM numbers(10)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO chlivedb.agg_t SELECT 'a', '', countState() FROM numbers(10)`); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
-	if _, err := db.Exec(`INSERT INTO chlivedb.agg_t SELECT 'b', countState() FROM numbers(3)`); err != nil {
+	if _, err := db.Exec(`INSERT INTO chlivedb.agg_t SELECT 'b', '', countState() FROM numbers(3)`); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 
@@ -170,5 +170,20 @@ func TestClickHouseLiveAggregateBrowse(t *testing.T) {
 	plain := p.BrowseSelectList(db, "chlivedb", "my_view")
 	if plain != "" {
 		t.Errorf("BrowseSelectList on plain table = %q, want empty", plain)
+	}
+
+	// Row updates: a single row goes through the mutation path, multi-row
+	// batches are refused up front (mutations cannot roll back).
+	if err := UpdateRowsAtomic(p, db, "chlivedb", "agg_t", []RowUpdate{
+		{Set: map[string]any{"note": "updated"}, Where: map[string]any{"k": "a"}},
+	}); err != nil {
+		t.Fatalf("single-row mutation: %v", err)
+	}
+	err = UpdateRowsAtomic(p, db, "chlivedb", "agg_t", []RowUpdate{
+		{Set: map[string]any{"note": "x"}, Where: map[string]any{"k": "a"}},
+		{Set: map[string]any{"note": "y"}, Where: map[string]any{"k": "b"}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "multi-row") {
+		t.Fatalf("multi-row update error = %v, want multi-row rejection", err)
 	}
 }

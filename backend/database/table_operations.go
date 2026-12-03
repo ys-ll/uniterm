@@ -332,6 +332,22 @@ func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates 
 	if len(updates) > 1000 {
 		return errors.New("too many rows in one batch")
 	}
+	// ClickHouse has no transactional DML: row updates are ALTER TABLE ...
+	// UPDATE mutations (asynchronous, not rollback-able), so the generic
+	// UPDATE built below is rejected by the server, and a multi-row batch
+	// could never be atomic. Refuse multi-row batches up front instead of
+	// applying part of the batch and reporting partial success afterwards;
+	// a single row update goes through the dialect path.
+	if p.DriverName() == "clickhouse" {
+		if len(updates) > 1 {
+			return errors.New("clickhouse: multi-row update is not supported because mutations cannot be rolled back; save rows one at a time")
+		}
+		update := updates[0]
+		if len(update.Set) == 0 || len(update.Where) == 0 {
+			return errors.New("update requires values and a primary key")
+		}
+		return p.UpdateRow(db, dbName, tableName, update.Set, update.Where)
+	}
 	cols, err := browseTableColumns(p, db, dbName, tableName)
 	if err != nil {
 		return err
