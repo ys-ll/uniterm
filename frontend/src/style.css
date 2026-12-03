@@ -132,9 +132,9 @@
   --text-muted: #93a8c8;
   --text-disabled: #6b84a8;
 
-  --accent: #53caf9;
-  --accent-glow: rgba(83, 202, 249, 0.22);
-  --accent-subtle: rgba(83, 202, 249, 0.12);
+  --accent: #2296d4;
+  --accent-glow: rgba(34, 150, 212, 0.22);
+  --accent-subtle: rgba(34, 150, 212, 0.12);
 
   --info: #5eb3f5;
   --info-subtle: rgba(94, 179, 245, 0.12);
