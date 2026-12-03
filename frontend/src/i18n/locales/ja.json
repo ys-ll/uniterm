@@ -2160,6 +2160,7 @@
   "mcp.codexHint": "~/.codex/config.toml に追記:",
   "mcp.kimiHint": "任意のプロジェクトディレクトリで実行:",
   "mcp.geminiHint": "~/.gemini/settings.json の mcpServers フィールドに追記:",
+  "common.close": "閉じる",
   "common.copy": "コピー",
   "common.copied": "コピーしました",
   "common.done": "完了",

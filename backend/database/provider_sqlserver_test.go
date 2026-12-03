@@ -288,7 +288,7 @@ func TestSqlserverRowNumberPaging(t *testing.T) {
 	// bounds cover offset+1 .. offset+limit (limit includes the extra
 	// has-more row the caller fetches).
 	sorts := BrowseOptions{Sorts: []TableSort{{Column: "id", Desc: true}}, Limit: 20, Offset: 40}
-	query, _, err := buildBrowseSQL(p, "items", map[string]bool{"id": true}, sorts)
+	query, _, err := buildBrowseSQL(p, "items", map[string]bool{"id": true}, sorts, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2185,6 +2185,7 @@
   "mcp.codexHint": "追加到 ~/.codex/config.toml：",
   "mcp.kimiHint": "在任意项目目录执行：",
   "mcp.geminiHint": "追加到 ~/.gemini/settings.json 的 mcpServers 字段：",
+  "common.close": "关闭",
   "common.copy": "复制",
   "common.copied": "已复制",
   "common.done": "完成",

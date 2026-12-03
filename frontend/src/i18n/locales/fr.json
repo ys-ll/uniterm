@@ -2160,6 +2160,7 @@
   "mcp.codexHint": "À ajouter à la fin de ~/.codex/config.toml :",
   "mcp.kimiHint": "À exécuter dans n’importe quel répertoire de projet :",
   "mcp.geminiHint": "À ajouter au champ mcpServers de ~/.gemini/settings.json :",
+  "common.close": "Fermer",
   "common.copy": "Copier",
   "common.copied": "Copié",
   "common.done": "Terminé",

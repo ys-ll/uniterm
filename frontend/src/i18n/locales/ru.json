@@ -2160,6 +2160,7 @@
   "mcp.codexHint": "Добавьте в конец ~/.codex/config.toml:",
   "mcp.kimiHint": "Выполните в любом каталоге проекта:",
   "mcp.geminiHint": "Добавьте в поле mcpServers файла ~/.gemini/settings.json:",
+  "common.close": "Закрыть",
   "common.copy": "Копировать",
   "common.copied": "Скопировано",
   "common.done": "Готово",
