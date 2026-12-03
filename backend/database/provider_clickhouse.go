@@ -88,6 +88,47 @@ func (p *clickHouseProvider) PagedTableQuery(dbName, tableName string, limit, of
 	return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.QualifyTable(tableName), limit, offset)
 }
 
+// rewriteTableQuery selects AggregateFunction columns through
+// finalizeAggregation, because clickhouse-go cannot decode their raw states.
+// The query is returned unchanged when there are none or the lookup fails.
+func (p *clickHouseProvider) rewriteTableQuery(db *sql.DB, dbName, tableName, query string, referenced []string) string {
+	table := p.QualifyTable(tableName)
+	rest, ok := strings.CutPrefix(query, "SELECT * FROM "+table)
+	if !ok {
+		return query
+	}
+	database, name := splitQualifiedName(tableName)
+	if database == "" {
+		database = dbName
+	}
+	// REPLACE may only name columns that "*" expands to.
+	rows, err := queryStrings(db, `
+		SELECT name
+		FROM system.columns
+		WHERE database = ? AND table = ? AND startsWith(type, 'AggregateFunction(')
+		  AND default_kind NOT IN ('MATERIALIZED', 'ALIAS', 'EPHEMERAL')
+		ORDER BY position`, database, name)
+	if err != nil || len(rows) == 0 {
+		return query
+	}
+	replaced := make(map[string]bool, len(rows))
+	replacements := make([]string, 0, len(rows))
+	for _, row := range rows {
+		col := p.Quote(row["name"])
+		replaced[row["name"]] = true
+		replacements = append(replacements, "finalizeAggregation("+col+") AS "+col)
+	}
+	finalized := "SELECT * REPLACE (" + strings.Join(replacements, ", ") + ") FROM " + table
+	// Filters and sorts on these columns must apply to the finalized value, so
+	// put them outside a subquery.
+	for _, col := range referenced {
+		if replaced[col] {
+			return "SELECT * FROM (" + finalized + ")" + rest
+		}
+	}
+	return finalized + rest
+}
+
 func (p *clickHouseProvider) GetCapabilities() DBCapabilities {
 	return DBCapabilities{
 		"supportsAutoIncrement": false,

@@ -253,6 +253,21 @@ func stripRowNumberPagingColumn(result *QueryResult) {
 	}
 }
 
+// tableQueryRewriter is implemented by providers whose generated table queries
+// depend on the live column types.
+type tableQueryRewriter interface {
+	rewriteTableQuery(db *sql.DB, dbName, tableName, query string, referenced []string) string
+}
+
+// RewriteTableQuery adapts a generated table query for providers that need it.
+// referenced lists the columns the query filters or sorts on.
+func RewriteTableQuery(p Provider, db *sql.DB, dbName, tableName, query string, referenced ...string) string {
+	if r, ok := p.(tableQueryRewriter); ok && db != nil {
+		return r.rewriteTableQuery(db, dbName, tableName, query, referenced)
+	}
+	return query
+}
+
 func BrowseTable(p Provider, db *sql.DB, dbName, tableName string, opts BrowseOptions) (*QueryResult, error) {
 	// The column map is only needed to validate filter/sort columns. The default
 	// browse (no filters, no sorts) does not reference it, so skip the expensive
@@ -273,6 +288,14 @@ func BrowseTable(p Provider, db *sql.DB, dbName, tableName string, opts BrowseOp
 	if err != nil {
 		return nil, err
 	}
+	var referenced []string
+	for _, f := range opts.Filters {
+		referenced = append(referenced, f.Column)
+	}
+	for _, s := range opts.Sorts {
+		referenced = append(referenced, s.Column)
+	}
+	query = RewriteTableQuery(p, db, dbName, tableName, query, referenced...)
 	result, err := executeQueryArgs(p, db, dbName, query, args)
 	if err != nil {
 		return nil, err
