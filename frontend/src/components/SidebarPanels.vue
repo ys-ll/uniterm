@@ -464,6 +464,7 @@ import MenuDivider from './MenuDivider.vue'
 import DockHost from './DockHost.vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
+import { matchesSearchText } from '../utils/pinyinSearch'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
 import { connectionTypeIcon } from '../utils/connectionTypes'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
@@ -672,7 +673,7 @@ const selectedIds = ref<Set<string>>(new Set())
 
 // ── Search filter ──
 function filterTreeNode(node: GroupTreeNode, q: string, matchConn: (c: ConnectionConfig) => boolean): GroupTreeNode | null {
-  const groupNameMatch = node.group.name.toLowerCase().includes(q)
+  const groupNameMatch = matchesSearchText(node.group.name, q)
   const filteredConns = groupNameMatch
     ? node.connections.filter(matchConn)
     : node.connections.filter(matchConn)
@@ -717,7 +718,7 @@ const filteredGrouped = computed(() => {
 // favorites list so both sections filter identically.
 function matchesConnFilters(c: ConnectionConfig): boolean {
   const q = searchQuery.value.trim().toLowerCase()
-  const textMatch = !q || c.name.toLowerCase().includes(q) || c.host.toLowerCase().includes(q)
+  const textMatch = !q || matchesSearchText(c.name, q) || c.host.toLowerCase().includes(q)
   return textMatch && matchTypeFilter(c, selectedTypeFilter.value)
 }
 

@@ -369,6 +369,7 @@ import { useI18n } from '../i18n'
 import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
+import { matchesSearchText } from '../utils/pinyinSearch'
 import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
@@ -568,16 +569,22 @@ watch(
   () => loadRecent()
 )
 
+// Shared text predicate: name supports pinyin/initials fuzzy matching,
+// host/type keep the plain substring behavior (IP and protocol search).
+function connTextMatch(c: ConnectionConfig, query: string): boolean {
+  return !query ||
+    matchesSearchText(c.name, query) ||
+    (c.host || '').toLowerCase().includes(query) ||
+    c.type.toLowerCase().includes(query)
+}
+
 const recentConfigs = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   return recentConnectionIds.value
     .map(id => connectionStore.connections.find(c => c.id === id))
     .filter((c): c is ConnectionConfig => !!c)
     .filter(c => matchTypeFilter(c, selectedTypeFilter.value))
-    .filter(c => !query ||
-      c.name.toLowerCase().includes(query) ||
-      (c.host || '').toLowerCase().includes(query) ||
-      c.type.toLowerCase().includes(query))
+    .filter(c => connTextMatch(c, query))
     .slice(0, 12)
 })
 
@@ -589,10 +596,7 @@ const favoriteConfigs = computed(() => {
     .map(id => connectionStore.connections.find(c => c.id === id))
     .filter((c): c is ConnectionConfig => !!c)
     .filter(c => matchTypeFilter(c, selectedTypeFilter.value))
-    .filter(c => !query ||
-      c.name.toLowerCase().includes(query) ||
-      (c.host || '').toLowerCase().includes(query) ||
-      c.type.toLowerCase().includes(query))
+    .filter(c => connTextMatch(c, query))
 })
 
 // ── Filtered connections ──
@@ -611,10 +615,7 @@ const filteredConnections = computed(() => {
 
   return conns
     .filter(c => matchTypeFilter(c, selectedTypeFilter.value))
-    .filter(c => !query ||
-      c.name.toLowerCase().includes(query) ||
-      (c.host || '').toLowerCase().includes(query) ||
-      c.type.toLowerCase().includes(query))
+    .filter(c => connTextMatch(c, query))
     .sort((a, b) => a.name.localeCompare(b.name))
     .map(c => ({ config: c }))
 })
@@ -624,8 +625,7 @@ const groupCards = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   const hasFilter = !!query || selectedTypeFilter.value !== 'all'
   const matchFilter = (c: ConnectionConfig) =>
-    matchTypeFilter(c, selectedTypeFilter.value) &&
-    (!query || c.name.toLowerCase().includes(query) || (c.host || '').toLowerCase().includes(query) || c.type.toLowerCase().includes(query))
+    matchTypeFilter(c, selectedTypeFilter.value) && connTextMatch(c, query)
 
   // In-group view: show child groups, or only connections for ungrouped
   const isGroupView = props.tab.viewMode === 'group' && !!props.tab.groupId
@@ -635,9 +635,14 @@ const groupCards = computed(() => {
       : (g: ConnectionGroup) => g.parentId === props.tab.groupId
     : (g: ConnectionGroup) => !g.parentId
 
-  // Recursive subtree count
+  // Recursive subtree count; a group whose own name matches the query
+  // (including pinyin, e.g. "yfhj" → 研发环境) counts as matching as a whole.
   function subtreeMatchCount(groupId: string): number {
-    let count = connectionStore.connections.filter(c => c.groupId === groupId && matchFilter(c)).length
+    const group = connectionStore.groups.find(g => g.id === groupId)
+    const subtreeMatch = group && matchesSearchText(group.name, query)
+      ? (c: ConnectionConfig) => matchTypeFilter(c, selectedTypeFilter.value)
+      : matchFilter
+    let count = connectionStore.connections.filter(c => c.groupId === groupId && subtreeMatch(c)).length
     for (const child of connectionStore.groups.filter(cg => cg.parentId === groupId)) {
       count += subtreeMatchCount(child.id)
     }
