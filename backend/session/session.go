@@ -79,6 +79,10 @@ type ConnectionConfig struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Remark string `json:"remark,omitempty"`
+	// Color is an optional preset key used to tint the tab background so
+	// connections to different environments can be told apart at a glance.
+	// Empty means no tint.
+	Color string `json:"color,omitempty"`
 	Type   string `json:"type"`
 	Host   string `json:"host"`
 	Port   int    `json:"port"`
