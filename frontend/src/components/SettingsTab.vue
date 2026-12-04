@@ -2746,7 +2746,7 @@ const shortcutCategories = computed<{ key: string; label: string; actions: Short
   {
     key: 'terminal',
     label: 'shortcut.catTerminal',
-    actions: ['focusTerminal', 'copy', 'paste', 'terminalSearch', 'zoomFontIn', 'zoomFontOut', 'toggleLineNumbers', 'toggleTimestamps', 'resetOutput', 'clearScrollback'],
+    actions: ['focusTerminal', 'copy', 'paste', 'interrupt', 'terminalSearch', 'zoomFontIn', 'zoomFontOut', 'toggleLineNumbers', 'toggleTimestamps', 'resetOutput', 'clearScrollback'],
   },
 ])
 
@@ -2756,10 +2756,15 @@ function bindingDisplay(action: ShortcutAction): string {
   return formatKeyBinding(b, isMac.value)
 }
 
+// Actions without a DEFAULT_KEYBOARD entry are opt-in: their default is the
+// cleared binding, so a set binding counts as non-default (the reset button
+// shows) and reset clears it back to unbound.
+const CLEARED_BINDING: KeyBinding = { ctrl: false, shift: false, alt: false, key: '' }
+
 function isDefaultBinding(action: ShortcutAction): boolean {
   const current = settingsStore.settings.keyboard[action]
-  const def = DEFAULT_KEYBOARD[action]
-  if (!current || !def) return true
+  const def = DEFAULT_KEYBOARD[action] ?? CLEARED_BINDING
+  if (!current) return true
   return current.ctrl === def.ctrl && current.shift === def.shift
     && current.alt === def.alt && current.key === def.key
 }
@@ -2767,7 +2772,7 @@ function isDefaultBinding(action: ShortcutAction): boolean {
 function resetBinding(action: ShortcutAction) {
   settingsStore.settings.keyboard = {
     ...settingsStore.settings.keyboard,
-    [action]: { ...DEFAULT_KEYBOARD[action] }
+    [action]: { ...(DEFAULT_KEYBOARD[action] ?? CLEARED_BINDING) }
   }
   settingsStore.save()
 }

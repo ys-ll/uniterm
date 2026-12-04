@@ -1614,6 +1614,7 @@
   "shortcut.terminalSearch": "Buscar en terminal",
   "shortcut.openSettings": "Abrir configuración",
   "shortcut.copy": "Copiar en terminal",
+  "shortcut.interrupt": "Interrumpir en la terminal (Ctrl+C por defecto)",
   "shortcut.resetOutput": "Restablecer salida de la terminal",
   "shortcut.clearScrollback": "Borrar el desplazamiento",
   "shortcut.paste": "Pegar en terminal",

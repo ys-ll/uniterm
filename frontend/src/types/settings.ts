@@ -234,6 +234,7 @@ export type ShortcutAction =
   | 'toggleCommandSend'  // 切换命令发送面板（no default binding — opt-in）
   | 'resetOutput'        // 清空终端输出：wipe screen + scrollback（no default binding — opt-in）
   | 'clearScrollback'    // 清除滚动缓冲（no default binding — opt-in）
+  | 'interrupt'          // send ETX (0x03) in the terminal via a custom chord (no default binding — opt-in; unset keeps xterm's built-in Ctrl+C interrupt)
 
 // User-facing bindings only use ctrl/shift/alt. On macOS the runtime mirrors
 // every ctrl combo to Cmd (per-action shortcuts register both; the digit
@@ -294,6 +295,7 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   toggleCommandSend: 'shortcut.toggleCommandSend',
   resetOutput: 'shortcut.resetOutput',
   clearScrollback: 'shortcut.clearScrollback',
+  interrupt: 'shortcut.interrupt',
 }
 
 export const DEFAULT_KEYBOARD: KeyboardSettings = {

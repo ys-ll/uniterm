@@ -1641,6 +1641,7 @@
   "shortcut.terminalSearch": "終端搜尋",
   "shortcut.openSettings": "開啟設定",
   "shortcut.copy": "終端內複製",
+  "shortcut.interrupt": "終端內中斷（預設 Ctrl+C）",
   "shortcut.resetOutput": "清空終端輸出",
   "shortcut.clearScrollback": "清除捲動緩衝",
   "shortcut.paste": "終端內貼上",

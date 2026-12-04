@@ -1614,6 +1614,7 @@
   "shortcut.terminalSearch": "端末検索",
   "shortcut.openSettings": "設定を開く",
   "shortcut.copy": "ターミナル内コピー",
+  "shortcut.interrupt": "ターミナル内中断（デフォルト Ctrl+C）",
   "shortcut.resetOutput": "ターミナル出力のリセット",
   "shortcut.clearScrollback": "スクロールバックを消去",
   "shortcut.paste": "ターミナル内貼り付け",

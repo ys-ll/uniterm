@@ -1610,6 +1610,7 @@
   "shortcut.terminalSearch": "Tìm kiếm trong Terminal",
   "shortcut.openSettings": "Mở Cài đặt",
   "shortcut.copy": "Sao chép trong terminal",
+  "shortcut.interrupt": "Ngắt trong terminal (mặc định Ctrl+C)",
   "shortcut.resetOutput": "Đặt lại đầu ra terminal",
   "shortcut.clearScrollback": "Xóa bộ đệm cuộn",
   "shortcut.paste": "Dán vào terminal",
