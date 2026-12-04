@@ -670,3 +670,43 @@ describe('installImeCompatibilityPatch composition commit guard', () => {
     expect(sent).toEqual(['你好', '你好'])
   })
 })
+
+describe('WebKitGTK dead-key commits', () => {
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { userAgent: 'X11; Linux x86_64; AppleWebKit/605.1.15' })
+  })
+
+  function commitEvent(data: string) {
+    return { inputType: 'insertFromComposition', data } as InputEvent
+  }
+
+  it('anchors a commit that arrives without compositionstart before the textarea grows', () => {
+    const { core } = makeFakeCore()
+    const starts: number[] = []
+    core._compositionHelper.compositionstart = () => starts.push(core.textarea.value.length)
+    const disposable = installImeCompatibilityPatch(fakeTerminal(core))
+
+    for (const data of ['é', 'è', 'ç', 'à', 'é', 'é']) {
+      core.textarea.listeners.get('beforeinput')?.(commitEvent(data))
+      core.textarea.value += data
+      core.textarea.listeners.get('compositionend')!(new Event('compositionend'))
+    }
+
+    expect(starts).toEqual([0, 1, 2, 3, 4, 5])
+    disposable.dispose()
+    expect(core.textarea.listeners.has('beforeinput')).toBe(false)
+  })
+
+  it('does not restart an active composition or intercept ordinary input', () => {
+    const { core } = makeFakeCore()
+    const start = vi.fn()
+    core._compositionHelper.compositionstart = start
+    installImeCompatibilityPatch(fakeTerminal(core))
+    const beforeinput = core.textarea.listeners.get('beforeinput')!
+
+    beforeinput(insertText('x'))
+    core._compositionHelper._isComposing = true
+    beforeinput(commitEvent('é'))
+    expect(start).not.toHaveBeenCalled()
+  })
+})
