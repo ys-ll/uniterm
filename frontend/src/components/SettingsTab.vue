@@ -800,6 +800,30 @@
 
           <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.sftpDownloadDir') }}</div>
+              <div class="setting-desc">{{ t('settings.sftpDownloadDirDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input
+                v-model="settingsStore.settings.terminal.sftpDownloadDir"
+                :placeholder="t('settings.sftpDownloadDirPlaceholder')"
+                class="dir-input"
+                @change="settingsStore.save()"
+                clearable
+              >
+                <template #append>
+                  <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
+                    <el-button :aria-label="t('settings.browse')" @click="pickSftpDownloadDir">
+                      <el-icon><FolderOpen :size="16" /></el-icon>
+                    </el-button>
+                  </el-tooltip>
+                </template>
+              </el-input>
+            </div>
+          </div>
+
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.sessionLogAutoStart') }}</div>
               <div class="setting-desc">{{ t('settings.sessionLogAutoStartDesc') }}</div>
             </div>
@@ -1688,10 +1712,88 @@
             <el-option label="Anthropic Messages API" value="anthropic" />
             <el-option label="OpenAI Chat Completions API" value="openai" />
             <el-option label="OpenAI Responses API" value="responses" />
+            <el-option label="ChatGPT plan (sign in)" value="chatgpt" />
+            <el-option label="GitHub Copilot (sign in)" value="copilot" />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('settings.modelBaseURL')">
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelBaseURL')">
           <el-input v-model="modelForm.baseURL" :placeholder="modelForm.protocol === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
+        </el-form-item>
+        <el-form-item v-if="modelForm.protocol === 'chatgpt'" :label="t('settings.chatgptAccount')">
+          <div class="inline-add-row">
+            <el-select
+              v-model="modelForm.chatGPTAccountID"
+              filterable
+              style="flex: 1; min-width: 0"
+              :placeholder="t('settings.chatgptSelectAccount')"
+              @focus="loadChatGPTAccounts"
+            >
+              <el-option
+                v-for="account in chatGPTAccounts"
+                :key="account.id"
+                :label="`${account.name || account.email || 'ChatGPT'}${!account.hasCredentials ? ' — ' + t('settings.chatgptSignedOut') : account.canUsePlan ? '' : ' — ' + t('settings.chatgptPlanNotGranted')}`"
+                :value="account.id"
+              />
+            </el-select>
+            <el-button :disabled="webServerMode || chatGPTDisconnecting" :loading="chatGPTSigningIn" @click="signInWithChatGPT()">
+              {{ t('settings.chatgptSignIn') }}
+            </el-button>
+            <el-button
+              v-if="modelForm.chatGPTAccountID && selectedChatGPTAccount?.hasCredentials"
+              :disabled="webServerMode || chatGPTSigningIn || chatGPTDisconnecting"
+              :loading="chatGPTDisconnecting"
+              @click="disconnectChatGPTAccount(modelForm.chatGPTAccountID)"
+            >
+              {{ t('settings.chatgptSignOut') }}
+            </el-button>
+          </div>
+          <div v-if="selectedChatGPTAccount && !selectedChatGPTAccount.canUsePlan" class="setting-desc">
+            <span v-if="selectedChatGPTAccount.hasCredentials">{{ t('settings.chatgptPlanNotGrantedDesc') }}</span>
+            <span v-else>{{ t('settings.chatgptSignedOutDesc') }}</span>
+            <el-button link type="primary" :disabled="chatGPTDisconnecting" :loading="chatGPTSigningIn" @click="signInWithChatGPT(selectedChatGPTAccount.id)">
+              {{ selectedChatGPTAccount.hasCredentials ? t('settings.chatgptRequestPlanAgain') : t('settings.chatgptSignInAgain') }}
+            </el-button>
+          </div>
+        </el-form-item>
+        <el-form-item v-if="modelForm.protocol === 'copilot'" label="GitHub Copilot account">
+          <div class="inline-add-row">
+            <el-select
+              v-model="modelForm.copilotAccountID"
+              filterable
+              :disabled="!copilotDesktopAvailable"
+              style="flex: 1; min-width: 0"
+              placeholder="Select a signed-in GitHub account"
+              @focus="loadCopilotAccounts"
+            >
+              <el-option
+                v-for="account in copilotAccounts"
+                :key="account.id"
+                :label="`${account.login || account.label || 'GitHub'}${account.usableForInference ? '' : ' — unavailable for Copilot'}`"
+                :value="account.id"
+                :disabled="!account.usableForInference"
+              />
+            </el-select>
+            <el-button :disabled="!copilotDesktopAvailable || copilotSigningIn || copilotDisconnecting" :loading="copilotSigningIn" @click="beginCopilotSignIn">
+              Sign in
+            </el-button>
+            <el-button
+              v-if="modelForm.copilotAccountID"
+              :disabled="!copilotDesktopAvailable || copilotSigningIn || copilotDisconnecting"
+              :loading="copilotDisconnecting"
+              @click="disconnectCopilotAccount(modelForm.copilotAccountID)"
+            >
+              Sign out
+            </el-button>
+          </div>
+          <div v-if="!copilotDesktopAvailable" class="setting-desc">
+            GitHub Copilot sign-in is available in the Windows, macOS, and Linux desktop apps only.
+          </div>
+          <div v-if="copilotLoginChallenge" class="setting-desc">
+            <span>Open {{ copilotLoginChallenge.verificationUri }} and enter code <strong>{{ copilotLoginChallenge.userCode }}</strong>.</span>
+            <el-button link type="primary" :disabled="copilotSigningIn" :loading="copilotSigningIn" @click="completeCopilotSignIn">
+              I have authorized this device
+            </el-button>
+          </div>
         </el-form-item>
         <el-form-item :label="t('settings.modelUserAgent')">
           <el-select v-model="modelForm.userAgent" style="width: 100%" filterable allow-create>
@@ -1703,7 +1805,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('settings.modelApiKey')">
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelApiKey')">
           <el-input v-model="modelForm.apiKey" type="password" show-password />
         </el-form-item>
         <el-form-item :label="t('conn.proxy')">
@@ -1723,7 +1825,7 @@
             </el-button>
           </div>
         </el-form-item>
-        <el-form-item :label="t('settings.modelSessionHeader')">
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelSessionHeader')">
           <el-input v-model="modelForm.sessionHeader" :placeholder="t('settings.modelSessionHeaderPlaceholder')" />
         </el-form-item>
         <el-form-item :label="t('settings.modelModel')">
@@ -1842,7 +1944,7 @@ import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from
 // MCP server exposure); resolve once at setup and reuse in templates.
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
-import { FetchModels, ChatCompletion, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -2474,6 +2576,9 @@ watch(() => settingsStore.activeCategory, category => {
 onMounted(async () => {
   try {
     platform.value = await GetPlatform()
+    if (modelForm.protocol === 'copilot' && copilotDesktopAvailable.value) {
+      void loadCopilotAccounts()
+    }
   } catch {
     platform.value = ''
   }
@@ -2568,6 +2673,23 @@ async function pickZmodemDownloadDir() {
     const chosen = await OpenDirectoryDialog()
     if (chosen) {
       settingsStore.settings.terminal.zmodemDownloadDir = chosen
+      await settingsStore.save()
+    }
+  } catch (e: any) {
+    msg.error(String(e?.message ?? e))
+  }
+}
+
+async function pickSftpDownloadDir() {
+  if (webServerMode.value) {
+    msg.info(t('web.dirPickerUnavailable'))
+    return
+  }
+  try {
+    const current = settingsStore.settings.terminal.sftpDownloadDir
+    const chosen = await OpenDirectoryDialog(...(current ? [current] : []))
+    if (chosen) {
+      settingsStore.settings.terminal.sftpDownloadDir = chosen
       await settingsStore.save()
     }
   } catch (e: any) {
@@ -3130,10 +3252,195 @@ const modelForm = reactive({
   baseURL: '',
   model: '',
   apiKey: '',
-  protocol: 'anthropic' as 'anthropic' | 'openai' | 'responses',
+  protocol: 'anthropic' as 'anthropic' | 'openai' | 'responses' | 'chatgpt' | 'copilot',
+  chatGPTAccountID: '' as string,
+  copilotAccountID: '' as string,
   userAgent: 'uniTerm' as string,
   proxyId: '' as string,
   sessionHeader: '' as string,
+})
+
+type ChatGPTAccountSummary = { id: string; email?: string; name?: string; hasCredentials: boolean; canUsePlan: boolean }
+const chatGPTAccounts = ref<ChatGPTAccountSummary[]>([])
+const chatGPTSigningIn = ref(false)
+const chatGPTDisconnecting = ref(false)
+const selectedChatGPTAccount = computed(() =>
+  chatGPTAccounts.value.find(account => account.id === modelForm.chatGPTAccountID),
+)
+
+async function loadChatGPTAccounts() {
+  if (webServerMode.value) return false
+  try {
+    chatGPTAccounts.value = await GetChatGPTAccounts() || []
+    return true
+  } catch {
+    chatGPTAccounts.value = []
+    return false
+  }
+}
+
+async function signInWithChatGPT(existingAccountID = '') {
+  if (webServerMode.value) return
+  chatGPTSigningIn.value = true
+  try {
+    const account = await SignInWithChatGPT(existingAccountID)
+    await loadChatGPTAccounts()
+    modelForm.chatGPTAccountID = account.id
+    if (account.canUsePlan) {
+      msg.success(t('settings.chatgptConnected'))
+    } else {
+      msg.warning(t('settings.chatgptPlanNotGrantedHint'))
+    }
+  } catch (error: any) {
+    msg.error(backendErrorText(error))
+  } finally {
+    chatGPTSigningIn.value = false
+  }
+}
+
+async function disconnectChatGPTAccount(accountID: string) {
+  try {
+    await ElMessageBox.confirm(t('settings.chatgptSignOutConfirm'), t('settings.chatgptSignOut'))
+    chatGPTDisconnecting.value = true
+    let disconnectError: unknown
+    try {
+      await DisconnectChatGPTAccount(accountID)
+    } catch (error) {
+      disconnectError = error
+    }
+    const refreshed = await loadChatGPTAccounts()
+    if (!refreshed) {
+      msg.error(disconnectError ? backendErrorText(disconnectError) : t('settings.chatgptRefreshFailed'))
+      return
+    }
+    const stillSignedIn = chatGPTAccounts.value.find(account => account.id === accountID)?.hasCredentials ?? false
+    if (disconnectError) {
+      const text = backendErrorText(disconnectError)
+      if (!stillSignedIn && text.includes('signed out locally')) msg.warning(text)
+      else msg.error(text)
+    } else if (!stillSignedIn) {
+      msg.success(t('settings.chatgptSignedOutOk'))
+    } else {
+      msg.error(t('settings.chatgptStillSignedIn'))
+    }
+  } catch (error: any) {
+    if (error !== 'cancel' && error !== 'close') msg.error(backendErrorText(error))
+  } finally {
+    chatGPTDisconnecting.value = false
+  }
+}
+
+type CopilotAccountSummary = {
+  id: string
+  kind: string
+  host: string
+  login: string
+  label?: string
+  active: boolean
+  supportsInference: boolean
+  usableForInference: boolean
+  health?: string
+  statusMessage?: string
+}
+type CopilotLoginChallenge = {
+  flowId: string
+  userCode: string
+  verificationUri: string
+  expiresIn: number
+  interval: number
+}
+const copilotAccounts = ref<CopilotAccountSummary[]>([])
+const copilotSigningIn = ref(false)
+const copilotDisconnecting = ref(false)
+const copilotLoginChallenge = ref<CopilotLoginChallenge | null>(null)
+const copilotAccountIDsBeforeLogin = ref<string[]>([])
+const selectedCopilotAccount = computed(() =>
+  copilotAccounts.value.find(account => account.id === modelForm.copilotAccountID),
+)
+const copilotDesktopAvailable = computed(() =>
+  !webServerMode.value && ['windows', 'darwin', 'linux'].includes(platform.value),
+)
+
+async function loadCopilotAccounts() {
+  if (!copilotDesktopAvailable.value) return false
+  try {
+    copilotAccounts.value = await GetCopilotAccounts() || []
+    return true
+  } catch {
+    copilotAccounts.value = []
+    return false
+  }
+}
+
+async function beginCopilotSignIn() {
+  if (!copilotDesktopAvailable.value) return
+  copilotSigningIn.value = true
+  try {
+    await loadCopilotAccounts()
+    copilotAccountIDsBeforeLogin.value = copilotAccounts.value.map(account => account.id)
+    copilotLoginChallenge.value = await BeginCopilotSignIn()
+  } catch (error: any) {
+    copilotLoginChallenge.value = null
+    msg.error(backendErrorText(error))
+  } finally {
+    copilotSigningIn.value = false
+  }
+}
+
+async function completeCopilotSignIn() {
+  if (!copilotDesktopAvailable.value || !copilotLoginChallenge.value) return
+  copilotSigningIn.value = true
+  try {
+    copilotAccounts.value = await CompleteCopilotSignIn(copilotLoginChallenge.value.flowId) || []
+    const previous = new Set(copilotAccountIDsBeforeLogin.value)
+    const account = copilotAccounts.value.find(item => !previous.has(item.id) && item.usableForInference)
+      || copilotAccounts.value.find(item => item.active && item.usableForInference)
+      || copilotAccounts.value.find(item => item.usableForInference)
+    copilotLoginChallenge.value = null
+    if (account) {
+      modelForm.copilotAccountID = account.id
+      msg.success('GitHub Copilot account connected')
+    } else {
+      msg.warning('Signed in, but this GitHub account is not available for Copilot inference.')
+    }
+  } catch (error: any) {
+    msg.error(backendErrorText(error))
+  } finally {
+    copilotSigningIn.value = false
+  }
+}
+
+async function disconnectCopilotAccount(accountID: string) {
+  if (!copilotDesktopAvailable.value) return
+  try {
+    await ElMessageBox.confirm(
+      'This removes the account from the shared Copilot profile and may sign it out in other apps using that profile. Continue?',
+      'Sign out of GitHub Copilot',
+    )
+    copilotDisconnecting.value = true
+    await DisconnectCopilotAccount(accountID)
+    const refreshed = await loadCopilotAccounts()
+    if (!refreshed) {
+      msg.error('Could not refresh GitHub Copilot accounts')
+      return
+    }
+    const stillUsable = copilotAccounts.value.find(account => account.id === accountID)?.usableForInference ?? false
+    if (stillUsable) {
+      msg.error('GitHub Copilot account is still available after sign-out')
+      return
+    }
+    if (modelForm.copilotAccountID === accountID) modelForm.copilotAccountID = ''
+    msg.success('Signed out of GitHub Copilot')
+  } catch (error: any) {
+    if (error !== 'cancel' && error !== 'close') msg.error(backendErrorText(error))
+  } finally {
+    copilotDisconnecting.value = false
+  }
+}
+
+watch(() => modelForm.protocol, protocol => {
+  if (protocol === 'chatgpt') void loadChatGPTAccounts()
+  if (protocol === 'copilot') void loadCopilotAccounts()
 })
 
 // ── Provider quick presets ───────────────────────────────────────
@@ -3147,7 +3454,7 @@ interface ProviderEndpoint {
   labelKey?: string
   /** Raw label, kept in English for plan names ("Coding Plan", "Agent Plan"). */
   label?: string
-  protocol: 'anthropic' | 'openai' | 'responses'
+  protocol: 'anthropic' | 'openai' | 'responses' | 'chatgpt' | 'copilot'
   baseURL: string
 }
 
@@ -3162,7 +3469,14 @@ const EP_PAYG = 'settings.endpointPayAsYouGo'
 const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   openai: {
     name: 'OpenAI',
-    endpoints: [{ labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.openai.com/v1' }],
+    endpoints: [
+      { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.openai.com/v1' },
+      { label: 'ChatGPT plan', protocol: 'chatgpt', baseURL: '' },
+    ],
+  },
+  github: {
+    name: 'GitHub Copilot',
+    endpoints: [{ label: 'Copilot plan', protocol: 'copilot', baseURL: '' }],
   },
   anthropic: {
     name: 'Anthropic',
@@ -3276,7 +3590,7 @@ const PROVIDER_GROUPS: { key: string; nameKey: string; providers: string[] }[] =
   {
     key: 'model',
     nameKey: 'settings.providerGroupModels',
-    providers: ['openai', 'anthropic', 'google', 'xai', 'mistral', 'deepseek', 'zhipu', 'moonshot', 'minimax', 'mimo', 'longcat', 'alibaba', 'volcengine', 'byteplus', 'tencent', 'baidu'],
+    providers: ['openai', 'github', 'anthropic', 'google', 'xai', 'mistral', 'deepseek', 'zhipu', 'moonshot', 'minimax', 'mimo', 'longcat', 'alibaba', 'volcengine', 'byteplus', 'tencent', 'baidu'],
   },
   {
     key: 'local',
@@ -3321,6 +3635,20 @@ function onProviderSelect(index: string) {
   modelForm.name = provider.name
   modelForm.protocol = endpoint.protocol
   modelForm.baseURL = endpoint.baseURL
+  if (endpoint.protocol === 'chatgpt') {
+    modelForm.apiKey = ''
+    modelForm.chatGPTAccountID = ''
+    modelForm.copilotAccountID = ''
+    modelForm.sessionHeader = ''
+    void loadChatGPTAccounts()
+  }
+  if (endpoint.protocol === 'copilot') {
+    modelForm.apiKey = ''
+    modelForm.chatGPTAccountID = ''
+    modelForm.copilotAccountID = ''
+    modelForm.sessionHeader = ''
+    void loadCopilotAccounts()
+  }
   modelForm.model = ''
   // Clear any stale fetched model suggestions so "Fetch models" starts fresh.
   modelSuggestions.value = []
@@ -3382,6 +3710,8 @@ function saveModel() {
       model: modelForm.model,
       apiKey: modelForm.apiKey,
       protocol: modelForm.protocol,
+      chatGPTAccountID: modelForm.chatGPTAccountID || undefined,
+      copilotAccountID: modelForm.copilotAccountID || undefined,
       userAgent: modelForm.userAgent || undefined,
       proxyId: modelForm.proxyId || undefined,
       sessionHeader: modelForm.sessionHeader || undefined
@@ -3399,22 +3729,43 @@ function resetModelForm() {
   modelForm.model = ''
   modelForm.apiKey = ''
   modelForm.protocol = 'anthropic'
+  modelForm.chatGPTAccountID = ''
+  modelForm.copilotAccountID = ''
   modelForm.userAgent = 'uniTerm'
   modelForm.proxyId = ''
   modelForm.sessionHeader = ''
   modelSuggestions.value = []
 }
 
+function modelCredentialRef() {
+  if (modelForm.protocol === 'chatgpt') return modelForm.chatGPTAccountID
+  if (modelForm.protocol === 'copilot') return modelForm.copilotAccountID
+  return modelForm.apiKey
+}
+
+function modelUsesAccountSignIn() {
+  return modelForm.protocol === 'chatgpt' || modelForm.protocol === 'copilot'
+}
+
 async function fetchModelList() {
-  if (!modelForm.apiKey || !modelForm.baseURL) {
+  const credentialRef = modelCredentialRef()
+  if (!credentialRef || (!modelUsesAccountSignIn() && !modelForm.baseURL)) {
     msg.warning(t('settings.fetchModelsHint'))
+    return
+  }
+  if (modelForm.protocol === 'chatgpt' && !selectedChatGPTAccount.value?.canUsePlan) {
+    msg.warning(t('settings.chatgptPlanNotGrantedYet'))
+    return
+  }
+  if (modelForm.protocol === 'copilot' && !selectedCopilotAccount.value?.usableForInference) {
+    msg.warning('Select a GitHub account that is available for Copilot inference.')
     return
   }
   modelFetching.value = true
   modelSuggestions.value = []
   try {
-    const models = await FetchModels(modelForm.apiKey, modelForm.baseURL, modelForm.protocol, modelForm.proxyId || '')
-    modelSuggestions.value = (models || []).map(m => ({
+    const models = await FetchModels(credentialRef, modelForm.baseURL, modelForm.protocol, modelForm.proxyId || '')
+    modelSuggestions.value = (models || []).map((m: { id: string; display_name: string }) => ({
       value: m.id,
       label: m.display_name || m.id
     }))
@@ -3427,8 +3778,17 @@ async function fetchModelList() {
 }
 
 async function testConnection() {
-  if (!modelForm.apiKey || !modelForm.baseURL || !modelForm.model) {
+  const credentialRef = modelCredentialRef()
+  if (!credentialRef || (!modelUsesAccountSignIn() && !modelForm.baseURL) || !modelForm.model) {
     msg.warning(t('settings.testConnectionHint'))
+    return
+  }
+  if (modelForm.protocol === 'chatgpt' && !selectedChatGPTAccount.value?.canUsePlan) {
+    msg.warning(t('settings.chatgptPlanNotGrantedYet'))
+    return
+  }
+  if (modelForm.protocol === 'copilot' && !selectedCopilotAccount.value?.usableForInference) {
+    msg.warning('Select a GitHub account that is available for Copilot inference.')
     return
   }
   testingConnection.value = true
@@ -3442,7 +3802,7 @@ async function testConnection() {
       messages: [{ role: 'user', content: 'Say ok' }]
     })
     await ChatCompletion(
-      modelForm.apiKey,
+      credentialRef,
       modelForm.baseURL,
       modelForm.model,
       testMsg,

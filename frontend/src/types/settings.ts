@@ -101,6 +101,10 @@ export interface TerminalSettings {
   // Default local directory for files received with ZMODEM sz. Empty keeps
   // the existing behavior of asking for a directory on every transfer.
   zmodemDownloadDir: string
+  // Default local directory for SFTP downloads. When set, downloads save
+  // straight into it without opening the directory picker. Empty keeps the
+  // existing behavior of asking on every transfer.
+  sftpDownloadDir: string
   // Idle timeout for in-terminal ZMODEM (rz/sz) transfers, in seconds.
   // If no protocol activity is observed for this long, the transfer is aborted.
   // Defaults to 20 to preserve historical behavior.
@@ -150,7 +154,13 @@ export interface AIModelConfig {
   apiKey: string
   baseURL: string
   model: string
-  protocol: 'anthropic' | 'openai' | 'responses'
+  protocol: 'anthropic' | 'openai' | 'responses' | 'chatgpt' | 'copilot'
+  // Opaque local reference to a Sign in with ChatGPT account; credentials stay
+  // in the desktop OS keychain and are never copied into this config.
+  chatGPTAccountID?: string
+  // Opaque Copilot runtime account reference. Credentials remain in the
+  // Copilot profile and are never copied into uniTerm settings.
+  copilotAccountID?: string
   // See the persistence-contract note on TerminalSettings: this field MUST
   // also exist in the Go AIModelConfig (backend/store/settings_store.go).
   userAgent?: string
@@ -542,6 +552,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     minimumContrast: 4.5,
     sessionLogDir: '',
     zmodemDownloadDir: '',
+    sftpDownloadDir: '',
     zmodemIdleTimeoutSec: 20,
     sessionLogFilename: '%S_%H_%Y%M%D_%h%m.log',
     sessionLogAutoStart: false,

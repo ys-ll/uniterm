@@ -8,8 +8,9 @@ package session
 import (
 	"bytes"
 "fmt"
-"io"
+	"io"
 	"net"
+	"os"
 "path/filepath"
 "strconv"
 	"strings"
@@ -784,5 +785,72 @@ func TestSSHEndZmodemDecodesTrailingOutput(t *testing.T) {
 	}
 	if s.IsZmodemMode() {
 		t.Fatal("EndZmodem did not leave binary mode")
+	}
+}
+// Integration test against a MikroTik RouterOS CHR VM (issue #1696).
+//
+// rosssh tears the whole transport down on any SSH_MSG_GLOBAL_REQUEST, so the
+// application-level keepalive must honor the per-connection switch:
+//   - enabled  → the first keepalive kill the session (documents the server
+//     behavior the switch exists for),
+//   - disabled → the session stays up on TCP keepalive alone.
+//
+// Gated on UNITERM_CHR_ADDR (e.g. "127.0.0.1:2222", admin/uniterm123) so CI
+// without the QEMU VM skips it.
+func chrConfig(t *testing.T, kaEnabled bool, kaInterval int) ConnectionConfig {
+	t.Helper()
+	addr := os.Getenv("UNITERM_CHR_ADDR")
+	if addr == "" {
+		t.Skip("UNITERM_CHR_ADDR not set; MikroTik CHR VM not available")
+	}
+	host, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatalf("bad UNITERM_CHR_ADDR %q: %v", addr, err)
+	}
+	port, _ := strconv.Atoi(portStr)
+	cfg := ConnectionConfig{
+		Host:                 host,
+		Port:                 port,
+		User:                 "admin",
+		AuthType:             "password",
+		Password:             os.Getenv("UNITERM_CHR_PASSWORD"),
+		TermType:             "xterm-256color",
+		SSHKeepAliveEnabled:  &kaEnabled,
+		SSHKeepAliveInterval: kaInterval,
+	}
+	if cfg.Password == "" {
+		cfg.Password = "uniterm123"
+	}
+	return cfg
+}
+
+func TestCHRKeepAliveDisabledStaysConnected(t *testing.T) {
+	s := NewSSHSession("chr-ka-off-" + t.Name())
+	if err := s.Connect(chrConfig(t, false, 0)); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer s.Disconnect()
+	// Long enough for two default-interval keepalives to have fired if the
+	// switch were ignored; rosssh would have killed the session both times.
+	time.Sleep(5 * time.Second)
+	if s.Status() != StatusConnected {
+		t.Fatalf("session dropped with keepalive disabled: status=%v", s.Status())
+	}
+}
+
+func TestCHRKeepAliveEnabledKillsSession(t *testing.T) {
+	s := NewSSHSession("chr-ka-on-" + t.Name())
+	if err := s.Connect(chrConfig(t, true, 10)); err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer s.Disconnect()
+	// The 10s keepalive fires; rosssh drops the transport on the global
+	// request and the session must surface the disconnect.
+	deadline := time.Now().Add(30 * time.Second)
+	for s.Status() == StatusConnected && time.Now().Before(deadline) {
+		time.Sleep(500 * time.Millisecond)
+	}
+	if s.Status() == StatusConnected {
+		t.Fatalf("session still connected after the keepalive fired; rosssh kill not observed")
 	}
 }

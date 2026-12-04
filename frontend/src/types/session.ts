@@ -28,6 +28,8 @@ export interface ConnectionConfig {
   id: string
   name: string
   remark?: string
+  /** Optional preset tab colour key (red/orange/yellow/green/cyan/blue/purple). Empty = no tint. */
+  color?: string
   type: 'ssh' | 'telnet' | 'mosh' | 'rdp' | 'vnc' | 'spice' | 'database' | 'redis' | 'mongodb' | 'elasticsearch' | 'opensearch' | 'local' | 'wsl' | 'wsl-file' | 'local-file' | 'sftp' | 'scp' | 'monitor' | 'ftp' | 'serial' | 'smb' | 'webdav' | 's3' | 'tcp' | 'k8s' | 'container' | 'container-file' | 'x11-desktop' | 'web' | 'workspace'
   host: string
   port: number
@@ -111,11 +113,10 @@ export interface ConnectionConfig {
   postLoginExpectSteps?: PostLoginExpectStep[]
   // SSH tunnel: reference to an existing SSH connection used as a jump host
   tunnelSSHConnId?: string
-  // Web (embedded browser tab). The target URL lives in the
-  // shared `host` field (form label "URL"; optional: empty opens a blank tab
-  // with a manual address bar); webInsecureTls skips verification of
-  // self-signed appliance certificates. Proxy egress reuses the shared
-  // tunnelSSHConnId (advanced "SSH Tunnel").
+  // Web (embedded browser tab). The target URL lives in the shared host
+  // field (optional: empty opens a blank tab with a manual address bar);
+  // webInsecureTls skips verification of self-signed appliance certificates.
+  // Proxy egress reuses tunnelSSHConnId (the shared SSH tunnel field).
   webInsecureTls?: boolean
   // Initial terminal size reported by the frontend BEFORE the SSH/local PTY
   // is created. Without this the backend starts the remote shell with the
@@ -200,6 +201,13 @@ export interface ConnectionConfig {
   // missing $DISPLAY / xauth — see backend x11_forward.go.
   x11Forwarding?: boolean
   agentForwarding?: boolean
+  // Application-level SSH keepalive (a send-only global request per
+  // interval). Some servers (MikroTik RouterOS, issue #1696) drop the whole
+  // transport on any global request — disable it for those connections and
+  // the OS-level TCP keepalive remains. null/undefined = enabled (default).
+  sshKeepAliveEnabled?: boolean | null
+  // Keepalive cadence in seconds; 0/undefined = backend default (90).
+  sshKeepAliveInterval?: number
   // Enable session output log automatically on first connect. Applies
   // to terminal-stream types (ssh/telnet/serial/mosh/local).
   logOnConnect?: boolean

@@ -99,9 +99,9 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'database', dbType: 'cockroachdb', label: 'CockroachDB', icon: Database, category: 'sql', defaultPort: 26257, connectMenuKey: 'db.connectDB' },
   { type: 'database', dbType: 'yugabytedb', label: 'YugabyteDB', icon: Database, category: 'sql', defaultPort: 5433, connectMenuKey: 'db.connectDB' },
   { type: 'database', dbType: 'greatsql', label: 'GreatSQL', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'goldendb', labelKey: 'db.goldendb', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'highgo', labelKey: 'db.highgo', icon: Database, category: 'sql', defaultPort: 5866, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'vastbase', labelKey: 'db.vastbase', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'goldendb', label: 'GoldenDB', labelKey: 'db.goldendb', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'highgo', label: 'HighGo', labelKey: 'db.highgo', icon: Database, category: 'sql', defaultPort: 5866, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'vastbase', label: 'Vastbase', labelKey: 'db.vastbase', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
   { type: 'database', dbType: 'cloudberry', label: 'Cloudberry', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
   { type: 'database', dbType: 'clickhouse', label: 'ClickHouse', icon: Database, category: 'sql', defaultPort: 9000, connectMenuKey: 'db.connectDB', formPinned: true },
   // NoSQL: standalone connection types

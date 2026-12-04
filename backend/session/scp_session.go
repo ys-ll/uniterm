@@ -92,7 +92,7 @@ func (s *SCPSession) Connect(config ConnectionConfig) error {
 	}
 
 	applyLocalStartDir(&s.localFSOps, config.LocalDir)
-	return s.connectClient(client, nil, strings.TrimSpace(config.Cwd))
+	return s.connectClient(client, nil, strings.TrimSpace(config.Cwd), sshKeepAliveCadence(config))
 }
 
 // ConnectSSH opens SCP exec channels on an authenticated SSH transport. The
@@ -105,15 +105,17 @@ func (s *SCPSession) ConnectSSH(source *SSHSession) error {
 		s.setStatus(StatusError)
 		return err
 	}
-	return s.connectClient(ref.client, ref, "")
+	return s.connectClient(ref.client, ref, "", sshKeepAliveCadence(source.ConnectionConfig()))
 }
 
-func (s *SCPSession) connectClient(client *ssh.Client, shared *sshClientRef, startDir string) error {
+func (s *SCPSession) connectClient(client *ssh.Client, shared *sshClientRef, startDir string, keepAlive time.Duration) error {
 	s.mu.Lock()
 	s.sshClient = client
 	s.sharedClientRef = shared
 	s.mu.Unlock()
-	go startFileSessionKeepAlive(client, s.Status)
+	if keepAlive > 0 {
+		go startFileSessionKeepAlive(client, s.Status, keepAlive)
+	}
 
 	// Resolve the login home directory as the initial remote cwd. Login
 	// banners may print before it, so take the last non-empty line.

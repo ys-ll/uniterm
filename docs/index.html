@@ -65,6 +65,31 @@
   --nav-bg: rgba(8, 11, 16, 0.72);
   --logo-bg: linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03));
   --logo-border: rgba(255, 255, 255, 0.08);
+
+  --mock-floor: #101010;    /* app --bg-base: window floor */
+  --mock-chrome: #181818;   /* app --bg-titlebar */
+  --mock-side: #252525;     /* app --bg-elevated: dock islands */
+  --mock-surface: #303030;  /* app --bg-surface: user bubble / command card */
+  --mock-input: #2b2b2b;    /* app --el-fill-color-blank: inputs */
+  --mock-active: #484848;   /* app --bg-active: active tab pill */
+  --mock-border: #484848;   /* app --border-subtle */
+  --mk-fg: #f4f4f4;         /* app --text-primary */
+  --mk-fg2: #dedede;        /* app --text-secondary */
+  --mk-fg3: #b8b8b8;        /* app --text-muted */
+  --mk-fg4: #888888;        /* app --text-disabled */
+  --mk-accent: #3794ff;     /* app --accent */
+  --mk-accent-subtle: rgba(55, 148, 255, 0.12);  /* app --accent-subtle */
+  --mk-accent-glow: rgba(55, 148, 255, 0.25);    /* app --accent-glow */
+  --mk-ok: #34d399;         /* app --success */
+  --mk-ok-subtle: rgba(52, 211, 153, 0.06);   /* app --success-subtle */
+  --mk-ok-glow: rgba(52, 211, 153, 0.15);     /* app --success-glow */
+  --mk-warn: #f59e0b;       /* app --warning */
+  --mk-err: #f87171;        /* uniterm-dark ANSI red */
+  --mk-term-bg: #18181b;    /* uniterm-dark background */
+  --mk-term-fg: #e4e4e7;    /* uniterm-dark foreground */
+  --mk-term-dim: #666670;   /* uniterm-dark brightBlack */
+  --mk-cursor: #22d3ee;     /* uniterm-dark cursor */
+  --mk-prompt: #34d399;     /* uniterm-dark ANSI green */
   --shadow: rgba(0, 0, 0, 0.3);
   --menu-shadow: rgba(0, 0, 0, 0.5);
   --radius: 8px;
@@ -88,6 +113,31 @@ html[data-theme="light"] {
   --nav-bg: rgba(246, 248, 250, 0.8);
   --logo-bg: linear-gradient(135deg, rgba(9,105,218,0.06), rgba(9,105,218,0.02));
   --logo-border: rgba(9, 105, 218, 0.14);
+
+  --mock-floor: #ffffff;    /* app --bg-base: window floor */
+  --mock-chrome: #ededed;   /* app --bg-titlebar */
+  --mock-side: #f8f8f8;     /* app --bg-elevated: dock islands */
+  --mock-surface: #ebebeb;  /* app --bg-surface: user bubble / command card */
+  --mock-input: #ffffff;    /* app --el-fill-color-blank: inputs */
+  --mock-active: #d8d8d8;   /* app --bg-active: active tab pill */
+  --mock-border: #cbcbcb;   /* app --border-subtle */
+  --mk-fg: #101010;         /* app --text-primary */
+  --mk-fg2: #262626;        /* app --text-secondary */
+  --mk-fg3: #505050;        /* app --text-muted */
+  --mk-fg4: #777777;        /* app --text-disabled */
+  --mk-accent: #0078d4;     /* app --accent */
+  --mk-accent-subtle: rgba(0, 120, 212, 0.08);   /* app --accent-subtle */
+  --mk-accent-glow: rgba(0, 120, 212, 0.22);     /* app --accent-glow */
+  --mk-ok: #107c41;         /* app --success */
+  --mk-ok-subtle: rgba(16, 124, 65, 0.06);    /* app --success-subtle */
+  --mk-ok-glow: rgba(16, 124, 65, 0.15);      /* app --success-glow */
+  --mk-warn: #e07b00;       /* app --warning */
+  --mk-err: #d32f2f;        /* uniterm-light ANSI red */
+  --mk-term-bg: #f2f2f2;    /* uniterm-light background */
+  --mk-term-fg: #2c2c2c;    /* uniterm-light foreground */
+  --mk-term-dim: #555555;   /* uniterm-light brightBlack */
+  --mk-cursor: #1976d2;     /* uniterm-light cursor */
+  --mk-prompt: #388e3c;     /* uniterm-light ANSI green */
   --shadow: rgba(31, 35, 40, 0.12);
   --menu-shadow: rgba(31, 35, 40, 0.18);
 }
@@ -97,7 +147,7 @@ html[data-theme="light"] {
 html { scroll-behavior: smooth; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   background: linear-gradient(180deg, #05080f 0%, #0a0e13 900px, #0a0e13 100%);
   color: var(--text);
   line-height: 1.6;
@@ -144,23 +194,23 @@ html[data-theme="light"] body::before { opacity: 0.18; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 24px;
+  padding: 13px 24px;
 }
 .nav-brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.3px;
   color: var(--text);
   text-decoration: none;
 }
 .nav-brand img {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
 }
 .nav-links {
   display: flex;
@@ -344,14 +394,17 @@ html[data-theme="light"] .theme-btn .icon-moon { display: inline; }
   overflow: visible;
 }
 
-/* Dual radial glow behind the logo (blue + purple) */
-.hero::before {
+/* Dual radial glow behind the app mockup (blue + purple). Lives on a
+   wrapper around the mockup so it follows the mockup's position in the
+   hero without hardcoded offsets. */
+.mockup-glow { position: relative; }
+.mockup-glow::before {
   content: '';
   position: absolute;
-  top: 40px;
-  left: calc(50% - 260px);
-  width: 340px;
-  height: 340px;
+  top: -70px;
+  left: calc(50% - 430px);
+  width: 460px;
+  height: 460px;
   border-radius: 50%;
   background: radial-gradient(circle at center,
     rgba(88, 166, 255, 0.14) 0%,
@@ -361,13 +414,13 @@ html[data-theme="light"] .theme-btn .icon-moon { display: inline; }
   pointer-events: none;
   z-index: 0;
 }
-.hero::after {
+.mockup-glow::after {
   content: '';
   position: absolute;
-  top: 90px;
-  left: calc(50% - 40px);
-  width: 300px;
-  height: 300px;
+  top: -20px;
+  left: calc(50% - 30px);
+  width: 380px;
+  height: 380px;
   border-radius: 50%;
   background: radial-gradient(circle at center,
     rgba(163, 113, 247, 0.12) 0%,
@@ -378,55 +431,412 @@ html[data-theme="light"] .theme-btn .icon-moon { display: inline; }
   z-index: 0;
 }
 
-/* Logo container — lighter backdrop so dark logo edges are visible */
-.logo-wrap {
+/* ── Hero app mockup: hand-drawn miniature of the real app UI. Mirrors the
+   VS Code-style floating-island layout (App.vue .main-content: 4px gutters,
+   dock panels as rounded islands) and the real theme values from
+   frontend/src/style.css (--bg-titlebar / --bg-elevated / --bg-surface /
+   --border-subtle / --bg-active / --accent) plus the uniTerm Dark / Light
+   xterm palettes (useTerminal.ts). Each rule names the app source. ── */
+.app-mockup {
   position: relative;
   z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 160px;
-  height: 160px;
-  border-radius: 32px;
-  background: var(--logo-bg);
-  border: 1px solid var(--logo-border);
+  width: min(1000px, 100%);
+  margin: 56px auto 0;
+  border: 1px solid var(--mock-border);
+  border-radius: 12px;
+  background: var(--mock-chrome);   /* gutter floor matches the title bar */
   box-shadow:
     0 0 80px var(--accent-glow),
     0 0 40px rgba(88, 166, 255, 0.12),
-    0 0 120px rgba(163, 113, 247, 0.08);
-  margin-bottom: 28px;
-  transition: box-shadow 0.3s ease;
-}
-.logo-wrap:hover {
-  box-shadow:
-    0 0 100px rgba(88, 166, 255, 0.35),
-    0 0 50px rgba(163, 113, 247, 0.18),
-    0 0 140px rgba(88, 166, 255, 0.08);
-}
-.logo-wrap img {
-  width: 112px;
-  height: 112px;
-  position: relative;
-  z-index: 1;
-  filter: drop-shadow(0 0 12px rgba(88, 166, 255, 0.3));
+    0 24px 60px var(--shadow);
+  overflow: hidden;
+  text-align: left;
+  font-size: 10px;
+  line-height: 1.5;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
+/* Title bar (AppHeader: --bg-titlebar, 2.75rem tall) */
+.mk-titlebar {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  background: var(--mock-chrome);
+}
+.mk-brand { display: flex; align-items: center; padding-right: 6px; }
+.mk-brand img { width: 18px; height: 18px; border-radius: 4px; display: block; }
+
+/* Header tabs (.tab-item: rounded pill, active = --bg-active + accent icon) */
+.mk-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 9px;
+  margin: 0 1px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  color: var(--mk-fg3);
+  white-space: nowrap;
+}
+.mk-tab svg { width: 10px; height: 10px; flex: none; }
+.mk-tab.active { background: var(--mock-active); color: var(--mk-fg); }
+.mk-tab.active > svg { color: var(--mk-accent); }
+.mk-tab .mk-x { opacity: 0.55; }
+.mk-newtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 21px;
+  border-radius: 4px;
+  color: var(--mk-fg3);
+}
+.mk-newtab svg { width: 10px; height: 10px; }
+.mk-bar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 4px;
+  color: var(--mk-fg3);
+}
+.mk-bar-actions > svg { width: 12px; height: 12px; display: block; }
+/* Window controls (WindowControls .wc-btn.win: rounded hover pill, thin
+   12x12 glyphs — minimise filled bar, maximise 1px square, close 1.2px X) */
+.mk-win { display: flex; align-items: center; gap: 2px; margin-left: 2px; color: var(--mk-fg3); }
+.mk-win span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.mk-win svg { width: 9px; height: 9px; }
+
+/* Floating-island body (.main-content: 4px gutters, dock panels are rounded
+   islands, the center island hosts the xterm) */
+.mk-islands {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 196px;
+  grid-template-rows: minmax(224px, auto) auto;
+  gap: 4px;
+  padding: 0 4px 4px;
+}
+.mk-island {
+  background: var(--mock-side);        /* dock-panel: --bg-elevated */
+  border: 1px solid var(--mock-border);
+  border-radius: 6px;                  /* --radius-md */
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.mk-dock-left { grid-column: 1; grid-row: 1 / 3; }
+.mk-main-island { grid-column: 2; grid-row: 1; background: var(--mk-term-bg); }
+.mk-dock-bottom { grid-column: 2; grid-row: 2; }
+.mk-dock-right { grid-column: 3; grid-row: 1 / 3; }
+
+/* Dock tab strip (Sidebar.vue .dock-strip: icon squares, active = --bg-active;
+   side docks have no strip border, the bottom strip always labels) */
+.mk-strip { display: flex; align-items: center; gap: 2px; padding: 5px 5px 0; flex-shrink: 0; }
+.mk-dock-bottom .mk-strip { padding: 5px 6px; border-bottom: 1px solid var(--mock-border); }
+.mk-dtab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  width: 18px;
+  flex: none;
+  border-radius: 4px;
+  color: var(--mk-fg3);
+}
+.mk-dtab svg { width: 11px; height: 11px; }
+.mk-dtab.labeled { width: auto; padding: 0 6px; gap: 3px; font-size: 9.5px; }
+.mk-dtab.active { background: var(--mock-active); color: var(--mk-fg); }
+.mk-dock-bottom .mk-dtab { width: auto; padding: 0 6px; gap: 3px; font-size: 9.5px; }
+.mk-strip-x { margin-left: auto; display: inline-flex; color: var(--mk-fg4); opacity: 0.6; }
+.mk-strip-x svg { width: 10px; height: 10px; }
+
+.mk-body-area {
+  flex: 1;
+  min-height: 0;
+  padding: 7px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+/* Keep the bottom dock compact */
+.mk-dock-bottom .mk-body-area { padding: 4px 8px 6px; gap: 3px; }
+
+/* Left dock: search row + connection tree (SidebarPanels.vue) */
+.mk-searchrow { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+.mk-inputbox {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--mock-border);
+  border-radius: 4px;
+  background: var(--mock-input);       /* --el-fill-color-blank */
+  font-size: 9px;
+  color: var(--mk-fg4);
+}
+.mk-inputbox svg { width: 9px; height: 9px; flex: none; }
+.mk-inputbox .mk-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mk-tree { font-size: 10px; min-height: 0; }
+.mk-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  font-weight: 600;
+  color: var(--mk-fg2);
+}
+.mk-group > svg { width: 9px; height: 9px; color: var(--mk-fg4); }
+.mk-count { color: var(--mk-fg4); font-weight: 400; }
+.mk-conn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  margin: 0 0 1px 9px;                 /* .indented */
+  border-radius: 4px;
+  color: var(--mk-fg);
+  min-width: 0;
+}
+.mk-conn > svg { width: 10px; height: 10px; flex: none; color: var(--mk-fg3); }
+.mk-conn.active { background: var(--mk-accent-subtle); }   /* .connection-item.active */
+.mk-conn.active > svg { color: var(--mk-accent); }
+.mk-conn.active .mk-conn-name { color: var(--mk-accent); }
+.mk-conn-name { font-size: 10px; color: var(--mk-fg); }
+.mk-conn-sub { font-size: 8.5px; color: var(--mk-fg4); margin-top: 1px; }
+
+/* Center island: xterm terminal (uniTerm Dark / Light palette) */
+.mk-term {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--mk-term-fg);
+  overflow: hidden;
+}
+.mk-term pre { margin: 0; font: inherit; white-space: pre; }
+.mk-prompt { color: var(--mk-prompt); font-weight: 600; }
+.mk-dim { color: var(--mk-term-dim); }
+.mk-err { color: var(--mk-err); font-weight: 600; }
+.mk-termout { visibility: hidden; }
+.mk-hidden { visibility: hidden; }
+.mk-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 11px;
+  margin-left: 1px;
+  vertical-align: -2px;
+  background: var(--mk-cursor);
+  animation: mk-blink 1.1s steps(1) infinite;
+}
+@keyframes mk-blink { 50% { opacity: 0; } }
+
+/* Bottom dock: quick commands (QuickCommandsPanel.vue list mode) */
+.mk-qgroup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--mk-fg2);
+}
+.mk-qgroup svg { width: 9px; height: 9px; color: var(--mk-fg4); }
+.mk-qitem {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 4px 2px 13px;   /* .indented: 1.625rem */
+  border-radius: 4px;
+  line-height: 1.35;
+}
+.mk-qcmd {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--mk-fg2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Right dock: AI chat (AISidebar.vue / AIMessage.vue) */
+.mk-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--mk-fg);
+}
+.mk-ai-icons { display: inline-flex; gap: 6px; color: var(--mk-fg4); }
+.mk-ai-icons svg { width: 10px; height: 10px; }
+.mk-msg { padding: 4px 2px; font-size: 9.5px; line-height: 1.5; color: var(--mk-fg); }
+.mk-user { display: flex; justify-content: flex-end; }
+.mk-user > span {
+  background: var(--mock-surface);
+  box-shadow: inset 0 0 0 1px var(--mock-border);
+  border-radius: 4px;
+  padding: 4px 7px;
+  max-width: 85%;
+}
+/* Tool call IN/OUT boxes (AIMessage .tool-box .in-box / .out-box) */
+.mk-toolbox {
+  margin: 3px 2px 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.mk-toolbox.mk-in { background: var(--mk-ok-subtle); border: 1px solid var(--mk-ok-glow); }
+.mk-toolbox.mk-out { background: var(--mk-accent-subtle); border: 1px solid var(--mk-accent-glow); }
+.mk-toolhead { display: flex; align-items: center; gap: 4px; padding: 2px 4px; }
+.mk-toggle { margin-left: auto; font-size: 8px; color: var(--mk-fg4); }
+.mk-toolbadge { font-weight: 700; font-size: 7.5px; padding: 0 3px; border-radius: 3px; text-transform: uppercase; }
+.mk-in .mk-toolbadge { color: var(--mk-ok); }
+.mk-out .mk-toolbadge { color: var(--mk-accent); }
+.mk-toolname {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--mk-fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mk-toolbody {
+  margin: 0 4px 4px;
+  padding: 2px 4px;
+  background: var(--mock-floor);
+  border-radius: 3px;
+  color: var(--mk-fg2);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Status line (AISidebar .thinking-text: italic muted, pulsing) */
+.mk-status {
+  padding: 2px;
+  font-size: 9px;
+  font-style: italic;
+  color: var(--mk-fg3);
+  animation: mk-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mk-pulse { 50% { opacity: 0.45; } }
+.mk-done {
+  visibility: hidden;
+  padding: 4px 2px;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--mk-ok);
+}
+/* Composer (.ai-input): tag strip + bordered input frame + action bar */
+.mk-composer { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
+.mk-tags { display: flex; align-items: center; gap: 3px; padding: 2px; }
+.mk-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 8.5px;
+  background: var(--mk-accent-subtle);
+  color: var(--mk-accent);
+  border: 1px solid var(--mk-accent-glow);
+  border-radius: 3px;
+}
+.mk-tag-add { color: var(--mk-fg4); font-size: 9px; padding: 0 2px; }
+.mk-compose {
+  border: 1px solid var(--mock-border);
+  border-radius: 4px;
+  background: var(--mock-floor);
+}
+.mk-compose-text {
+  padding: 6px 7px;
+  font-size: 9.5px;
+  color: var(--mk-fg4);
+  min-height: 28px;
+}
+.mk-compose-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px;
+  color: var(--mk-fg3);
+  font-size: 8.5px;
+}
+.mk-compose-bar .mk-plus { font-size: 10px; padding: 0 2px; flex: none; }
+.mk-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mk-model svg { width: 8px; height: 8px; flex: none; }
+.mk-mode {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mk-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--mk-accent);
+  color: #fff;
+}
+.mk-send svg { width: 11px; height: 11px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-cursor, .mk-status { animation: none; }
+}
 .hero h1 {
   font-family: var(--font-display);
-  font-size: 66px;
+  font-size: clamp(34px, 4.2vw, 52px);
   font-weight: 700;
-  margin-bottom: 14px;
-  letter-spacing: -2px;
+  max-width: 20em;
+  margin: 0 auto 20px;
+  letter-spacing: -1px;
   position: relative;
   z-index: 1;
-  background: linear-gradient(92deg, #58a6ff 10%, #a371f7 40%, #79c0ff 70%, #58a6ff 100%);
+  text-wrap: balance;
+  background: linear-gradient(92deg, #34d399 10%, #a371f7 40%, #2dd4bf 70%, #34d399 100%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
   animation: h1-gradient 7s ease-in-out infinite alternate;
-  filter: drop-shadow(0 0 28px rgba(88, 166, 255, 0.30));
+  filter: drop-shadow(0 0 16px rgba(52, 211, 153, 0.22));
 }
 @keyframes h1-gradient {
   from { background-position: 0% 50%; }
@@ -440,46 +850,33 @@ html[data-theme="light"] .feature-group-title {
   background-image: linear-gradient(92deg, #3d4c5e 0%, #14181d 70%);
 }
 html[data-theme="light"] .hero h1 {
-  background-image: linear-gradient(92deg, #0969da 10%, #8250df 40%, #218bff 70%, #0969da 100%);
-  filter: drop-shadow(0 0 22px rgba(9, 105, 218, 0.18));
+  background-image: linear-gradient(92deg, #059669 10%, #8250df 40%, #0d9488 70%, #059669 100%);
+  filter: drop-shadow(0 0 22px rgba(5, 150, 105, 0.18));
 }
 
 .hero .subtitle {
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1.7;
   color: var(--text-muted);
-  margin-bottom: 24px;
+  margin-bottom: 28px;
   position: relative;
   z-index: 1;
-  max-width: 800px;
+  max-width: 900px;
   margin-left: auto;
   margin-right: auto;
 }
 
-/* ── Version meta badges ── */
+/* Release meta: one dim line under the buttons */
 .hero-meta {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 32px;
   position: relative;
   z-index: 1;
-}
-.meta-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.4px;
+  margin: 14px auto 0;
+  font-size: 13px;
+  line-height: 1.6;
   color: var(--text-muted);
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  padding: 3px 13px;
+  letter-spacing: 0.02em;
 }
-.meta-badge .ver {
+.hero-meta .ver {
   color: var(--accent);
   font-weight: 600;
 }
@@ -494,28 +891,6 @@ html[data-theme="light"] .hero h1 {
   z-index: 1;
 }
 .hero .btns.secondary { margin-top: 14px; }
-
-.platforms-above {
-  margin-bottom: 16px;
-  font-size: 13.5px;
-  letter-spacing: .02em;
-  color: var(--text-muted);
-  position: relative;
-  z-index: 1;
-}
-.platforms-line {
-  margin-top: 18px;
-  font-size: 13.5px;
-  color: var(--text-muted);
-  position: relative;
-  z-index: 1;
-}
-.platforms-line a {
-  color: var(--accent);
-  text-decoration: none;
-  font-weight: 600;
-}
-.platforms-line a:hover { text-decoration: underline; }
 
 .btn {
   display: inline-flex;
@@ -557,7 +932,7 @@ html[data-theme="light"] .hero h1 {
   max-width: var(--max-width);
   margin: 0 auto;
   padding: 60px 24px;
-  scroll-margin-top: 64px;
+  scroll-margin-top: 72px;
 }
 .section-title {
   font-family: var(--font-display);
@@ -599,8 +974,8 @@ html[data-theme="light"] .hero h1 {
   margin-bottom: 0;
 }
 .feature-group-head {
-  text-align: left;
-  margin-bottom: 24px;
+  text-align: center;
+  margin-bottom: 56px;
 }
 .feature-group-icon {
   width: 40px;
@@ -614,10 +989,10 @@ html[data-theme="light"] .hero h1 {
 }
 .feature-group-title {
   font-family: var(--font-display);
-  font-size: 31px;
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: -0.5px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   background: linear-gradient(92deg, #a8b8c9 0%, #f2f6fa 70%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -625,11 +1000,11 @@ html[data-theme="light"] .hero h1 {
   color: transparent;
 }
 .feature-group-desc {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-muted);
   opacity: 0.72;
-  max-width: 560px;
-  margin: 0;
+  max-width: 640px;
+  margin: 0 auto;
 }
 
 /* ── Feature showcase: list on the left, screenshot on the right ── */
@@ -780,15 +1155,15 @@ html[data-theme="light"] .fs-media .img-dark { display: none; }
 /* Desktop: fixed 3-line description slot so every group keeps a constant
    height no matter which feature is active (no layout shift below) */
 @media (min-width: 961px) {
-  /* head + list in the left column, screenshot top-aligned with the head on the right */
+  /* centered slogan head spans the full width; list + screenshot sit below */
   .feature-group {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
     grid-template-areas:
-      "head media"
+      "head head"
       "list media";
     column-gap: 48px;
-    align-items: start;
+    align-items: center;
   }
   .feature-group-head { grid-area: head; }
   .fs-split { display: contents; }
@@ -833,6 +1208,9 @@ html[data-theme="light"] .fs-media .img-dark { display: none; }
   padding: 28px 24px;
   text-align: center;
   transition: all 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .install-card:hover {
   border-color: var(--card-border-hover);
@@ -858,14 +1236,16 @@ html[data-theme="light"] .fs-media .img-dark { display: none; }
   font-size: 13px;
   color: var(--text-muted);
   margin-bottom: 16px;
+  flex: 1;
 }
-.install-card .btn { padding: 10px 24px; font-size: 14px; margin: 4px 6px 4px 0; }
+.install-card .btn { padding: 10px 18px; font-size: 14px; margin: 4px 3px; min-width: 118px; }
 
 /* ── Footer ── */
 @media (max-width: 560px) {
   .nav-inner { padding: 10px 14px; gap: 4px; }
   .nav-actions { gap: 3px; }
   .nav-brand { font-size: 16px; gap: 8px; }
+  .nav-brand img { width: 26px; height: 26px; border-radius: 6px; }
   .theme-btn { width: 26px; height: 24px; }
   .lang-btn { padding: 4px 9px; }
   .nav-burger { width: 30px; height: 30px; }
@@ -936,33 +1316,36 @@ html[data-theme="light"] .fs-media .img-dark { display: none; }
   .install-grid {
     grid-template-columns: 1fr;
   }
-  .hero h1 { font-size: 48px; }
-  .hero { padding: 110px 20px 50px; }
+  .hero { padding: 130px 20px 50px; }
   .feature-group { margin-bottom: 64px; }
-  .logo-wrap {
-    width: 140px;
-    height: 140px;
-    border-radius: 28px;
+  .mockup-glow::before {
+    width: 300px;
+    height: 300px;
+    top: -50px;
+    left: calc(50% - 270px);
   }
-  .logo-wrap img {
-    width: 96px;
-    height: 96px;
-  }
-  .hero::before {
-    width: 240px;
-    height: 240px;
-    top: 20px;
-    left: calc(50% - 200px);
-  }
-  .hero::after {
-    width: 220px;
-    height: 220px;
-    top: 60px;
+  .mockup-glow::after {
+    width: 250px;
+    height: 250px;
+    top: 0;
   }
   .nav-links { display: none; }
   .nav-actions .btn-repo { display: none; } /* repos live in the burger menu on small screens */
   .nav-burger { display: inline-flex; }
   .nav-actions { gap: 4px; }
+}
+@media (max-width: 720px) {
+  .mk-islands { grid-template-columns: minmax(0, 1fr) 180px; }
+  .mk-dock-left { display: none; }
+  .mk-main-island { grid-column: 1; }
+  .mk-dock-bottom { grid-column: 1; }
+  .mk-dock-right { grid-column: 2; }
+}
+@media (max-width: 560px) {
+  .mk-islands { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, auto) auto; }
+  .mk-dock-right { display: none; }
+  .mk-main-island, .mk-dock-bottom { grid-column: 1; }
+  .mk-term pre { font-size: 9.5px; }
 }
 </style>
 <script>
@@ -987,7 +1370,7 @@ var _hmt = _hmt || [];
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
 </head>
 <body>
 
@@ -1059,42 +1442,254 @@ var _hmt = _hmt || [];
 
 <!-- ═══ HERO ═══ -->
 <section class="hero">
-  <div class="logo-wrap">
-    <img src="imgs/appicon.webp" alt="uniTerm" />
-  </div>
-  <h1>uniTerm</h1>
+  <h1><span data-i18n="hero.title">内置 AI Agent 的一站式终端</span></h1>
   <p class="subtitle">
-    <span data-i18n="hero.subtitle">一站式终端，覆盖 30 余种协议<br>内置自主执行多轮命令的 AI Agent</span>
-  </p>
-
-  <div class="hero-meta">
-    <span class="meta-badge"><span class="ver" id="ver-tag">v1.10.0</span></span>
-    <span class="meta-badge"><span id="ver-date">2026-10-04</span>&nbsp;<span data-i18n="hero.released">发布</span></span>
-    <span class="meta-badge">Apache-2.0&nbsp;<span data-i18n="hero.opensource">开源</span></span>
-  </div>
-
-  <p class="platforms-above">
-    <span data-i18n="hero.platforms">Windows · macOS · Linux · Android · Docker</span>
+    <span data-i18n="hero.subtitle">SSH、SFTP、RDP、VNC、串口、数据库、Kubernetes 等 30+ 协议</span>
   </p>
 
     <div class="btns">
     <a href="#install" class="btn btn-primary">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <span data-i18n="hero.downloadBtn">下载安装</span>
+      <span data-i18n="hero.downloadBtn">下载</span>
     </a>
     <a href="/guide/zh/introduction" class="btn btn-outline guide-link">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
       <span data-i18n="nav.guide">用户手册</span>
     </a>
-    <a href="https://github.com/ys-ll/uniterm" target="_blank" class="btn btn-outline">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.438 9.8 8.205 11.387.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.418-1.305.762-1.604-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 21.795 24 17.295 24 12 24 5.37 18.63 0 12 0z"/></svg>
-      GitHub
-    </a>
-    <a href="https://gitee.com/ys-l/uniterm" target="_blank" class="btn btn-outline">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M11.984 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.016 0zm6.09 5.333c.328 0 .593.266.592.593v1.482a.594.594 0 0 1-.593.592H9.777c-.982 0-1.778.796-1.778 1.778v5.63c0 .327.266.592.593.592h5.63c.982 0 1.778-.796 1.778-1.778v-.296a.593.593 0 0 0-.592-.593h-4.15a.592.592 0 0 1-.592-.592v-1.482a.593.593 0 0 1 .593-.592h6.815c.327 0 .593.265.593.592v3.408a4 4 0 0 1-4 4H5.926a.593.593 0 0 1-.593-.593V9.778a4.444 4.444 0 0 1 4.445-4.444h8.296z"/></svg>
-      Gitee
-    </a>
   </div>
+
+  <p class="hero-meta">
+    <span data-i18n="hero.platforms">Windows · macOS · Linux · Android · Docker</span>
+  </p>
+  <div class="mockup-glow">
+  <!-- Hand-drawn app UI mockup (pure HTML/CSS, no screenshot): floating-island
+       layout like the real app — tabs in the title bar, left dock (connections),
+       center terminal, bottom dock (quick commands), right dock (AI) -->
+  <div class="app-mockup" aria-hidden="true">
+    <div class="mk-titlebar">
+      <span class="mk-brand"><img src="imgs/appicon.webp" alt="" /></span>
+      <span class="mk-tab active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
+        deploy@prod-01
+        <svg class="mk-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </span>
+      <span class="mk-tab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 13h5l2 3h10a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H9l-2-3H2"/></svg>
+        web-02
+      </span>
+      <span class="mk-newtab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </span>
+      <div class="mk-bar-actions">
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6" stroke="currentColor" stroke-width="1.4"/><rect x="2.2" y="2.2" width="4.4" height="11.6" rx="1.6" fill="currentColor"/></svg>
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6" stroke="currentColor" stroke-width="1.4"/><rect x="2.2" y="9.2" width="11.6" height="4.6" rx="1.6" fill="currentColor"/></svg>
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="1.6" stroke="currentColor" stroke-width="1.4"/><rect x="9.4" y="2.2" width="4.4" height="11.6" rx="1.6" fill="currentColor"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        <span class="mk-win">
+          <span><svg viewBox="0 0 12 12" fill="currentColor"><path d="M1 5.5h10v1H1z"/></svg></span>
+          <span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1"><rect x="1.5" y="1.5" width="9" height="9"/></svg></span>
+          <span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2l8 8M10 2L2 10"/></svg></span>
+        </span>
+      </div>
+    </div>
+    <div class="mk-islands">
+      <aside class="mk-island mk-dock-left">
+        <div class="mk-strip">
+          <span class="mk-dtab labeled active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>
+            Connections
+          </span>
+          <span class="mk-dtab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/></svg>
+          </span>
+          <span class="mk-dtab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          <span class="mk-strip-x">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
+        </div>
+        <div class="mk-body-area">
+          <div class="mk-searchrow">
+            <span class="mk-inputbox">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+              <span class="mk-label">Search or quick connect...</span>
+            </span>
+            <span class="mk-dtab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </span>
+          </div>
+          <div class="mk-tree">
+            <div class="mk-group">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              Production
+              <span class="mk-count">3</span>
+            </div>
+            <div class="mk-conn active">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
+              <span><span class="mk-conn-name">prod-01</span><br /><span class="mk-conn-sub">deploy@10.0.0.11</span></span>
+            </div>
+            <div class="mk-conn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
+              <span><span class="mk-conn-name">web-02</span><br /><span class="mk-conn-sub">deploy@10.0.0.12</span></span>
+            </div>
+            <div class="mk-conn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
+              <span><span class="mk-conn-name">db-01</span><br /><span class="mk-conn-sub">ubuntu@10.0.0.13</span></span>
+            </div>
+            <div class="mk-group">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 6 15 12 9 18"/></svg>
+              Staging
+              <span class="mk-count">1</span>
+            </div>
+            <div class="mk-conn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg>
+              <span><span class="mk-conn-name">stage-01</span><br /><span class="mk-conn-sub">root@10.1.0.5</span></span>
+            </div>
+            <div class="mk-group">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              Local
+              <span class="mk-count">2</span>
+            </div>
+            <div class="mk-conn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg>
+              <span class="mk-conn-name">PowerShell</span>
+            </div>
+            <div class="mk-conn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4"/></svg>
+              <span class="mk-conn-name">WSL · Ubuntu-22.04</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div class="mk-island mk-main-island">
+        <div class="mk-term">
+<pre><span class="mk-dim">Welcome to Ubuntu 24.04 LTS</span>
+<span class="mk-prompt">deploy@prod-01:~$</span> df -h
+<span class="mk-dim">Filesystem      Size  Used Avail Use% Mounted on</span>
+/dev/sda1        40G   37G  1.3G  <span class="mk-err">97%</span> /
+<span class="mk-prompt">deploy@prod-01:~$</span> du -sh /var/log/*
+<span class="mk-dim">10G     /var/log/app</span>
+<span class="mk-prompt">deploy@prod-01:~$</span> <span id="mock-type"></span><span class="mk-cursor"></span>
+<span class="mk-termout" id="mock-out"><span class="mk-dim">Vacuuming done, freed 9.1G of archives.</span></span></pre>
+        </div>
+      </div>
+      <aside class="mk-island mk-dock-bottom">
+        <div class="mk-strip">
+          <span class="mk-dtab active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            Commands
+          </span>
+          <span class="mk-dtab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            Send
+          </span>
+          <span class="mk-dtab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.952a.5.5 0 0 0 .625.624l2.95-.837a2 2 0 0 0 .854-.506z"/></svg>
+            Notes
+          </span>
+          <span class="mk-strip-x">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
+        </div>
+        <div class="mk-body-area">
+          <div class="mk-searchrow">
+            <span class="mk-inputbox">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+              <span class="mk-label">Search name or command...</span>
+            </span>
+            <span class="mk-dtab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </span>
+          </div>
+          <div class="mk-qgroup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            Docker
+          </div>
+          <div class="mk-qitem">
+            <span class="mk-qcmd">docker ps -a</span>
+          </div>
+          <div class="mk-qitem">
+            <span class="mk-qcmd">docker logs --tail 100 web-01</span>
+          </div>
+        </div>
+      </aside>
+      <aside class="mk-island mk-dock-right">
+        <div class="mk-strip">
+          <span class="mk-dtab labeled active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
+            uniTerm AI
+          </span>
+          <span class="mk-dtab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+          </span>
+          <span class="mk-dtab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+          </span>
+          <span class="mk-strip-x">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </span>
+        </div>
+        <div class="mk-body-area">
+          <div class="mk-ai-head">
+            New Session
+            <span class="mk-ai-icons">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </span>
+          </div>
+          <div class="mk-msg mk-user"><span>Disk is almost full — clean it up</span></div>
+          <div class="mk-msg">Let me check the disk first.</div>
+          <div class="mk-toolbox mk-in">
+            <div class="mk-toolhead"><span class="mk-toolbadge">IN</span><span class="mk-toolname">run_command</span><span class="mk-toggle">▼</span></div>
+            <pre class="mk-toolbody">df -h</pre>
+          </div>
+          <div class="mk-toolbox mk-out">
+            <div class="mk-toolhead"><span class="mk-toolbadge">OUT</span><span class="mk-toggle">▶</span></div>
+          </div>
+          <div class="mk-msg">Disk at 97%. Checking what takes the space.</div>
+          <div class="mk-toolbox mk-in">
+            <div class="mk-toolhead"><span class="mk-toolbadge">IN</span><span class="mk-toolname">run_command</span><span class="mk-toggle">▼</span></div>
+            <pre class="mk-toolbody">du -sh /var/log/*</pre>
+          </div>
+          <div class="mk-toolbox mk-out">
+            <div class="mk-toolhead"><span class="mk-toolbadge">OUT</span><span class="mk-toggle">▶</span></div>
+          </div>
+          <div class="mk-msg">Rotated logs take 10 GB. Cleaning up.</div>
+          <div class="mk-toolbox mk-in">
+            <div class="mk-toolhead"><span class="mk-toolbadge">IN</span><span class="mk-toolname">run_command</span><span class="mk-toggle">▼</span></div>
+            <pre class="mk-toolbody">sudo journalctl --vacuum-size=1G</pre>
+          </div>
+          <div class="mk-toolbox mk-out mk-hidden" id="mock-out2">
+            <div class="mk-toolhead"><span class="mk-toolbadge">OUT</span><span class="mk-toggle">▶</span></div>
+          </div>
+          <div class="mk-status">Running command…</div>
+          <div class="mk-done" id="mock-done">✓ Freed 9.1 GB · disk at 73%</div>
+          <div class="mk-composer">
+            <div class="mk-tags">
+              <span class="mk-tag">deploy@prod-01</span>
+              <span class="mk-tag-add">+</span>
+            </div>
+            <div class="mk-compose">
+              <div class="mk-compose-text">Ask the AI to do something...</div>
+              <div class="mk-compose-bar">
+                <span class="mk-plus">+</span>
+                <span class="mk-model">Default model
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+                <span class="mk-mode">Confirm write</span>
+                <span class="mk-send">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+  </div>
+
 </section>
 
 
@@ -1104,7 +1699,7 @@ var _hmt = _hmt || [];
   <div class="feature-group">
     <div class="feature-group-head">
       <h3 class="feature-group-title">
-        <span data-i18n="feat1.title">全功能终端</span>
+        <span data-i18n="feat1.title">一个终端，连接一切</span>
       </h3>
       <p class="feature-group-desc">
         <span data-i18n="feat1.desc">终端、文件传输、远程桌面、数据库、容器 —— 覆盖全部远程访问场景。</span>
@@ -1163,7 +1758,7 @@ var _hmt = _hmt || [];
   <div class="feature-group">
     <div class="feature-group-head">
       <h3 class="feature-group-title">
-        <span data-i18n="feat2.agent">AI Agent</span>
+        <span data-i18n="feat2.title">把命令行交给 AI Agent</span>
       </h3>
       <p class="feature-group-desc">
         <span data-i18n="feat2.desc">自主执行的 AI Agent，独立规划并执行多轮 Shell 命令，直接在终端中完成复杂任务。</span>
@@ -1222,7 +1817,7 @@ var _hmt = _hmt || [];
   <div class="feature-group">
     <div class="feature-group-head">
       <h3 class="feature-group-title">
-        <span data-i18n="feat3.title">个性化能力</span>
+        <span data-i18n="feat3.title">你的终端，由你定义</span>
       </h3>
       <p class="feature-group-desc">
         <span data-i18n="feat3.desc">连接管理、自由分屏、云端同步、主题与国际化 —— 你的终端由你掌控。</span>
@@ -1286,7 +1881,7 @@ var _hmt = _hmt || [];
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="2" width="9" height="9" rx="1.5"/><rect x="13" y="2" width="9" height="9" rx="1.5"/><rect x="2" y="13" width="9" height="9" rx="1.5"/><rect x="13" y="13" width="9" height="9" rx="1.5"/></svg></div>
       <h3>Windows</h3>
-      <div class="format"><span data-i18n="install.windows">EXE 安装版 / ZIP 便携版<br>amd64 / arm64</span></div>
+      <div class="format"><span data-i18n="install.windows">EXE 安装版 / ZIP 便携版</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
         <span data-i18n="common.download">下载</span>
       </a>
@@ -1295,7 +1890,7 @@ var _hmt = _hmt || [];
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg></div>
       <h3>macOS</h3>
-      <div class="format"><span data-i18n="install.macos">DMG 安装包<br>Apple Silicon / Intel</span></div>
+      <div class="format"><span data-i18n="install.macos">DMG 安装包</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
         <span data-i18n="common.download">下载</span>
       </a>
@@ -1304,7 +1899,7 @@ var _hmt = _hmt || [];
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 485 485"><circle cx="242.5" cy="242.5" r="242.5" fill="#fff"/><path fill="#000" d="M139.157 383.053c16.613 1.984 35.279 12.746 50.9 14.646 15.705 1.983 20.565-10.695 20.565-10.695s17.673-3.951 36.253-4.406c18.598-.521 36.203 3.868 36.203 3.868s3.414 7.819 9.787 11.233c6.373 3.48 20.094 3.951 28.888-5.314 8.811-9.332 32.319-21.087 45.519-28.435 13.284-7.365 10.846-18.597 2.506-22.011-8.34-3.413-15.167-8.794-14.646-19.119.454-10.24-7.365-17.067-7.365-17.067s6.844-22.532.471-41.197c-6.373-18.58-27.392-48.461-43.551-70.926-16.159-22.532-2.439-48.545-17.151-81.789-14.714-33.294-52.867-31.326-73.432-17.135-20.565 14.192-14.26 49.386-13.268 66.084.992 16.613.454 28.501-1.446 32.773-1.9 4.338-15.167 20.094-23.978 33.294-8.794 13.267-15.168 40.659-21.608 51.959-6.306 11.233-1.9 21.473-1.9 21.473s-4.405 1.513-7.886 8.879c-3.414 7.281-10.241 10.761-22.533 13.133-12.208 2.505-12.208 10.375-9.265 19.186 2.959 8.794 0 13.721-3.414 24.954-3.431 11.266 13.653 14.679 30.333 16.647zm172.692-51.237c8.727 3.817 21.271-1.497 25.088-5.314 3.801-3.8 6.491-9.45 6.491-9.45s3.817 1.9 3.43 7.936c-.404 6.121 2.623 14.848 8.34 17.875 5.717 3.01 14.444 7.213 9.921 11.417-4.608 4.204-30.099 14.461-37.716 22.465-7.55 7.953-17.471 14.461-23.508 12.544-6.103-1.9-11.434-10.24-8.81-22.448 2.707-12.157 4.994-25.492 4.607-33.109-.403-7.617-1.9-17.874 0-19.388 1.9-1.497 4.927-.774 4.927-.774s-2.757 7.263 5.988 11.062l.242.084zm-56.633-205.783c8.407 0 15.184 8.34 15.184 18.597 0 7.281-3.414 13.587-8.408 16.614-1.261-.521-2.573-1.11-4.019-1.716 3.027-1.496 5.128-5.313 5.128-9.719 0-5.767-3.547-10.509-8.004-10.509-4.338 0-7.954 4.741-7.954 10.509 0 2.103.522 4.204 1.379 5.852-2.623-1.06-4.994-1.967-6.894-2.69-.992-2.506-1.581-5.331-1.581-8.34.001-10.258 6.76-18.598 15.169-18.598zm-20.818 32.05c4.137.723 15.503 5.65 19.708 7.163 4.204 1.446 8.861 4.136 8.407 6.827-.521 2.774-2.69 2.774-8.407 6.255-5.65 3.414-17.992 11.031-21.944 11.552-3.935.521-6.171-1.699-10.376-4.406-4.204-2.758-12.089-9.198-10.106-12.611 0 0 6.171-4.725 8.862-7.146 2.691-2.471 9.652-8.373 13.856-7.599v-.035zm-18.127-29.09c6.625 0 12.023 7.886 12.023 17.605 0 1.766-.202 3.413-.521 5.061-1.648.521-3.295 1.379-4.877 2.758-.773.656-1.497 1.244-2.152 1.9 1.042-1.967 1.446-4.792.975-7.752-.908-5.246-4.456-9.13-7.937-8.609-3.498.589-5.583 5.398-4.742 10.712.925 5.381 4.405 9.264 7.953 8.676.202-.067.387-.134.589-.202-1.698 1.648-3.279 3.094-4.927 4.271-4.792-2.237-8.34-8.929-8.34-16.815-.001-7.819 5.312-15.605 11.956-15.605zm-36.909 127.223c6.827-10.761 11.232-34.286 18.059-42.105 6.895-7.802 12.208-24.432 9.787-31.78 0 0 14.713 17.605 24.954 14.713 10.257-2.96 33.311-20.094 36.724-17.151 3.414 2.959 32.773 67.529 35.732 88.094 2.96 20.548-1.967 36.254-1.967 36.254s-11.232-2.96-12.679 3.867c-1.446 6.894-1.446 31.865-1.446 31.865s-15.184 21.019-38.692 24.499c-23.508 3.414-35.279.925-35.279.925l-13.2-15.117s10.258-1.513 8.811-11.821c-1.446-10.24-31.344-24.433-36.725-37.179-5.364-12.712-.975-34.252 5.936-44.474l-.015.01zm-58.13 77.114c1.177-5.044 16.411-5.044 22.263-8.592 5.852-3.548 7.028-13.738 11.754-16.428 4.657-2.758 13.267 7.029 16.815 12.543 3.481 5.381 16.816 28.906 22.264 34.757 5.515 5.902 10.577 13.721 8.996 20.75-1.496 7.028-9.786 12.157-9.786 12.157-7.415 2.287-28.098-6.642-37.497-10.577-9.399-3.951-33.311-5.129-36.388-8.609-3.161-3.548 1.513-11.367 2.757-18.783 1.227-7.432-2.253-12.09-1.06-17.151l-.118-.067z"/></svg></div>
       <h3>Linux</h3>
-      <div class="format"><span data-i18n="install.linux">TAR.GZ / DEB / RPM<br>amd64 / arm64</span></div>
+      <div class="format"><span data-i18n="install.linux">TAR.GZ / DEB / RPM</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
         <span data-i18n="common.download">下载</span>
       </a>
@@ -1313,7 +1908,7 @@ var _hmt = _hmt || [];
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.2439 13.8533 7.8508 12 7.8508s-3.5902.3931-5.1367 1.0989L4.841 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3435-4.1021-2.6892-7.5743-6.1185-9.4396"/></svg></div>
       <h3>Android</h3>
-      <div class="format"><span data-i18n="install.android">APK 安装包<br>arm64</span></div>
+      <div class="format"><span data-i18n="install.android">APK 安装包</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
         <span data-i18n="common.download">下载</span>
       </a>
@@ -1322,12 +1917,9 @@ var _hmt = _hmt || [];
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.184-.186h-2.12a.186.186 0 00-.186.186v1.887c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></svg></div>
       <h3>Docker</h3>
-      <div class="format"><span data-i18n="install.docker">Docker Hub 镜像 / 离线镜像包<br>amd64 / arm64</span></div>
+      <div class="format"><span data-i18n="install.docker">Docker 镜像</span></div>
       <a href="https://hub.docker.com/r/uniterm/uniterm" target="_blank" class="btn btn-primary">
         <span data-i18n="common.dockerHub">Docker Hub</span>
-      </a>
-      <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-outline">
-        <span data-i18n="install.offlineArchives">离线镜像包</span>
       </a>
     </div>
 
@@ -1409,12 +2001,14 @@ var I18N = {
     "common.download": "下载",
     "nav.guide": "用户手册",
     "menu.repos": "代码仓库",
-    "hero.subtitle": "一站式终端，覆盖 30 余种协议<br>内置自主执行多轮命令的 AI Agent",
+    "hero.title": "内置 AI Agent 的一站式终端",
+    "hero.subtitle": "SSH、SFTP、RDP、VNC、串口、数据库、Kubernetes 等 30+ 协议",
     "hero.released": "发布",
     "hero.opensource": "开源",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
-    "hero.downloadBtn": "下载安装",
-    "feat1.title": "全功能终端",
+    "hero.downloadBtn": "下载",
+    "feat1.title": "一个终端，连接一切",
+    "feat2.title": "把命令行交给 AI Agent",
     "feat1.desc": "终端、文件传输、远程桌面、数据库、容器 —— 覆盖全部远程访问场景。",
     "feat1.terminal": "终端",
     "feat1.terminalDesc": "SSH / Telnet / Mosh 远程终端，PowerShell / Git Bash / WSL 本地终端与串口连接，服务器实时监控",
@@ -1437,7 +2031,7 @@ var I18N = {
     "feat2.sqlDesc": "用自然语言描述查询需求，AI 结合表结构自动生成 SQL 并直接执行",
     "feat2.completion": "智能提示",
     "feat2.completionDesc": "输入时按历史命令与 AI 能力实时补全",
-    "feat3.title": "个性化能力",
+    "feat3.title": "你的终端，由你定义",
     "feat3.desc": "连接管理、自由分屏、云端同步、主题与国际化 —— 你的终端由你掌控。",
     "feat3.conn": "连接管理器",
     "feat3.connDesc": "分组、搜索和批量管理服务器连接；加密导入/导出，支持从 MobaXterm、Xshell 等导入",
@@ -1449,13 +2043,12 @@ var I18N = {
     "feat3.toolboxDesc": "网络扫描、SSH 端口转发隧道、流量捕获、防火墙管理，以及为其他设备运行临时服务器的本地服务",
     "feat3.themes": "主题与国际化",
     "feat3.themesDesc": "28 款终端主题、3 款界面主题、自定义背景图片，支持简中、英、日、韩等 11 种语言界面",
-    "install.windows": "EXE 安装版 / ZIP 便携版<br>amd64 / arm64",
-    "install.macos": "DMG 安装包<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK 安装包<br>arm64",
-    "install.docker": "Docker Hub 镜像 / 离线镜像包<br>amd64 / arm64",
+    "install.windows": "EXE 安装版 / ZIP 便携版",
+    "install.macos": "DMG 安装包",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK 安装包",
+    "install.docker": "Docker 镜像",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "离线镜像包",
     "footer.tagline": "轻量级一站式终端，内置自主执行的 AI Agent。<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "资源",
     "footer.changelog": "更新日志",
@@ -1468,12 +2061,14 @@ var I18N = {
     "common.download": "下載",
     "nav.guide": "使用者手冊",
     "menu.repos": "程式碼儲存庫",
-    "hero.subtitle": "一站式終端機，涵蓋 30 種以上協定<br>內建可自主執行多輪指令的 AI Agent",
+    "hero.title": "內建 AI Agent 的一站式終端機",
+    "hero.subtitle": "SSH、SFTP、RDP、VNC、串列埠、資料庫、Kubernetes 等 30+ 協定",
     "hero.released": "發布",
     "hero.opensource": "開源",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
-    "hero.downloadBtn": "下載安裝",
-    "feat1.title": "全功能終端機",
+    "hero.downloadBtn": "下載",
+    "feat1.title": "一個終端，連接一切",
+    "feat2.title": "把命令列交給 AI Agent",
     "feat1.desc": "終端機、檔案傳輸、遠端桌面、資料庫、容器 —— 涵蓋全部遠端存取場景。",
     "feat1.terminal": "終端機",
     "feat1.terminalDesc": "SSH / Telnet / Mosh 遠端終端機，PowerShell / Git Bash / WSL 本地終端機與串列埠連接，伺服器即時監控",
@@ -1496,7 +2091,7 @@ var I18N = {
     "feat2.sqlDesc": "用自然語言描述查詢需求，AI 結合資料表結構自動產生 SQL 並直接執行",
     "feat2.completion": "智慧補全",
     "feat2.completionDesc": "輸入時按歷史指令與 AI 能力即時補全",
-    "feat3.title": "個人化能力",
+    "feat3.title": "你的終端機，由你定義",
     "feat3.desc": "連線管理、自由分屏、雲端同步、主題與國際化 —— 你的終端機由你掌控。",
     "feat3.conn": "連線管理員",
     "feat3.connDesc": "快速搜尋、新增連線、群組排序、批次操作",
@@ -1508,13 +2103,12 @@ var I18N = {
     "feat3.toolboxDesc": "網路掃描、SSH 連接埠轉發隧道、流量擷取、防火牆管理，以及為其他裝置執行臨時伺服器的本地服務",
     "feat3.themes": "主題與國際化",
     "feat3.themesDesc": "28 種終端機主題、3 種介面主題、自訂背景圖片，支援繁中、簡中、英、日、韓等 11 種語言介面",
-    "install.windows": "EXE 安裝版 / ZIP 攜帶版<br>amd64 / arm64",
-    "install.macos": "DMG 安裝包<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK 安裝包<br>arm64",
-    "install.docker": "Docker Hub 映像 / 離線映像包<br>amd64 / arm64",
+    "install.windows": "EXE 安裝版 / ZIP 攜帶版",
+    "install.macos": "DMG 安裝包",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK 安裝包",
+    "install.docker": "Docker 映像",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "離線映像包",
     "footer.tagline": "輕量級一站式終端機，內建自主執行的 AI Agent。<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "資源",
     "footer.changelog": "更新日誌",
@@ -1527,12 +2121,14 @@ var I18N = {
     "common.download": "Download",
     "nav.guide": "User Guide",
     "menu.repos": "Repositories",
-    "hero.subtitle": "All-in-one terminal with 30+ protocols<br>Built-in AI Agent that runs multi-turn shell commands",
+    "hero.title": "The All-in-One Terminal with a Built-in AI Agent",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, serial, databases, Kubernetes — 30+ protocols in total",
     "hero.released": "released",
     "hero.opensource": "open source",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Download",
-    "feat1.title": "Full-Featured Terminal",
+    "feat1.title": "One terminal, every connection",
+    "feat2.title": "Hand your command line to the AI Agent",
     "feat1.desc": "Terminal, file transfer, remote desktop, database, and containers — covering all remote access needs.",
     "feat1.terminal": "Terminal",
     "feat1.terminalDesc": "Remote SSH / Telnet / Mosh, local PowerShell / Git Bash / WSL and serial terminals, with live server monitoring",
@@ -1555,7 +2151,7 @@ var I18N = {
     "feat2.sqlDesc": "Describe your query in natural language and the AI generates SQL from your schema, ready to run",
     "feat2.completion": "Smart Completion",
     "feat2.completionDesc": "Real-time completion from command history and AI as you type",
-    "feat3.title": "Personalization",
+    "feat3.title": "Your terminal, your way",
     "feat3.desc": "Connection management, split panes, cloud sync, themes &amp; languages — your terminal, your way.",
     "feat3.conn": "Connection Manager",
     "feat3.connDesc": "Group, search, and batch-manage server connections; encrypted import/export, import from MobaXterm, Xshell, and more",
@@ -1567,13 +2163,12 @@ var I18N = {
     "feat3.toolboxDesc": "Network scanning, SSH port forwarding tunnels, traffic capture, firewall management, and local services to run temporary servers for other devices",
     "feat3.themes": "Themes &amp; Languages",
     "feat3.themesDesc": "28 terminal themes, 3 UI themes and a custom background image, with an 11-language UI including Chinese, English, Japanese and Korean",
-    "install.windows": "EXE Installer / ZIP Portable<br>amd64 / arm64",
-    "install.macos": "DMG Installer<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK Installer<br>arm64",
-    "install.docker": "Docker Hub / Offline Archives<br>amd64 / arm64",
+    "install.windows": "EXE Installer / ZIP Portable",
+    "install.macos": "DMG Installer",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK Installer",
+    "install.docker": "Docker image",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Offline Archives",
     "footer.tagline": "A lightweight all-in-one terminal with an autonomous AI Agent.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Resources",
     "footer.changelog": "Changelog",
@@ -1586,12 +2181,14 @@ var I18N = {
     "common.download": "ダウンロード",
     "nav.guide": "ユーザーガイド",
     "menu.repos": "リポジトリ",
-    "hero.subtitle": "30 以上のプロトコルに対応したオールインワンターミナル<br>複数ターンのシェルコマンドを自律的に実行する AI エージェントを内蔵",
+    "hero.title": "AI エージェント内蔵のオールインワンターミナル",
+    "hero.subtitle": "SSH、SFTP、RDP、VNC、シリアル、データベース、Kubernetes など 30 以上のプロトコル",
     "hero.released": "リリース",
     "hero.opensource": "オープンソース",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "ダウンロード",
-    "feat1.title": "フル機能ターミナル",
+    "feat1.title": "ひとつのターミナルで、すべてに接続",
+    "feat2.title": "コマンドラインを AI エージェントに",
     "feat1.desc": "ターミナル、ファイル転送、リモートデスクトップ、データベース、コンテナ —— あらゆるリモートアクセスに対応。",
     "feat1.terminal": "ターミナル",
     "feat1.terminalDesc": "SSH / Telnet / Mosh リモートターミナル、PowerShell / Git Bash / WSL ローカルターミナルとシリアル接続、サーバー監視",
@@ -1614,7 +2211,7 @@ var I18N = {
     "feat2.sqlDesc": "自然言語でクエリを説明すると、AI がテーブル構造から SQL を自動生成して実行",
     "feat2.completion": "スマート補完",
     "feat2.completionDesc": "入力中に履歴コマンドと AI からリアルタイム補完",
-    "feat3.title": "パーソナライズ",
+    "feat3.title": "あなたのターミナル、あなた流に",
     "feat3.desc": "接続管理、自由な画面分割、クラウド同期、テーマと国際化 —— あなたのターミナルはあなた流に。",
     "feat3.conn": "接続マネージャー",
     "feat3.connDesc": "サーバーへの接続をグループ化・検索・一括管理。暗号化インポート/エクスポート、MobaXterm や Xshell などからのインポートに対応",
@@ -1626,13 +2223,12 @@ var I18N = {
     "feat3.toolboxDesc": "ネットワークスキャン、SSH ポート転送トンネル、トラフィックキャプチャ、ファイアウォール管理、他のデバイス向けに一時サーバーを立てるローカルサービス",
     "feat3.themes": "テーマと言語",
     "feat3.themesDesc": "28 種類のターミナルテーマ、3 種類の UI テーマ、カスタム背景画像。日本語を含む 11 言語の UI に対応",
-    "install.windows": "EXE インストーラー / ZIP ポータブル<br>amd64 / arm64",
-    "install.macos": "DMG インストーラー<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK インストーラー<br>arm64",
-    "install.docker": "Docker Hub イメージ / オフラインイメージ<br>amd64 / arm64",
+    "install.windows": "EXE インストーラー / ZIP ポータブル",
+    "install.macos": "DMG インストーラー",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK インストーラー",
+    "install.docker": "Docker イメージ",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "オフラインイメージ",
     "footer.tagline": "軽量オールインワンターミナル、自律実行する AI エージェントを内蔵。<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "リソース",
     "footer.changelog": "更新履歴",
@@ -1645,12 +2241,14 @@ var I18N = {
     "common.download": "다운로드",
     "nav.guide": "사용자 가이드",
     "menu.repos": "저장소",
-    "hero.subtitle": "30개 이상의 프로토콜을 지원하는 올인원 터미널<br>여러 턴의 셸 명령을 자율적으로 실행하는 AI 에이전트 내장",
+    "hero.title": "AI 에이전트가 내장된 올인원 터미널 소프트웨어",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, 시리얼, 데이터베이스, Kubernetes 등 30개 이상의 프로토콜",
     "hero.released": "릴리스",
     "hero.opensource": "오픈 소스",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "다운로드",
-    "feat1.title": "풀 기능 터미널",
+    "feat1.title": "하나의 터미널, 모든 연결",
+    "feat2.title": "명령줄을 AI 에이전트에게",
     "feat1.desc": "터미널, 파일 전송, 원격 데스크톱, 데이터베이스, 컨테이너 — 모든 원격 접속 시나리오를 지원합니다.",
     "feat1.terminal": "터미널",
     "feat1.terminalDesc": "SSH / Telnet / Mosh 원격 터미널, PowerShell / Git Bash / WSL 로컬 터미널과 시리얼 연결, 서버 실시간 모니터링",
@@ -1673,7 +2271,7 @@ var I18N = {
     "feat2.sqlDesc": "자연어로 조회를 설명하면 AI가 테이블 구조를 반영해 SQL을 자동 생성하고 바로 실행합니다",
     "feat2.completion": "스마트 완성",
     "feat2.completionDesc": "입력 시 명령 기록과 AI를 기반으로 실시간 완성",
-    "feat3.title": "개인화",
+    "feat3.title": "당신의 터미널, 당신의 방식",
     "feat3.desc": "연결 관리, 자유로운 분할 화면, 클라우드 동기화, 테마와 다국어 — 터미널은 내 방식대로.",
     "feat3.conn": "연결 관리자",
     "feat3.connDesc": "서버 연결을 그룹화, 검색, 일괄 관리합니다. 암호화된 가져오기/내보내기와 MobaXterm, Xshell 등에서 가져오기를 지원합니다",
@@ -1685,13 +2283,12 @@ var I18N = {
     "feat3.toolboxDesc": "네트워크 스캔, SSH 포트 포워딩 터널, 트래픽 캡처, 방화벽 관리, 다른 기기를 위한 임시 서버를 실행하는 로컬 서비스",
     "feat3.themes": "테마 및 언어",
     "feat3.themesDesc": "28가지 터미널 테마, 3가지 UI 테마, 사용자 지정 배경 이미지, 한국어 등 11개 언어 UI 지원",
-    "install.windows": "EXE 설치판 / ZIP 포터블<br>amd64 / arm64",
-    "install.macos": "DMG 설치 패키지<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK 설치 패키지<br>arm64",
-    "install.docker": "Docker Hub 이미지 / 오프라인 이미지<br>amd64 / arm64",
+    "install.windows": "EXE 설치판 / ZIP 포터블",
+    "install.macos": "DMG 설치 패키지",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK 설치 패키지",
+    "install.docker": "Docker 이미지",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "오프라인 이미지",
     "footer.tagline": "가볍고 올인원인 터미널, 자율 실행 AI 에이전트 내장.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "리소스",
     "footer.changelog": "변경 로그",
@@ -1704,12 +2301,14 @@ var I18N = {
     "common.download": "Download",
     "nav.guide": "Benutzerhandbuch",
     "menu.repos": "Repositories",
-    "hero.subtitle": "All-in-One-Terminal mit 30+ Protokollen<br>Integrierter KI-Agent, der Shell-Befehle über mehrere Runden autonom ausführt",
+    "hero.title": "Die All-in-One-Terminal-Software mit integriertem AI-Agenten",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, seriell, Datenbanken, Kubernetes und 30+ Protokolle",
     "hero.released": "veröffentlicht",
     "hero.opensource": "Open Source",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Download",
-    "feat1.title": "Terminal mit vollem Funktionsumfang",
+    "feat1.title": "Ein Terminal, jede Verbindung",
+    "feat2.title": "Übergib deine Kommandozeile dem AI-Agenten",
     "feat1.desc": "Terminal, Dateiübertragung, Remote Desktop, Datenbanken und Container — für alle Remote-Access-Szenarien.",
     "feat1.terminal": "Terminal",
     "feat1.terminalDesc": "Remote SSH / Telnet / Mosh, lokale PowerShell-/Git-Bash-/WSL-Terminals und serielle Verbindungen, mit Server-Monitoring in Echtzeit",
@@ -1732,7 +2331,7 @@ var I18N = {
     "feat2.sqlDesc": "Abfrage in natürlicher Sprache beschreiben, und die KI generiert aus dem Schema SQL, das direkt ausgeführt werden kann",
     "feat2.completion": "Intelligente Vervollständigung",
     "feat2.completionDesc": "Echtzeit-Vervollständigung aus Befehlsverlauf und KI während der Eingabe",
-    "feat3.title": "Personalisierung",
+    "feat3.title": "Dein Terminal, deine Regeln",
     "feat3.desc": "Verbindungsverwaltung, freie Fensteranordnung, Cloud-Sync, Designs &amp; Sprachen — Ihr Terminal, Ihre Regeln.",
     "feat3.conn": "Verbindungsmanager",
     "feat3.connDesc": "Serververbindungen gruppieren, durchsuchen und im Stapel verwalten; verschlüsselter Import/Export, Import aus MobaXterm, Xshell u. a.",
@@ -1744,13 +2343,12 @@ var I18N = {
     "feat3.toolboxDesc": "Netzwerkscan, SSH-Port-Weiterleitungs-Tunnel, Traffic-Capture, Firewall-Verwaltung und lokale Dienste zum Betreiben temporärer Server für andere Geräte",
     "feat3.themes": "Designs &amp; Sprachen",
     "feat3.themesDesc": "28 Terminal-Designs, 3 UI-Designs und ein anpassbares Hintergrundbild, mit Benutzeroberfläche in 11 Sprachen",
-    "install.windows": "EXE-Installer / ZIP-Portable<br>amd64 / arm64",
-    "install.macos": "DMG-Installer<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK-Installer<br>arm64",
-    "install.docker": "Docker-Hub-Image / Offline-Images<br>amd64 / arm64",
+    "install.windows": "EXE-Installer / ZIP-Portable",
+    "install.macos": "DMG-Installer",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK-Installer",
+    "install.docker": "Docker-Image",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Offline-Images",
     "footer.tagline": "Leichtes All-in-One-Terminal mit autonomem KI-Agenten.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Ressourcen",
     "footer.changelog": "Änderungsprotokoll",
@@ -1763,12 +2361,14 @@ var I18N = {
     "common.download": "Descargar",
     "nav.guide": "Guía de usuario",
     "menu.repos": "Repositorios",
-    "hero.subtitle": "Terminal todo en uno con más de 30 protocolos<br>Agente de IA integrado que ejecuta comandos de shell en múltiples turnos de forma autónoma",
+    "hero.title": "El software de terminal todo en uno con Agente de IA integrado",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, serie, bases de datos, Kubernetes y más de 30 protocolos",
     "hero.released": "publicado",
     "hero.opensource": "código abierto",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Descargar",
-    "feat1.title": "Terminal con todas las funciones",
+    "feat1.title": "Un terminal, todas las conexiones",
+    "feat2.title": "Deja tu línea de comandos en manos del Agente de IA",
     "feat1.desc": "Terminal, transferencia de archivos, escritorio remoto, bases de datos y contenedores — cubre todas las necesidades de acceso remoto.",
     "feat1.terminal": "Terminal",
     "feat1.terminalDesc": "SSH / Telnet / Mosh remotos, terminales locales PowerShell / Git Bash / WSL y conexiones serie, con monitorización de servidores en tiempo real",
@@ -1791,7 +2391,7 @@ var I18N = {
     "feat2.sqlDesc": "Describe tu consulta en lenguaje natural y la IA genera el SQL a partir del esquema, listo para ejecutar",
     "feat2.completion": "Autocompletado inteligente",
     "feat2.completionDesc": "Autocompletado en tiempo real a partir del historial de comandos y la IA mientras escribes",
-    "feat3.title": "Personalización",
+    "feat3.title": "Tu terminal, a tu manera",
     "feat3.desc": "Gestión de conexiones, paneles divididos, sincronización en la nube, temas e idiomas — tu terminal, a tu manera.",
     "feat3.conn": "Gestor de conexiones",
     "feat3.connDesc": "Agrupa, busca y gestiona en lote conexiones de servidores; importación/exportación cifrada, importación desde MobaXterm, Xshell, etc.",
@@ -1803,13 +2403,12 @@ var I18N = {
     "feat3.toolboxDesc": "Escaneo de red, túneles de reenvío de puertos SSH, captura de tráfico, gestión de firewall y servicios locales para ejecutar servidores temporales para otros dispositivos",
     "feat3.themes": "Temas e idiomas",
     "feat3.themesDesc": "28 temas de terminal, 3 temas de interfaz e imagen de fondo personalizable, con interfaz en 11 idiomas",
-    "install.windows": "Instalador EXE / Portátil ZIP<br>amd64 / arm64",
-    "install.macos": "Instalador DMG<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "Instalador APK<br>arm64",
-    "install.docker": "Imagen de Docker Hub / Imágenes sin conexión<br>amd64 / arm64",
+    "install.windows": "Instalador EXE / Portátil ZIP",
+    "install.macos": "Instalador DMG",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "Instalador APK",
+    "install.docker": "Imagen de Docker",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Imágenes sin conexión",
     "footer.tagline": "Terminal todo en uno ligero con un Agente de IA autónomo.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Recursos",
     "footer.changelog": "Registro de cambios",
@@ -1822,12 +2421,14 @@ var I18N = {
     "common.download": "Télécharger",
     "nav.guide": "Guide de l'utilisateur",
     "menu.repos": "Dépôts",
-    "hero.subtitle": "Terminal tout-en-un couvrant plus de 30 protocoles<br>Agent IA intégré exécutant des commandes shell en plusieurs tours de façon autonome",
+    "hero.title": "Le logiciel de terminal tout-en-un avec Agent IA intégré",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, série, bases de données, Kubernetes et plus de 30 protocoles",
     "hero.released": "publiée",
     "hero.opensource": "open source",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Télécharger",
-    "feat1.title": "Terminal complet",
+    "feat1.title": "Un terminal, toutes les connexions",
+    "feat2.title": "Confiez votre ligne de commande à l'Agent IA",
     "feat1.desc": "Terminal, transfert de fichiers, bureau à distance, bases de données et conteneurs — pour tous les besoins d'accès distant.",
     "feat1.terminal": "Terminal",
     "feat1.terminalDesc": "SSH / Telnet / Mosh distants, terminaux locaux PowerShell / Git Bash / WSL et connexions série, avec supervision serveur en temps réel",
@@ -1850,7 +2451,7 @@ var I18N = {
     "feat2.sqlDesc": "Décrivez votre requête en langage naturel et l'IA génère le SQL à partir de votre schéma, prêt à exécuter",
     "feat2.completion": "Complétion intelligente",
     "feat2.completionDesc": "Complétion en temps réel à partir de l'historique des commandes et de l'IA pendant la saisie",
-    "feat3.title": "Personnalisation",
+    "feat3.title": "Votre terminal, à votre façon",
     "feat3.desc": "Gestion des connexions, panneaux divisibles, synchronisation cloud, thèmes et langues — votre terminal, à votre façon.",
     "feat3.conn": "Gestionnaire de connexions",
     "feat3.connDesc": "Regroupement, recherche et gestion par lot des connexions serveur ; import/export chiffré, import depuis MobaXterm, Xshell, etc.",
@@ -1862,13 +2463,12 @@ var I18N = {
     "feat3.toolboxDesc": "Scan réseau, tunnels de redirection de ports SSH, capture de trafic, gestion du pare-feu et services locaux pour exécuter des serveurs temporaires pour d'autres appareils",
     "feat3.themes": "Thèmes et langues",
     "feat3.themesDesc": "28 thèmes de terminal, 3 thèmes d'interface et image d'arrière-plan personnalisable, avec une interface en 11 langues",
-    "install.windows": "Installateur EXE / Portable ZIP<br>amd64 / arm64",
-    "install.macos": "Installateur DMG<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "Installateur APK<br>arm64",
-    "install.docker": "Image Docker Hub / Images hors ligne<br>amd64 / arm64",
+    "install.windows": "Installateur EXE / Portable ZIP",
+    "install.macos": "Installateur DMG",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "Installateur APK",
+    "install.docker": "Image Docker",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Images hors ligne",
     "footer.tagline": "Terminal tout-en-un léger avec un Agent IA autonome.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Ressources",
     "footer.changelog": "Journal des modifications",
@@ -1881,12 +2481,14 @@ var I18N = {
     "common.download": "Скачать",
     "nav.guide": "Руководство пользователя",
     "menu.repos": "Репозитории",
-    "hero.subtitle": "Универсальный терминал с поддержкой 30+ протоколов<br>Встроенный AI-агент, автономно выполняющий многошаговые команды shell",
+    "hero.title": "Универсальный терминал со встроенным AI-агентом",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, COM-порт, базы данных, Kubernetes и 30+ протоколов",
     "hero.released": "выпущена",
     "hero.opensource": "открытый код",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Скачать",
-    "feat1.title": "Терминал с полным набором функций",
+    "feat1.title": "Один терминал — все подключения",
+    "feat2.title": "Доверьте командную строку AI-агенту",
     "feat1.desc": "Терминал, передача файлов, удалённый рабочий стол, базы данных и контейнеры — все сценарии удалённого доступа.",
     "feat1.terminal": "Терминал",
     "feat1.terminalDesc": "Удалённые SSH / Telnet / Mosh, локальные терминалы PowerShell / Git Bash / WSL и последовательные порты, мониторинг серверов в реальном времени",
@@ -1909,7 +2511,7 @@ var I18N = {
     "feat2.sqlDesc": "Опишите запрос на естественном языке — ИИ сгенерирует SQL по структуре таблиц, готовый к запуску",
     "feat2.completion": "Умное автодополнение",
     "feat2.completionDesc": "Автодополнение в реальном времени по истории команд и возможностям ИИ",
-    "feat3.title": "Персонализация",
+    "feat3.title": "Ваш терминал — ваши правила",
     "feat3.desc": "Управление подключениями, свободная разбивка панелей, облачная синхронизация, темы и языки — ваш терминал — ваши правила.",
     "feat3.conn": "Менеджер подключений",
     "feat3.connDesc": "Группировка, поиск и массовое управление серверными подключениями; шифрованный импорт/экспорт, импорт из MobaXterm, Xshell и др.",
@@ -1921,13 +2523,12 @@ var I18N = {
     "feat3.toolboxDesc": "Сканирование сети, туннели переадресации портов SSH, захват трафика, управление брандмауэром и локальные сервисы для запуска временных серверов для других устройств",
     "feat3.themes": "Темы и языки",
     "feat3.themesDesc": "28 тем терминала, 3 темы интерфейса и своё фоновое изображение, интерфейс на 11 языках",
-    "install.windows": "EXE-установщик / портативная ZIP<br>amd64 / arm64",
-    "install.macos": "DMG-установщик<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "APK-установщик<br>arm64",
-    "install.docker": "Образ Docker Hub / офлайн-образы<br>amd64 / arm64",
+    "install.windows": "EXE-установщик / портативная ZIP",
+    "install.macos": "DMG-установщик",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "APK-установщик",
+    "install.docker": "Образ Docker",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Офлайн-образы",
     "footer.tagline": "Лёгкий универсальный терминал с автономным AI-агентом.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Ресурсы",
     "footer.changelog": "Журнал изменений",
@@ -1940,12 +2541,14 @@ var I18N = {
     "common.download": "Baixar",
     "nav.guide": "Guia do usuário",
     "menu.repos": "Repositórios",
-    "hero.subtitle": "Terminal tudo-em-um com mais de 30 protocolos<br>Agente de IA integrado que executa comandos de shell em múltiplas rodadas de forma autônoma",
+    "hero.title": "O software de terminal tudo-em-um com Agente de IA integrado",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, serial, bancos de dados, Kubernetes e mais de 30 protocolos",
     "hero.released": "lançada",
     "hero.opensource": "código aberto",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Baixar",
-    "feat1.title": "Terminal completo",
+    "feat1.title": "Um terminal, todas as conexões",
+    "feat2.title": "Entregue a linha de comando ao Agente de IA",
     "feat1.desc": "Terminal, transferência de arquivos, área de trabalho remota, bancos de dados e contêineres — cobre todas as necessidades de acesso remoto.",
     "feat1.terminal": "Terminal",
     "feat1.terminalDesc": "SSH / Telnet / Mosh remotos, terminais locais PowerShell / Git Bash / WSL e conexões seriais, com monitoramento de servidores em tempo real",
@@ -1968,7 +2571,7 @@ var I18N = {
     "feat2.sqlDesc": "Descreva sua consulta em linguagem natural e a IA gera o SQL a partir do esquema, pronto para executar",
     "feat2.completion": "Autocompletar inteligente",
     "feat2.completionDesc": "Autocompletar em tempo real a partir do histórico de comandos e da IA enquanto você digita",
-    "feat3.title": "Personalização",
+    "feat3.title": "Seu terminal, do seu jeito",
     "feat3.desc": "Gerenciamento de conexões, painéis divididos, sincronização na nuvem, temas e idiomas — seu terminal, do seu jeito.",
     "feat3.conn": "Gerenciador de conexões",
     "feat3.connDesc": "Agrupe, pesquise e gerencie em lote conexões de servidores; importação/exportação criptografada, importação de MobaXterm, Xshell etc.",
@@ -1980,13 +2583,12 @@ var I18N = {
     "feat3.toolboxDesc": "Varredura de rede, túneis de encaminhamento de porta SSH, captura de tráfego, gerenciamento de firewall e serviços locais para executar servidores temporários para outros dispositivos",
     "feat3.themes": "Temas e idiomas",
     "feat3.themesDesc": "28 temas de terminal, 3 temas de interface e imagem de fundo personalizável, com interface em 11 idiomas",
-    "install.windows": "Instalador EXE / Portátil ZIP<br>amd64 / arm64",
-    "install.macos": "Instalador DMG<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "Instalador APK<br>arm64",
-    "install.docker": "Imagem do Docker Hub / imagens offline<br>amd64 / arm64",
+    "install.windows": "Instalador EXE / Portátil ZIP",
+    "install.macos": "Instalador DMG",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "Instalador APK",
+    "install.docker": "Imagem do Docker",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Imagens offline",
     "footer.tagline": "Terminal tudo-em-um leve com um Agente de IA autônomo.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Recursos",
     "footer.changelog": "Registro de alterações",
@@ -1999,12 +2601,14 @@ var I18N = {
     "common.download": "Tải xuống",
     "nav.guide": "Hướng dẫn sử dụng",
     "menu.repos": "Kho lưu trữ",
-    "hero.subtitle": "Terminal tất cả trong một hỗ trợ hơn 30 giao thức<br>AI Agent tích hợp tự động thực thi các chuỗi lệnh shell nhiều lượt",
+    "hero.title": "Phần mềm terminal tất cả trong một tích hợp AI Agent",
+    "hero.subtitle": "SSH, SFTP, RDP, VNC, cổng COM, cơ sở dữ liệu, Kubernetes và hơn 30 giao thức",
     "hero.released": "phát hành",
     "hero.opensource": "mã nguồn mở",
     "hero.platforms": "Windows · macOS · Linux · Android · Docker",
     "hero.downloadBtn": "Tải xuống",
-    "feat1.title": "Terminal đầy đủ tính năng",
+    "feat1.title": "Một terminal, mọi kết nối",
+    "feat2.title": "Trao dòng lệnh cho AI Agent",
     "feat1.desc": "Terminal, chuyển tệp, điều khiển từ xa, cơ sở dữ liệu và container — đáp ứng mọi nhu cầu truy cập từ xa.",
     "feat1.terminal": "Terminal",
     "feat1.terminalDesc": "SSH / Telnet / Mosh từ xa, terminal cục bộ PowerShell / Git Bash / WSL và kết nối serial, với giám sát máy chủ thời gian thực",
@@ -2027,7 +2631,7 @@ var I18N = {
     "feat2.sqlDesc": "Mô tả truy vấn bằng ngôn ngữ tự nhiên, AI sẽ tạo SQL từ cấu trúc bảng, sẵn sàng để chạy",
     "feat2.completion": "Gợi ý thông minh",
     "feat2.completionDesc": "Gợi ý hoàn thành theo thời gian thực từ lịch sử lệnh và AI khi gõ",
-    "feat3.title": "Cá nhân hóa",
+    "feat3.title": "Terminal của bạn, theo cách của bạn",
     "feat3.desc": "Quản lý kết nối, chia sẻ màn hình linh hoạt, đồng bộ đám mây, chủ đề &amp; ngôn ngữ — terminal của bạn, theo cách của bạn.",
     "feat3.conn": "Trình quản lý kết nối",
     "feat3.connDesc": "Nhóm, tìm kiếm và quản lý hàng loạt các kết nối máy chủ; nhập/xuất mã hóa, nhập từ MobaXterm, Xshell, v.v.",
@@ -2039,13 +2643,12 @@ var I18N = {
     "feat3.toolboxDesc": "Quét mạng, đường hầm chuyển tiếp cổng SSH, bắt gói tin, quản lý tường lửa và dịch vụ cục bộ để chạy máy chủ tạm thời cho các thiết bị khác",
     "feat3.themes": "Chủ đề &amp; ngôn ngữ",
     "feat3.themesDesc": "28 chủ đề terminal, 3 chủ đề giao diện và ảnh nền tùy chỉnh, giao diện hỗ trợ 11 ngôn ngữ",
-    "install.windows": "Trình cài EXE / bản di động ZIP<br>amd64 / arm64",
-    "install.macos": "Trình cài DMG<br>Apple Silicon / Intel",
-    "install.linux": "TAR.GZ / DEB / RPM<br>amd64 / arm64",
-    "install.android": "Trình cài APK<br>arm64",
-    "install.docker": "Image Docker Hub / image ngoại tuyến<br>amd64 / arm64",
+    "install.windows": "Trình cài EXE / bản di động ZIP",
+    "install.macos": "Trình cài DMG",
+    "install.linux": "TAR.GZ / DEB / RPM",
+    "install.android": "Trình cài APK",
+    "install.docker": "Docker image",
     "common.dockerHub": "Docker Hub",
-    "install.offlineArchives": "Image ngoại tuyến",
     "footer.tagline": "Terminal tất cả trong một nhẹ nhàng với AI Agent tự chủ.<br>Windows · macOS · Linux · Android · Docker",
     "footer.resources": "Tài nguyên",
     "footer.changelog": "Nhật ký thay đổi",
@@ -2256,6 +2859,52 @@ fetchReleaseInfo().then(setReleaseInfo).catch(function() {
       });
     });
   });
+})();
+
+/* ── Hero mockup: typewriter command, then reveal the AI result ── */
+(function() {
+  var el = document.getElementById('mock-type');
+  if (!el) return;
+  var cmd = 'sudo journalctl --vacuum-size=1G';
+  var out = document.getElementById('mock-out');
+  var out2 = document.getElementById('mock-out2');
+  var done = document.getElementById('mock-done');
+  function reveal() {
+    el.textContent = cmd;
+    if (out) out.style.visibility = 'visible';
+    if (out2) out2.style.visibility = 'visible';
+    if (done) done.style.visibility = 'visible';
+  }
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) { reveal(); return; }
+  var i = 0;
+  function step() {
+    i++;
+    el.textContent = cmd.slice(0, i);
+    if (i < cmd.length) {
+      setTimeout(step, 40 + Math.random() * 60);
+    } else {
+      setTimeout(function() {
+        if (out) out.style.visibility = 'visible';
+        if (out2) out2.style.visibility = 'visible';
+        if (done) done.style.visibility = 'visible';
+      }, 500);
+    }
+  }
+  /* Start once the hero scrolls into view */
+  if ('IntersectionObserver' in window) {
+    var started = false;
+    var io = new IntersectionObserver(function(entries) {
+      if (entries[0].isIntersecting && !started) {
+        started = true;
+        io.disconnect();
+        setTimeout(step, 800);
+      }
+    });
+    io.observe(el);
+  } else {
+    setTimeout(step, 800);
+  }
 })();
 </script>
 

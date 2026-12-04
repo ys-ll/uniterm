@@ -79,6 +79,10 @@ type ConnectionConfig struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Remark string `json:"remark,omitempty"`
+	// Color is an optional preset key used to tint the tab background so
+	// connections to different environments can be told apart at a glance.
+	// Empty means no tint.
+	Color string `json:"color,omitempty"`
 	Type   string `json:"type"`
 	Host   string `json:"host"`
 	Port   int    `json:"port"`
@@ -282,6 +286,19 @@ type ConnectionConfig struct {
 	// (the equivalent of OpenSSH's -A option). The private keys remain in the
 	// local agent; only signing requests are forwarded.
 	AgentForwarding bool `json:"agentForwarding,omitempty"`
+	// SSHKeepAliveEnabled toggles the application-level SSH keepalive (a
+	// send-only "keepalive@openssh.com" global request, one per interval).
+	// nil / true keeps it on — the historical default. Some SSH servers
+	// (confirmed: MikroTik RouterOS, issue #1696) tear down the whole
+	// transport when they receive any global request instead of answering
+	// with a request-failure message (RFC 4254 §5.4); disabling this leaves
+	// only the OS-level TCP keepalive, which those servers accept.
+	SSHKeepAliveEnabled *bool `json:"sshKeepAliveEnabled,omitempty"`
+	// SSHKeepAliveInterval is the application-level keepalive cadence in
+	// seconds. 0 (unset) falls back to DefaultSSHKeepAliveInterval; values
+	// outside [MinSSHKeepAliveInterval, MaxSSHKeepAliveInterval] are clamped
+	// (see EffectiveSSHKeepAliveInterval).
+	SSHKeepAliveInterval int `json:"sshKeepAliveInterval,omitempty"`
 	// Backspace key byte sequence for terminal-stream types (ssh/telnet/serial).
 	// The translation happens on the frontend in applyBackspaceKey before the
 	// byte hits SessionWrite, so the backend does not read this field — it is
@@ -394,6 +411,43 @@ func EffectiveTermType(cfgTermType string) string {
 		return cfgTermType
 	}
 	return DefaultTermType
+}
+
+// SSH keepalive cadence for the per-connection setting (issue #1696). The
+// application-level keepalive is one send-only "keepalive@openssh.com"
+// global request per interval; see SSHKeepAliveEnabled for why it must be
+// disableable per connection.
+const (
+	DefaultSSHKeepAliveInterval = 90 * time.Second
+	MinSSHKeepAliveInterval     = 10 * time.Second
+	MaxSSHKeepAliveInterval     = 60 * time.Minute
+)
+
+// SSHKeepAliveOn reports whether the application-level SSH keepalive should
+// run for this connection. nil (old saved connections) means enabled — the
+// historical behavior.
+func (c ConnectionConfig) SSHKeepAliveOn() bool {
+	return c.SSHKeepAliveEnabled == nil || *c.SSHKeepAliveEnabled
+}
+
+// EffectiveSSHKeepAliveInterval resolves the keepalive cadence: the default
+// when unset, otherwise the configured seconds clamped into the accepted
+// range so a typo can neither hot-loop the server nor silently idle out.
+func (c ConnectionConfig) EffectiveSSHKeepAliveInterval() time.Duration {
+	if c.SSHKeepAliveInterval <= 0 {
+		return DefaultSSHKeepAliveInterval
+	}
+	d := time.Duration(c.SSHKeepAliveInterval) * time.Second
+	return min(max(d, MinSSHKeepAliveInterval), MaxSSHKeepAliveInterval)
+}
+
+// sshKeepAliveCadence is the keepalive call-site convenience: the resolved
+// interval, or 0 when the connection disables the application-level keepalive.
+func sshKeepAliveCadence(c ConnectionConfig) time.Duration {
+	if !c.SSHKeepAliveOn() {
+		return 0
+	}
+	return c.EffectiveSSHKeepAliveInterval()
 }
 
 // ExplicitTermType returns the connection's terminal type only when the user

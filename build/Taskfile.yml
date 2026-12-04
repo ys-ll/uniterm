@@ -4,11 +4,17 @@ tasks:
   go:mod:tidy:
     summary: Runs `go mod tidy`
     internal: true
-    # Universal/multi-arch builds invoke this concurrently from parallel deps;
-    # two `go mod tidy` processes racing on go.mod can corrupt it (#4637).
+    # Multiple build tasks can request this concurrently; avoid racing writes
+    # to go.mod when generating bindings and building platform variants.
     run: once
     cmds:
       - go mod tidy
+
+  generate:copilot-runtime:
+    summary: Bundle the Copilot runtime required by the SDK for the target platform
+    internal: true
+    cmds:
+      - go tool bundler --platform {{.TARGET_OS}}/{{.TARGET_ARCH}}
 
   install:frontend:deps:
     summary: Install frontend dependencies
@@ -74,11 +80,8 @@ tasks:
   build:frontend:
     label: build:frontend (DEV={{.DEV}} RUNNER={{.PACKAGE_MANAGER}})
     summary: Build the frontend project
-    # darwin:build:universal runs its per-arch builds as parallel deps, each of
-    # which depends on this task. Without run:once the two executions race:
-    # one regenerates frontend/bindings (-clean deletes it first) while the
-    # other's bundler is reading it, failing intermittently with
-    # 'Could not resolve "./bindings/<pkg>"' (#4637).
+    # Darwin universal builds call each architecture task sequentially. Reuse
+    # this shared frontend output so bindings and Vite are generated only once.
     run: once
     dir: frontend
     sources:

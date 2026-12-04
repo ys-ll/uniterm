@@ -200,7 +200,7 @@ const props = defineProps<{
 // narrow screens (phone or small window) start collapsed. All platforms
 // get the toggle button.
 const editorCollapsed = ref(isNarrowScreen.value)
-const topHeight = ref(isNarrowScreen.value ? 140 : 200)
+const topHeight = ref(isNarrowScreen.value ? 90 : 130)
 const activeSubTab = ref<'docs' | 'mapping' | 'settings'>('docs')
 
 const queryMode = ref<'simple' | 'dsl'>('simple')
@@ -418,7 +418,7 @@ function onTopResizeStart(e: MouseEvent) {
   const startY = e.clientY
   const startH = topHeight.value
   const onMove = (ev: MouseEvent) => {
-    topHeight.value = Math.max(100, Math.min(400, startH + ev.clientY - startY))
+    topHeight.value = Math.max(60, Math.min(400, startH + ev.clientY - startY))
   }
   const onUp = () => {
     window.removeEventListener('mousemove', onMove)

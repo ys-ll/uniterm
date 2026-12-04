@@ -18,6 +18,11 @@ type LocalState struct {
 	// "active" (default) shows the active tab's panel name, "all" labels
 	// every tab, "none" is icon-only. Local-only UI preference, never synced.
 	PanelTabLabels string `json:"panelTabLabels"`
+	// PanelToggleLayout places the title-bar panel toggle buttons: "" or
+	// "right" (default) keeps all of them on the header's right edge, "split"
+	// moves the sidebar toggle to the header's left edge. Local-only UI
+	// preference, never synced.
+	PanelToggleLayout string `json:"panelToggleLayout"`
 	// Sidebar widths in px. Local-only UI state, never synced; 0 means an
 	// older config without the key and keeps the component default.
 	SidebarWidth      int      `json:"sidebarWidth"`
@@ -85,6 +90,11 @@ type LocalState struct {
 	// Local-only UI preference, never synced; true for older configs keeps
 	// the wrapped default.
 	CommandSendWrap bool `json:"commandSendWrap"`
+	// LocalServiceDirs remembers each built-in local server's root directory
+	// (keys: "http", "tftp", "ssh", "ftp", "s3") so it survives restarts
+	// (issue #1703). Local-only, never synced; omitted when empty so older
+	// configs still load.
+	LocalServiceDirs map[string]string `json:"localServiceDirs,omitempty"`
 }
 
 // AILocalState holds device-local selections, separate from the synced model catalog.

@@ -61,6 +61,10 @@ interface LocalState {
   // shows its panel name), "all" (every tab labeled) or "none" (icon-only).
   // Local-only UI preference, never synced.
   panelTabLabels: string
+  // Title-bar panel toggle buttons: "right" (default) keeps all of them on
+  // the header's right edge, "split" moves the sidebar toggle to the
+  // header's left edge. Local-only UI preference, never synced.
+  panelToggleLayout: string
   // Command-send panel's edited content (issue #1341). Local-only text,
   // never synced; restored when the panel mounts.
   commandSendDraft: string
@@ -68,6 +72,9 @@ interface LocalState {
   commandSendWrap: boolean
   // Command-send: append a trailing Enter on send. Local-only UI preference.
   commandSendAppendEnter: boolean
+  // Root directory of each built-in local server (http/tftp/ssh/ftp/s3),
+  // restored when the Local Services dialog opens. Local-only, never synced.
+  localServiceDirs: Record<string, string>
 }
 
 const DEFAULT: LocalState = {
@@ -102,9 +109,11 @@ const DEFAULT: LocalState = {
   bottomPanelVisible: true,
   bottomPanelHeight: 220,
   panelTabLabels: 'active',
+  panelToggleLayout: 'right',
   commandSendDraft: '',
   commandSendWrap: true,
   commandSendAppendEnter: true,
+  localServiceDirs: {},
 } as LocalState
 
 export const useLocalStateStore = defineStore('localState', () => {

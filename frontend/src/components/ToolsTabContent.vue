@@ -35,7 +35,7 @@ import { computed, onActivated, onMounted, onUnmounted, ref, type Component } fr
 import { useI18n } from '../i18n'
 import {
   CalendarClock, ChevronLeft, ChevronRight, Clock, Dices, FileBraces, FileCode,
-  Hash, KeySquare, Link, Regex,
+  Hash, KeySquare, Languages, Link, Regex,
 } from '@lucide/vue'
 import JsonTool from './tools/JsonTool.vue'
 import HashTool from './tools/HashTool.vue'
@@ -46,6 +46,7 @@ import CronTool from './tools/CronTool.vue'
 import UuidTool from './tools/UuidTool.vue'
 import RegexTool from './tools/RegexTool.vue'
 import YamlTool from './tools/YamlTool.vue'
+import TranslateTool from './tools/TranslateTool.vue'
 
 const { t } = useI18n()
 
@@ -66,6 +67,7 @@ const TOOLS: ToolEntry[] = [
   { key: 'uuid', labelKey: 'tools.uuid', icon: Dices, component: UuidTool },
   { key: 'regex', labelKey: 'tools.regex', icon: Regex, component: RegexTool },
   { key: 'yaml', labelKey: 'tools.yaml', icon: FileCode, component: YamlTool },
+  { key: 'translate', labelKey: 'tools.translate', icon: Languages, component: TranslateTool },
 ]
 
 const activeSubTab = ref('json')

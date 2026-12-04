@@ -289,7 +289,11 @@ func TestSettingsStoreSyncRoundTrip(t *testing.T) {
 	seed := defaultSettings()
 	seed.Theme = "light"
 	seed.Language = "zh-CN"
-	seed.AI.Models = []AIModelConfig{{ID: "m1", Name: "model", APIKey: "sk-set"}}
+	seed.AI.Models = []AIModelConfig{
+		{ID: "m1", Name: "model", APIKey: "sk-set"},
+		{ID: "m2", Name: "ChatGPT plan", Protocol: "chatgpt", ChatGPTAccountID: "account-ref"},
+		{ID: "m3", Name: "GitHub Copilot", Protocol: "copilot", CopilotAccountID: "copilot-account-ref"},
+	}
 	if err := a.Save(seed); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -311,7 +315,13 @@ func TestSettingsStoreSyncRoundTrip(t *testing.T) {
 	if got.Theme != "light" || got.Language != "zh-CN" {
 		t.Fatalf("settings lost: %+v", got)
 	}
-	if len(got.AI.Models) != 1 || got.AI.Models[0].APIKey != "sk-set" {
+	if len(got.AI.Models) != 3 || got.AI.Models[0].APIKey != "sk-set" {
 		t.Fatalf("settings ai models lost: %+v", got.AI.Models)
+	}
+	if got.AI.Models[1].Protocol != "chatgpt" || got.AI.Models[1].ChatGPTAccountID != "account-ref" {
+		t.Fatalf("ChatGPT account reference lost: %+v", got.AI.Models[1])
+	}
+	if got.AI.Models[2].Protocol != "copilot" || got.AI.Models[2].CopilotAccountID != "copilot-account-ref" {
+		t.Fatalf("Copilot account reference lost: %+v", got.AI.Models[2])
 	}
 }

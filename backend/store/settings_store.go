@@ -51,6 +51,10 @@ type TerminalSettings struct {
 	// ZmodemDownloadDir is the device-local default directory for files
 	// received with sz. Empty preserves the directory picker behavior.
 	ZmodemDownloadDir string `json:"zmodemDownloadDir,omitempty"`
+	// SftpDownloadDir is the device-local default directory for SFTP
+	// downloads. When set, downloads save straight into it without opening
+	// the directory picker. Empty preserves the picker behavior.
+	SftpDownloadDir string `json:"sftpDownloadDir,omitempty"`
 	// ZmodemIdleTimeoutSec is the rz/sz idle watchdog in seconds (frontend
 	// clamps to 5-600, default 20). Zero means the frontend falls back to
 	// its default — omitempty so older settings.json files still load.
@@ -150,6 +154,12 @@ type AIModelConfig struct {
 	BaseURL  string `json:"baseURL"`
 	Model    string `json:"model"`
 	Protocol string `json:"protocol"`
+	// ChatGPTAccountID is an opaque local account reference; OAuth credentials
+	// remain in the OS keychain rather than in persisted frontend settings.
+	ChatGPTAccountID string `json:"chatGPTAccountID,omitempty"`
+	// CopilotAccountID is an opaque runtime-owned account reference; Copilot
+	// credentials remain in the Copilot profile and are never stored here.
+	CopilotAccountID string `json:"copilotAccountID,omitempty"`
 	// UserAgent overrides the HTTP User-Agent for this model's API calls.
 	// Empty means the frontend/protocol default.
 	UserAgent string `json:"userAgent,omitempty"`

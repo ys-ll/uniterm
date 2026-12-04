@@ -142,11 +142,16 @@ export async function chat(options: ChatOptions): Promise<void> {
   const baseURL = activeModel?.baseURL || ''
   const model = activeModel?.model || ''
   const protocol = activeModel?.protocol || 'anthropic'
+  const credentialRef = protocol === 'chatgpt'
+    ? activeModel?.chatGPTAccountID || ''
+    : protocol === 'copilot'
+      ? activeModel?.copilotAccountID || ''
+      : apiKey
   const userAgent = activeModel?.userAgent || ''
   const proxyId = activeModel?.proxyId || ''
   const sessionHeader = activeModel?.sessionHeader || ''
 
-  if (!apiKey) throw new Error('API key not configured')
+  if (!credentialRef) throw new Error(protocol === 'chatgpt' ? 'ChatGPT account not selected' : protocol === 'copilot' ? 'GitHub Copilot account not selected' : 'API key not configured')
 
   const requestBody = buildChatRequestBody(
     model,
@@ -172,7 +177,7 @@ export async function chat(options: ChatOptions): Promise<void> {
    })
   try {
     responseText = await ChatCompletion(
-      apiKey,
+      credentialRef,
       baseURL,
       model,
       requestJSON,

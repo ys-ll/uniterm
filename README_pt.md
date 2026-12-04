@@ -370,6 +370,12 @@ Agradecemos às seguintes pessoas por contribuírem com código e melhorias, e a
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/Burakceliks">@Burakceliks</a></td>
+    <td align="center"><a href="https://github.com/MirrorUv">@MirrorUv</a></td>
+    <td align="center"><a href="https://github.com/fengjingyan">@fengjingyan</a></td>
+    <td align="center"><a href="https://github.com/elmenshawy90">@elmenshawy90</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
   </tr>
 </table>
 

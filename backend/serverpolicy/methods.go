@@ -8,12 +8,12 @@ package serverpolicy
 // generated frontend bindings file, and an unclassified method must fail the
 // AST completeness test instead of silently defaulting to "remote".
 //
-// Source inventory: 402 unique exported *App methods: the 388 at base
-// 60dbd999 plus eight added upstream on main (CronNextRuns, EncodeString,
-// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, YamlToJson)
-// plus the six embedded-browser proxy methods (WebProxyStart, WebProxyStop,
-// WebProxyHistoryBack, WebProxyHistoryForward, WebProxyCurrentURL,
-// WebProxyHistory).
+// Source inventory: 403 unique exported *App methods: the 388 at base
+// 60dbd999 plus nine added upstream on main (CronNextRuns, EncodeString,
+// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, TranslateText,
+// YamlToJson) plus the six embedded-browser proxy methods (WebProxyStart,
+// WebProxyStop, WebProxyHistoryBack, WebProxyHistoryForward,
+// WebProxyCurrentURL, WebProxyHistory).
 //
 // Regenerate/verify with TestMethodsCoverEveryAppMethod in ast_test.go.
 
@@ -296,19 +296,26 @@ var Methods = map[string]Group{
 	// disabled unconditionally in server mode, so these dial nothing new.
 	// They used to sit in GroupMCPServer and broke the AI terminal tools out
 	// of the box in server builds (#1690).
-	"CaptureScreen":          GroupRemote,
-	"InterruptForeground":    GroupRemote,
-	"PollForeground":         GroupRemote,
-	"SendKey":                GroupRemote,
-	"StartForeground":        GroupRemote,
-	"StartForegroundCapture": GroupRemote,
+	"CaptureScreen":                  GroupRemote,
+	"InterruptForeground":            GroupRemote,
+	"PollForeground":                 GroupRemote,
+	"SendKey":                        GroupRemote,
+	"StartForeground":                GroupRemote,
+	"StartForegroundCapture":         GroupRemote,
 	"AcceptHostKeyChange":            GroupRemote,
 	"AcceptHostKeyOnce":              GroupRemote,
 	"AddColumn":                      GroupRemote,
 	"AddIndex":                       GroupRemote,
 	"CancelAICompaction":             GroupRemote,
 	"CancelChatStream":               GroupRemote,
+	"BeginCopilotSignIn":             GroupRemote,
+	"CompleteCopilotSignIn":           GroupRemote,
+	"DisconnectCopilotAccount":        GroupRemote,
+	"GetCopilotAccounts":              GroupRemote,
 	"ChatCompletion":                 GroupRemote,
+	"GetChatGPTAccounts":             GroupRemote,
+	"SignInWithChatGPT":              GroupRemote,
+	"DisconnectChatGPTAccount":       GroupRemote,
 	"ClipboardAbortFileTransfer":     GroupRemote,
 	"ClipboardBeginFileTransfer":     GroupRemote,
 	"ClipboardFinishFileTransfer":    GroupRemote,
@@ -514,6 +521,7 @@ var Methods = map[string]Group{
 	"SyncVerifyPassword":             GroupRemote,
 	"TestConnection":                 GroupRemote,
 	"TestTunnel":                     GroupRemote,
+	"TranslateText":                  GroupRemote,
 	"TruncateTable":                  GroupRemote,
 	"UnregisterSession":              GroupRemote,
 	// internal

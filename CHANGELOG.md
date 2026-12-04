@@ -1,5 +1,41 @@
 # Changelog
 
+## v2.0.1
+
+### What's Changed
+
+**Bug Fixes**
+
+- SSH: keepalive is now a per-connection switch with an adjustable interval — servers that answer every global request with a disconnect (e.g. MikroTik RouterOS ROSSSH) no longer kill the session on the first keepalive tick.
+- Network scan (macOS): ARP lookup no longer stalls a scan for minutes on hosts with an unreachable DNS path; the prefilled scan range now prefers an interface that can actually resolve MAC addresses. (@etanman)
+- Packet capture (macOS): capture works again on all local interfaces — the elevated helper now talks to the app over a unix socket, packets decode on non-Ethernet links (VPN utun, loopback), and the admin-elevation prompt is no longer suppressed by macOS TCC when launched from Dock / Finder. (@etanman)
+- AI (web builds): the AI terminal tools (foreground tasks, screen capture, send key, interrupt) work again in server builds — they were misclassified into the deny-by-default method group and every call failed with "unknown bound method id".
+- Database: GoldenDB, HighGo and Vastbase now show their proper type labels.
+- UI: narrow-dock layout issues — tab strips now degrade gracefully when a dock is too narrow (labels fold into the "..." menu with the active tab kept visible) and all docks share a unified 180px minimum size; the three docks are rebuilt on a shared sidebar shell.
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @etanman for their contribution to this release (listed in order of first appearance in this changelog).
+
+### 更新内容
+
+**问题修复**
+
+- SSH：keepalive 改为按连接可开关、间隔可调——对任何全局请求直接断连的服务端（如 MikroTik RouterOS ROSSSH）不再在首个 keepalive 心跳时断开会话。
+- 网络扫描（macOS）：DNS 不可达时 ARP 查询不再让扫描卡死数分钟；预填扫描范围改为优先选择能解析出 MAC 地址的网卡。(@etanman)
+- 抓包（macOS）：本机所有网卡抓包恢复正常——提权助手改经 unix socket 与应用通信，非以太网链路（VPN utun、回环）的报文可正常解析，从 Dock / Finder 启动时提权确认弹窗不再被 macOS TCC 拦截。(@etanman)
+- AI（Docker web端）：AI 终端工具（前台任务、屏幕捕获、发送按键、中断）在服务器构建中恢复可用——此前被误归入默认拒绝的方法分组，所有调用都报 "unknown bound method id"。
+- 数据库：GoldenDB、HighGo、Vastbase 显示正确的类型标签。
+- 界面：修复窄停靠区的布局问题——停靠区过窄时标签页优雅降级（折叠进 "..." 菜单且当前页保持可见），统一 180px 最小尺寸；三个停靠区重构为共享的侧栏外壳。
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @etanman 对本版本发布的贡献。
+
 ## v2.0.0
 
 ### What's Changed

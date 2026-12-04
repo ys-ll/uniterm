@@ -113,21 +113,27 @@ func (ts *TunnelService) StartChain(sessionID string, chain []ConnectionConfig, 
 		listener:   listener,
 		quit:       quit,
 	}
-	for _, hop := range clients {
-		go tunnelKeepAlive(hop, quit, "session="+sessionID)
+	for i, hop := range clients {
+		// Per-connection keepalive switch/cadence (issue #1696): hop i rides
+		// chain[i]'s config. Servers that reject global requests need the
+		// user-off escape hatch here just like the terminal session.
+		if ka := sshKeepAliveCadence(chain[i]); ka > 0 {
+			go tunnelKeepAlive(hop, quit, ka, "session="+sessionID)
+		}
 	}
 
 	return localPort, nil
 }
 
 // tunnelKeepAlive periodically pings the tunnel's SSH connection with a
-// send-only global keepalive request (same cadence as SSHSession's) purely to
-// keep traffic flowing so an idle jump-host hop isn't dropped by a
-// server/NAT/firewall idle timeout. It does not wait for a reply or tear the
-// connection down: a dead hop surfaces as EOF on the forwarded sessions riding
-// it, and the OS TCP keepalive covers a silently-dropped socket.
-func tunnelKeepAlive(client *ssh.Client, quit chan struct{}, label string) {
-	ticker := time.NewTicker(sshKeepAliveInterval)
+// send-only global keepalive request (cadence from the hop's connection
+// config) purely to keep traffic flowing so an idle jump-host hop isn't
+// dropped by a server/NAT/firewall idle timeout. It does not wait for a reply
+// or tear the connection down: a dead hop surfaces as EOF on the forwarded
+// sessions riding it, and the OS TCP keepalive covers a silently-dropped
+// socket. Callers skip the goroutine when the config disables the keepalive.
+func tunnelKeepAlive(client *ssh.Client, quit chan struct{}, interval time.Duration, label string) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {

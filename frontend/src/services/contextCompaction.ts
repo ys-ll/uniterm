@@ -167,7 +167,13 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
     store.status = 'compacting'
     store.compactionStartedAt = Date.now()
     try {
-      if (!model?.apiKey) throw new Error('API key not configured')
+      if (!model) throw new Error('AI model not configured')
+      const credentialRef = model.protocol === 'chatgpt'
+        ? model.chatGPTAccountID
+        : model.protocol === 'copilot'
+          ? model.copilotAccountID
+          : model.apiKey
+      if (!credentialRef) throw new Error(model.protocol === 'chatgpt' ? 'ChatGPT account not selected' : model.protocol === 'copilot' ? 'GitHub Copilot account not selected' : 'API key not configured')
       // The summary request reuses the chat request shape: each pass carries
       // a run of complete context groups serialized exactly like a
       // conversation request (same system/tools via buildChatRequestBody) so
@@ -192,7 +198,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
         // without it, which is what silently broke compaction on long
         // sessions.
         content = await SummarizeAIContext(
-          model.apiKey, model.baseURL, model.model, model.protocol,
+          credentialRef, model.baseURL, model.model, model.protocol,
           model.userAgent || '', model.proxyId || '', requestId, JSON.stringify(body),
           sessionId || '', model.sessionHeader || '',
         )

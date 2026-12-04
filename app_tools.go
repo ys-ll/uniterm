@@ -11,11 +11,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
 
 	"github.com/robfig/cron/v3"
 	"github.com/ys-ll/uniterm/backend/localsrv"
+	"golang.org/x/net/publicsuffix"
 	"gopkg.in/yaml.v3"
 )
 
@@ -201,6 +209,230 @@ func convertJSONNumbers(v any) any {
 	default:
 		return v
 	}
+}
+
+// TranslateResult is the outcome of a Bing translator call.
+type TranslateResult struct {
+	Translation string `json:"translation"`
+	Detected    string `json:"detected"` // source language reported by the service
+}
+
+// Bing web-translator endpoints. The translator page provides the session
+// (cookies), an IG id and abuse-prevention token/key; translation POSTs go
+// to the same host at /ttranslatev3. All are overridable in tests.
+var (
+	bingTranslatorURL = "https://www.bing.com/translator"
+	bingHTTPClient    = &http.Client{Timeout: 30 * time.Second, Jar: newCookieJar()}
+)
+
+// bingSession holds one cached translator-page session.
+type bingSession struct {
+	mu       sync.Mutex
+	jar      http.CookieJar
+	host     string // e.g. https://www.bing.com or https://cn.bing.com
+	ig       string
+	token    string
+	key      string
+	obtained time.Time
+}
+
+var bingSess = &bingSession{}
+
+// bingSessionTTL is conservatively below the page's 1-hour token expiry.
+const bingSessionTTL = 55 * time.Minute
+
+// bingUserAgent is required on every Bing translator request; the default
+// Go UA triggers their bot detection (401 + ShowCaptcha).
+const bingUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0"
+
+// TranslateText translates text between Chinese and English using Bing's
+// free web-translator endpoint. direction is one of "auto", "zh2en",
+// "en2zh"; with "auto" the source language is detected locally (CJK share)
+// and the other language becomes the target.
+func (a *App) TranslateText(text string, direction string) (*TranslateResult, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return &TranslateResult{}, nil
+	}
+	var from, to string
+	switch direction {
+	case "zh2en":
+		from, to = "zh-Hans", "en"
+	case "en2zh":
+		from, to = "en", "zh-Hans"
+	case "auto", "":
+		if detectCJKRatio(text) >= 0.15 {
+			from, to = "zh-Hans", "en"
+		} else {
+			from, to = "en", "zh-Hans"
+		}
+	default:
+		return nil, fmt.Errorf("unsupported direction: %q", direction)
+	}
+	body, err := bingTranslateOnce(text, from, to, false)
+	if err != nil {
+		// The session token may have expired server-side; refresh once.
+		body, err = bingTranslateOnce(text, from, to, true)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return parseTranslateResponse(body)
+}
+
+// bingTranslateOnce performs one translate call, optionally refreshing the
+// session from a fresh translator page first.
+func bingTranslateOnce(text, from, to string, refresh bool) ([]byte, error) {
+	if err := bingSess.ensure(refresh); err != nil {
+		return nil, err
+	}
+	form := url.Values{
+		"fromLang": {from},
+		"to":       {to},
+		"text":     {text},
+		"token":    {bingSess.token},
+		"key":      {bingSess.key},
+	}
+	reqURL := fmt.Sprintf("%s/ttranslatev3?isVertical=1&&IG=%s&IID=translator.5023&SFX=2", bingSess.host, bingSess.ig)
+	req, err := http.NewRequest(http.MethodPost, reqURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Referer", bingSess.host+"/translator")
+	req.Header.Set("User-Agent", bingUserAgent)
+	resp, err := bingHTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("bing translate request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, fmt.Errorf("bing translate read failed: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("bing translate failed: HTTP %d: %s", resp.StatusCode, truncateForError(body))
+	}
+	// HTTP 200 can still carry {"statusCode":400,...} when the token is stale.
+	if bytes.Contains(bytes.TrimSpace(body), []byte(`"statusCode":400`)) {
+		return nil, fmt.Errorf("bing translate session expired")
+	}
+	return body, nil
+}
+
+// ensure loads (or reloads) the translator-page session: cookies, IG, and
+// abuse-prevention token/key are all extracted from the same page fetch.
+func (s *bingSession) ensure(refresh bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !refresh && s.token != "" && time.Since(s.obtained) < bingSessionTTL {
+		return nil
+	}
+	jar := newCookieJar()
+	req, err := http.NewRequest(http.MethodGet, bingTranslatorURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", bingUserAgent)
+	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+	client := &http.Client{Timeout: 30 * time.Second, Jar: jar}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("bing translator page fetch failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("bing translator page failed: HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return fmt.Errorf("bing translator page read failed: %w", err)
+	}
+	host := "https://www.bing.com"
+	if u := resp.Request.URL; u != nil && u.Host != "" {
+		host = u.Scheme + "://" + u.Host
+	}
+	ig := extractFirst(string(body), `IG:"([A-Za-z0-9]{10,})"`)
+	key := extractFirst(string(body), `params_AbusePreventionHelper = \[(\d{10,}),`)
+	token := extractFirst(string(body), `params_AbusePreventionHelper = \[\d{10,},"([^"]+)"`)
+	if ig == "" || key == "" || token == "" {
+		return fmt.Errorf("bing translator page missing session parameters")
+	}
+	s.jar = jar
+	s.host = host
+	s.ig = ig
+	s.key = key
+	s.token = token
+	s.obtained = time.Now()
+	// Share the session cookies with the translation client.
+	bingHTTPClient.Jar = jar
+	return nil
+}
+
+// extractFirst returns the first capture group of the given regex in s.
+func extractFirst(s, pattern string) string {
+	re := regexp.MustCompile(pattern)
+	if m := re.FindStringSubmatch(s); len(m) > 1 {
+		return m[1]
+	}
+	return ""
+}
+
+// newCookieJar creates a cookie jar with a permissive public-suffix policy.
+func newCookieJar() http.CookieJar {
+	opts := cookiejar.Options{PublicSuffixList: publicsuffix.List}
+	jar, _ := cookiejar.New(&opts)
+	return jar
+}
+
+// detectCJKRatio reports the share of CJK ideographs in the input; used to
+// pick the target language when direction is "auto".
+func detectCJKRatio(s string) float64 {
+	runes := []rune(s)
+	if len(runes) == 0 {
+		return 0
+	}
+	count := 0
+	for _, r := range runes {
+		if unicode.Is(unicode.Han, r) {
+			count++
+		}
+	}
+	return float64(count) / float64(len(runes))
+}
+
+// parseTranslateResponse decodes the translator JSON array response:
+// [{"detectedLanguage":{"language":"..."},"translations":[{"text":"...","to":"..."}]}]
+func parseTranslateResponse(body []byte) (*TranslateResult, error) {
+	var items []struct {
+		DetectedLanguage *struct {
+			Language string `json:"language"`
+		} `json:"detectedLanguage"`
+		Translations []struct {
+			Text string `json:"text"`
+			To   string `json:"to"`
+		} `json:"translations"`
+	}
+	if err := json.Unmarshal(body, &items); err != nil {
+		return nil, fmt.Errorf("bing translate response parse failed: %w", err)
+	}
+	if len(items) == 0 || len(items[0].Translations) == 0 {
+		return nil, fmt.Errorf("bing translate returned no translation")
+	}
+	res := &TranslateResult{Translation: items[0].Translations[0].Text}
+	if items[0].DetectedLanguage != nil {
+		res.Detected = items[0].DetectedLanguage.Language
+	}
+	return res, nil
+}
+
+// truncateForError renders a response body snippet for error messages.
+func truncateForError(body []byte) string {
+	s := strings.TrimSpace(string(body))
+	if len(s) > 200 {
+		s = s[:200] + "..."
+	}
+	return s
 }
 
 // StartHTTPServer starts an HTTP file server serving rootDir on port.
