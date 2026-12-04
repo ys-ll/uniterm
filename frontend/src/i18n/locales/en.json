@@ -1642,6 +1642,7 @@
   "shortcut.terminalSearch": "Terminal Search",
   "shortcut.openSettings": "Open Settings",
   "shortcut.copy": "Terminal Copy",
+  "shortcut.interrupt": "Interrupt in terminal (default Ctrl+C)",
   "shortcut.resetOutput": "Reset Terminal Output",
   "shortcut.clearScrollback": "Clear Scrollback",
   "shortcut.paste": "Terminal Paste",

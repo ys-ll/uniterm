@@ -1614,6 +1614,7 @@
   "shortcut.terminalSearch": "Поиск в терминале",
   "shortcut.openSettings": "Открыть настройки",
   "shortcut.copy": "Копировать в терминале",
+  "shortcut.interrupt": "Прервать в терминале (по умолчанию Ctrl+C)",
   "shortcut.resetOutput": "Сбросить вывод терминала",
   "shortcut.clearScrollback": "Очистить прокрутку",
   "shortcut.paste": "Вставить в терминале",

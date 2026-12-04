@@ -114,7 +114,7 @@ const terminalShortcutMap = new Map<string, () => void>()
 const actionKeyMap = new Map<ShortcutAction, string>()
 
 // Actions that should only take effect while a terminal session is focused.
-const TERMINAL_SCOPED_ACTIONS: ShortcutAction[] = ['copy', 'paste']
+const TERMINAL_SCOPED_ACTIONS: ShortcutAction[] = ['copy', 'paste', 'interrupt']
 
 export function loadKeybindings(
   bindings: KeyboardSettings,

@@ -1614,6 +1614,7 @@
   "shortcut.terminalSearch": "터미널 검색",
   "shortcut.openSettings": "설정 열기",
   "shortcut.copy": "터미널 내 복사",
+  "shortcut.interrupt": "터미널 내 중단 (기본 Ctrl+C)",
   "shortcut.resetOutput": "터미널 출력 초기화",
   "shortcut.clearScrollback": "스크롤백 지우기",
   "shortcut.paste": "터미널 내 붙여넣기",

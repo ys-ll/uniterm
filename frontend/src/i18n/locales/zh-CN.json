@@ -1642,6 +1642,7 @@
   "shortcut.terminalSearch": "终端搜索",
   "shortcut.openSettings": "打开设置",
   "shortcut.copy": "终端内复制",
+  "shortcut.interrupt": "终端内中断（默认 Ctrl+C）",
   "shortcut.resetOutput": "清空终端输出",
   "shortcut.clearScrollback": "清除滚动缓冲",
   "shortcut.paste": "终端内粘贴",
