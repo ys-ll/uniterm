@@ -44,6 +44,7 @@ interface XtermCompositionHelperInternals {
   _isComposing?: unknown
   _isSendingComposition?: unknown
   isComposing?: unknown
+  compositionstart?: () => void
   updateCompositionElements?: (dontRecurse?: boolean) => void
 }
 
@@ -168,6 +169,17 @@ function installCompositionCommitGuard(
     helper.updateCompositionElements?.()
   }
 
+  const onBeforeInput = (event: Event) => {
+    const input = event as InputEvent
+    if (input.inputType !== 'insertFromComposition' || !input.data ||
+        helper.isComposing === true || helper._isComposing === true) return
+
+    // WebKitGTK dead keys can commit without a compositionstart. Give xterm
+    // the pre-insertion textarea offset so its deferred compositionend does
+    // not slice from a stale offset and replay earlier characters.
+    helper.compositionstart?.()
+  }
+
   const onCompositionEnd = () => {
     commitWindowUntil = Date.now() + COMMIT_DEDUPE_WINDOW_MS
     if (windowTimer !== null) clearTimeout(windowTimer)
@@ -197,12 +209,14 @@ function installCompositionCommitGuard(
   }
 
   coreService.triggerDataEvent = patchedTriggerDataEvent
+  textarea.addEventListener('beforeinput', onBeforeInput, true)
   textarea.addEventListener('compositionstart', onCompositionStart, true)
   textarea.addEventListener('compositionend', onCompositionEnd, true)
 
   return {
     dispose() {
       cancelCommitWindow()
+      textarea.removeEventListener('beforeinput', onBeforeInput, true)
       textarea.removeEventListener('compositionstart', onCompositionStart, true)
       textarea.removeEventListener('compositionend', onCompositionEnd, true)
       if (coreService.triggerDataEvent === patchedTriggerDataEvent) {
