@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { SaveConnections, LoadConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import { msg } from '../services/message'
 import { backendErrorText } from '../utils/backendError'
+import { warmPinyinCache } from '../utils/pinyinSearch'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 
 // Module-level un-subscriber for the cross-window store:connections:changed listener.
@@ -40,6 +41,15 @@ export const useConnectionStore = defineStore('connection', () => {
   const connections = ref<ConnectionConfig[]>([])
   const groups = ref<ConnectionGroup[]>([])
   const loading = ref(false)
+
+  // Pre-convert pinyin search forms (full + initials) whenever the connection
+  // or group list changes, so pinyin search never converts while the user
+  // is typing. Cached by name string, so renames only convert the new name.
+  watch(
+    () => [connections.value.map(c => c.name), groups.value.map(g => g.name)] as const,
+    ([connNames, groupNames]) => warmPinyinCache([...connNames, ...groupNames]),
+    { immediate: true }
+  )
 
   async function load() {
     loading.value = true
