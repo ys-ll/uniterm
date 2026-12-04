@@ -14,6 +14,7 @@
           <el-option label="MobaXterm (.mxtsessions)" value="mobaxterm" />
           <el-option label="mRemoteNG (confCons.xml)" value="mremoteng" />
           <el-option label="Navicat (.ncx)" value="navicat" />
+          <el-option label="NyaTerm (.nya)" value="nyaterm" />
           <el-option label="OpenSSH config (~/.ssh/config)" value="openssh" />
           <el-option label="Remote Desktop Manager (.rdm)" value="rdm" />
           <el-option label="SecureCRT (.xml)" value="securecrt" />
@@ -40,7 +41,7 @@
           <el-button @click="pickFinalShellDir">{{ t('importExport.chooseDirectory') }}</el-button>
         </div>
       </el-form-item>
-      <el-form-item v-if="format === 'uniterm' || format === 'windterm' || format === 'mremoteng'" :label="t('importExport.importPassword')">
+      <el-form-item v-if="format === 'uniterm' || format === 'windterm' || format === 'mremoteng' || format === 'nyaterm'" :label="t('importExport.importPassword')">
         <el-input v-model="password" type="password" show-password />
       </el-form-item>
     </el-form>
@@ -73,6 +74,7 @@ const FILTERS: Record<string, { display: string; pattern: string }> = {
   mobaxterm: { display: 'MobaXterm (*.mxtsessions)', pattern: '*.mxtsessions' },
   mremoteng: { display: 'mRemoteNG (confCons.xml)', pattern: '*.xml' },
   rdm: { display: 'Remote Desktop Manager (*.rdm)', pattern: '*.rdm' },
+  nyaterm: { display: 'NyaTerm (*.nya)', pattern: '*.nya' },
   windterm: { display: 'WindTerm (*.sessions)', pattern: '*.sessions' },
   securecrt: { display: 'SecureCRT (*.xml)', pattern: '*.xml' },
   navicat: { display: 'Navicat (*.ncx)', pattern: '*.ncx' },
@@ -129,7 +131,7 @@ async function onImport() {
     // FinalShell likewise auto-detects its conn directory.
     const path = ((format.value === 'dbeaver' || format.value === 'finalshell') && !srcPath.value) ? '' : srcPath.value
     const result = await ParseImportFile(format.value, path,
-      (format.value === 'uniterm' || format.value === 'windterm' || format.value === 'mremoteng') ? password.value : '')
+      (format.value === 'uniterm' || format.value === 'windterm' || format.value === 'mremoteng' || format.value === 'nyaterm') ? password.value : '')
     await ApplyImport({ groups: result.groups || [], connections: result.connections || [] } as any)
     const count = (result.connections || []).length
     if (result.warnings && result.warnings.length) {
