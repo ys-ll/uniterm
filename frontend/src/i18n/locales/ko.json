@@ -2142,6 +2142,8 @@
   "settings.mcpExecModeBackgroundDesc": "별도의 채널에서 실행하고 실제 종료 코드를 반환합니다",
   "settings.mcpExecModeForeground": "포그라운드 실행(모든 터미널)",
   "settings.mcpExecModeForegroundDesc": "터미널에 명령을 입력하고 화면 캡처 및 키 전송 도구를 추가합니다",
+  "settings.mcpFocusNewTab": "새 터미널 탭으로 포커스 전환",
+  "settings.mcpFocusNewTabDesc": "끄면 MCP가 현재 탭을 방해하지 않고 탭 표시줄에 새 포그라운드 터미널을 조용히 엽니다",
   "settings.mcpTools": "도구 그룹",
   "settings.mcpToolsDesc": "에이전트가 사용할 수 있는 도구 범주",
   "settings.mcpToolExec": "명령어 실행 (exec / connect)",

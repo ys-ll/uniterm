@@ -2142,6 +2142,8 @@
   "settings.mcpExecModeBackgroundDesc": "Führt Befehle über einen separaten Kanal aus und liefert echte Exit-Codes",
   "settings.mcpExecModeForeground": "Im Vordergrund (jedes Terminal)",
   "settings.mcpExecModeForegroundDesc": "Gibt Befehle im aktiven Terminal ein und stellt Werkzeuge für Bildschirmaufnahmen und Tasteneingaben bereit",
+  "settings.mcpFocusNewTab": "Fokus auf neuen Terminal-Tab wechseln",
+  "settings.mcpFocusNewTabDesc": "Wenn deaktiviert, öffnet MCP Vordergrund-Terminals still in der Tableiste, ohne den aktuellen Tab zu unterbrechen",
   "settings.mcpTools": "Toolgruppen",
   "settings.mcpToolsDesc": "Kategorien von Tools, die Agenten verwenden dürfen",
   "settings.mcpToolExec": "Befehlsausführung (exec / connect)",

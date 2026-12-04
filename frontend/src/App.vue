@@ -637,7 +637,16 @@ function onMcpApprovalResolve(approved: boolean, reason: string) {
   if (req) ResolveMCPApproval(req.id, approved, reason).catch(() => {})
 }
 
-async function onMcpSessionCreated(payload: { sessionId: string; type: string; name?: string; host?: string; config: ConnectionConfig; background?: boolean }) {
+async function onMcpSessionCreated(payload: {
+  sessionId: string
+  type: string
+  name?: string
+  host?: string
+  config: ConnectionConfig
+  background?: boolean
+  focus?: boolean
+  started?: boolean
+}) {
   const cfg = payload.config
   const panel = panelStore.createPanel(cfg, payload.type as PanelType)
   const title = payload.name || payload.host || payload.type
@@ -652,16 +661,26 @@ async function onMcpSessionCreated(payload: { sessionId: string; type: string; n
     return
   }
 
-  // Foreground MCP sessions use the same sizing flow as ordinary terminals.
-  sessionStore.initSession(payload.sessionId)
-  sessionStore.updateStatus(payload.sessionId, 'connecting')
-  const tab = tabStore.activeTab?.type === 'start'
-    ? tabStore.replaceStartTab(tabStore.activeTab.id, title, panel.id)
-    : tabStore.createTerminalTab(title, panel.id)
+  // Preserve any status or output that arrived before mcp:session-created when
+  // the backend already started the session (silent foreground tabs and TCP).
+  if (payload.started || payload.type === 'tcp') {
+    if (!sessionStore.sessions.has(payload.sessionId)) sessionStore.initSession(payload.sessionId)
+  } else {
+    sessionStore.initSession(payload.sessionId)
+    sessionStore.updateStatus(payload.sessionId, 'connecting')
+  }
+
+  const focus = payload.focus ?? false
+  const tab = focus
+    ? (tabStore.activeTab?.type === 'start'
+        ? tabStore.replaceStartTab(tabStore.activeTab.id, title, panel.id)
+        : tabStore.createTerminalTab(title, panel.id))
+    : tabStore.createTerminalTab(title, panel.id, undefined, { activate: false })
   panelStore.movePanelToTab(panel.id, tab.id)
-  // TCP sessions already connect during CreateSession; other text terminals
-  // wait for measured dimensions before starting their PTY.
-  if (payload.type === 'tcp') return
+  // Silent foreground sessions already started in the backend, and TCP sessions
+  // connect during CreateSession; only focused non-TCP terminals wait for
+  // measured dimensions before starting their PTY.
+  if (payload.started || payload.type === 'tcp') return
   try {
     const size = await waitForTerminalSize(payload.sessionId)
     cfg.initialCols = size.cols

@@ -664,6 +664,16 @@ func (a *App) mcpConnect(connectionID string) (string, error) {
 	return a.mcpOpenTerminal(connectionID, "", "")
 }
 
+const (
+	// Default PTY dimensions for MCP sessions started in the backend without a
+	// mounted terminal view (background mode and silent foreground tabs).
+	// Seeding these before CreateSession keeps the PTY and backend capture
+	// emulator on identical column counts from byte 0 until the user opens the
+	// tab and xterm sends SessionResize.
+	mcpDefaultCols = 120
+	mcpDefaultRows = 36
+)
+
 func (a *App) mcpOpenTerminal(connectionID, terminalType, shellPath string) (string, error) {
 	var config session.ConnectionConfig
 	if connectionID != "" {
@@ -698,21 +708,35 @@ func (a *App) mcpOpenTerminal(connectionID, terminalType, shellPath string) (str
 	if !mcpTerminalAllowed(mode, terminalType) {
 		return "", fmt.Errorf("terminal type %s is unavailable in this execution mode", terminalType)
 	}
+	// Background SSH sessions and silent foreground tabs have no mounted xterm
+	// yet, so start them in the backend at an explicit default PTY size.
+	// Opening/focusing the tab later resizes the same session to fit the window.
+	background := mode == mcp.ModeBackground
+	focus := !background && a.mcpFocusNewTab()
+	startInBackend := (background || !focus) && terminalType != "tcp"
+	if startInBackend && (config.InitialCols <= 0 || config.InitialRows <= 0) {
+		config.InitialCols = mcpDefaultCols
+		config.InitialRows = mcpDefaultRows
+	}
 	info, err := a.CreateSession(terminalType, config)
 	if err != nil {
 		return "", err
 	}
-	// Background SSH connections start at the default PTY size. Opening a
-	// terminal view later resizes the same session to fit the window.
-	background := mode == mcp.ModeBackground
-	if background {
+	if startInBackend {
 		if err := a.SessionStart(info.ID, config); err != nil {
 			_ = a.CloseSession(info.ID)
 			return "", err
 		}
 	}
 	a.emit("mcp:session-created", map[string]interface{}{
-		"sessionId": info.ID, "type": terminalType, "name": config.Name, "host": config.Host, "config": config, "background": background,
+		"sessionId":  info.ID,
+		"type":       terminalType,
+		"name":       config.Name,
+		"host":       config.Host,
+		"config":     config,
+		"background": background,
+		"focus":      focus,
+		"started":    startInBackend,
 	})
 	return info.ID, nil
 }
@@ -874,6 +898,12 @@ func (a *App) mcpExecMode() string {
 		return mcp.ModeForeground
 	}
 	return mcp.ModeBackground
+}
+
+// mcpFocusNewTab reports whether newly created foreground MCP terminal tabs
+// should steal focus from the user's active tab. Defaults to false.
+func (a *App) mcpFocusNewTab() bool {
+	return a.mcpSettings().FocusNewTab
 }
 
 // ── Approval notification strings ───────────────────────────────

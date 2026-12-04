@@ -217,6 +217,10 @@ type MCPSettings struct {
 	// (mcpExecMode in app_mcp.go). Takes effect on the next MCP server start
 	// (StartMCP runs after every SaveLocalState).
 	ExecMode string `json:"execMode,omitempty"`
+	// FocusNewTab controls whether foreground MCP sessions switch focus to the
+	// newly opened terminal tab. Defaults to false so MCP connect calls open
+	// silently in the tab bar without interrupting the user's active tab.
+	FocusNewTab bool `json:"focusNewTab,omitempty"`
 	// MaxConcurrentCommands applies independently to the global background command
 	// and foreground job budgets. 0 uses the default; valid limits are 1–64.
 	MaxConcurrentCommands int `json:"maxConcurrentCommands,omitempty"`
@@ -228,6 +232,7 @@ func DefaultMCPSettings() MCPSettings {
 		Enabled:               false,
 		Policy:                "confirm_write",
 		ExecMode:              "background",
+		FocusNewTab:           false,
 		MaxConcurrentCommands: commandlimit.Default,
 	}
 }

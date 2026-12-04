@@ -47,6 +47,25 @@ func TestMCPConcurrencySettingRoundTrip(t *testing.T) {
 	}
 }
 
+func TestMCPFocusNewTabSettingRoundTrip(t *testing.T) {
+	if DefaultMCPSettings().FocusNewTab {
+		t.Fatal("focusNewTab must default to false")
+	}
+	s := NewLocalStateStore(t.TempDir())
+	for _, focus := range []bool{true, false} {
+		if err := s.Save(LocalState{MCP: &MCPSettings{ExecMode: "foreground", FocusNewTab: focus}}); err != nil {
+			t.Fatal(err)
+		}
+		state, err := s.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state.MCP == nil || state.MCP.FocusNewTab != focus {
+			t.Fatalf("focusNewTab=%v did not round-trip: %+v", focus, state.MCP)
+		}
+	}
+}
+
 
 // Smoke test for F-108 + F-109: Save/Load round-trip via the public API.
 func TestSettingsStore_SaveLoadRoundTrip(t *testing.T) {
