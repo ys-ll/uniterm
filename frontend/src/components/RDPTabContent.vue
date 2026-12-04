@@ -152,6 +152,18 @@
       @text="onMobileText"
       @special="onMobileSpecial"
     />
+    <CredentialPrompt
+      :visible="credentials.prompt.visible"
+      :title="t('credential.title')"
+      :subtitle="[config?.name, config?.host].filter(Boolean).join(' · ')"
+      :fields="['user', 'password']"
+      :required-fields="['user', 'password']"
+      :initial-user="credentials.prompt.user"
+      :initial-password="credentials.prompt.password"
+      :allow-save="credentials.prompt.allowSave"
+      :busy="credentials.prompt.busy"
+      @resolve="onCredentialResolve"
+    />
   </div>
 </template>
 
@@ -161,6 +173,8 @@ import { Loader } from '@lucide/vue'
 import RemoteDesktopToolbar from './RemoteDesktopToolbar.vue'
 import RemoteDesktopKeysMenu from './RemoteDesktopKeysMenu.vue'
 import RemoteMobileControls from './RemoteMobileControls.vue'
+import CredentialPrompt from './CredentialPrompt.vue'
+import type { CredentialResult } from './CredentialPrompt.vue'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig } from '../types/session'
 import { CreateSession, CloseSession, FrontendLog, ClipboardGetFiles, ClipboardReadFileChunkByID,
@@ -188,13 +202,11 @@ import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPref
 import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES } from '../utils/remoteKeyboard'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
 import { charToScancode } from '../utils/remoteCharInput'
-import { resolveIdentityCredentials } from '../utils/identityCredentials'
-import { useIdentityStore } from '../stores/identityStore'
+import { useRdpCredentials } from '../composables/useRdpCredentials'
 
 const { t } = useI18n()
 const panelStore = usePanelStore()
 const connectionStore = useConnectionStore()
-const identityStore = useIdentityStore()
 
 const props = defineProps<{
   panelId: string
@@ -202,17 +214,13 @@ const props = defineProps<{
   sessionId: string | null
 }>()
 
-// The RDP protocol runs in the webview's WASM client, which reads the
-// credentials straight off the panel config — the backend's identity
-// materialization never reaches it. Resolve an identity reference here
-// (password-type identities only; user override per #959 semantics).
-// The store may not be loaded yet on a fresh window; refresh it lazily.
-identityStore.load()
-const identityCreds = computed(() =>
-  props.config ? resolveIdentityCredentials(props.config, identityStore.identities) : null
-)
-const effectiveUser = computed(() => identityCreds.value?.user ?? props.config?.user ?? '')
-const effectivePassword = computed(() => identityCreds.value?.password ?? props.config?.password ?? '')
+const credentials = useRdpCredentials(() => props.config)
+const { effectiveUser, effectivePassword } = credentials
+
+async function onCredentialResolve(result: CredentialResult | null) {
+  try { await credentials.resolvePrompt(result) }
+  catch (error) { rdpLog(`credentials save failed: ${backendErrorText(error)}`) }
+}
 
 const status = ref<'connecting' | 'connected' | 'disconnected' | 'error'>('connecting')
 // Graphics/network tier. Seed from the saved connection; the status bar
@@ -427,22 +435,34 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
   const sessionID = currentSessionId.value
   const startedAt = performance.now()
   const clientLog = (message: string) => rdpLog(`elapsed=${Math.round(performance.now() - startedAt)}ms ${message}`, generation, sessionID)
-  let stage = 'wasm load'
+  let stage = 'credentials'
   status.value = 'connecting'
   errorMessage.value = ''
   framebufferSize.value = null
 
   clearConnectTimer()
-  connectTimer = setTimeout(() => {
-    if (status.value === 'connecting') {
-      clientLog(`connect timeout: stage=${stage}`)
-      errorMessage.value = t('rdp.timeout')
-      status.value = 'error'
-      teardownClient('connect timeout')
-    }
-  }, CONNECT_TIMEOUT)
-
   try {
+    const ready = await credentials.ensure(activeSecurityMode)
+    if (generation !== clientGeneration) return
+    if (!ready) {
+      clientLog('credentials canceled')
+      status.value = 'disconnected'
+      teardownClient('credentials canceled')
+      if (currentSessionId.value) {
+        try { await CloseSession(currentSessionId.value) } catch (_) {}
+      }
+      return
+    }
+    // Time spent entering credentials is not part of the network deadline.
+    stage = 'wasm load'
+    connectTimer = setTimeout(() => {
+      if (status.value === 'connecting') {
+        clientLog(`connect timeout: stage=${stage}`)
+        errorMessage.value = t('rdp.timeout')
+        status.value = 'error'
+        teardownClient('connect timeout')
+      }
+    }, CONNECT_TIMEOUT)
     clientLog(`environment: app=${import.meta.env.VITE_VERSION} userAgent=${navigator.userAgent} dpr=${displayPixelRatio.value} screen=${window.screen.width}x${window.screen.height} viewport=${Math.round(viewportSize.value.width)}x${Math.round(viewportSize.value.height)} page=${document.visibilityState}`)
     const mod = await loadWasm()
     if (generation !== clientGeneration) return
@@ -450,7 +470,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     const { username, domain } = splitDomainUser(effectiveUser.value, props.config)
     const userForm = effectiveUser.value.includes('\\') ? 'domain-qualified' : effectiveUser.value.includes('@') ? 'upn' : 'bare'
     const domainSource = props.config.rdpDomain ? 'explicit' : domain ? 'username-prefix' : 'empty'
-    clientLog(`authentication config: securityMode=${activeSecurityMode} authType=${props.config.authType} credentialSource=${identityCreds.value ? 'identity' : 'connection'} userForm=${userForm} userPresent=${!!username} domainSource=${domainSource} domainPresent=${!!domain} passwordPresent=${!!effectivePassword.value} adminSession=${!!props.config.rdpAdminSession}`)
+    clientLog(`authentication config: securityMode=${activeSecurityMode} authType=${props.config.authType} credentialSource=${credentials.credentialSource.value} userForm=${userForm} userPresent=${!!username} domainSource=${domainSource} domainPresent=${!!domain} passwordPresent=${!!effectivePassword.value} adminSession=${!!props.config.rdpAdminSession}`)
     const size = desktopSizeOverride ?? resolveDesktopSize()
     lastResizeRequest = desktopSizeOverride ?? null
     lastScaleRequest = null
@@ -626,6 +646,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     clearConnectTimer()
     const detail = describeError(e)
     clientLog(`connect failed: stage=${stage} ${detail}`)
+    if (/STATUS_LOGON_FAILURE|STATUS_WRONG_PASSWORD|0xc000006d|0xc000006a/i.test(detail)) credentials.authenticationFailed()
     if (retryWithSecurityFallback(detail)) return
     errorMessage.value = detail
     status.value = 'error'
@@ -653,6 +674,7 @@ function runEnded(reason: string, isError = false) {
 }
 
 function teardownClient(reason: string) {
+  credentials.cancel()
   if (started || session) rdpLog(`client teardown: reason=${reason} status=${status.value}`)
   canvasDiagnostics?.dispose()
   canvasDiagnostics = null
@@ -1564,6 +1586,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   clearConnectTimer()
   teardownClient('component unmounted')
+  credentials.dispose()
   // CloseSession is handled by TabBar/App on tab close; unmount only tears
   // the WASM client down.
 })
