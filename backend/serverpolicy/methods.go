@@ -8,11 +8,12 @@ package serverpolicy
 // generated frontend bindings file, and an unclassified method must fail the
 // AST completeness test instead of silently defaulting to "remote".
 //
-// Source inventory: 401 unique exported *App methods: the 388 at base
+// Source inventory: 402 unique exported *App methods: the 388 at base
 // 60dbd999 plus eight added upstream on main (CronNextRuns, EncodeString,
 // FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, YamlToJson)
-// plus the five embedded-browser proxy methods (WebProxyStart, WebProxyStop,
-// WebProxyRetarget, WebProxyHistoryBack, WebProxyHistoryForward).
+// plus the six embedded-browser proxy methods (WebProxyStart, WebProxyStop,
+// WebProxyHistoryBack, WebProxyHistoryForward, WebProxyCurrentURL,
+// WebProxyHistory).
 //
 // Regenerate/verify with TestMethodsCoverEveryAppMethod in ast_test.go.
 
@@ -154,9 +155,10 @@ var Methods = map[string]Group{
 	// out like SSH (optionally through a hop chain), so it sits in remote.
 	// The loopback listener itself is desktop-only: WebProxyStart refuses
 	// serverMode at the method level.
+	"WebProxyCurrentURL":     GroupRemote,
+	"WebProxyHistory":        GroupRemote,
 	"WebProxyHistoryBack":    GroupRemote,
 	"WebProxyHistoryForward": GroupRemote,
-	"WebProxyRetarget":       GroupRemote,
 	"WebProxyStart":          GroupRemote,
 	"WebProxyStop":           GroupRemote,
 	// admin

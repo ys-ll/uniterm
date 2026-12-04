@@ -193,12 +193,12 @@ type ConnectionConfig struct {
 	// When set, the connection goes through local port forwarding:
 	//   127.0.0.1:auto-port → tunnel SSH → target Host:Port
 	TunnelSSHConnID string `json:"tunnelSSHConnId,omitempty"`
-	// Web (embedded browser tab) fields — issue #841. WebURL is the target
-	// URL (optional: empty opens a blank tab with a manual address bar);
-	// WebInsecureTLS skips verification of self-signed appliance certificates.
-	// Proxy egress reuses TunnelSSHConnID (the shared SSH tunnel field).
-	WebURL         string `json:"webUrl,omitempty"`
-	WebInsecureTLS bool   `json:"webInsecureTls,omitempty"`
+	// Web (embedded browser tab) fields. The target URL lives in
+	// the shared Host field (form label "URL"; optional: empty opens a blank
+	// tab with a manual address bar). WebInsecureTLS skips verification of
+	// self-signed appliance certificates. Proxy egress reuses
+	// TunnelSSHConnID (the shared SSH tunnel field).
+	WebInsecureTLS bool `json:"webInsecureTls,omitempty"`
 	// Proxy: reference to a saved Proxy (see proxy.go). When set, the
 	// first-hop TCP dial goes through this SOCKS5/HTTP proxy instead of
 	// connecting directly.

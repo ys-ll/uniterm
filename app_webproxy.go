@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -26,7 +27,7 @@ type WebProxyInfo struct {
 //
 // Desktop-only: in server builds the loopback listener would live on the
 // server host, unreachable (and unsafe to expose) from the user's browser.
-func (a *App) WebProxyStart(targetURL, connID, proxyID string, insecureTLS bool) (WebProxyInfo, error) {
+func (a *App) WebProxyStart(targetURL, connID, proxyID string, insecureTLS bool, storageLocal, storageSession map[string]string) (WebProxyInfo, error) {
 	if serverMode {
 		return WebProxyInfo{}, fmt.Errorf("embedded browser is not available in server mode")
 	}
@@ -36,6 +37,14 @@ func (a *App) WebProxyStart(targetURL, connID, proxyID string, insecureTLS bool)
 	opts := webproxy.Options{
 		Target:      targetURL,
 		InsecureTLS: insecureTLS,
+	}
+	// Popup tabs hand off the source page's storage snapshot (session keys
+	// like sid/garc) — injected into the popup's first HTML response so the
+	// site's own scripts see the session (see webproxy.Options.StorageJSON).
+	if len(storageLocal) > 0 || len(storageSession) > 0 {
+		if b, err := json.Marshal(map[string]map[string]string{"local": storageLocal, "session": storageSession}); err == nil {
+			opts.StorageJSON = string(b)
+		}
 	}
 	if connID != "" {
 		if a.tunnelService == nil || a.connectionStore == nil {
@@ -71,11 +80,12 @@ func (a *App) WebProxyStart(targetURL, connID, proxyID string, insecureTLS bool)
 	if err != nil {
 		return WebProxyInfo{}, err
 	}
-	// Forward each loaded document's <title> to the frontend so the tab
-	// label can follow the real page title (the iframe is cross-origin, the
-	// frontend cannot read it directly).
-	p.SetTitleSink(func(title string) {
-		a.app.Event.Emit("webproxy:title", map[string]string{"id": p.ID, "title": title})
+	// Forward each loaded document's <title> and URL to the frontend so the
+	// tab label can follow the real page title and the toolbar address bar
+	// can follow in-frame navigations (the iframe is cross-origin, the
+	// frontend can observe neither directly).
+	p.SetPageSink(func(title, url string) {
+		a.app.Event.Emit("webproxy:page", map[string]string{"id": p.ID, "title": title, "url": url})
 	})
 	return WebProxyInfo{ID: p.ID, URL: p.LocalURL}, nil
 }
@@ -130,22 +140,6 @@ func (a *App) WebProxyStop(id string) error {
 	return nil
 }
 
-// WebProxyRetarget points an existing tab proxy at a new origin (address-bar
-// navigation). Shares the egress dialer.
-func (a *App) WebProxyRetarget(id, targetURL string) error {
-	if serverMode {
-		return fmt.Errorf("embedded browser is not available in server mode")
-	}
-	if a.webProxies == nil {
-		return fmt.Errorf("web proxy manager not initialized")
-	}
-	p, ok := a.webProxies.Get(id)
-	if !ok {
-		return fmt.Errorf("web proxy %s not found", id)
-	}
-	return p.Retarget(targetURL)
-}
-
 // WebProxyHistoryBack steps one document navigation back and returns the
 // target request URI; "" means already at the oldest entry.
 func (a *App) WebProxyHistoryBack(id string) (string, error) {
@@ -176,4 +170,40 @@ func (a *App) WebProxyHistoryForward(id string) (string, error) {
 		return "", fmt.Errorf("web proxy %s not found", id)
 	}
 	return p.Forward(), nil
+}
+
+// WebProxyHistory returns the tab proxy's navigation stack and the current
+// position in it — the frontend toolbar renders the back/forward right-click
+// jump lists from this.
+func (a *App) WebProxyHistory(id string) ([]string, int, error) {
+	if serverMode {
+		return nil, 0, fmt.Errorf("embedded browser is not available in server mode")
+	}
+	if a.webProxies == nil {
+		return nil, 0, fmt.Errorf("web proxy manager not initialized")
+	}
+	p, ok := a.webProxies.Get(id)
+	if !ok {
+		return nil, 0, fmt.Errorf("web proxy %s not found", id)
+	}
+	entries, pos := p.History()
+	return entries, pos, nil
+}
+
+// WebProxyCurrentURL returns the URL the tab's proxy last served as a
+// top-level document ("" when nothing has loaded yet) — the URL a real
+// browser's address bar would show. Tab duplication uses it to inherit the
+// URL the source tab is currently viewing.
+func (a *App) WebProxyCurrentURL(id string) (string, error) {
+	if serverMode {
+		return "", fmt.Errorf("embedded browser is not available in server mode")
+	}
+	if a.webProxies == nil {
+		return "", fmt.Errorf("web proxy manager not initialized")
+	}
+	p, ok := a.webProxies.Get(id)
+	if !ok {
+		return "", fmt.Errorf("web proxy %s not found", id)
+	}
+	return p.Current(), nil
 }

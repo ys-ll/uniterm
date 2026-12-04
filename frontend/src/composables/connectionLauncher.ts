@@ -202,11 +202,12 @@ const SPECS: Record<string, ConnectSpec> = {
   'x11-desktop': { componentSession: true, title: c => c.name || c.host || 'X11 Desktop' },
   // Embedded browser tab (issue #841): BrowserTabContent owns the loopback
   // reverse-proxy lifecycle — WebProxyStart on mount, WebProxyStop on close —
-  // reading webUrl / webProxyConnId / webInsecureTls from the panel config.
+  // reading host (the target URL) / tunnelSSHConnId / webInsecureTls from the
+  // panel config.
   web: {
     componentSession: true,
     needsCredentials: false,
-    title: c => c.name || c.webUrl || 'Web',
+    title: c => c.name || c.host || 'Web',
   },
   database: {
     panelType: 'database',

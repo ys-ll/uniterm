@@ -111,11 +111,11 @@ export interface ConnectionConfig {
   postLoginExpectSteps?: PostLoginExpectStep[]
   // SSH tunnel: reference to an existing SSH connection used as a jump host
   tunnelSSHConnId?: string
-  // Web (embedded browser tab) — issue #841. webUrl is the target URL
-  // (optional: empty opens a blank tab with a manual address bar);
-  // webInsecureTls skips verification of self-signed appliance certificates.
-  // Proxy egress reuses the shared tunnelSSHConnId (advanced "SSH Tunnel").
-  webUrl?: string
+  // Web (embedded browser tab). The target URL lives in the
+  // shared `host` field (form label "URL"; optional: empty opens a blank tab
+  // with a manual address bar); webInsecureTls skips verification of
+  // self-signed appliance certificates. Proxy egress reuses the shared
+  // tunnelSSHConnId (advanced "SSH Tunnel").
   webInsecureTls?: boolean
   // Initial terminal size reported by the frontend BEFORE the SSH/local PTY
   // is created. Without this the backend starts the remote shell with the
