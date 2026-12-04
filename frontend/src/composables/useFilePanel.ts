@@ -637,17 +637,36 @@ export function useFilePanel(opts: FilePanelOptions) {
         }
         return
       }
-      const dir = await OpenDirectoryDialog(...await dialogStartDirs(opts.localCwd?.()))
+      // A configured default download directory skips the picker entirely.
+      // When it is empty, keep the existing picker behavior (seeded with the
+      // last used directory). The default is only a convenience — conflicts
+      // are still resolved with the usual prompt below.
+      const defaultDir = settingsStore.settings.terminal.sftpDownloadDir?.trim()
+      let dir = defaultDir || await OpenDirectoryDialog(...await dialogStartDirs(opts.localCwd?.()))
       if (!dir) return
-      rememberDialogDir(dir)
+      if (!defaultDir) rememberDialogDir(dir)
 
       const fileNames = items.filter(i => i.name !== '..').map(i => i.name)
-      // Conflict check against the selected directory (may differ from cwd).
+      // Conflict check against the target directory (may differ from cwd).
       let targetNames: string[] = []
       try {
         const result = await SftpListLocal(id, dir)
         targetNames = result.files.map(f => f.name)
-      } catch { /* if listing fails, proceed without conflict prompting */ }
+      } catch {
+        // A saved default may have been moved or deleted since it was set.
+        // Fall back to the picker instead of downloading into a dead path.
+        if (!defaultDir) { /* listing failed; proceed without conflict prompting */ }
+        else {
+          const fallback = await OpenDirectoryDialog(...await dialogStartDirs(opts.localCwd?.()))
+          if (!fallback) return
+          dir = fallback
+          rememberDialogDir(fallback)
+          try {
+            const result = await SftpListLocal(id, fallback)
+            targetNames = result.files.map((f: { name: string }) => f.name)
+          } catch { /* proceed without conflict prompting */ }
+        }
+      }
       const clashes = fileNames.filter(n => targetNames.includes(n))
       let action: 'overwrite' | 'rename' | 'cancel' = 'overwrite'
       if (clashes.length > 0) {

@@ -51,6 +51,10 @@ type TerminalSettings struct {
 	// ZmodemDownloadDir is the device-local default directory for files
 	// received with sz. Empty preserves the directory picker behavior.
 	ZmodemDownloadDir string `json:"zmodemDownloadDir,omitempty"`
+	// SftpDownloadDir is the device-local default directory for SFTP
+	// downloads. When set, downloads save straight into it without opening
+	// the directory picker. Empty preserves the picker behavior.
+	SftpDownloadDir string `json:"sftpDownloadDir,omitempty"`
 	// ZmodemIdleTimeoutSec is the rz/sz idle watchdog in seconds (frontend
 	// clamps to 5-600, default 20). Zero means the frontend falls back to
 	// its default — omitempty so older settings.json files still load.

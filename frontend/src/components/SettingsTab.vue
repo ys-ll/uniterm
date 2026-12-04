@@ -800,6 +800,30 @@
 
           <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.sftpDownloadDir') }}</div>
+              <div class="setting-desc">{{ t('settings.sftpDownloadDirDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input
+                v-model="settingsStore.settings.terminal.sftpDownloadDir"
+                :placeholder="t('settings.sftpDownloadDirPlaceholder')"
+                class="dir-input"
+                @change="settingsStore.save()"
+                clearable
+              >
+                <template #append>
+                  <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
+                    <el-button :aria-label="t('settings.browse')" @click="pickSftpDownloadDir">
+                      <el-icon><FolderOpen :size="16" /></el-icon>
+                    </el-button>
+                  </el-tooltip>
+                </template>
+              </el-input>
+            </div>
+          </div>
+
+          <div v-if="!isMobile && !webServerMode" class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.sessionLogAutoStart') }}</div>
               <div class="setting-desc">{{ t('settings.sessionLogAutoStartDesc') }}</div>
             </div>
@@ -2649,6 +2673,23 @@ async function pickZmodemDownloadDir() {
     const chosen = await OpenDirectoryDialog()
     if (chosen) {
       settingsStore.settings.terminal.zmodemDownloadDir = chosen
+      await settingsStore.save()
+    }
+  } catch (e: any) {
+    msg.error(String(e?.message ?? e))
+  }
+}
+
+async function pickSftpDownloadDir() {
+  if (webServerMode.value) {
+    msg.info(t('web.dirPickerUnavailable'))
+    return
+  }
+  try {
+    const current = settingsStore.settings.terminal.sftpDownloadDir
+    const chosen = await OpenDirectoryDialog(...(current ? [current] : []))
+    if (chosen) {
+      settingsStore.settings.terminal.sftpDownloadDir = chosen
       await settingsStore.save()
     }
   } catch (e: any) {
