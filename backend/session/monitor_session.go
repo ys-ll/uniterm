@@ -85,8 +85,14 @@ func parseDfOutput(out string) []dfEntry {
 		var r dfEntry
 		switch {
 		case len(f) >= 7: // Filesystem Type Size Used Avail Use% Mount
+			if !isSizeField(f[2]) {
+				continue
+			}
 			r = dfEntry{Spec: f[0], FSType: f[1], Total: f[2], Used: f[3], Usage: atoiTrimPct(f[5]), Mount: f[6]}
 		case len(f) >= 6: // Filesystem Size Used Avail Use% Mount
+			if !isSizeField(f[1]) {
+				continue
+			}
 			r = dfEntry{Spec: f[0], Total: f[1], Used: f[2], Usage: atoiTrimPct(f[4]), Mount: f[5]}
 		default:
 			continue
@@ -99,6 +105,15 @@ func parseDfOutput(out string) []dfEntry {
 func atoiTrimPct(s string) int {
 	n, _ := strconv.Atoi(strings.TrimSuffix(s, "%"))
 	return n
+}
+
+// isSizeField reports whether s looks like a df size cell ("40G", "0", "1.0T").
+// Every real df row starts the size column with a digit, while localized header
+// rows (e.g. the Chinese 文件系统 … 容量 … 挂载点) do not. Without this check a
+// localized header is parsed as a data row and leaks into the disk list as a
+// bogus "挂载点 / 已用 / 容量" entry.
+func isSizeField(s string) bool {
+	return s != "" && s[0] >= '0' && s[0] <= '9'
 }
 
 type NetCardInfo struct {
@@ -425,10 +440,19 @@ swap_free=$(awk '/SwapFree:/{print $2}' /proc/meminfo)
 	if diskOn {
 		// One df invocation (with a hard timeout so a stale NFS mount cannot
 		// wedge the poll loop) instead of three; the fields are split locally.
-		script.WriteString(`df_line=$(timeout 5 df -h / | awk 'NR==2')
-disk_total=$(echo "$df_line" | awk '{print $2}')
-disk_used=$(echo "$df_line" | awk '{print $3}')
-disk_usage=$(echo "$df_line" | awk '{gsub(/%/,""); print $5}')
+		// Sum every unique real block device (df -kP is POSIX, so it works on
+		// busybox too) instead of only the root filesystem: the sidebar's disk
+		// card is meant to show the machine's overall disk usage, which on a
+		// host with a separate data disk is not what / reports. Deduping by
+		// device keeps bind/subvolume mounts from being counted twice, and
+		// filtering on the /dev/ prefix drops tmpfs/overlay/NFS rows plus any
+		// localized header line.
+		script.WriteString(`disk_sum=$(timeout 5 df -kP 2>/dev/null | awk 'NR>1 && $1 ~ /^\/dev\// && !seen[$1]++ {t+=$2; u+=$3} END{usage=(t>0)?int(u/t*100):0; print t+0, u+0, usage}')
+disk_total=$(echo "$disk_sum" | awk '{print $1}')
+disk_used=$(echo "$disk_sum" | awk '{print $2}')
+disk_usage=$(echo "$disk_sum" | awk '{print $3}')
+[ -z "$disk_total" ] && disk_total=0
+[ -z "$disk_used" ] && disk_used=0
 [ -z "$disk_usage" ] && disk_usage=0
 `)
 	}
@@ -626,9 +650,13 @@ echo "net_tx=$net_tx"
 	}
 
 	if diskOn {
+		// The probe script reports KB figures summed over every unique /dev
+		// filesystem; convert them to bytes for the human formatting.
+		diskTotalKB := getU64("S:DISK", "disk_total")
+		diskUsedKB := getU64("S:DISK", "disk_used")
 		payload["disk"] = map[string]interface{}{
-			"total": getS("S:DISK", "disk_total"),
-			"used":  getS("S:DISK", "disk_used"),
+			"total": formatBytes(diskTotalKB * 1024),
+			"used":  formatBytes(diskUsedKB * 1024),
 			"usage": int(getU64("S:DISK", "disk_usage")),
 		}
 	}

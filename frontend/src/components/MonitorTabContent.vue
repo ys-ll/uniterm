@@ -1863,6 +1863,8 @@ watch(activeTab, (tab) => {
   gap: 0.25rem;
   max-height: 13.75rem;
   overflow-y: auto;
+  /* Keep the right-aligned values clear of the (overlay) scrollbar. */
+  padding-right: 0.5rem;
 }
 .perf-sub-row {
   display: flex;
