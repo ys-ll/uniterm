@@ -427,6 +427,7 @@
   "sftp.fileStatus.failed": "failed",
   "sftp.connectError": "Ошибка подключения SFTP",
   "sftp.scpSwitchHint": "Возможно, на узле не включена подсистема SFTP — переключите протокол передачи на SCP в настройках подключения и повторите попытку.",
+  "sftp.retryConnect": "Повторить",
   "sftp.reconnecting": "Соединение потеряно, выполняется переподключение…",
   "sftp.dropHere": "Перетащите файлы сюда",
   "sftp.followPath": "Следовать за путём терминала",

@@ -3,15 +3,34 @@
     class="companion-sidebar file-sidebar"
   >
     <div v-if="transferOff" class="companion-empty">
-      <span>{{ t('companion.transferDisabled') }}</span>
+      <div class="empty-state">
+        <el-icon class="state-icon" :size="18"><FolderLock /></el-icon>
+        <span>{{ t('companion.transferDisabled') }}</span>
+      </div>
     </div>
     <div v-else-if="!sessionId || connectError" class="companion-empty">
-      <span v-if="connecting">{{ t('companion.connecting') }}</span>
-      <template v-else-if="connectError">
-        <span>{{ connectError }}</span>
-        <span v-if="scpSwitchHintVisible" class="companion-hint">{{ t('sftp.scpSwitchHint') }}</span>
-      </template>
-      <span v-else>{{ t('companion.needSsh') }}</span>
+      <!-- Connecting: spinner + label, keeps the panel calm while the
+           companion SFTP session is being built. -->
+      <div v-if="connecting" class="empty-state">
+        <el-icon class="state-icon state-icon-loading" :size="18"><LoaderCircle /></el-icon>
+        <span>{{ t('companion.connecting') }}</span>
+      </div>
+      <!-- Connect failure: friendly title first, raw backend error second
+           (kept selectable so users can paste it into issue reports), the
+           SCP-switch hint when it applies, and a manual retry action —
+           the sidebar has no other recovery path for a failed companion
+           session other than switching tabs back and forth. -->
+      <div v-else-if="connectError" class="empty-state">
+        <el-icon class="state-icon state-icon-error" :size="18"><TriangleAlert /></el-icon>
+        <span class="state-title">{{ t('sftp.connectError') }}</span>
+        <span class="state-detail">{{ connectError }}</span>
+        <span v-if="scpSwitchHintVisible" class="state-hint">{{ t('sftp.scpSwitchHint') }}</span>
+        <button class="state-retry" @click="retryConnect">{{ t('sftp.retryConnect') }}</button>
+      </div>
+      <div v-else class="empty-state">
+        <el-icon class="state-icon" :size="18"><Terminal /></el-icon>
+        <span>{{ t('companion.needSsh') }}</span>
+      </div>
     </div>
 
     <template v-else>
@@ -154,7 +173,7 @@
 </template>
 
 <script setup lang="ts">
-import { ExternalLink, FolderSync } from '@lucide/vue'
+import { ExternalLink, FolderLock, FolderSync, LoaderCircle, Terminal, TriangleAlert } from '@lucide/vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
@@ -251,6 +270,13 @@ function scheduleRefresh(delay = 250) {
     refreshDebounce = null
     onRefresh()
   }, delay)
+}
+
+/** Manual recovery for the error empty state. ensureConnected clears
+ * connectError and rebuilds the companion session (a no-op while the panel
+ * is hidden or transfer is disabled). */
+function retryConnect() {
+  void ensureConnected()
 }
 
 async function ensureConnected() {
@@ -778,9 +804,63 @@ onUnmounted(() => {
   padding: 1rem;
   text-align: center;
 }
-.companion-hint {
-  margin-top: 0.5rem;
+/* Structured empty/error state: icon → title → detail → hint → action,
+ * stacked vertically. The raw error is kept selectable so users can copy
+ * it into bug reports; the friendly title carries the meaning. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+}
+.state-icon {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+.state-icon-error {
+  color: var(--danger);
+  opacity: 1;
+}
+.state-icon-loading {
   color: var(--text-secondary);
+  animation: companion-state-spin 1.2s linear infinite;
+}
+.state-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.state-detail {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  word-break: break-word;
+  max-width: 100%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.state-hint {
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.state-retry {
+  margin-top: 0.25rem;
+  padding: 0.25rem 0.875rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.state-retry:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+  border-color: var(--border-hover, var(--accent));
+}
+@keyframes companion-state-spin {
+  to { transform: rotate(360deg); }
 }
 .file-body {
   flex: 1;
