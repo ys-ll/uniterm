@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>一站式终端，覆盖 SSH、RDP、VNC、SFTP、数据库、Kubernetes 等 30 余种协议<br>内置自主执行多轮命令的 AI Agent</p>
+  <p>内置 AI Agent 的一站式终端<br>SSH、SFTP、RDP、VNC、串口、数据库、Kubernetes 等 30+ 协议</p>
   <p><a href="https://uniterm.net">🌐 软件首页</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/zh/introduction">📖 用户手册</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ uniTerm/
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 

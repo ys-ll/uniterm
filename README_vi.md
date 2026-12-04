@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>Terminal tất cả trong một hỗ trợ hơn 30 giao thức — SSH, RDP, SFTP, cơ sở dữ liệu, Kubernetes và nhiều hơn nữa<br>Kèm theo AI Agent tích hợp có thể tự động thực thi các chuỗi lệnh shell nhiều lượt</p>
+  <p>Phần mềm terminal tất cả trong một tích hợp AI Agent<br>SSH, SFTP, RDP, VNC, cổng COM, cơ sở dữ liệu, Kubernetes và hơn 30 giao thức</p>
   <p><a href="https://uniterm.net">🌐 Trang chủ</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Hướng dẫn sử dụng</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ Cảm ơn những người đã đóng góp mã nguồn và cải tiến dưới
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 

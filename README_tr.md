@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>SSH, RDP, SFTP, veritabanları, Kubernetes ve daha fazlasını kapsayan 30+ protokollü hepsi bir arada terminal<br>Çok turlu kabuk komutlarını otonom olarak çalıştıran yerleşik yapay zekâ ajanı ile</p>
+  <p>Yerleşik AI Agent ile hepsi bir arada terminal<br>SSH, SFTP, RDP, VNC, seri port, veritabanları, Kubernetes ve 30+ protokol</p>
   <p><a href="https://uniterm.net">🌐 Ana Sayfa</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Kullanım Kılavuzu</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ Kod ve iyileştirme katkısında bulunan aşağıdaki kişilere ve sorun bildiri
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 

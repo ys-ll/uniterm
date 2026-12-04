@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>Универсальный терминал «всё в одном» с поддержкой более 30 протоколов — SSH, RDP, SFTP, базы данных, Kubernetes и другие<br>Со встроенным AI-агентом, который автономно выполняет многошаговые команды shell</p>
+  <p>Универсальный терминал со встроенным AI-агентом<br>SSH, SFTP, RDP, VNC, COM-порт, базы данных, Kubernetes и 30+ протоколов</p>
   <p><a href="https://uniterm.net">🌐 Сайт</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Руководство пользователя</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ uniTerm/
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 

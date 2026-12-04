@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>Terminal tout-en-un couvrant plus de 30 protocoles — SSH, RDP, SFTP, bases de données, Kubernetes et plus<br>Avec un Agent IA intégré capable d'exécuter de manière autonome des commandes shell en plusieurs tours</p>
+  <p>Le logiciel de terminal tout-en-un avec Agent IA intégré<br>SSH, SFTP, RDP, VNC, série, bases de données, Kubernetes et plus de 30 protocoles</p>
   <p><a href="https://uniterm.net">🌐 Site web</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Guide de l'utilisateur</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ Merci aux personnes suivantes pour leurs contributions de code et leurs amélior
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>SSH、RDP、SFTP、データベース、Kubernetes など、30 以上のプロトコルに対応したオールインワンのターミナル<br>複数ターンのシェルコマンドを自律的に実行する AI エージェントを内蔵</p>
+  <p>AI エージェント内蔵のオールインワンターミナル<br>SSH、SFTP、RDP、VNC、シリアル、データベース、Kubernetes など 30 以上のプロトコル</p>
   <p><a href="https://uniterm.net">🌐 ホームページ</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 ユーザーガイド</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ Issue、提案、フィードバックは [GitHub Issues](https://github.com/ys-
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 

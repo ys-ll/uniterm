@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>SSH, RDP, SFTP, 데이터베이스, Kubernetes 등 30개 이상의 프로토콜을 지원하는 올인원 터미널<br>여러 턴의 셸 명령을 자율적으로 실행하는 AI 에이전트 내장</p>
+  <p>AI 에이전트가 내장된 올인원 터미널 소프트웨어<br>SSH, SFTP, RDP, VNC, 시리얼, 데이터베이스, Kubernetes 등 30개 이상의 프로토콜</p>
   <p><a href="https://uniterm.net">🌐 홈페이지</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 사용자 가이드</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -376,6 +376,9 @@ uniTerm이 도움이 되었다면 ⭐ Star를 눌러 주세요 — 프로젝트�
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/arsalankhan786777">@arsalankhan786777</a></td>
+    <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
+    <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
+    <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
 </table>
 
