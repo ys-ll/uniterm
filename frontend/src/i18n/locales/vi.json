@@ -2123,6 +2123,8 @@
   "settings.mcpExecModeBackgroundDesc": "Thực thi qua kênh riêng và trả về mã thoát thực tế",
   "settings.mcpExecModeForeground": "Chạy trực tiếp (mọi terminal)",
   "settings.mcpExecModeForegroundDesc": "Nhập lệnh vào terminal đang mở và bổ sung công cụ chụp màn hình, gửi phím",
+  "settings.mcpFocusNewTab": "Chuyển tiêu điểm sang tab terminal mới",
+  "settings.mcpFocusNewTabDesc": "Khi tắt, MCP mở terminal trực tiếp trong thanh tab một cách im lặng mà không làm gián đoạn tab hiện tại",
   "settings.mcpTools": "Nhóm công cụ",
   "settings.mcpToolsDesc": "Các danh mục công cụ mà tác nhân có thể dùng",
   "settings.mcpToolExec": "Thực thi lệnh (exec / connect)",

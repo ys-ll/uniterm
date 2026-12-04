@@ -1469,6 +1469,16 @@
             </div>
           </div>
 
+          <div v-if="mcp.execMode === 'foreground'" class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.mcpFocusNewTab') }}</div>
+              <div class="setting-desc">{{ t('settings.mcpFocusNewTabDesc') }}</div>
+            </div>
+            <div class="setting-control switch-control">
+              <el-switch v-model="mcp.focusNewTab" :loading="mcpSaving" :disabled="mcpSaving" @change="saveMcp()" />
+            </div>
+          </div>
+
           <div class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.mcpMaxConcurrentCommands') }}</div>
@@ -2314,6 +2324,7 @@ async function saveMcp() {
         port: mcpPort.value,
         policy: mcp.policy,
         execMode: mcp.execMode || 'background',
+        focusNewTab: mcp.focusNewTab ?? false,
         maxConcurrentCommands: mcp.maxConcurrentCommands,
       },
     })

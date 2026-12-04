@@ -2127,6 +2127,8 @@
   "settings.mcpExecModeBackgroundDesc": "独立したチャネルで実行し、実際の終了コードを返します",
   "settings.mcpExecModeForeground": "フォアグラウンド実行（すべてのターミナル）",
   "settings.mcpExecModeForegroundDesc": "ターミナルにコマンドを入力し、画面取得とキー送信のツールを追加します",
+  "settings.mcpFocusNewTab": "新しいターミナルタブにフォーカスを移す",
+  "settings.mcpFocusNewTabDesc": "オフの場合、MCP はフォアグラウンドの新しいターミナルをタブバーに静かに開き、作業中のタブを中断しません",
   "settings.mcpTools": "ツールグループ",
   "settings.mcpToolsDesc": "エージェントが利用できるツールのカテゴリ",
   "settings.mcpToolExec": "コマンド実行（exec / connect）",

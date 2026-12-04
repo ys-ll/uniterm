@@ -2151,6 +2151,8 @@
   "settings.mcpExecModeBackgroundDesc": "透過獨立通道執行，傳回實際結束代碼",
   "settings.mcpExecModeForeground": "前景執行（任意終端機）",
   "settings.mcpExecModeForegroundDesc": "將命令輸入目前的終端機，並提供畫面擷取與按鍵工具",
+  "settings.mcpFocusNewTab": "新建終端機時切換焦點",
+  "settings.mcpFocusNewTabDesc": "關閉時，MCP 會在分頁列靜默開啟新終端機，不中斷目前正在檢視或輸入的分頁",
   "settings.mcpTools": "工具群組",
   "settings.mcpToolsDesc": "代理可使用的工具類別",
   "settings.mcpToolExec": "命令執行（exec / connect）",

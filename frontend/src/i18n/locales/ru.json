@@ -2127,6 +2127,8 @@
   "settings.mcpExecModeBackgroundDesc": "Выполняет команды в отдельном канале и возвращает реальные коды завершения",
   "settings.mcpExecModeForeground": "В терминале (любой терминал)",
   "settings.mcpExecModeForegroundDesc": "Вводит команды в открытый терминал и добавляет инструменты захвата экрана и отправки нажатий клавиш",
+  "settings.mcpFocusNewTab": "Переключать фокус на новую вкладку терминала",
+  "settings.mcpFocusNewTabDesc": "Если выключено, MCP открывает новые терминалы в панели вкладок в фоне, не прерывая работу в текущей вкладке",
   "settings.mcpTools": "Группы инструментов",
   "settings.mcpToolsDesc": "Категории инструментов, доступные агентам",
   "settings.mcpToolExec": "Выполнение команд (exec / connect)",

@@ -187,15 +187,32 @@ export const useTabStore = defineStore('tab', () => {
     return insertIndexAfterActive()
   }
 
-  function createTerminalTab(name: string, panelId: string, afterTabId?: string): TerminalTab {
+  function createTerminalTab(
+    name: string,
+    panelId: string,
+    afterTabId?: string,
+    options?: { activate?: boolean }
+  ): TerminalTab {
     const tab: TerminalTab = {
       type: 'terminal',
       id: genId('term-tab'),
       panelId,
       name
     }
-    tabState.tabs.splice(insertIndexAfterTab(afterTabId), 0, tab)
-    tabState.activeTabId = tab.id
+    const activate = options?.activate ?? true
+    if (activate) {
+      tabState.tabs.splice(insertIndexAfterTab(afterTabId), 0, tab)
+      tabState.activeTabId = tab.id
+    } else {
+      // Silent creation (e.g. MCP foreground sessions opened without stealing focus):
+      // append at the end unless an explicit afterTabId was provided, keeping
+      // multiple silent opens in chronological order without moving the active tab.
+      const index = afterTabId ? insertIndexAfterTab(afterTabId) : tabState.tabs.length
+      tabState.tabs.splice(index, 0, tab)
+      if (!tabState.activeTabId) {
+        tabState.activeTabId = tab.id
+      }
+    }
     return tab
   }
 

@@ -2127,6 +2127,8 @@
   "settings.mcpExecModeBackgroundDesc": "Exécute les commandes dans un canal distinct et renvoie les codes de sortie réels",
   "settings.mcpExecModeForeground": "Au premier plan (tout terminal)",
   "settings.mcpExecModeForegroundDesc": "Saisit les commandes dans le terminal actif et ajoute des outils de capture d’écran et de saisie de touches",
+  "settings.mcpFocusNewTab": "Basculer le focus sur le nouvel onglet terminal",
+  "settings.mcpFocusNewTabDesc": "Lorsqu’elle est désactivée, MCP ouvre les terminaux en avant-plan silencieusement dans la barre d’onglets sans interrompre l’onglet actif",
   "settings.mcpTools": "Groupes d’outils",
   "settings.mcpToolsDesc": "Catégories d’outils que les agents peuvent utiliser",
   "settings.mcpToolExec": "Exécution de commandes (exec / connect)",

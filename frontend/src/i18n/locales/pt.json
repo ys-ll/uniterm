@@ -2123,6 +2123,8 @@
   "settings.mcpExecModeBackgroundDesc": "Executa num canal separado e devolve os códigos de saída reais",
   "settings.mcpExecModeForeground": "Em primeiro plano (qualquer terminal)",
   "settings.mcpExecModeForegroundDesc": "Introduz comandos no terminal ativo e adiciona ferramentas de captura de ecrã e envio de teclas",
+  "settings.mcpFocusNewTab": "Mudar foco para o novo separador de terminal",
+  "settings.mcpFocusNewTabDesc": "Quando desativado, o MCP abre terminais em primeiro plano silenciosamente na barra de separadores sem interromper o separador atual",
   "settings.mcpTools": "Grupos de ferramentas",
   "settings.mcpToolsDesc": "Categorias de ferramentas que os agentes podem usar",
   "settings.mcpToolExec": "Execução de comandos (exec / connect)",

@@ -149,6 +149,132 @@ func TestMCPBackgroundConnectStartsWithoutTerminalView(t *testing.T) {
 	t.Fatalf("background session did not connect without a terminal view: %s", s.Status())
 }
 
+func TestMCPForegroundFocusSettingControlsBackendStart(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Cleanup(log.Close)
+
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &ssh.ServerConfig{NoClientAuth: true}
+	server.AddHostKey(signer)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			raw, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(raw net.Conn) {
+				defer raw.Close()
+				conn, channels, requests, err := ssh.NewServerConn(raw, server)
+				if err != nil {
+					return
+				}
+				defer conn.Close()
+				go ssh.DiscardRequests(requests)
+				for ch := range channels {
+					go func(ch ssh.NewChannel) {
+						c, reqs, err := ch.Accept()
+						if err != nil {
+							return
+						}
+						defer c.Close()
+						for req := range reqs {
+							_ = req.Reply(true, nil)
+						}
+					}(ch)
+				}
+			}(raw)
+		}
+	}()
+
+	connections, err := store.NewConnectionStore(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connections.SetPasswordStore(stubPasswordStore{})
+	if err := connections.Save(session.ConnectionStoreData{Connections: []session.ConnectionConfig{{
+		ID: "fixture", Type: "ssh", Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port,
+		User: "test", AuthType: "password", Password: "fixture",
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	localState := store.NewLocalStateStore(home)
+
+	// Default foreground (FocusNewTab=false): backend seeds default PTY size
+	// and starts immediately so the session connects without stealing focus.
+	if err := localState.Save(store.LocalState{MCP: &store.MCPSettings{
+		ExecMode:    mcp.ModeForeground,
+		FocusNewTab: false,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{
+		sessionManager:  session.NewSessionManager(),
+		connectionStore: connections,
+		localStateStore: localState,
+	}
+	t.Cleanup(a.sessionManager.CloseAll)
+
+	silentID, err := a.mcpOpenTerminal("fixture", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	silentSess, ok := a.sessionManager.Get(silentID)
+	if !ok {
+		t.Fatal("silent foreground session missing")
+	}
+	if cols, rows := sessionScreenSize(silentSess); cols != mcpDefaultCols || rows != mcpDefaultRows {
+		t.Fatalf("silent foreground screen size = %dx%d, want %dx%d", cols, rows, mcpDefaultCols, mcpDefaultRows)
+	}
+	connected := false
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if silentSess.Status() == session.StatusConnected {
+			connected = true
+			break
+		}
+	}
+	if !connected {
+		t.Fatalf("silent foreground session did not connect without a terminal view: %s", silentSess.Status())
+	}
+
+	// Opt-in FocusNewTab=true: defers SessionStart until frontend xterm fits.
+	if err := localState.Save(store.LocalState{MCP: &store.MCPSettings{
+		ExecMode:    mcp.ModeForeground,
+		FocusNewTab: true,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	focusedID, err := a.mcpOpenTerminal("fixture", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	focusedSess, ok := a.sessionManager.Get(focusedID)
+	if !ok {
+		t.Fatal("focused foreground session missing")
+	}
+	if sized, ok := focusedSess.(interface{ GetPendingSize() (int, int) }); ok {
+		if cols, rows := sized.GetPendingSize(); cols != 0 || rows != 0 {
+			t.Fatalf("focused foreground session should defer PTY sizing, got %dx%d", cols, rows)
+		}
+	}
+	if focusedSess.Status() == session.StatusConnected {
+		t.Fatal("focused foreground session should wait for frontend SessionStart")
+	}
+}
+
 func TestMcpNotifyStrings(t *testing.T) {
 	en := mcpNotifyStringsFor("en")
 	zh := mcpNotifyStringsFor("zh-CN")
