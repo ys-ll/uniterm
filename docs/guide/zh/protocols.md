@@ -46,7 +46,10 @@ uniTerm 支持 30+ 种连接协议，覆盖终端、远程桌面、文件传输�
 | Oracle | 1521 | 通过纯 Go 驱动连接 Oracle Database |
 | SQL Server | 1433 | 通过纯 Go 驱动连接 SQL Server |
 | SQLite | -（本地文件） | 本地嵌入式数据库，直接打开数据库文件 |
+| ClickHouse | 9000 | 列式 OLAP 数据库，原生协议直连 |
 | rqlite | 4001 | 基于 SQLite、Raft 共识的轻量分布式数据库 |
+| 达梦 DM | 5236 | 通过纯 Go 驱动连接 DM8 |
+| 南大通用 GBase 8s | 9088 | 通过纯 Go 驱动连接 GBase 8s |
 | Redis | 6379 | 内存键值数据库，可视化键值浏览与编辑 |
 | MongoDB | 27017 | 文档数据库，树形浏览、查询与行内编辑 |
 | Elasticsearch | 9200 | 分布式搜索与分析引擎，支持索引与文档管理 |

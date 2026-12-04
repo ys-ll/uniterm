@@ -46,7 +46,10 @@ uniTerm supports 30+ connection protocols, covering terminals, remote desktops, 
 | Oracle | 1521 | Oracle Database via pure Go driver |
 | SQL Server | 1433 | SQL Server via pure Go driver |
 | SQLite | — (local file) | Local embedded database, opens database files directly |
+| ClickHouse | 9000 | Column-oriented OLAP database over its native protocol |
 | rqlite | 4001 | Lightweight distributed database built on SQLite with Raft consensus |
+| DM (Dameng) | 5236 | DM8 connections through a pure Go driver |
+| GBase 8s | 9088 | GBase 8s connections through a pure Go driver |
 | Redis | 6379 | In-memory key-value database with visual key browsing and editing |
 | MongoDB | 27017 | Document database with tree browsing, queries, and inline editing |
 | Elasticsearch | 9200 | Distributed search and analytics engine with index and document management |
