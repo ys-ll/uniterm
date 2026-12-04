@@ -26,6 +26,15 @@
             <TypeFilterMenu ref="filterMenuRef" align="end" v-model="selectedTypeFilter" />
           </template>
         </el-input>
+        <button class="sb-icon-btn" :class="{ on: sortAlpha }" :title="t('sidebar.sortAlpha')" @click.stop="toggleSortAlpha">
+          <ArrowDownAZ :size="'0.9375rem'" />
+        </button>
+        <button class="sb-icon-btn" :title="t('sidebar.expandAll')" @click.stop="setAllGroupsExpanded(true)">
+          <ChevronsUpDown :size="'0.9375rem'" />
+        </button>
+        <button class="sb-icon-btn" :title="t('sidebar.collapseAll')" @click.stop="setAllGroupsExpanded(false)">
+          <ChevronsDownUp :size="'0.9375rem'" />
+        </button>
         <button class="sb-icon-btn" :title="t('header.newConnection')" @click.stop="newConnMenuRef?.toggle($event.currentTarget)">
           <Plus :size="'0.9375rem'" />
         </button>
@@ -50,6 +59,7 @@
             <el-icon v-if="favoritesExpanded"><ChevronDown :size="'0.875rem'" /></el-icon>
             <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
           </span>
+          <span class="group-folder fav"><Star :size="'0.875rem'" /></span>
           <span class="group-name">{{ t('sidebar.favorites') }}</span>
           <span class="group-count">{{ favoriteConns.length }}</span>
         </div>
@@ -111,6 +121,10 @@
           <span class="group-arrow">
             <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
             <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+          </span>
+          <span class="group-folder">
+            <FolderOpen v-if="expandedGroups.has('__ungrouped__')" :size="'0.875rem'" />
+            <Folder v-else :size="'0.875rem'" />
           </span>
           <span class="group-name">{{ t('conn.noGroup') }}</span>
           <span v-if="filteredGrouped.ungrouped.length > 0" class="group-count">{{ filteredGrouped.ungrouped.length }}</span>
@@ -421,7 +435,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, ChevronDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star } from '@lucide/vue'
+import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, ArrowDownAZ, Folder, FolderOpen, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star } from '@lucide/vue'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'
@@ -622,6 +636,37 @@ async function toggleGroup(groupId: string) {
   await persistCollapsedState()
 }
 
+// Expand all / collapse all: every real group plus the virtual (No Group) one.
+async function setAllGroupsExpanded(open: boolean) {
+  const ids = [...connectionStore.groups.map(g => g.id), '__ungrouped__']
+  expandedGroups.value = open ? new Set(ids) : new Set()
+  collapsedGroupIds.value = open ? new Set() : new Set(ids)
+  favoritesExpanded.value = open
+  await persistCollapsedState()
+}
+
+// ── A–Z sort (default on, per device; off keeps the manual drag order) ──
+const SORT_ALPHA_KEY = 'uniterm.sidebar.sortAlpha'
+function readSortAlpha(): boolean {
+  // On unless this device turned it off.
+  try { return localStorage.getItem(SORT_ALPHA_KEY) !== '0' } catch { return true }
+}
+const sortAlpha = ref(readSortAlpha())
+function toggleSortAlpha() {
+  sortAlpha.value = !sortAlpha.value
+  try { localStorage.setItem(SORT_ALPHA_KEY, sortAlpha.value ? '1' : '0') } catch { /* not critical */ }
+}
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+function sortTreeAlpha(nodes: GroupTreeNode[]): GroupTreeNode[] {
+  return [...nodes]
+    .sort((a, b) => byName(a.group.name, b.group.name))
+    .map(n => ({
+      group: n.group,
+      children: sortTreeAlpha(n.children),
+      connections: [...n.connections].sort((a, b) => byName(a.name, b.name)),
+    }))
+}
+
 // ── Multi-select ──
 const selectedIds = ref<Set<string>>(new Set())
 
@@ -659,6 +704,12 @@ const filteredGrouped = computed(() => {
 
   const filteredUngrouped = data.ungrouped.filter(matchConn)
 
+  if (sortAlpha.value) {
+    return {
+      roots: sortTreeAlpha(filteredRoots),
+      ungrouped: [...filteredUngrouped].sort((a, b) => byName(a.name, b.name)),
+    }
+  }
   return { roots: filteredRoots, ungrouped: filteredUngrouped }
 })
 
@@ -1724,8 +1775,8 @@ defineExpose({
   border-radius: var(--radius-sm);
   transition: background 0.12s ease;
   font-family: var(--font-ui);
-  font-size: 0.75rem;
-  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  color: var(--text-primary);
 }
 
 .group-header:hover {
@@ -1744,6 +1795,17 @@ defineExpose({
 
 .group-name {
   font-weight: 600;
+}
+.group-folder {
+  display: inline-flex;
+  align-items: center;
+  color: var(--warning);
+  flex-shrink: 0;
+  margin-right: 0.125rem;
+}
+.sb-icon-btn.on {
+  color: var(--accent);
+  background: var(--accent-subtle);
 }
 
 .group-count {
