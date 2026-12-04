@@ -769,6 +769,7 @@
   "importExport.finalshellPathHint": "비워 두면 conn 디렉터리를 자동으로 찾습니다 (~/.finalshell 또는 %LOCALAPPDATA%)",
   "importExport.chooseDirectory": "디렉터리 선택",
   "importExport.importedCount": "{count}개 연결을 가져왔습니다",
+  "importExport.importedCommandsCount": "빠른 명령 {count}개를 가져왔습니다",
   "importExport.exported": "내보내기 완료",
   "settings.sync": "클라우드 동기화",
   "settings.syncDesc": "설정 데이터를 개인 Git 저장소 또는 WebDAV에 동기화",

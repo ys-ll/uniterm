@@ -769,6 +769,7 @@
   "importExport.finalshellPathHint": "Оставьте пустым для автоматического поиска каталога conn (~/.finalshell или %LOCALAPPDATA%)",
   "importExport.chooseDirectory": "Выбрать каталог",
   "importExport.importedCount": "Импортировано подключений: {count}",
+  "importExport.importedCommandsCount": "Импортировано быстрых команд: {count}",
   "importExport.exported": "Успешно экспортировано",
   "settings.sync": "Облачная синхронизация",
   "settings.syncDesc": "Синхронизировать конфигурации с приватным Git-репозиторием или WebDAV",

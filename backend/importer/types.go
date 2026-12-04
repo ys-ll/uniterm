@@ -1,6 +1,9 @@
 package importer
 
-import "github.com/ys-ll/uniterm/backend/session"
+import (
+	"github.com/ys-ll/uniterm/backend/session"
+	"github.com/ys-ll/uniterm/backend/store"
+)
 
 // Format names match the frontend import-type dropdown values verbatim.
 const (
@@ -28,6 +31,9 @@ type ImportResult struct {
 	Groups      []session.ConnectionGroup  `json:"groups"`
 	Connections []session.ConnectionConfig `json:"connections"`
 	Warnings    []string                   `json:"warnings"`
+	// QuickCommands is non-nil only for own-format .utm files that carry the
+	// plaintext quick-command block. Other providers leave it nil.
+	QuickCommands *store.QuickCommandData `json:"quickCommands,omitempty"`
 }
 
 // connTarget is the direct mapping from an external tool's connection kind

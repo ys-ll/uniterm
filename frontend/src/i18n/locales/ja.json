@@ -769,6 +769,7 @@
   "importExport.finalshellPathHint": "空欄で conn ディレクトリを自動検出（~/.finalshell または %LOCALAPPDATA%）",
   "importExport.chooseDirectory": "ディレクトリを選択",
   "importExport.importedCount": "{count} 件の接続をインポートしました",
+  "importExport.importedCommandsCount": "{count} 件のクイックコマンドをインポートしました",
   "importExport.exported": "正常にエクスポートしました",
   "settings.sync": "クラウド同期",
   "settings.syncDesc": "設定データをプライベート Git リポジトリまたは WebDAV に同期",

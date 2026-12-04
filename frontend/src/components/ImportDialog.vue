@@ -132,12 +132,16 @@ async function onImport() {
     const path = ((format.value === 'dbeaver' || format.value === 'finalshell') && !srcPath.value) ? '' : srcPath.value
     const result = await ParseImportFile(format.value, path,
       (format.value === 'uniterm' || format.value === 'windterm' || format.value === 'mremoteng' || format.value === 'nyaterm') ? password.value : '')
-    await ApplyImport({ groups: result.groups || [], connections: result.connections || [] } as any)
+    await ApplyImport({ groups: result.groups || [], connections: result.connections || [] } as any, result.quickCommands || null)
     const count = (result.connections || []).length
     if (result.warnings && result.warnings.length) {
       msg.warning(result.warnings.join('\n'))
     }
     msg.success(t('importExport.importedCount', { count }))
+    const qcCount = (result.quickCommands?.commands || []).length
+    if (qcCount) {
+      msg.success(t('importExport.importedCommandsCount', { count: qcCount }))
+    }
     emit('done', count)
     emit('update:visible', false)
   } catch (e: any) {
