@@ -734,6 +734,8 @@ onUnmounted(() => {
   max-height: 10.625rem;
   overflow: auto;
   padding-top: 0.375rem;
+  /* Keep the right-aligned values clear of the (overlay) scrollbar. */
+  padding-right: 0.5rem;
   border-top: 1px solid var(--border-subtle);
 }
 .detail-row {
