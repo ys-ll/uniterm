@@ -715,9 +715,14 @@ defineExpose({
   cursor: col-resize;
 }
 
-/* Hover or crossing-grip hint: accent bar filling the 4px gutter */
-.resize-handle:hover::after,
-.resize-handle.hint::after {
+/* Hover or crossing-grip hint: accent bar filling the 4px gutter. The bar
+   is always in the DOM but transparent: both hover and the grip-driven
+   hint fade it in after a short delay (VS Code-style) so sweeping the
+   pointer across the gutter lights nothing; unhover fades out immediately.
+   The hint path is safe to delay because SplitterCrossings applies its
+   hint classes with a minimal diff — no per-frame class churn to restart
+   the transition. */
+.resize-handle::after {
   content: '';
   position: absolute;
   top: 0;
@@ -726,6 +731,13 @@ defineExpose({
   right: 0;
   background: var(--accent);
   box-shadow: 0 0 0.375rem var(--accent-glow);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.resize-handle:hover::after,
+.resize-handle.hint::after {
+  opacity: 1;
+  transition-delay: 0.2s;
 }
 
 /* ── Tab strip (shared look; per-dock padding/label tweaks below) ── */
