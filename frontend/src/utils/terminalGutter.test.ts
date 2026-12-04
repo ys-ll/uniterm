@@ -2,12 +2,32 @@ import { describe, it, expect } from 'vitest'
 import {
   buildGutterLines,
   lineNumberColumnMetrics,
+  gutterCellMetrics,
   MIN_LINE_NUMBER_DIGITS,
   formatTimestampMs,
   resolveRowMeta,
   type BuildGutterLinesOptions,
   type GutterMeta,
 } from './terminalGutter'
+
+describe('gutterCellMetrics()', () => {
+  it('keeps the gutter width stable when xterm refits by one column', () => {
+    // Real xterm canvas widths observed at 125% scale, with 43 and 44 columns.
+    const atColumns = (canvasWidth: number, cols: number) => gutterCellMetrics({
+      device: { char: { width: 10.5 } },
+      css: { cell: { width: canvasWidth / cols, height: 16.8 } },
+    }, 1.25)
+    expect(atColumns(361, 43)).toEqual({ width: 8.4, height: 16.8 })
+    expect(atColumns(370, 44)).toEqual(atColumns(361, 43))
+  })
+
+  it('uses rendered cell metrics if xterm has not supplied a measured glyph or scale', () => {
+    const css = { cell: { width: 8, height: 18 } }
+    expect(gutterCellMetrics({ css }, 1)).toEqual({ width: 8, height: 18 })
+    expect(gutterCellMetrics({ css, device: { char: { width: 12 } } }, 0)).toEqual({ width: 8, height: 18 })
+    expect(gutterCellMetrics(undefined, 1)).toBeNull()
+  })
+})
 
 /** Build options from wrapped flags + a meta map keyed by absolute row. */
 function mk(
