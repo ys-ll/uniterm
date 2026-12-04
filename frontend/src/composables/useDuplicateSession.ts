@@ -5,6 +5,7 @@ import {
   K8sExecSession,
   ContainerExecSession,
   SessionStart,
+  WebProxyCurrentURL,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
@@ -58,6 +59,30 @@ export function useDuplicateSession() {
       const newPanel = panelStore.createPanel(panel.config, 'k8s')
       panelStore.updateTitle(newPanel.id, panel.title)
       const newTab = tabStore.createTab('k8s', newPanel.title, newPanel.id, { connectionId: tab.connectionId, connId: null, namespace: tab.namespace || '' }, tab.id)
+      panelStore.movePanelToTab(newPanel.id, newTab.id)
+      return
+    }
+
+    // Web (embedded browser) tabs own their loopback-proxy lifecycle in
+    // BrowserTabContent (no backend session). Duplicate = a fresh panel + tab;
+    // the component re-launches the proxy from the copied config on mount.
+    // The duplicate inherits the URL the source tab is currently viewing —
+    // the panel-tracked current URL (document loads + SPA routing) when
+    // available, else the backend proxy record, else the saved entry URL.
+    // The URL lives in the shared host field.
+    if (tab.type === 'web') {
+      const config: ConnectionConfig | null = panel.config ? { ...panel.config } : panel.config
+      if (config) {
+        if (panel.webCurrentUrl) {
+          config.host = panel.webCurrentUrl
+        } else if (panel.webProxyId) {
+          const current = await WebProxyCurrentURL(panel.webProxyId).catch(() => '')
+          if (current) config.host = current
+        }
+      }
+      const newPanel = panelStore.createPanel(config, 'web')
+      panelStore.updateTitle(newPanel.id, panel.title)
+      const newTab = tabStore.createTab('web', newPanel.title, newPanel.id, undefined, tab.id)
       panelStore.movePanelToTab(newPanel.id, newTab.id)
       return
     }

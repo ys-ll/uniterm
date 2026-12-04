@@ -2724,5 +2724,21 @@
   "sidebar.tabNames": "标签名称",
   "sidebar.tabNamesNone": "全部隐藏",
   "sidebar.tabNamesActive": "当前标签显示",
-  "sidebar.tabNamesAll": "全部显示"
+  "sidebar.tabNamesAll": "全部显示",
+  "conn.categoryWeb": "网页",
+  "conn.web": "网页",
+  "sidebar.connectWeb": "打开网页",
+  "conn.webUrlPlaceholder": "例如 https://192.168.1.1，不填默认为空白页",
+  "conn.webInsecureTls": "跳过 TLS 校验",
+  "conn.webInsecureTlsHint": "适用于使用自签名证书的设备。",
+  "browser.reload": "刷新",
+  "browser.addressPlaceholder": "输入网址后回车",
+  "browser.openExternal": "在系统浏览器中打开",
+  "browser.starting": "正在启动代理…",
+  "browser.retry": "重试",
+  "browser.blank": "在地址栏输入网址开始浏览",
+  "browser.back": "后退",
+  "browser.forward": "前进",
+  "browser.copyLink": "复制链接地址",
+  "conn.webUrlHint": "在内置标签页中打开。省略协议时默认使用 HTTPS。"
 }

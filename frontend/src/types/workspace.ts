@@ -1,4 +1,4 @@
-export type PanelType = 'ssh' | 'telnet' | 'mosh' | 'sftp' | 'settings' | 'rdp' | 'vnc' | 'spice' | 'local' | 'wsl' | 'database' | 'monitor' | 'serial' | 'tcp' | 'k8s' | 'container' | 'container-exec' | 'x11-desktop' | 'netscan' | 'tools' | 'other'
+export type PanelType = 'ssh' | 'telnet' | 'mosh' | 'sftp' | 'settings' | 'rdp' | 'vnc' | 'spice' | 'local' | 'wsl' | 'database' | 'monitor' | 'serial' | 'tcp' | 'k8s' | 'container' | 'container-exec' | 'x11-desktop' | 'netscan' | 'web' | 'tools' | 'other'
 export type PanelStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
 import type { ConnectionConfig } from './session'
@@ -23,6 +23,26 @@ export interface Panel {
   // the "open SFTP" context menu, or the sidebar's current directory via
   // "open standalone tab"). Consumed once by the tab content on first load.
   initialPath?: string
+  // Web (embedded browser) panels only: the running loopback proxy's ID,
+  // written by BrowserTabContent after WebProxyStart. Tab duplication reads
+  // it to fetch the URL the source tab is currently viewing; popup tabs
+  // inherit it to SHARE the source tab's proxy (same origin = same
+  // localStorage/cookies, so popups need no second login).
+  webProxyId?: string
+  // Web panels: the inherited/shared proxy's loopback base URL
+  // (https://127.0.0.1:<port>). Set alongside webProxyId.
+  webProxyLocalUrl?: string
+  // Web popup panels only: the source page's localStorage/sessionStorage
+  // snapshot, captured at popup-open time. The popup's injected script asks
+  // for it on boot (storage-request) and merges it into its own storage —
+  // appliance viewers (MegaRAC KVM) read their session keys from there.
+  // Consumed once.
+  webStorageHandoff?: { local: Record<string, string>; session: Record<string, string> }
+  // Web panels: the URL the tab is currently viewing, updated by the proxy's
+  // page events (full document loads) and the injected script's SPA reports
+  // (pushState/replaceState/popstate/hashchange). Tab duplication prefers it
+  // over the saved entry URL.
+  webCurrentUrl?: string
 }
 
 export interface PanelLayout {
@@ -35,7 +55,7 @@ export type LayoutNode =
 
 // ── Tab types ──
 
-export type Tab = TerminalTab | SettingsTab | WorkspaceTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | StartTab | K8sTab | ContainerTab | X11DesktopTab | NetscanTab | ToolsTab
+export type Tab = TerminalTab | SettingsTab | WorkspaceTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | StartTab | K8sTab | ContainerTab | X11DesktopTab | NetscanTab | WebTab | ToolsTab
 
 export interface ToolsTab {
   type: 'tools'
@@ -97,6 +117,18 @@ export interface VNCTab {
   panelId: string
   name: string
   locked?: boolean
+}
+
+// Embedded browser tab (issue #841): an iframe over the backend loopback
+// reverse proxy. The connection config carries the URL in host + the optional SSH
+// proxy egress; extra carries the proxy handle returned by WebProxyStart.
+export interface WebTab {
+  type: 'web'
+  id: string
+  panelId: string
+  name: string
+  locked?: boolean
+  proxyId?: string
 }
 
 export interface DBTab {

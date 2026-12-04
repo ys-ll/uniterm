@@ -20,6 +20,7 @@ import (
 	"github.com/ys-ll/uniterm/backend/packetcap"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
+	"github.com/ys-ll/uniterm/backend/webproxy"
 )
 
 var Version = "dev"
@@ -64,6 +65,22 @@ func webview2DataPath() string {
 		return filepath.Join(os.TempDir(), "uniTerm-"+name)
 	}
 	return filepath.Join(local, "uniTerm", name)
+}
+
+// clearWebview2HSTS deletes the WebView2 profile's persisted HSTS entries.
+// A proxied appliance (e.g. a BMC) once served Strict-Transport-Security on
+// the loopback origin; Chromium stored it for 127.0.0.1 and then upgraded
+// every later http://127.0.0.1:<port> navigation to https, which our
+// plain-HTTP proxy listener cannot answer — every embedded-browser tab ended
+// in ERR_SSL_PROTOCOL_ERROR. The proxy no longer forwards the header, but an
+// entry already stored lives on for its max-age (a year), so the stale
+// TransportSecurity file is removed once per startup. Must run BEFORE the
+// WebView2 environment initializes (the file is locked afterwards).
+func clearWebview2HSTS() {
+	p := filepath.Join(webview2DataPath(), "EBWebView", "Default", "Network", "TransportSecurity")
+	if err := os.Remove(p); err == nil {
+		log.Writef("[webproxy] cleared stale WebView2 HSTS state: %s", p)
+	}
 }
 
 // sweepLegacyWebview2Dirs removes per-PID WebView2 Temp dirs
@@ -213,12 +230,22 @@ func main() {
 	}
 	defer log.Close()
 
+	// Prepare the embedded-browser proxy's loopback TLS certificate before the
+	// WebView2 environment is created: its SPKI hash goes into the browser
+	// args below, and only that certificate is exempt from certificate errors
+	// (see backend/webproxy for why https is served on the loopback at all).
+	webproxy.InitTLS()
+
 	// Fixed folder (not per-PID): the single-instance lock guarantees only one
 	// GUI process owns the WebView2 user-data folder; dev and release builds
 	// each get their own folder so they can still run side by side. See
 	// webview2DataPath above.
 	webviewDataPath := webview2DataPath()
 	os.MkdirAll(webviewDataPath, 0700)
+	// Before the WebView2 environment starts: stale HSTS entries for the
+	// loopback origin would keep upgrading navigations to https (see
+	// clearWebview2HSTS).
+	clearWebview2HSTS()
 
 	app := NewApp(webviewDataPath)
 	app.applyLaunchOptions(parseLaunchArgs(os.Args[1:]))
@@ -383,6 +410,17 @@ func main() {
 			// switch in AdditionalBrowserArgs would silently re-enable
 			// Wails' disabled SmartScreen protection.
 			DisabledFeatures: []string{"AutofillAiWalletPrivatePasses"},
+			// Accept the embedded-browser proxy's self-signed loopback
+			// certificate only (SPKI pin, not a blanket ignore): appliance
+			// frontends hardcode https://127.0.0.1:<port> API URLs, and the
+			// proxy serves TLS on the same loopback port for exactly that
+			// certificate (backend/webproxy).
+			AdditionalBrowserArgs: func() []string {
+				if spki := webproxy.TLSSPKIBase64(); spki != "" {
+					return []string{"--ignore-certificate-errors-spki-list=" + spki}
+				}
+				return nil
+			}(),
 		},
 		// Fixed program name so the window's X11 WM_CLASS stays "uniterm" —
 		// the StartupWMClass in the .desktop file matches it under X11/XWayland.

@@ -363,6 +363,13 @@ const isDisconnected = computed(() => {
   // session lookup below would permanently flag it "disconnected" (half-gray
   // tab label). (string compare: TabType's union predates the tools tab.)
   if ((props.tab.type as string) === 'tools') return false
+  // Web (embedded browser) tabs have no backend session; their status is the
+  // panel status maintained by BrowserTabContent — connected immediately when
+  // no SSH tunnel is configured, once the proxy launched otherwise.
+  if ((props.tab.type as string) === 'web') {
+    const p = panelStore.getPanel(props.tab.panelId)
+    return !p || p.status === 'error' || p.status === 'disconnected'
+  }
   // k8s main tab has no session; its connect status comes from the k8s store
   // (grey while connecting / on error).
   if (props.tab.type === 'k8s') {
@@ -397,10 +404,11 @@ const supportsOutputLog = computed(() => {
 })
 
 // Duplicate is supported for tabs backed by a reproducible connection:
-// terminals, file transfer, database (incl. mongodb/redis variants), and k8s.
+// terminals, file transfer, database (incl. mongodb/redis variants), k8s, and
+// web (embedded browser — a fresh panel/tab re-launches the proxy).
 const canDuplicate = computed(() => {
   const type = props.tab.type
-  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s'
+  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s' || type === 'web'
 })
 
 // Channel clone (issue #983): SSH terminal tabs with a live session — the

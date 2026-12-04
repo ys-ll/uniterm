@@ -81,6 +81,7 @@
               :config="getPanelConfig(activeTab.panelId)"
               :session-id="getPanelSessionId(activeTab.panelId)"
             />
+            <!-- Browser tabs do NOT render here: see webBrowserTabs below. -->
             <DBTabContent
               v-else-if="activeTab.type === 'database'"
               :key="activeTab.id"
@@ -139,6 +140,24 @@
             />
           </KeepAlive>
         </template>
+        <!-- Embedded browser tabs live OUTSIDE the KeepAlive switch.
+             Detaching and re-inserting an iframe destroys its browsing
+             context, so KeepAlive caching still reloads the page on every
+             tab switch. Instead every open browser tab stays permanently
+             mounted here and visibility is toggled with v-show — the iframe
+             never moves in the DOM, so the page (and its login session)
+             survives tab switches untouched. -->
+        <div
+          v-for="tab in webBrowserTabs"
+          :key="tab.id"
+          class="browser-tab-slot"
+          v-show="activeTab && activeTab.id === tab.id"
+        >
+          <BrowserTabContent
+            :panel-id="tab.panelId"
+            :config="getPanelConfig(tab.panelId)"
+          />
+        </div>
       </div>
       <!-- Bottom + right docks: the same Sidebar shell as the left dock,
            hosting the views docked there. Tab clicks route inside the shell
@@ -226,6 +245,7 @@ import WorkspaceContent from './components/WorkspaceContent.vue'
 import FileTabContent from './components/FileTabContent.vue'
 import RDPTabContent from './components/RDPTabContent.vue'
 import VNCTabContent from './components/VNCTabContent.vue'
+import BrowserTabContent from './components/BrowserTabContent.vue'
 import SPICETabContent from './components/SPICETabContent.vue'
 import X11DesktopTabContent from './components/X11DesktopTabContent.vue'
 import DBTabContent from './components/DBTabContent.vue'
@@ -343,6 +363,9 @@ const bgStyle = computed(() => {
 const connectionStore = useConnectionStore()
 const tabStore = useTabStore()
 const activeTab = computed(() => tabStore.activeTab)
+// Open embedded-browser tabs, kept permanently mounted in the tab area
+// (see the browser-tab-slot markup in the template for why).
+const webBrowserTabs = computed(() => tabStore.tabs.filter(t => t.type === 'web'))
 
 /* Tabs whose content draws its own island panels (left tree + right pane,
    or a multi-panel workspace grid): the tab-area frame would be a second
@@ -2213,6 +2236,16 @@ watch(
   background: var(--bg-base);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
+}
+
+/* Permanently-mounted embedded-browser tabs (see the template comment at the
+   browser-tab-slot markup): each slot fills the tab area; v-show hides the
+   inactive ones so their iframes are never detached from the DOM. */
+.browser-tab-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 /* Multi-panel workspace: the panels carry their own island borders, so the
    enclosing frame would read as a second ring around them. Border goes away;

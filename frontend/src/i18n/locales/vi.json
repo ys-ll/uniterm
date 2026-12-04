@@ -2669,5 +2669,21 @@
   "sidebar.tabNames": "Tên tab",
   "sidebar.tabNamesNone": "Ẩn tất cả",
   "sidebar.tabNamesActive": "Chỉ tab hoạt động",
-  "sidebar.tabNamesAll": "Hiển thị tất cả"
+  "sidebar.tabNamesAll": "Hiển thị tất cả",
+  "conn.categoryWeb": "Web",
+  "conn.web": "Web",
+  "sidebar.connectWeb": "Mở web",
+  "conn.webUrlPlaceholder": "vd. https://192.168.1.1 — để trống sẽ mở tab trống",
+  "conn.webInsecureTls": "Bỏ qua xác minh TLS",
+  "conn.webInsecureTlsHint": "Dành cho thiết bị dùng chứng chỉ tự ký.",
+  "browser.reload": "Tải lại",
+  "browser.addressPlaceholder": "Nhập URL rồi nhấn Enter",
+  "browser.openExternal": "Mở bằng trình duyệt hệ thống",
+  "browser.starting": "Đang khởi động proxy…",
+  "browser.retry": "Thử lại",
+  "browser.blank": "Nhập URL vào thanh địa chỉ để bắt đầu",
+  "browser.back": "Quay lại",
+  "browser.forward": "Tiến tới",
+  "browser.copyLink": "Sao chép địa chỉ liên kết",
+  "conn.webUrlHint": "Mở trong tab bên trong ứng dụng. Dùng HTTPS nếu thiếu giao thức."
 }

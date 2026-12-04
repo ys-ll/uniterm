@@ -56,6 +56,7 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'wsl', label: 'WSL', icon: LaptopMinimal, category: 'terminal', windowsOnly: true, connectMenuKey: 'sidebar.connectWsl' },
   { type: 'serial', label: 'Serial', labelKey: 'serial.title', icon: Cable, category: 'terminal', connectMenuKey: 'sidebar.connectSerial' },
   { type: 'tcp', label: 'TCP', icon: ArrowLeftRight, category: 'terminal', defaultPort: 23, connectMenuKey: 'sidebar.connectTcp' },
+  { type: 'web', label: 'Web', labelKey: 'conn.web', icon: Globe, category: 'terminal', connectMenuKey: 'sidebar.connectWeb' },
   // Runtime exec panels inside workspace terminals — never persisted
   { type: 'container-exec', label: 'Container Exec', icon: Box, category: 'terminal', formHidden: true },
   // File transfer

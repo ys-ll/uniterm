@@ -8,10 +8,12 @@ package serverpolicy
 // generated frontend bindings file, and an unclassified method must fail the
 // AST completeness test instead of silently defaulting to "remote".
 //
-// Source inventory: 397 unique exported *App methods: the 388 at base
+// Source inventory: 403 unique exported *App methods: the 388 at base
 // 60dbd999 plus nine added upstream on main (CronNextRuns, EncodeString,
 // FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, TranslateText,
-// YamlToJson).
+// YamlToJson) plus the six embedded-browser proxy methods (WebProxyStart,
+// WebProxyStop, WebProxyHistoryBack, WebProxyHistoryForward,
+// WebProxyCurrentURL, WebProxyHistory).
 //
 // Regenerate/verify with TestMethodsCoverEveryAppMethod in ast_test.go.
 
@@ -149,6 +151,16 @@ var Methods = map[string]Group{
 	"FirewallSetEnabled":   GroupFirewall,
 	// x11Desktop
 	"X11DesktopConnect": GroupX11Desktop,
+	// webProxy — embedded browser (the "web" connection type). Egress dials
+	// out like SSH (optionally through a hop chain), so it sits in remote.
+	// The loopback listener itself is desktop-only: WebProxyStart refuses
+	// serverMode at the method level.
+	"WebProxyCurrentURL":     GroupRemote,
+	"WebProxyHistory":        GroupRemote,
+	"WebProxyHistoryBack":    GroupRemote,
+	"WebProxyHistoryForward": GroupRemote,
+	"WebProxyStart":          GroupRemote,
+	"WebProxyStop":           GroupRemote,
 	// admin
 	"GetDataDirInfo":   GroupAdmin,
 	"QuitApp":          GroupAdmin,

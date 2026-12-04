@@ -200,6 +200,15 @@ const SPECS: Record<string, ConnectSpec> = {
   // The X11DesktopTabContent owns CreateSession + X11DesktopConnect; it runs
   // when the tab mounts and reads the panel's config.
   'x11-desktop': { componentSession: true, title: c => c.name || c.host || 'X11 Desktop' },
+  // Embedded browser tab (issue #841): BrowserTabContent owns the loopback
+  // reverse-proxy lifecycle — WebProxyStart on mount, WebProxyStop on close —
+  // reading host (the target URL) / tunnelSSHConnId / webInsecureTls from the
+  // panel config.
+  web: {
+    componentSession: true,
+    needsCredentials: false,
+    title: c => c.name || c.host || 'Web',
+  },
   database: {
     panelType: 'database',
     prepare: c => { c.dbType = c.dbType || 'mysql' },
