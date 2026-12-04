@@ -91,12 +91,11 @@ function recompute() {
   /* A layout shift can destroy or move a grip the pointer rests on — its
      mouseleave then never fires and the accent hint on the two bars it
      joined stays lit forever (reads as a stray colored line across the
-     gutter). Drop every hint on each recompute, then re-light the grip the
-     pointer is still on: during a drag the layout shifts every frame and no
-     mouseenter refires while the pointer stays inside the re-rendered grip
-     — without this the two-bar highlight would go dark mid-drag. */
-  for (const el of hintedBars) el.classList.remove('hint')
-  hintedBars.clear()
+     gutter), or goes dark mid-drag because no mouseenter refires while the
+     pointer stays inside the re-rendered grip. Recomputing the wanted set
+     and diffing it against the lit bars handles both: stale hints drop,
+     the crossing under the pointer re-lights, and a stable layout writes
+     nothing at all. */
   const containerRect = root.getBoundingClientRect()
   const px = lastPointerX - containerRect.left
   const py = lastPointerY - containerRect.top
@@ -124,9 +123,14 @@ function recompute() {
   }
   crossings.value = found
   /* Grip box: 0.75rem (12px) centered on the crossing, so ±7px covers it. */
+  const targets = new Set<HTMLElement>()
   for (const c of crossings.value) {
-    if (Math.abs(px - c.x) <= 7 && Math.abs(py - c.y) <= 7) setHint(c, true)
+    if (Math.abs(px - c.x) <= 7 && Math.abs(py - c.y) <= 7) {
+      targets.add(c.vBar)
+      targets.add(c.hBar)
+    }
   }
+  applyHintTargets(targets)
 }
 
 function scheduleRecompute() {
@@ -134,7 +138,7 @@ function scheduleRecompute() {
   raf = requestAnimationFrame(recompute)
 }
 
-/* Bars currently carrying the hint accent, so recompute() can clear them. */
+/* Bars currently carrying the hint accent, so recompute() can diff them. */
 const hintedBars = new Set<HTMLElement>()
 
 function setHint(c: Crossing, on: boolean) {
@@ -147,6 +151,23 @@ function setHint(c: Crossing, on: boolean) {
     hintedBars.delete(c.vBar)
     hintedBars.delete(c.hBar)
   }
+}
+
+/* Sync the lit bars to `targets` with a minimal diff. Writing unchanged
+   classes would keep recompute() alive on its own mutations forever, and
+   the forced style recalc between a class remove and its re-add restarts
+   the bar's opacity transition every frame — the highlight would never
+   finish fading in. No writes when the set is unchanged → the loop
+   settles and transitions run to completion. */
+function applyHintTargets(targets: Set<HTMLElement>) {
+  for (const el of hintedBars) {
+    if (!targets.has(el)) el.classList.remove('hint')
+  }
+  for (const el of targets) {
+    if (!hintedBars.has(el)) el.classList.add('hint')
+  }
+  hintedBars.clear()
+  for (const el of targets) hintedBars.add(el)
 }
 
 /* Hand the same gesture to both bars as synthetic mousedowns carrying the
@@ -215,7 +236,10 @@ onUnmounted(() => {
   background: var(--accent);
   box-shadow: 0 0 0.375rem var(--accent-glow);
 }
+/* Same delayed fade as the gutter bars: a crossing lights as one unit
+   (dot + both bars) after the pointer dwells, never mid-sweep. */
 .corner-grip:hover::after {
   opacity: 1;
+  transition-delay: 0.2s;
 }
 </style>
