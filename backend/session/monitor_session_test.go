@@ -456,6 +456,24 @@ func TestParseDfOutputIgnoresShortLines(t *testing.T) {
 	}
 }
 
+func TestParseDfOutputLocalizedHeader(t *testing.T) {
+	// On a Chinese-locale host df prints a localized header row; it must be
+	// dropped instead of leaking into the disk list as a bogus entry.
+	out := `文件系统 类型 容量 已用 可用 已用% 挂载点
+/dev/sda2 ext4 40G 14G 26G 35% /
+tmpfs tmpfs 16G 0 16G 0% /dev/shm
+文件系统 容量 已用 可用 已用% 挂载点
+`
+	got := parseDfOutput(out)
+	want := []dfEntry{
+		{Spec: "/dev/sda2", FSType: "ext4", Total: "40G", Used: "14G", Usage: 35, Mount: "/"},
+		{Spec: "tmpfs", FSType: "tmpfs", Total: "16G", Used: "0", Usage: 0, Mount: "/dev/shm"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parseDfOutput mismatch\n got: %#v\nwant: %#v", got, want)
+	}
+}
+
 // --- merging df-only filesystems into the lsblk list ---
 
 func TestAppendDfOnlyDisks(t *testing.T) {

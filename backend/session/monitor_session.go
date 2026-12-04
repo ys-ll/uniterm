@@ -85,8 +85,14 @@ func parseDfOutput(out string) []dfEntry {
 		var r dfEntry
 		switch {
 		case len(f) >= 7: // Filesystem Type Size Used Avail Use% Mount
+			if !isSizeField(f[2]) {
+				continue
+			}
 			r = dfEntry{Spec: f[0], FSType: f[1], Total: f[2], Used: f[3], Usage: atoiTrimPct(f[5]), Mount: f[6]}
 		case len(f) >= 6: // Filesystem Size Used Avail Use% Mount
+			if !isSizeField(f[1]) {
+				continue
+			}
 			r = dfEntry{Spec: f[0], Total: f[1], Used: f[2], Usage: atoiTrimPct(f[4]), Mount: f[5]}
 		default:
 			continue
@@ -99,6 +105,15 @@ func parseDfOutput(out string) []dfEntry {
 func atoiTrimPct(s string) int {
 	n, _ := strconv.Atoi(strings.TrimSuffix(s, "%"))
 	return n
+}
+
+// isSizeField reports whether s looks like a df size cell ("40G", "0", "1.0T").
+// Every real df row starts the size column with a digit, while localized header
+// rows (e.g. the Chinese 文件系统 … 容量 … 挂载点) do not. Without this check a
+// localized header is parsed as a data row and leaks into the disk list as a
+// bogus "挂载点 / 已用 / 容量" entry.
+func isSizeField(s string) bool {
+	return s != "" && s[0] >= '0' && s[0] <= '9'
 }
 
 type NetCardInfo struct {
