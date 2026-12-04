@@ -754,6 +754,7 @@
   "importExport.finalshellPathHint": "Để trống để tự động tìm thư mục conn (~/.finalshell hoặc %LOCALAPPDATA%)",
   "importExport.chooseDirectory": "Chọn thư mục",
   "importExport.importedCount": "Đã nhập {count} kết nối",
+  "importExport.importedCommandsCount": "Đã nhập {count} lệnh nhanh",
   "importExport.exported": "Xuất thành công",
   "settings.sync": "Đồng bộ đám mây",
   "settings.syncDesc": "Đồng bộ cấu hình của bạn lên kho Git riêng hoặc WebDAV",

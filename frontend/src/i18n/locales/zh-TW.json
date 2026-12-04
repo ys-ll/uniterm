@@ -785,6 +785,7 @@
   "importExport.finalshellPathHint": "留空自動探測 conn 目錄（~/.finalshell 或 %LOCALAPPDATA%）",
   "importExport.chooseDirectory": "選擇目錄",
   "importExport.importedCount": "已匯入 {count} 個連線",
+  "importExport.importedCommandsCount": "匯入 {count} 個快捷指令",
   "importExport.exported": "匯出成功",
   "settings.sync": "雲端同步",
   "settings.syncDesc": "將設定資料同步到 Git 私有倉庫或 WebDAV",

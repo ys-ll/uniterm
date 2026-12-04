@@ -758,6 +758,7 @@
   "importExport.finalshellPathHint": "Laissez vide pour détecter automatiquement le répertoire conn (~/.finalshell ou %LOCALAPPDATA%)",
   "importExport.chooseDirectory": "Choisir un répertoire",
   "importExport.importedCount": "{count} connexions importées",
+  "importExport.importedCommandsCount": "{count} commandes rapides importées",
   "importExport.exported": "Exporté avec succès",
   "settings.sync": "Synchronisation cloud",
   "settings.syncDesc": "Synchroniser les configurations vers un dépôt Git privé ou WebDAV",

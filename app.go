@@ -1183,7 +1183,11 @@ func (a *App) ExportConnections(destPath, password string) error {
 	if err != nil {
 		return err
 	}
-	out, err := importer.ExportUniterm(data, password)
+	qc, err := a.loadQuickCommandsForExport()
+	if err != nil {
+		return err
+	}
+	out, err := importer.ExportUnitermWithQuickCommands(data, password, qc)
 	if err != nil {
 		return err
 	}
@@ -1211,11 +1215,29 @@ func (a *App) ExportConnectionsData(password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out, err := importer.ExportUniterm(data, password)
+	qc, err := a.loadQuickCommandsForExport()
+	if err != nil {
+		return "", err
+	}
+	out, err := importer.ExportUnitermWithQuickCommands(data, password, qc)
 	if err != nil {
 		return "", err
 	}
 	return base64.StdEncoding.EncodeToString(out), nil
+}
+
+// loadQuickCommandsForExport returns nil when the store is unavailable so an
+// export still succeeds on a partial setup; a read failure is surfaced rather
+// than silently dropping the user's saved commands.
+func (a *App) loadQuickCommandsForExport() (*store.QuickCommandData, error) {
+	if a.quickCommandsStore == nil {
+		return nil, nil
+	}
+	qc, err := a.quickCommandsStore.Load()
+	if err != nil {
+		return nil, err
+	}
+	return &qc, nil
 }
 
 // ParseImportFile parses a third-party or own-format file into an ImportResult
@@ -1229,9 +1251,10 @@ func (a *App) ParseImportFile(format, srcPath, password string) (*importer.Impor
 }
 
 // ApplyImport merges parsed connections into the existing store and saves,
-// reusing existing groups by path. The saved result is broadcast via the
-// existing store:connections:changed event.
-func (a *App) ApplyImport(data session.ConnectionStoreData) error {
+// reusing existing groups by path. Quick commands from an own-format .utm are
+// appended by name to the local store; other formats pass nil. The saved
+// result is broadcast via the existing store:connections:changed event.
+func (a *App) ApplyImport(data session.ConnectionStoreData, quickCommands *store.QuickCommandData) error {
 	if a.connectionStore == nil {
 		return fmt.Errorf("connection store not initialized")
 	}
@@ -1240,7 +1263,67 @@ func (a *App) ApplyImport(data session.ConnectionStoreData) error {
 		return err
 	}
 	merged := importer.MergeImported(existing, data)
-	return a.SaveConnections(merged)
+	if err := a.SaveConnections(merged); err != nil {
+		return err
+	}
+	return a.mergeImportedQuickCommands(quickCommands)
+}
+
+// mergeImportedQuickCommands appends imported commands by name, skipping ones
+// already present so re-importing the same backup is idempotent. Imported
+// groups are merged the same way, and a command's groupId is rewritten to the
+// local group id when a same-named group already exists.
+func (a *App) mergeImportedQuickCommands(incoming *store.QuickCommandData) error {
+	if incoming == nil || a.quickCommandsStore == nil {
+		return nil
+	}
+	existing, err := a.quickCommandsStore.Load()
+	if err != nil {
+		return err
+	}
+	if existing.Groups == nil {
+		existing.Groups = []store.QuickCommandGroup{}
+	}
+	if existing.Commands == nil {
+		existing.Commands = []store.QuickCommand{}
+	}
+
+	groupByName := make(map[string]string, len(existing.Groups))
+	for _, g := range existing.Groups {
+		groupByName[g.Name] = g.ID
+	}
+	groupIDRemap := map[string]string{}
+	for _, g := range incoming.Groups {
+		if localID, ok := groupByName[g.Name]; ok {
+			groupIDRemap[g.ID] = localID
+			continue
+		}
+		groupIDRemap[g.ID] = g.ID
+		groupByName[g.Name] = g.ID
+		existing.Groups = append(existing.Groups, g)
+	}
+	// Name alone is not a safe identity: the UI lets a command have an empty
+	// name and fall back to its command text. Key on the pair so unnamed
+	// commands still round-trip, and re-importing the same backup stays a no-op.
+	commandKeys := make(map[string]bool, len(existing.Commands))
+	for _, c := range existing.Commands {
+		commandKeys[c.Name+"\x00"+c.Command] = true
+	}
+	for _, c := range incoming.Commands {
+		key := c.Name + "\x00" + c.Command
+		if commandKeys[key] {
+			continue
+		}
+		if localID, ok := groupIDRemap[c.GroupID]; ok {
+			c.GroupID = localID
+		}
+		commandKeys[key] = true
+		existing.Commands = append(existing.Commands, c)
+	}
+	if existing.Version == 0 {
+		existing.Version = 1
+	}
+	return a.quickCommandsStore.Save(existing)
 }
 
 // TunnelStore methods

@@ -25,6 +25,11 @@ type utmFile struct {
 	Encrypted bool    `json:"encrypted"`
 	KDF       *utmKDF `json:"kdf,omitempty"`
 	session.ConnectionStoreData
+	// QuickCommands rides along as plaintext JSON by design: they are shell
+	// snippets the user typed, not credentials, and a backup should be
+	// auditable. nil means the source .utm predates this field, so importing
+	// such a file leaves the local quick commands untouched.
+	QuickCommands *store.QuickCommandData `json:"quickCommands,omitempty"`
 }
 
 // ExportUniterm serializes the connection store to .utm JSON. data must
@@ -35,6 +40,14 @@ type utmFile struct {
 // uses — password and key content) is encrypted with the export password via
 // a fresh PBKDF2-derived key; the export password is required.
 func ExportUniterm(data session.ConnectionStoreData, password string) ([]byte, error) {
+	return ExportUnitermWithQuickCommands(data, password, nil)
+}
+
+// ExportUnitermWithQuickCommands includes the user's saved quick commands
+// alongside the connections. quickCommands may be nil (legacy exports that
+// predate the field); commands are written as plaintext JSON — unlike the
+// connection secrets, they carry no machine-bound credential material.
+func ExportUnitermWithQuickCommands(data session.ConnectionStoreData, password string, quickCommands *store.QuickCommandData) ([]byte, error) {
 	if password == "" {
 		return nil, errors.New("export password required")
 	}
@@ -56,6 +69,7 @@ func ExportUniterm(data session.ConnectionStoreData, password string) ([]byte, e
 		Encrypted:           true,
 		KDF:                 &utmKDF{Algo: kdfAlgo, Iterations: kdfIterations, Salt: encodeSalt(salt)},
 		ConnectionStoreData: data,
+		QuickCommands:       quickCommands,
 	}
 	ps := exportCipher{pass: password, salt: salt}
 	if err := store.EncryptSecretFields(connectionsManifestFile, &f.ConnectionStoreData, ps); err != nil {
@@ -171,5 +185,36 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 		}
 		connections[i] = c
 	}
-	return &ImportResult{Groups: groups, Connections: connections}, nil
+
+	// Quick commands use their own id space, separate from connection groups.
+	// Regenerate their ids and rewrite groupId the same way, so an import can
+	// never collide with commands already on this machine.
+	var quickCommands *store.QuickCommandData
+	if f.QuickCommands != nil {
+		qc := *f.QuickCommands
+		if qc.Version == 0 {
+			qc.Version = 1
+		}
+		qcGroupMap := map[string]string{}
+		qcGroups := make([]store.QuickCommandGroup, len(qc.Groups))
+		for i, g := range qc.Groups {
+			newID := newID("qcg")
+			qcGroupMap[g.ID] = newID
+			g.ID = newID
+			qcGroups[i] = g
+		}
+		qcCommands := make([]store.QuickCommand, len(qc.Commands))
+		for i, c := range qc.Commands {
+			c.ID = newID("qcc")
+			if nid, ok := qcGroupMap[c.GroupID]; ok {
+				c.GroupID = nid
+			}
+			qcCommands[i] = c
+		}
+		qc.Groups = qcGroups
+		qc.Commands = qcCommands
+		quickCommands = &qc
+	}
+
+	return &ImportResult{Groups: groups, Connections: connections, QuickCommands: quickCommands}, nil
 }
