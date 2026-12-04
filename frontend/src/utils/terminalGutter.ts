@@ -14,6 +14,23 @@
 /** Reserve ordinary build-log line numbers before the first render. */
 export const MIN_LINE_NUMBER_DIGITS = 5
 
+export interface GutterRenderDimensions {
+  device?: { char?: { width: number } }
+  css?: { cell?: { width: number; height: number } }
+}
+
+/** Use the measured glyph width in CSS pixels, not the rounded canvas width
+ * divided by the current column count. The latter feeds the gutter's own
+ * width back into xterm's fit. Use the rendered cell height to align rows. */
+export function gutterCellMetrics(dimensions?: GutterRenderDimensions, dpr = 0) {
+  const cell = dimensions?.css?.cell
+  if (!cell?.height) return null
+
+  const deviceWidth = dimensions?.device?.char?.width ?? 0
+  const width = deviceWidth > 0 && dpr > 0 ? deviceWidth / dpr : cell.width
+  return width > 0 ? { width, height: cell.height } : null
+}
+
 /** Column size in canonical font cells, not the fitted terminal cell width.
  * Retain the returned digit count on the shared terminal: scrolling, clears,
  * alternate buffers and gutter remounts must not shrink its reservation.

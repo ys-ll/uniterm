@@ -25,7 +25,7 @@ import { isLogicalContinuation } from '../services/terminalCommandWrap'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import type { Terminal } from '@xterm/xterm'
 import { getManagedTerminal } from '../services/terminalManager'
-import { buildGutterLines, lineNumberColumnMetrics, formatTimestampMs, TIMESTAMP_WIDTH_SAMPLE_MS, type GutterRow } from '../utils/terminalGutter'
+import { buildGutterLines, gutterCellMetrics, lineNumberColumnMetrics, formatTimestampMs, TIMESTAMP_WIDTH_SAMPLE_MS, type GutterRenderDimensions, type GutterRow } from '../utils/terminalGutter'
 import { useSettingsStore } from '../stores/settingsStore'
 
 const props = defineProps<{
@@ -146,22 +146,16 @@ function compute() {
 
   const managed = t ? getManagedTerminal(props.sessionId || '') : undefined
   const buf = t.buffer.active
-  // Use the font-canonical character dimensions, NOT the rendered cell size.
-  // The cell size is derived from cols (hostWidth/cols), so sizing the gutter
-  // from it feeds back: wider gutter → fewer cols → wider cell → … oscillation
-  // (the terminal visibly shakes side to side when the gutter is on). The
-  // canonical character size is constant for a given font/size, so the gutter
-  // width is stable regardless of the host width it shrinks.
-  let cellWidth = 0
-  let cellHeight = 0
+  const core = (t as Terminal & { _core?: {
+    _renderService?: { dimensions: GutterRenderDimensions }
+    _coreBrowserService?: { dpr: number }
+  } })._core
+  let metrics
   try {
-    const css = (t as any)._core?._renderService?.dimensions?.css
-    const ch = css?.character
-    const cell = css?.cell
-    cellWidth = ch?.width || cell?.width || 0
-    cellHeight = ch?.height || cell?.height || 0
-  } catch { /* noop */ }
-  if (!cellWidth || !cellHeight) return
+    metrics = gutterCellMetrics(core?._renderService?.dimensions, core?._coreBrowserService?.dpr)
+  } catch { return } // xterm's dimensions getter needs an attached renderer.
+  if (!metrics) return
+  const { width: cellWidth, height: cellHeight } = metrics
 
   const screen = t.element.querySelector('.xterm-screen') as HTMLElement | null
   const topPadding = screen
