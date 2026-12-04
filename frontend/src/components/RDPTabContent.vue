@@ -477,7 +477,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     scaleSyncAttempts = 0
     displayControlUsable = null
     clearScaleSync()
-    rdpLog(`client start: tier=${activeQuality.value} res=${activeResolution.value} zoom=${zoom.value} size=${size.width}x${size.height} dpi=${localScalePercent()}% credssp=${activeSecurityMode !== 'tls' && activeSecurityMode !== 'unencrypted'} securityMode=${activeSecurityMode} displayControl=${isAdaptive()} gen=${generation}`)
+    rdpLog(`client start: tier=${activeQuality.value} res=${activeResolution.value} zoom=${zoom.value} size=${size.width}x${size.height} dpi=${localScalePercent()}% credssp=${activeSecurityMode !== 'tls' && activeSecurityMode !== 'unencrypted'} securityMode=${activeSecurityMode} gen=${generation}`)
 
     // proxyUrl: ws://127.0.0.1:<port>/<token> on desktop, or the same-origin
     // path /api/web/session-proxy/<token> in server mode — the token doubles
@@ -513,9 +513,11 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     }
     sessionQuality.value = activeQuality.value
     sessionResolution.value = activeResolution.value
-    // Servers with Display Control resize in place; older servers use the
-    // reconnect fallback when the canvas does not reach the requested size.
-    if (isAdaptive()) builder.extension(new mod.Extension('display_control', true))
+    // The Display Control channel carries adaptive resizes and the desktop
+    // scale (DPI) sync for every resolution mode; servers without it just
+    // drop the scale-only updates (bounded retries below), and the adaptive
+    // fallback keeps its own probe.
+    builder.extension(new mod.Extension('display_control', true))
     builder.setCursorStyleCallback(onCursorStyle)
     builder.setCursorStyleCallbackContext(null)
     builder.remoteClipboardChangedCallback((data: any) => {
@@ -1244,6 +1246,9 @@ function stopClipboardPoll() {
 // rdpFixedWidth -2: the desktop follows the tab's size. The Display Control
 // channel asks the server to resize its framebuffer; until it takes effect
 // the bitmap is CSS-scaled. Debounced so drag-resizing fires once at rest.
+// The same channel also carries the desktop scale (DPI) sync, which applies
+// to every resolution mode — fixed and fullscreen get a scale-only update
+// that leaves their negotiated size untouched.
 
 let resizeDebounce: ReturnType<typeof setTimeout> | null = null
 let resizeProbeTimer: ReturnType<typeof setTimeout> | null = null
@@ -1315,9 +1320,10 @@ function scheduleScaleSync(scale: number) {
   scaleSyncTimer = setTimeout(() => {
     scaleSyncTimer = null
     if (!session || status.value !== 'connected' || reconnecting) return
-    if (!isAdaptive() || lastScaleRequest !== scale) return
-    if (displayControlUsable === false) return
-    const target = adaptiveDesktopSize()
+    if (lastScaleRequest !== scale || displayControlUsable === false) return
+    // Adaptive rides the scale on the pending viewport target; fixed and
+    // fullscreen keep the current desktop size so the layout is scale-only.
+    const target = isAdaptive() ? adaptiveDesktopSize() : currentDesktopSize()
     if (!target) return
     try {
       rdpLog(`dpi scale retry: target=${target.width}x${target.height} scale=${scale}% attempt=${scaleSyncAttempts}`)
@@ -1325,6 +1331,32 @@ function scheduleScaleSync(scale: number) {
     } catch (error) { rdpLog(`dpi scale retry failed: ${describeError(error)}`) }
     scheduleScaleSync(scale)
   }, SCALE_SYNC_RETRY_MS)
+}
+
+// Fixed resolutions and fullscreen cannot follow the viewport, but the
+// desktop scale (DPI) still syncs: a Monitor Layout PDU carrying the current
+// size unchanged plus the local scale percent makes the remote render its UI
+// at the same physical size as local apps while the resolution stays put.
+// Like the adaptive scale-only send, the request races the Display Control
+// channel's post-connect readiness and a dropped PDU has no observable
+// feedback, so the retries in scheduleScaleSync cover readiness; once the
+// server has applied the scale the redundant sends are no-ops.
+function requestScaleSync() {
+  if (!session || status.value !== 'connected' || reconnecting) return
+  const size = currentDesktopSize()
+  if (!size) return
+  const scale = localScalePercent()
+  if (lastScaleRequest === scale) return
+  lastScaleRequest = scale
+  scaleSyncAttempts = 0
+  try {
+    rdpLog(`dpi scale update: size=${size.width}x${size.height} scale=${scale}%`)
+    session.resize(size.width, size.height, scale)
+  } catch (e) {
+    rdpLog(`dpi scale update failed: ${describeError(e)}`)
+    return
+  }
+  scheduleScaleSync(scale)
 }
 
 function onPixelRatioChange() {
@@ -1379,7 +1411,11 @@ async function reconnectWithSize(width: number, height: number) {
 
 function requestAdaptiveResize() {
   if (!session || status.value !== 'connected' || reconnecting) return
-  if (!isAdaptive()) return
+  if (!isAdaptive()) {
+    // Fixed/fullscreen: no viewport-driven resize, but the DPI still syncs.
+    requestScaleSync()
+    return
+  }
   // The soft keyboard squeezes the viewport via the IME inset padding; do not
   // resize (or reconnect) the remote desktop for that transient size. The
   // ResizeObserver fires again with the restored size once it closes.
