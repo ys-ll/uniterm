@@ -2683,7 +2683,6 @@
   "conn.categoryWeb": "网页",
   "conn.web": "网页",
   "sidebar.connectWeb": "打开网页",
-  "conn.webUrl": "网址",
   "conn.webUrlPlaceholder": "例如 https://192.168.1.1，不填默认为空白页",
   "conn.webInsecureTls": "跳过 TLS 校验",
   "conn.webInsecureTlsHint": "适用于使用自签名证书的设备。",
@@ -2695,5 +2694,6 @@
   "browser.blank": "在地址栏输入网址开始浏览",
   "browser.back": "后退",
   "browser.forward": "前进",
+  "browser.copyLink": "复制链接地址",
   "conn.webUrlHint": "在内置标签页中打开。省略协议时默认使用 HTTPS。"
 }

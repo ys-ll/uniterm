@@ -2635,7 +2635,6 @@
   "conn.categoryWeb": "Веб",
   "conn.web": "Веб",
   "sidebar.connectWeb": "Открыть веб",
-  "conn.webUrl": "URL",
   "conn.webUrlPlaceholder": "напр. https://192.168.1.1 — оставьте пустым для пустой вкладки",
   "conn.webInsecureTls": "Пропустить проверку TLS",
   "conn.webInsecureTlsHint": "Для устройств с самоподписанными сертификатами.",
@@ -2647,5 +2646,6 @@
   "browser.blank": "Введите URL в адресную строку, чтобы начать",
   "browser.back": "Назад",
   "browser.forward": "Вперёд",
+  "browser.copyLink": "Копировать адрес ссылки",
   "conn.webUrlHint": "Открывается во вкладке внутри приложения. Без схемы используется HTTPS."
 }

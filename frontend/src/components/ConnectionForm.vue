@@ -138,14 +138,15 @@
                 <el-input v-model="form.redisMasterName" placeholder="mymaster" />
               </el-form-item>
             </template>
-            <el-form-item :label="form.type === 's3' ? 'Endpoint' : form.type === 'webdav' ? 'URL' : t('conn.host')" required v-if="!isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isRedisSentinel">
+            <el-form-item :label="form.type === 's3' ? 'Endpoint' : form.type === 'webdav' || form.type === 'web' ? 'URL' : t('conn.host')" :required="form.type !== 'web'" v-if="!isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'k8s' && form.type !== 'container' && !isRedisSentinel">
               <div class="host-port-row">
-                <el-input ref="hostInputRef" v-model="form.host" class="host-input" :placeholder="form.type === 's3' ? 'e.g. https://s3.amazonaws.com' : form.type === 'webdav' ? 'https://dav.example.com/dav/' : t('conn.hostPlaceholder')" />
-                <template v-if="form.type !== 's3' && form.type !== 'webdav'">
+                <el-input ref="hostInputRef" v-model="form.host" class="host-input" :class="{ 'host-input-full': form.type === 's3' || form.type === 'webdav' || form.type === 'web' }" :placeholder="form.type === 's3' ? 'e.g. https://s3.amazonaws.com' : form.type === 'webdav' ? 'https://dav.example.com/dav/' : form.type === 'web' ? t('conn.webUrlPlaceholder') : t('conn.hostPlaceholder')" />
+                <template v-if="form.type !== 's3' && form.type !== 'webdav' && form.type !== 'web'">
                   <span class="host-port-sep">:</span>
                   <el-input-number v-model="form.port" :min="0" :max="65535" class="port-input" controls-position="right" />
                 </template>
               </div>
+              <div v-if="form.type === 'web'" class="field-hint">{{ t('conn.webUrlHint') }}</div>
             </el-form-item>
             <el-form-item v-if="isSqliteDb" :label="t('db.sqlitePath')" required>
               <div class="host-port-row">
@@ -454,10 +455,6 @@
               </el-form-item>
             </template>
             <template v-if="form.type === 'web'">
-              <el-form-item :label="t('conn.webUrl')">
-                <el-input v-model="form.webUrl" :placeholder="t('conn.webUrlPlaceholder')" />
-                <div class="field-hint">{{ t('conn.webUrlHint') }}</div>
-              </el-form-item>
               <el-form-item :label="t('conn.webInsecureTls')">
                 <el-switch v-model="form.webInsecureTls" />
                 <span class="field-hint hint-after-switch">{{ t('conn.webInsecureTlsHint') }}</span>
@@ -2170,13 +2167,11 @@ function normalizeForm(): ConnectionConfig {
   }
   // Web (embedded browser) fields only apply to the 'web' type; clear them
   // when the connection is switched to another type so stale values never
-  // persist (same semantics as the mosh cleanup above). webUrl itself is
-  // optional: a connection without one opens a blank tab with a manual
-  // address bar. Egress reuses the shared SSH tunnel field (tunnelSSHConnId).
-  if (normalized.type === 'web') {
-    normalized.webUrl = normalized.webUrl?.trim() || ''
-  } else {
-    normalized.webUrl = ''
+  // persist (same semantics as the mosh cleanup above). The URL itself lives
+  // in the shared host field and is optional: a connection without one opens
+  // a blank tab with a manual address bar. Egress reuses the shared SSH
+  // tunnel field (tunnelSSHConnId).
+  if (normalized.type !== 'web') {
     normalized.webInsecureTls = false
   }
   const redisSentinel = normalized.type === 'redis' && normalized.redisMode === 'sentinel'
@@ -2210,7 +2205,7 @@ function normalizeForm(): ConnectionConfig {
         : normalized.type === 'local-file' ? t('conn.localFiles')
         : normalized.type === 'wsl-file' ? (getShellLabel(normalized.shellPath ?? '') || 'WSL Files')
         : redisSentinel ? (normalized.redisMasterName?.trim() || 'redis')
-        : normalized.type === 'web' ? webNameFromUrl(normalized.webUrl || '') || t('conn.web')
+        : normalized.type === 'web' ? webNameFromUrl(normalized.host || '') || t('conn.web')
         : normalized.host.trim()
     )
   }
@@ -2616,6 +2611,11 @@ function onConnect() {
 
 .host-input {
   width: calc(100% - 9.375rem) !important;
+}
+
+/* No port spinner next to it (s3 / webdav / web): take the full row. */
+.host-input-full {
+  width: 100% !important;
 }
 
 .host-port-sep {

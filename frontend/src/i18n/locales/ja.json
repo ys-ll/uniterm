@@ -2635,7 +2635,6 @@
   "conn.categoryWeb": "Web",
   "conn.web": "Web",
   "sidebar.connectWeb": "Webを開く",
-  "conn.webUrl": "URL",
   "conn.webUrlPlaceholder": "例: https://192.168.1.1 — 空欄の場合は空白タブになります",
   "conn.webInsecureTls": "TLS 検証をスキップ",
   "conn.webInsecureTlsHint": "自己署名証明書を使う機器向け。",
@@ -2647,5 +2646,6 @@
   "browser.blank": "アドレスバーに URL を入力して閲覧を開始",
   "browser.back": "戻る",
   "browser.forward": "進む",
+  "browser.copyLink": "リンクのアドレスをコピー",
   "conn.webUrlHint": "アプリ内のタブで開きます。スキーム省略時は HTTPS が使われます。"
 }

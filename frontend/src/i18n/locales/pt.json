@@ -2631,7 +2631,6 @@
   "conn.categoryWeb": "Web",
   "conn.web": "Web",
   "sidebar.connectWeb": "Abrir web",
-  "conn.webUrl": "URL",
   "conn.webUrlPlaceholder": "ex.: https://192.168.1.1 — deixe vazio para uma aba em branco",
   "conn.webInsecureTls": "Ignorar verificação TLS",
   "conn.webInsecureTlsHint": "Para equipamentos com certificados autoassinados.",
@@ -2643,5 +2642,6 @@
   "browser.blank": "Digite uma URL na barra de endereços para começar",
   "browser.back": "Voltar",
   "browser.forward": "Avançar",
+  "browser.copyLink": "Copiar endereço do link",
   "conn.webUrlHint": "Abre em uma aba dentro do app. HTTPS é assumido sem o esquema."
 }

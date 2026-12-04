@@ -106,7 +106,7 @@ export function formatConnSubtitle(config: ConnectionConfig, getShellLabel?: (pa
   if (config.type === 's3') {
     detail = config.host
   } else if (config.type === 'web') {
-    detail = config.webUrl || ''
+    detail = config.host || ''
   } else if (config.type === 'local') {
     detail = getShellLabel ? getShellLabel(config.shellPath || '') : 'Local'
   } else {

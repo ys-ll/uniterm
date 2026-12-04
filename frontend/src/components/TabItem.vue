@@ -384,10 +384,11 @@ const supportsOutputLog = computed(() => {
 })
 
 // Duplicate is supported for tabs backed by a reproducible connection:
-// terminals, file transfer, database (incl. mongodb/redis variants), and k8s.
+// terminals, file transfer, database (incl. mongodb/redis variants), k8s, and
+// web (embedded browser — a fresh panel/tab re-launches the proxy).
 const canDuplicate = computed(() => {
   const type = props.tab.type
-  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s'
+  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s' || type === 'web'
 })
 
 // Channel clone (issue #983): SSH terminal tabs with a live session — the

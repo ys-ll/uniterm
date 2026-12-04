@@ -2656,7 +2656,6 @@
   "conn.categoryWeb": "網頁",
   "conn.web": "網頁",
   "sidebar.connectWeb": "開啟網頁",
-  "conn.webUrl": "網址",
   "conn.webUrlPlaceholder": "例如 https://192.168.1.1，不填預設為空白頁",
   "conn.webInsecureTls": "略過 TLS 驗證",
   "conn.webInsecureTlsHint": "適用於使用自簽憑證的設備。",
@@ -2668,5 +2667,6 @@
   "browser.blank": "在網址列輸入網址開始瀏覽",
   "browser.back": "後退",
   "browser.forward": "前進",
+  "browser.copyLink": "複製連結位址",
   "conn.webUrlHint": "在內建分頁中開啟。省略通訊協定時預設使用 HTTPS。"
 }

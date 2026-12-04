@@ -12,6 +12,9 @@
     <MenuItem v-if="config?.type === 'ssh'" @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
     <!-- Launch the OS-native mstsc client instead of the built-in RDP one (#1520). -->
     <MenuItem v-if="config?.type === 'rdp' && isWindows" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>
+    <!-- Web connections: hand the URL to the OS browser instead of the
+         in-app embedded tab. Desktop-only (Browser.OpenURL). -->
+    <MenuItem v-if="config?.type === 'web' && !webServerMode" @click="onOpenInSystemBrowser">{{ t('browser.openExternal') }}</MenuItem>
     <MenuItem v-if="config && canLocate" @click="locateSession">{{ t('sidebar.locateSession') }}</MenuItem>
     <MenuItem v-if="canBatchExecute" @click="onBatchExecute">{{ t('sidebar.batchExecute') }}</MenuItem>
     <MenuItem v-if="canViewTotpCode" @click="onViewTotpCode">{{ t('conn.totpViewCode') }}</MenuItem>
@@ -61,6 +64,7 @@ import { useTabStore } from '../stores/tabStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
+import { Browser } from '@wailsio/runtime'
 import { GetPlatform, LaunchMstsc } from '../../bindings/github.com/ys-ll/uniterm/app'
 
 // kind selects a companion view (file browser / monitor / WSL files) whose
@@ -187,6 +191,19 @@ async function onLaunchMstsc() {
     await LaunchMstsc(c)
   } catch (err) {
     ElMessage.error(String(err))
+  }
+}
+
+// Web connections: open the stored URL (host field, form label "URL") in the
+// OS browser. Same https-assumption as the in-app launcher.
+async function onOpenInSystemBrowser() {
+  close()
+  const raw = props.config?.host?.trim()
+  if (!raw) return
+  try {
+    await Browser.OpenURL(raw.includes('://') ? raw : `https://${raw}`)
+  } catch {
+    // Desktop-only API; no-op surface in constrained environments.
   }
 }
 

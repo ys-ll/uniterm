@@ -2635,7 +2635,6 @@
   "conn.categoryWeb": "Web",
   "conn.web": "Web",
   "sidebar.connectWeb": "Ouvrir la page Web",
-  "conn.webUrl": "URL",
   "conn.webUrlPlaceholder": "ex. https://192.168.1.1 — laisser vide pour un onglet vide",
   "conn.webInsecureTls": "Ignorer la vérification TLS",
   "conn.webInsecureTlsHint": "Pour les équipements avec certificats auto-signés.",
@@ -2647,5 +2646,6 @@
   "browser.blank": "Saisissez une URL dans la barre d'adresse pour commencer",
   "browser.back": "Retour",
   "browser.forward": "Avancer",
+  "browser.copyLink": "Copier l'adresse du lien",
   "conn.webUrlHint": "S'ouvre dans un onglet de l'application. HTTPS est supposé si le schéma est omis."
 }

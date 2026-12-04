@@ -2631,7 +2631,6 @@
   "conn.categoryWeb": "Web",
   "conn.web": "Web",
   "sidebar.connectWeb": "Mở web",
-  "conn.webUrl": "URL",
   "conn.webUrlPlaceholder": "vd. https://192.168.1.1 — để trống sẽ mở tab trống",
   "conn.webInsecureTls": "Bỏ qua xác minh TLS",
   "conn.webInsecureTlsHint": "Dành cho thiết bị dùng chứng chỉ tự ký.",
@@ -2643,5 +2642,6 @@
   "browser.blank": "Nhập URL vào thanh địa chỉ để bắt đầu",
   "browser.back": "Quay lại",
   "browser.forward": "Tiến tới",
+  "browser.copyLink": "Sao chép địa chỉ liên kết",
   "conn.webUrlHint": "Mở trong tab bên trong ứng dụng. Dùng HTTPS nếu thiếu giao thức."
 }
