@@ -3,6 +3,14 @@
     <MenuItem @click="close(); emit('newGroup')">{{ t('conn.newGroupTitle') }}</MenuItem>
     <MenuItem @click="close(); emit('newConnection')">{{ t('sidebar.newConnection') }}</MenuItem>
     <MenuItem @click="onNewWorkspace">{{ t('workspace.newWorkspace') }}</MenuItem>
+    <!-- Sort actions in a flyout: one-shot reorders that persist as the manual
+         drag order. The virtual (No Group) pseudo-group's "this directory" is
+         the ungrouped connection list. -->
+    <MenuDivider />
+    <MenuSubmenu :label="t('sidebar.sort')">
+      <MenuItem @click="close(); emit('sortGroup')">{{ t('sidebar.sortGroup') }}</MenuItem>
+      <MenuItem @click="close(); emit('sortAll')">{{ t('sidebar.sortAll') }}</MenuItem>
+    </MenuSubmenu>
     <!-- The virtual (No Group) / ungrouped pseudo-group is not a real group:
          rename / move / delete make no sense for it. -->
     <template v-if="!isVirtual">
@@ -22,6 +30,7 @@ import { computed, ref } from 'vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
+import MenuSubmenu from './MenuSubmenu.vue'
 import { useI18n } from '../i18n'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
@@ -35,6 +44,8 @@ const emit = defineEmits<{
   (e: 'update:visible', v: boolean): void
   (e: 'newGroup'): void
   (e: 'newConnection'): void
+  (e: 'sortGroup'): void
+  (e: 'sortAll'): void
   (e: 'rename'): void
   (e: 'changeParent'): void
   (e: 'deleteGroup'): void

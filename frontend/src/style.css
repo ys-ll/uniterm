@@ -47,6 +47,19 @@
   --error-subtle: rgba(248, 113, 113, 0.06);
   --error-glow: rgba(248, 113, 113, 0.15);
 
+  /* Connection category icon colors - consumed by utils/connectionTypes.ts
+     CATEGORY_META. Every category owns a dedicated variable; none reuse
+     --accent/--success/--warning or text colors, so the palettes can drift
+     independently of those semantic vars. */
+  --cat-terminal: #3794ff;
+  --cat-filetransfer: #34d399;
+  --cat-remote: #b48bf5;
+  --cat-sql: #2dd4bf;
+  --cat-nosql: #f472b6;
+  --cat-container: #8ea6f8;
+  --cat-group: #f59e0b;
+  --cat-other: #dedede;
+
   /* Opaque strokes keep the same contrast over every panel. */
   --border-subtle: #484848;
   --border-hover: #606060;
@@ -159,6 +172,16 @@
   --error-subtle: rgba(248, 113, 113, 0.06);
   --error-glow: rgba(248, 113, 113, 0.15);
 
+  /* Connection category icon colors - see the default theme block. */
+  --cat-terminal: #2296d4;
+  --cat-filetransfer: #34d399;
+  --cat-remote: #b48bf5;
+  --cat-sql: #2dd4bf;
+  --cat-nosql: #f472b6;
+  --cat-container: #8ea6f8;
+  --cat-group: #f59e0b;
+  --cat-other: #c8d5e8;
+
   --border-subtle: rgba(255, 255, 255, 0.16);
   --border-hover: rgba(255, 255, 255, 0.22);
 
@@ -232,6 +255,17 @@
   --error: #d13438;
   --error-subtle: rgba(209, 52, 56, 0.06);
   --error-glow: rgba(209, 52, 56, 0.15);
+
+  /* Connection category icon colors - darker/more saturated than the dark
+     themes for sufficient contrast against a white background. */
+  --cat-terminal: #0078d4;
+  --cat-filetransfer: #107c41;
+  --cat-remote: #7c3aed;
+  --cat-sql: #0d9488;
+  --cat-nosql: #db2777;
+  --cat-container: #4f46e5;
+  --cat-group: #e07b00;
+  --cat-other: #262626;
 
   --border-subtle: #cbcbcb;
   --border-hover: #b3b3b3;

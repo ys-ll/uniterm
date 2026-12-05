@@ -7,9 +7,14 @@
     </MenuSubmenu>
     <!-- Companion views: session type is not derivable from config.type.
          Hidden when the connection disables file transfer ('none'). -->
-    <MenuItem v-if="config?.type === 'ssh' && connectFileMenuKey(config)" @click="onConnectClick($event, 'file')">{{ t(connectFileMenuKey(config)) }}</MenuItem>
+    <!-- SSH companion connections grouped in one flyout to keep the menu's
+         top level short: file browser, monitor and the tunneled browser. -->
+    <MenuSubmenu v-if="config?.type === 'ssh'" :label="t('sidebar.connect')">
+      <MenuItem v-if="config && connectFileMenuKey(config)" @click="onConnectClick($event, 'file')">{{ t(connectFileMenuKey(config)) }}</MenuItem>
+      <MenuItem @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
+      <MenuItem v-if="!webServerMode" @click="onOpenInternalBrowser">{{ t('browser.openTunnel') }}</MenuItem>
+    </MenuSubmenu>
     <MenuItem v-if="config?.type === 'wsl'" @click="onConnectClick($event, 'wsl-file')">{{ t('sidebar.connectWslFile') }}</MenuItem>
-    <MenuItem v-if="config?.type === 'ssh'" @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
     <!-- Launch the OS-native mstsc client instead of the built-in RDP one (#1520). -->
     <MenuItem v-if="config?.type === 'rdp' && isWindows" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>
     <!-- Web connections: hand the URL to the OS browser instead of the
@@ -82,6 +87,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:visible', v: boolean): void
   (e: 'connect', targets: ConnectionConfig[], kind: ConnectKind | undefined, event?: MouseEvent): void
+  (e: 'connectWeb', config: ConnectionConfig): void
   (e: 'connectToWorkspace', targets: ConnectionConfig[], workspaceId: string): void
   (e: 'createWorkspace', targets: ConnectionConfig[]): void
   (e: 'edit', config: ConnectionConfig): void
@@ -205,6 +211,22 @@ async function onOpenInSystemBrowser() {
   } catch {
     // Desktop-only API; no-op surface in constrained environments.
   }
+}
+
+// Built-in browser, SSH only: an ephemeral web config tunneled through this
+// very connection (tunnelSSHConnId) with an empty host — BrowserTabContent
+// renders it as a blank tab with a manual address bar. persist=false keeps
+// the quick access out of the connection list.
+function onOpenInternalBrowser() {
+  close()
+  const c = props.config
+  if (!c) return
+  emit('connectWeb', {
+    type: 'web',
+    host: '',
+    tunnelSSHConnId: c.id,
+    name: t('browser.tunnelTabName', { name: c.name }),
+  } as ConnectionConfig)
 }
 
 function onConnectToWorkspace(workspaceId: string) {

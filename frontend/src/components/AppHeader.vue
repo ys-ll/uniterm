@@ -687,9 +687,12 @@ onUnmounted(() => {
 <style scoped>
 .app-header {
   display: flex;
-  align-items: center;
-  height: 2.75rem;
-  padding: 0 0.5rem;
+  /* Content sits flush to the bottom (tight seam to the panels below) and
+     the leftover space goes to the top edge, which needs more air than the
+     bottom. 42px = 8px top + 1.75rem row + 6px bottom. */
+  align-items: flex-end;
+  height: 2.625rem;
+  padding: 0 0.5rem 0.375rem;
   gap: 0.125rem;
   background: var(--bg-titlebar);
   flex-shrink: 0;
@@ -715,6 +718,9 @@ onUnmounted(() => {
   border-radius: 0.375rem;
   position: relative;
   margin-right: 0.25rem;
+  /* The header row is bottom-aligned; the 1.5rem logo box is 0.25rem shorter
+     than the 1.75rem tabs, so lift it 2px to re-center on the tab row. */
+  margin-bottom: 0.125rem;
 }
 
 .brand-mark img {

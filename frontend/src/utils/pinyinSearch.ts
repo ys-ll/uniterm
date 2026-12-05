@@ -82,3 +82,37 @@ export function matchesSearchText(text: string, query: string): boolean {
     isSubsequence(q, forms.initials)
   )
 }
+
+/**
+ * Name comparator for persisted sort actions (connectionStore.sortByName &
+ * friends). Names sort in buckets by their leading character — symbols,
+ * then numbers, then Latin letters, then Chinese — the Windows Explorer
+ * ordering. Within a bucket: numbers/English compare naturally (numeric
+ * aware), Chinese compares by its full pinyin (localeCompare's zh collation
+ * would degrade to code-point order under the en locale, and its plain zh
+ * collation has no pinyin-vs-Latin interleave we want). Ties fall back to
+ * the raw names.
+ */
+export function compareByName(a: string, b: string): number {
+  const r = nameClass(a) - nameClass(b)
+  if (r !== 0) return r
+  const ka = sortKey(a)
+  const kb = sortKey(b)
+  const r2 = ka.localeCompare(kb, 'en', { numeric: true, sensitivity: 'base' })
+  return r2 !== 0 ? r2 : a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })
+}
+
+/** Sort bucket by leading character: 0 symbols, 1 digits, 2 letters, 3 Chinese. */
+function nameClass(text: string): number {
+  const ch = text[0]
+  if (!ch) return 0
+  if (/[0-9]/.test(ch)) return 1
+  if (/[a-zA-Z]/.test(ch)) return 2
+  if (hasCJK(ch)) return 3
+  return 0
+}
+
+/** Bucket-internal sort key: pinyin for Chinese names, lowercased text otherwise. */
+function sortKey(text: string): string {
+  return hasCJK(text) ? pinyinForms(text).full : text.toLowerCase()
+}
