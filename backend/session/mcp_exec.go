@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ys-ll/uniterm/backend/commandlimit"
 	"github.com/ys-ll/uniterm/backend/log"
+	"github.com/ys-ll/uniterm/backend/utils"
 )
 
 // MCP exec support: run commands on an authenticated SSH client over a
@@ -30,8 +30,8 @@ const (
 	mcpCommandTTL = 10 * time.Minute
 
 	// mcpMaxConcurrentCommands is the default global exec-channel budget;
-	// settings may override it within commandlimit bounds.
-	mcpMaxConcurrentCommands = commandlimit.Default
+	// settings may override it within store command-limit bounds.
+	mcpMaxConcurrentCommands = utils.CommandLimitDefault
 
 	// mcpOutputCap bounds in-memory output accumulation per stream before the
 	// tail starts overwriting the head.
@@ -123,7 +123,7 @@ var mcpRegistry = struct {
 // Lowering it only prevents new commands; existing commands keep running.
 func SetMCPMaxConcurrentCommands(limit int) {
 	mcpRegistry.mu.Lock()
-	mcpRegistry.maxConcurrent = commandlimit.Normalize(limit)
+	mcpRegistry.maxConcurrent = utils.NormalizeCommandLimit(limit)
 	mcpRegistry.mu.Unlock()
 }
 

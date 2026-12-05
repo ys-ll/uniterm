@@ -1723,7 +1723,7 @@
             <el-option label="OpenAI Chat Completions API" value="openai" />
             <el-option label="OpenAI Responses API" value="responses" />
             <el-option label="ChatGPT plan (sign in)" value="chatgpt" />
-            <el-option label="GitHub Copilot (sign in)" value="copilot" />
+            <el-option :label="t('settings.copilotProviderOption')" value="copilot" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelBaseURL')">
@@ -1765,26 +1765,26 @@
             </el-button>
           </div>
         </el-form-item>
-        <el-form-item v-if="modelForm.protocol === 'copilot'" label="GitHub Copilot account">
+        <el-form-item v-if="modelForm.protocol === 'copilot'" :label="t('settings.copilotAccount')">
           <div class="inline-add-row">
             <el-select
               v-model="modelForm.copilotAccountID"
               filterable
               :disabled="!copilotDesktopAvailable"
               style="flex: 1; min-width: 0"
-              placeholder="Select a signed-in GitHub account"
+              :placeholder="t('settings.copilotSelectAccount')"
               @focus="loadCopilotAccounts"
             >
               <el-option
                 v-for="account in copilotAccounts"
                 :key="account.id"
-                :label="`${account.login || account.label || 'GitHub'}${account.usableForInference ? '' : ' — unavailable for Copilot'}`"
+                :label="`${account.login || account.label || 'GitHub'}${account.usableForInference ? '' : ' — ' + t('settings.copilotUnavailable')}`"
                 :value="account.id"
                 :disabled="!account.usableForInference"
               />
             </el-select>
             <el-button :disabled="!copilotDesktopAvailable || copilotSigningIn || copilotDisconnecting" :loading="copilotSigningIn" @click="beginCopilotSignIn">
-              Sign in
+              {{ t('settings.chatgptSignIn') }}
             </el-button>
             <el-button
               v-if="modelForm.copilotAccountID"
@@ -1792,16 +1792,18 @@
               :loading="copilotDisconnecting"
               @click="disconnectCopilotAccount(modelForm.copilotAccountID)"
             >
-              Sign out
+              {{ t('settings.chatgptSignOut') }}
             </el-button>
           </div>
           <div v-if="!copilotDesktopAvailable" class="setting-desc">
-            GitHub Copilot sign-in is available in the Windows, macOS, and Linux desktop apps only.
+            {{ t('settings.copilotDesktopOnly') }}
           </div>
           <div v-if="copilotLoginChallenge" class="setting-desc">
-            <span>Open {{ copilotLoginChallenge.verificationUri }} and enter code <strong>{{ copilotLoginChallenge.userCode }}</strong>.</span>
-            <el-button link type="primary" :disabled="copilotSigningIn" :loading="copilotSigningIn" @click="completeCopilotSignIn">
-              I have authorized this device
+            <span>{{ t('settings.copilotOpenDevicePage', { uri: copilotLoginChallenge.verificationUri, code: copilotLoginChallenge.userCode }) }}
+              <el-button size="small" @click.stop="copyCopilotCode">{{ copilotCodeCopied ? t('settings.copilotCopied') : t('settings.copilotCopy') }}</el-button>
+            </span>
+            <el-button size="small" type="primary" :disabled="copilotSigningIn" :loading="copilotSigningIn" @click="completeCopilotSignIn">
+              {{ t('settings.copilotAuthorized') }}
             </el-button>
           </div>
         </el-form-item>
@@ -1948,6 +1950,7 @@
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive } from '@lucide/vue'
 import { msg } from '../services/message'
+import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
 
 // Headless server deployments hide OS-bound features (window controls,
@@ -3369,6 +3372,24 @@ const copilotAccounts = ref<CopilotAccountSummary[]>([])
 const copilotSigningIn = ref(false)
 const copilotDisconnecting = ref(false)
 const copilotLoginChallenge = ref<CopilotLoginChallenge | null>(null)
+const copilotCodeCopied = ref(false)
+
+// CopyCopilotCode copies the device code so the user can paste it on
+// github.com/login/device instead of retyping it.
+async function copyCopilotCode() {
+  const challenge = copilotLoginChallenge.value
+  if (!challenge?.userCode) return
+  try {
+    if (await writeClipboard(challenge.userCode)) {
+      copilotCodeCopied.value = true
+      setTimeout(() => { copilotCodeCopied.value = false }, 2000)
+    } else {
+      ElMessage.error(t('settings.copilotCopyFailed'))
+    }
+  } catch (error) {
+    ElMessage.error(String(error))
+  }
+}
 const copilotAccountIDsBeforeLogin = ref<string[]>([])
 const selectedCopilotAccount = computed(() =>
   copilotAccounts.value.find(account => account.id === modelForm.copilotAccountID),
@@ -3415,9 +3436,9 @@ async function completeCopilotSignIn() {
     copilotLoginChallenge.value = null
     if (account) {
       modelForm.copilotAccountID = account.id
-      msg.success('GitHub Copilot account connected')
+      msg.success(t('settings.copilotConnected'))
     } else {
-      msg.warning('Signed in, but this GitHub account is not available for Copilot inference.')
+      msg.warning(t('settings.copilotNotUsable'))
     }
   } catch (error: any) {
     msg.error(backendErrorText(error))
@@ -3430,23 +3451,23 @@ async function disconnectCopilotAccount(accountID: string) {
   if (!copilotDesktopAvailable.value) return
   try {
     await ElMessageBox.confirm(
-      'This removes the account from the shared Copilot profile and may sign it out in other apps using that profile. Continue?',
-      'Sign out of GitHub Copilot',
+      t('settings.copilotSignOutConfirm'),
+      t('settings.copilotSignOutTitle'),
     )
     copilotDisconnecting.value = true
     await DisconnectCopilotAccount(accountID)
     const refreshed = await loadCopilotAccounts()
     if (!refreshed) {
-      msg.error('Could not refresh GitHub Copilot accounts')
+      msg.error(t('settings.copilotRefreshFailed'))
       return
     }
     const stillUsable = copilotAccounts.value.find(account => account.id === accountID)?.usableForInference ?? false
     if (stillUsable) {
-      msg.error('GitHub Copilot account is still available after sign-out')
+      msg.error(t('settings.copilotStillAvailable'))
       return
     }
     if (modelForm.copilotAccountID === accountID) modelForm.copilotAccountID = ''
-    msg.success('Signed out of GitHub Copilot')
+    msg.success(t('settings.copilotSignedOutOk'))
   } catch (error: any) {
     if (error !== 'cancel' && error !== 'close') msg.error(backendErrorText(error))
   } finally {
@@ -3487,12 +3508,12 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
     name: 'OpenAI',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.openai.com/v1' },
-      { label: 'ChatGPT plan', protocol: 'chatgpt', baseURL: '' },
+      { labelKey: 'settings.chatgptPlan', protocol: 'chatgpt', baseURL: '' },
     ],
   },
   github: {
     name: 'GitHub Copilot',
-    endpoints: [{ label: 'Copilot plan', protocol: 'copilot', baseURL: '' }],
+    endpoints: [{ labelKey: 'settings.copilotPlan', protocol: 'copilot', baseURL: '' }],
   },
   anthropic: {
     name: 'Anthropic',

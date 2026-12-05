@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	stdsync "sync"
@@ -25,10 +26,13 @@ import (
 	_ "image/png"  // registered for image.DecodeConfig
 
 	"github.com/mattn/go-ieproxy"
+	"github.com/ys-ll/uniterm/backend/ai/copilot"
 	"github.com/ys-ll/uniterm/backend/log"
-	"github.com/ys-ll/uniterm/backend/mcpclient"
+	"github.com/ys-ll/uniterm/backend/ai/mcpclient"
 	"github.com/ys-ll/uniterm/backend/session"
+	"github.com/ys-ll/uniterm/backend/ai/siwc"
 	"github.com/ys-ll/uniterm/backend/store"
+	"github.com/ys-ll/uniterm/backend/sync"
 )
 
 // llmProxy is the Proxy function for the shared LLM transport. It resolves
@@ -2978,4 +2982,196 @@ func snapshotJSONValue(v any) any {
 	default:
 		return v
 	}
+}
+
+// chatGPTAuthManager is desktop-only: ChatGPT subscription credentials belong
+// to the local OS keychain and must never be exposed through the remote server.
+func (a *App) chatGPTAuthManager() (*siwc.Manager, error) {
+	if serverMode {
+		return nil, errors.New("Sign in with ChatGPT is only available in the desktop app")
+	}
+	if a.chatGPTManager != nil {
+		return a.chatGPTManager, nil
+	}
+	a.chatGPTOnce.Do(func() {
+		if a.app == nil || a.app.Browser == nil {
+			a.chatGPTManagerErr = errors.New("ChatGPT sign-in is unavailable before the desktop app starts")
+			return
+		}
+		a.chatGPTManager = siwc.NewManager(sync.NewKeychain(), a.llmHTTPClient(), func(target string) error {
+			return a.app.Browser.OpenURL(target)
+		})
+	})
+	if a.chatGPTManagerErr != nil {
+		return nil, a.chatGPTManagerErr
+	}
+	if a.chatGPTManager == nil {
+		return nil, errors.New("ChatGPT sign-in is unavailable")
+	}
+	return a.chatGPTManager, nil
+}
+
+// GetChatGPTAccounts returns non-secret account summaries for Settings.
+func (a *App) GetChatGPTAccounts() ([]siwc.AccountSummary, error) {
+	manager, err := a.chatGPTAuthManager()
+	if err != nil {
+		return nil, err
+	}
+	return manager.Accounts()
+}
+
+// SignInWithChatGPT opens the system browser for the official local OAuth flow.
+// Pass an existing account ID to reconnect that registration; leave it empty to
+// add another ChatGPT account.
+func (a *App) SignInWithChatGPT(existingAccountID string) (siwc.AccountSummary, error) {
+	manager, err := a.chatGPTAuthManager()
+	if err != nil {
+		return siwc.AccountSummary{}, err
+	}
+	return manager.SignIn(a.ctx, existingAccountID)
+}
+
+// DisconnectChatGPTAccount revokes the refresh token and removes local secrets.
+func (a *App) DisconnectChatGPTAccount(accountID string) error {
+	manager, err := a.chatGPTAuthManager()
+	if err != nil {
+		return err
+	}
+	return manager.Disconnect(a.ctx, accountID)
+}
+
+// copilotAuthManager is desktop-only. Copilot credentials live in the OS
+// keychain; uniTerm exposes only safe account metadata.
+func (a *App) copilotAuthManager() (*copilot.Manager, error) {
+	if serverMode {
+		return nil, errors.New("GitHub Copilot sign-in is only available in the desktop app")
+	}
+	if !copilotPlatformSupported(runtime.GOOS) {
+		return nil, errors.New("GitHub Copilot sign-in is supported on Windows, macOS, and Linux desktop apps only")
+	}
+	if a.copilotManager != nil {
+		return a.copilotManager, nil
+	}
+	a.copilotOnce.Do(func() {
+		if a.app == nil || a.app.Browser == nil {
+			a.copilotManagerErr = errors.New("GitHub Copilot sign-in is unavailable before the desktop app starts")
+			return
+		}
+		a.copilotManager = copilot.NewManager(sync.NewKeychain(), a.llmHTTPClient(), func(target string) error {
+			return a.app.Browser.OpenURL(target)
+		})
+	})
+	if a.copilotManagerErr != nil {
+		return nil, a.copilotManagerErr
+	}
+	if a.copilotManager == nil {
+		return nil, errors.New("GitHub Copilot sign-in is unavailable")
+	}
+	return a.copilotManager, nil
+}
+
+func copilotPlatformSupported(platform string) bool {
+	switch platform {
+	case "windows", "darwin", "linux":
+		return true
+	default:
+		return false
+	}
+}
+
+func copilotCallContext(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	return context.WithTimeout(parent, timeout)
+}
+
+// GetCopilotAccounts returns GitHub account metadata without credential values.
+func (a *App) GetCopilotAccounts() ([]copilot.AccountSummary, error) {
+	manager, err := a.copilotAuthManager()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := copilotCallContext(a.ctx, 30*time.Second)
+	defer cancel()
+	return manager.Accounts(ctx)
+}
+
+// BeginCopilotSignIn opens GitHub's device authorization page and returns a
+// short-lived one-time code for the UI to display.
+func (a *App) BeginCopilotSignIn() (copilot.LoginChallenge, error) {
+	manager, err := a.copilotAuthManager()
+	if err != nil {
+		return copilot.LoginChallenge{}, err
+	}
+	ctx, cancel := copilotCallContext(a.ctx, 30*time.Second)
+	defer cancel()
+	return manager.BeginSignIn(ctx)
+}
+
+// CompleteCopilotSignIn polls GitHub until the user authorizes the one-time
+// device code, then stores the resulting credentials in the OS keychain.
+func (a *App) CompleteCopilotSignIn(flowID string) ([]copilot.AccountSummary, error) {
+	manager, err := a.copilotAuthManager()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := copilotCallContext(a.ctx, 15*time.Minute)
+	defer cancel()
+	return manager.CompleteSignIn(ctx, flowID)
+}
+
+// DisconnectCopilotAccount removes the selected account from the local
+// keychain without returning or persisting token material.
+func (a *App) DisconnectCopilotAccount(accountID string) error {
+	manager, err := a.copilotAuthManager()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := copilotCallContext(a.ctx, 30*time.Second)
+	defer cancel()
+	return manager.DisconnectAccount(ctx, accountID)
+}
+
+// chatCompletionCopilot translates uniTerm's Anthropic-shaped model request to
+// the Copilot gateway's OpenAI-compatible endpoint and returns an
+// Anthropic-shaped response for the existing frontend/tool runner.
+func (a *App) chatCompletionCopilot(accountID, model string, request map[string]interface{}) (string, error) {
+	manager, err := a.copilotAuthManager()
+	if err != nil {
+		return "", err
+	}
+	messages, ok := request["messages"].([]interface{})
+	if !ok {
+		return "", errors.New("invalid Copilot request: messages must be an array")
+	}
+	tools, _ := request["tools"].([]interface{})
+	system, _ := request["system"].(string)
+	ctx, cancel := copilotCallContext(a.ctx, 600*time.Second)
+	defer cancel()
+	myCancel := cancel
+	a.chatCancel.Store(&myCancel)
+	defer func() { a.chatCancel.CompareAndSwap(&myCancel, nil) }()
+	return manager.Complete(ctx, accountID, model, system, messages, tools, func(text string) {
+		a.emit("ai:token", map[string]interface{}{"text": text, "index": 0})
+	})
+}
+
+// summarizeCopilot reuses the conversation adapter without exposing tools to the
+// summary turn, so compaction cannot execute a local tool.
+func (a *App) summarizeCopilot(ctx context.Context, accountID, model string, request map[string]interface{}) (string, error) {
+	manager, err := a.copilotAuthManager()
+	if err != nil {
+		return "", err
+	}
+	messages, ok := request["messages"].([]interface{})
+	if !ok {
+		return "", errors.New("invalid Copilot summary request: messages must be an array")
+	}
+	system, _ := request["system"].(string)
+	response, err := manager.Complete(ctx, accountID, model, system, messages, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	return copilot.ExtractTextResponse(response)
 }

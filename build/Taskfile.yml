@@ -10,12 +10,6 @@ tasks:
     cmds:
       - go mod tidy
 
-  generate:copilot-runtime:
-    summary: Bundle the Copilot runtime required by the SDK for the target platform
-    internal: true
-    cmds:
-      - go tool bundler --platform {{.TARGET_OS}}/{{.TARGET_ARCH}}
-
   install:frontend:deps:
     summary: Install frontend dependencies
     run: once
