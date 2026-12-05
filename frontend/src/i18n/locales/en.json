@@ -741,6 +741,7 @@
   "settings.modelUserAgent": "User-Agent",
   "settings.modelSessionHeader": "Session Header",
   "settings.modelSessionHeaderPlaceholder": "e.g. session-id (empty = not sent)",
+  "settings.modelRequestTimeout": "Model request timeout",
   "settings.chatgptAccount": "ChatGPT account",
   "settings.chatgptSelectAccount": "Select a signed-in account",
   "settings.chatgptSignIn": "Sign in",

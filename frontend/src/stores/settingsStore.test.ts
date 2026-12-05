@@ -6,6 +6,7 @@ vi.hoisted(() => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false, addEventListener: () => {} }) })
   vi.stubGlobal('document', { createElement: () => ({}), documentElement: { dataset: {}, style: {} } })
   vi.stubGlobal('localStorage', { setItem: () => {} })
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
 })
 vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn(() => () => {}) } }))
 vi.mock('../i18n', () => ({ setLocale: vi.fn() }))
@@ -21,9 +22,9 @@ const models = ['a', 'b'].map(id => ({ id, name: id, model: id, baseURL: 'https:
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
-  vi.mocked(LoadSettings).mockResolvedValue({ ai: { maxTurns: 20, models, activeModelId: 'b' } } as any)
+  vi.mocked(LoadSettings).mockResolvedValue({ ai: { maxTurns: 20, models: models.map(model => ({ ...model })), activeModelId: 'b' } } as any)
   vi.mocked(LoadLocalState).mockResolvedValue({ sidebarVisible: false } as any)
-  vi.mocked(LoadAIModels).mockResolvedValue({ models, maxTurns: 20 } as any)
+  vi.mocked(LoadAIModels).mockResolvedValue({ models: models.map(model => ({ ...model })), maxTurns: 20 } as any)
   vi.mocked(SaveLocalState).mockResolvedValue(undefined)
   vi.mocked(SaveSettings).mockResolvedValue(undefined)
   vi.mocked(GetAvailableShells).mockResolvedValue([])
@@ -78,14 +79,17 @@ describe('AI context preferences', () => {
     const store = useSettingsStore()
     await store.init()
     Object.assign(store.settings.ai, { autoCompact: false, contextTokenBudget: 512000, summaryModelId: 'a' })
+    store.settings.ai.models[0].requestTimeoutSeconds = 1200
     await store.save()
     const saved = JSON.parse(JSON.stringify(vi.mocked(SaveAIModels).mock.calls.slice(-1)[0][0]))
     expect(saved).toMatchObject({ autoCompact: false, contextTokenBudget: 512000, summaryModelId: 'a' })
+    expect(saved.models[0].requestTimeoutSeconds).toBe(1200)
     vi.mocked(LoadAIModels).mockResolvedValue(saved)
     setActivePinia(createPinia())
     const restarted = useSettingsStore()
     await restarted.init()
     expect(restarted.ai).toMatchObject({ autoCompact: false, contextTokenBudget: 512000, summaryModelId: 'a' })
+    expect(restarted.ai.models[0].requestTimeoutSeconds).toBe(1200)
   })
 
   it('resets the summary model selection when the selected model is removed', async () => {

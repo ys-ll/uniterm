@@ -741,6 +741,7 @@
   "settings.modelUserAgent": "User-Agent",
   "settings.modelSessionHeader": "会话 ID 头",
   "settings.modelSessionHeaderPlaceholder": "例如 session-id（留空则不发送）",
+  "settings.modelRequestTimeout": "模型请求超时",
   "settings.chatgptAccount": "ChatGPT 账号",
   "settings.chatgptSelectAccount": "选择已登录的账号",
   "settings.chatgptSignIn": "登录",

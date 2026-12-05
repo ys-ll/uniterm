@@ -21,6 +21,17 @@ beforeEach(() => {
   vi.mocked(ChatCompletion).mockResolvedValue(JSON.stringify({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }))
 })
 
+describe('model request timeout', () => {
+  it.each([[undefined, 600], [0, 600], [-1, 600], [86401, 600], [NaN, 600], [1.5, 600], [1200, 1200]])('sends the normalized timeout (%s) as backend-only metadata', async (value, expected) => {
+    Object.assign(settings.activeModel!, { requestTimeoutSeconds: value })
+    const configuration = captureChatConfiguration()!
+    Object.assign(settings.activeModel!, { requestTimeoutSeconds: 60 })
+    await chat({ system: 'rules', messages: [], configuration })
+    const body = JSON.parse(vi.mocked(ChatCompletion).mock.calls[0][3])
+    expect(body.request_timeout_seconds).toBe(expected)
+  })
+})
+
 describe('chat reasoning controls', () => {
   it('does not send controls when the user selects model defaults', async () => {
     await chat({ system: 'rules', messages: [] })

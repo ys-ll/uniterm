@@ -18,10 +18,239 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ys-ll/uniterm/backend/credentials"
+	"github.com/ys-ll/uniterm/backend/ai/copilot"
 	"github.com/ys-ll/uniterm/backend/ai/siwc"
+	"github.com/ys-ll/uniterm/backend/credentials"
 	"github.com/ys-ll/uniterm/backend/store"
 )
+
+func TestChatCompletionWaitsBeyondSharedHeaderTimeout(t *testing.T) {
+	for _, protocol := range []string{"anthropic", "openai", "responses"} {
+		t.Run(protocol, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]interface{}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if _, leaked := body["request_timeout_seconds"]; leaked {
+					t.Error("backend timeout metadata was sent to the provider")
+				}
+				time.Sleep(80 * time.Millisecond)
+				switch protocol {
+				case "anthropic":
+					fmt.Fprint(w, "data: {\"type\":\"message_stop\"}\n\n")
+				case "openai":
+					fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+				case "responses":
+					fmt.Fprint(w, "data: {\"type\":\"response.completed\"}\n\n")
+				}
+			}))
+			defer server.Close()
+			tr := http.DefaultTransport.(*http.Transport).Clone()
+			tr.Proxy = nil
+			tr.ResponseHeaderTimeout = 20 * time.Millisecond
+			app := &App{}
+			app.httpClientOnce.Do(func() { app.httpClient = &http.Client{Transport: tr} })
+			defer app.httpClient.CloseIdleConnections()
+			_, err := app.ChatCompletion("key", server.URL, "model", `{"messages":[],"request_timeout_seconds":2}`, protocol, "test", "system", "session", "")
+			if err != nil {
+				t.Fatalf("model thinking was cut off by the shared header timeout: %v", err)
+			}
+			if tr.ResponseHeaderTimeout != 20*time.Millisecond {
+				t.Fatal("inference changed the shared transport timeout")
+			}
+		})
+	}
+}
+
+func TestAIRequestTimeoutDefaultsAndSanitizesMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		value interface{}
+		want  time.Duration
+	}{
+		{nil, 600 * time.Second}, {float64(0), 600 * time.Second}, {float64(-1), 600 * time.Second},
+		{float64(86401), 600 * time.Second}, {float64(1.5), 600 * time.Second},
+		{float64(1200), 1200 * time.Second}, {"1200", 600 * time.Second},
+	} {
+		body := map[string]interface{}{"request_timeout_seconds": tc.value}
+		if got := aiRequestTimeout(body); got != tc.want {
+			t.Errorf("aiRequestTimeout(%v) = %v, want %v", tc.value, got, tc.want)
+		}
+		if _, exists := body["request_timeout_seconds"]; exists {
+			t.Errorf("backend timeout metadata was not removed: %#v", body)
+		}
+	}
+}
+
+func TestLLMInferenceClientReusesPoolWithoutChangingSharedTimeout(t *testing.T) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.ResponseHeaderTimeout = 20 * time.Millisecond
+	app := &App{}
+	app.httpClientOnce.Do(func() { app.httpClient = &http.Client{Transport: transport} })
+
+	for _, proxyID := range []string{"", "system"} {
+		t.Run(proxyID, func(t *testing.T) {
+			first, err := app.llmInferenceClientFor(proxyID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, err := app.llmInferenceClientFor(proxyID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if first != second {
+				t.Fatal("inference client was recreated instead of reusing its connection pool")
+			}
+			if got := first.Transport.(*http.Transport).ResponseHeaderTimeout; got != 0 {
+				t.Fatalf("inference response-header timeout = %v, want none", got)
+			}
+			first.CloseIdleConnections()
+		})
+	}
+	if transport.ResponseHeaderTimeout != 20*time.Millisecond || llmDirectClient().Transport.(*http.Transport).ResponseHeaderTimeout != 30*time.Second {
+		t.Fatal("creating an inference client changed the shared timeout")
+	}
+}
+
+func TestChatCompletionUsesConfiguredOverallRequestTimeout(t *testing.T) {
+	for _, protocol := range []string{"anthropic", "openai", "responses"} {
+		for _, streaming := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/streaming=%t", protocol, streaming), func(t *testing.T) {
+				release := make(chan struct{})
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = io.Copy(io.Discard, r.Body)
+					if streaming {
+						w.Header().Set("Content-Type", "text/event-stream")
+						fmt.Fprint(w, ": thinking\n\n")
+						w.(http.Flusher).Flush()
+					}
+					select {
+					case <-r.Context().Done():
+					case <-release:
+					}
+				}))
+				defer server.Close()
+				defer close(release)
+				transport := http.DefaultTransport.(*http.Transport).Clone()
+				transport.Proxy = nil
+				app := &App{}
+				app.httpClientOnce.Do(func() { app.httpClient = &http.Client{Transport: transport} })
+				defer app.httpClient.CloseIdleConnections()
+
+				begin := time.Now()
+				_, err := app.ChatCompletion("key", server.URL, "model", `{"messages":[],"request_timeout_seconds":1}`, protocol, "test", "system", "session", "")
+				if err == nil || !strings.Contains(err.Error(), "AI_REQUEST_TIMEOUT") {
+					t.Fatalf("expected configured request timeout, got %v", err)
+				}
+				if elapsed := time.Since(begin); elapsed < time.Second || elapsed > 5*time.Second {
+					t.Fatalf("request timeout fired after %v, want about 1 second", elapsed)
+				}
+			})
+		}
+	}
+}
+
+func copilotTimeoutTestApp(t *testing.T, apiBase string) *App {
+	t.Helper()
+	authClient := &http.Client{
+		Timeout: 100 * time.Millisecond,
+		Transport: llmRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path != "/copilot_internal/v2/token" {
+				return nil, fmt.Errorf("inference used the authentication client: %s", req.URL.Path)
+			}
+			body, _ := json.Marshal(map[string]interface{}{"token": "test-token", "api": apiBase})
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body))}, nil
+		}),
+	}
+	secrets := chatGPTTestSecrets{"copilot/account/test": `{"id":"test","githubToken":"test-oauth"}`}
+	app := &App{copilotManager: copilot.NewManager(secrets, authClient, nil)}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.ResponseHeaderTimeout = 20 * time.Millisecond
+	app.httpClientOnce.Do(func() {
+		app.httpClient = &http.Client{Transport: transport, Timeout: 50 * time.Millisecond}
+	})
+	t.Cleanup(func() {
+		app.httpClient.CloseIdleConnections()
+		if app.inferenceClient != nil {
+			app.inferenceClient.CloseIdleConnections()
+		}
+		if authClient.Timeout != 100*time.Millisecond || app.httpClient.Timeout != 50*time.Millisecond || transport.ResponseHeaderTimeout != 20*time.Millisecond {
+			t.Error("inference changed ordinary HTTP timeouts")
+		}
+	})
+	return app
+}
+
+func TestCopilotWaitsBeyondOrdinaryHTTPTimeouts(t *testing.T) {
+	for _, summary := range []bool{false, true} {
+		t.Run(fmt.Sprintf("summary=%t", summary), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]interface{}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if _, leaked := body["request_timeout_seconds"]; leaked {
+					t.Error("backend timeout metadata was sent to Copilot")
+				}
+				time.Sleep(80 * time.Millisecond)
+				fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n")
+			}))
+			defer server.Close()
+			app := copilotTimeoutTestApp(t, server.URL)
+			request := `{"messages":[{"role":"user","content":"test"}],"request_timeout_seconds":2}`
+			var result string
+			var err error
+			if summary {
+				result, err = app.SummarizeAIContext("test", "", "model", "copilot", "", "", "summary", request, "", "")
+			} else {
+				result, err = app.ChatCompletion("test", "", "model", request, "copilot", "", "", "", "")
+			}
+			if err != nil || !strings.Contains(result, "ok") {
+				t.Fatalf("Copilot inference was cut off by ordinary HTTP timeouts: %q, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestCopilotUsesConfiguredOverallTimeout(t *testing.T) {
+	for _, summary := range []bool{false, true} {
+		for _, streaming := range []bool{false, true} {
+			t.Run(fmt.Sprintf("summary=%t/streaming=%t", summary, streaming), func(t *testing.T) {
+				release := make(chan struct{})
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = io.Copy(io.Discard, r.Body)
+					if streaming {
+						fmt.Fprint(w, ": thinking\n\n")
+						w.(http.Flusher).Flush()
+					}
+					select {
+					case <-r.Context().Done():
+					case <-release:
+					}
+				}))
+				defer server.Close()
+				defer close(release)
+				app := copilotTimeoutTestApp(t, server.URL)
+				request := `{"messages":[{"role":"user","content":"test"}],"request_timeout_seconds":1}`
+				begin := time.Now()
+				var err error
+				if summary {
+					_, err = app.SummarizeAIContext("test", "", "model", "copilot", "", "", "summary", request, "", "")
+				} else {
+					_, err = app.ChatCompletion("test", "", "model", request, "copilot", "", "", "", "")
+				}
+				if err == nil || (!errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "AI_REQUEST_TIMEOUT")) {
+					t.Fatalf("expected configured Copilot deadline, got %v", err)
+				}
+				if elapsed := time.Since(begin); elapsed < time.Second || elapsed > 5*time.Second {
+					t.Fatalf("request timeout fired after %v, want about 1 second", elapsed)
+				}
+			})
+		}
+	}
+}
 
 func TestAIReasoningParametersReachEachProtocol(t *testing.T) {
 	for _, protocol := range []string{"openai", "responses", "anthropic"} {

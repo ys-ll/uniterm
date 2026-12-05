@@ -145,6 +145,38 @@ func TestAIConfigStore_ContextPreferencesSurviveRestartAndSync(t *testing.T) {
 	}
 }
 
+func TestAIModelRequestTimeoutSurvivesRestartAndSync(t *testing.T) {
+	s := mustAIStore(t)
+	if err := s.ImportPlain([]byte(`{"maxTurns":20,"models":[{"id":"m","requestTimeoutSeconds":1200}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := NewAIConfigStore(s.configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := restarted.ExportPlain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	synced := mustAIStore(t)
+	if err := synced.ImportPlain(raw); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = synced.ExportPlain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Models []map[string]interface{} `json:"models"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Models) != 1 || cfg.Models[0]["requestTimeoutSeconds"] != float64(1200) {
+		t.Fatalf("model timeout lost: %s", raw)
+	}
+}
+
 func mustAIStore(t *testing.T) *AIConfigStore {
 	t.Helper()
 	s, err := NewAIConfigStore(t.TempDir())

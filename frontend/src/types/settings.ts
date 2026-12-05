@@ -172,6 +172,17 @@ export interface AIModelConfig {
   // prompt caching / sticky routing per session (issue #1170).
   // Empty/undefined = no such header.
   sessionHeader?: string
+  // Maximum time in seconds for model inference, including waiting for headers.
+  requestTimeoutSeconds?: number
+}
+
+export const DEFAULT_AI_REQUEST_TIMEOUT_SECONDS = 600
+export const MAX_AI_REQUEST_TIMEOUT_SECONDS = 86400
+
+export function normalizeAIRequestTimeoutSeconds(value?: number | null): number {
+  return Number.isInteger(value) && value! >= 1 && value! <= MAX_AI_REQUEST_TIMEOUT_SECONDS
+    ? value!
+    : DEFAULT_AI_REQUEST_TIMEOUT_SECONDS
 }
 
 export const USER_AGENT_PRESETS: { label: string; value: string }[] = [

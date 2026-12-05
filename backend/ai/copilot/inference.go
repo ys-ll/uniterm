@@ -35,7 +35,8 @@ func (m *Manager) resolveModel(ctx context.Context, accountID, modelID string) (
 // OpenAI-compatible chat completions endpoint. Tools are inert: any tool_calls
 // are captured and returned for uniTerm's existing tool runner, which retains
 // execution and permission control. The gateway cannot execute uniTerm tools.
-func (m *Manager) Complete(ctx context.Context, accountID, modelID, system string, messages, definitions []any, onToken func(string)) (string, error) {
+// The inference client is separate from the manager's auth/model-list client.
+func (m *Manager) Complete(ctx context.Context, accountID, modelID, system string, messages, definitions []any, onToken func(string), client *http.Client) (string, error) {
 	if strings.TrimSpace(accountID) == "" {
 		return "", errors.New("Copilot account ID is required")
 	}
@@ -84,7 +85,7 @@ func (m *Manager) Complete(ctx context.Context, accountID, modelID, system strin
 	req.Header.Set("Editor-Plugin-Version", editorPluginVer)
 	req.Header.Set("Copilot-Integration-Id", integrationID)
 
-	resp, err := m.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", fmt.Errorf("Copilot completion failed: %w", ctxErr)

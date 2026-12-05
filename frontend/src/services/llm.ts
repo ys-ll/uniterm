@@ -5,6 +5,7 @@ import { useAIStore } from '../stores/aiStore'
 import { t } from '../i18n'
 import { useLocalStateStore } from '../stores/localStateStore'
 import type { AIModelConfig } from '../types/settings'
+import { normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import type { AIReasoningPreference } from '../types/ai'
 import { normalizeReasoning, reasoningParameters } from './aiReasoning'
 
@@ -161,6 +162,7 @@ export async function chat(options: ChatOptions): Promise<void> {
     activeModel ? reasoningParameters(activeModel, configuration?.reasoning) : undefined,
   )
 
+  requestBody.request_timeout_seconds = normalizeAIRequestTimeoutSeconds(activeModel?.requestTimeoutSeconds)
   const requestJSON = JSON.stringify(requestBody)
 
   let responseText: string
