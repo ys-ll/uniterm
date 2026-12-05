@@ -17,7 +17,7 @@ import {
   MoreHorizontal, Settings, ShipWheel, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
 } from '@lucide/vue'
 
-export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'other'
+export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'group' | 'other'
 
 export interface ConnectionTypeInfo {
   type: string
@@ -29,6 +29,8 @@ export interface ConnectionTypeInfo {
   // (new-connection form).
   labelKey?: string
   icon: Component
+  // Open-state icon for folder-ish entries (group): shown while expanded.
+  iconOpen?: Component
   // Filter category. formHidden runtime kinds carry one too so they group
   // with their family; they are excluded from form/filter projections.
   category: ConnectionCategory
@@ -124,20 +126,30 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'netscan', label: 'Network Scan', icon: Activity, category: 'other', formHidden: true },
   { type: 'tools', label: 'Tools', icon: Wrench, category: 'other', formHidden: true },
   { type: 'start', label: 'Start', icon: SquarePlus, category: 'other', formHidden: true },
+  // Connection groups (directories): sidebar tree headers and start-page
+  // group cards. Not a persisted connection type; carries the closed/open
+  // folder icon pair so every consumer renders groups the same way. Its own
+  // category owns the color (see CATEGORY_META).
+  { type: 'group', label: 'Group', labelKey: 'conn.group', icon: Folder, iconOpen: FolderOpen, category: 'group', formHidden: true },
 ]
 
 export const CATEGORY_ORDER: ConnectionCategory[] = ['terminal', 'filetransfer', 'remote', 'sql', 'nosql', 'container']
 
 // Category titles + icons, used by the new-connection form sidebar and the
-// two-level type filter menus.
-export const CATEGORY_META: Record<ConnectionCategory, { labelKey: string; icon: Component }> = {
-  terminal: { labelKey: 'conn.categoryTerminal', icon: SquareTerminal },
-  filetransfer: { labelKey: 'conn.categoryFileTransfer', icon: FolderUp },
-  remote: { labelKey: 'conn.categoryRemote', icon: Monitor },
-  sql: { labelKey: 'db.categorySQL', icon: Database },
-  nosql: { labelKey: 'db.categoryNoSQL', icon: DatabaseZap },
-  container: { labelKey: 'conn.categoryContainer', icon: Boxes },
-  other: { labelKey: 'conn.categoryOther', icon: MoreHorizontal },
+// two-level type filter menus. `color` tints every connection icon of the
+// category (sidebar tree rows + start-page cards) — the category owns the
+// hue, individual types don't. Every category has a dedicated --cat-* CSS
+// variable (defined per theme in style.css); none reuse the semantic
+// --accent/--success/--warning or text colors.
+export const CATEGORY_META: Record<ConnectionCategory, { labelKey: string; icon: Component; color: string }> = {
+  terminal: { labelKey: 'conn.categoryTerminal', icon: SquareTerminal, color: 'var(--cat-terminal)' },
+  filetransfer: { labelKey: 'conn.categoryFileTransfer', icon: FolderUp, color: 'var(--cat-filetransfer)' },
+  remote: { labelKey: 'conn.categoryRemote', icon: Monitor, color: 'var(--cat-remote)' },
+  sql: { labelKey: 'db.categorySQL', icon: Database, color: 'var(--cat-sql)' },
+  nosql: { labelKey: 'db.categoryNoSQL', icon: DatabaseZap, color: 'var(--cat-nosql)' },
+  container: { labelKey: 'conn.categoryContainer', icon: Boxes, color: 'var(--cat-container)' },
+  group: { labelKey: 'conn.group', icon: Folder, color: 'var(--cat-group)' },
+  other: { labelKey: 'conn.categoryOther', icon: MoreHorizontal, color: 'var(--cat-other)' },
 }
 
 // Filter key for an entry: plain type, or `database:<dbType>` /
@@ -162,6 +174,24 @@ export function connectionTypeIcon(config: { type?: string } | null | undefined)
 // Icon for a bare type/kind string (tab.type, panel.type).
 export function connectionTypeIconOfKind(type: string | null | undefined): Component | undefined {
   return connectionTypeInfo(type ?? '')?.icon
+}
+
+// Icon color for a config-like object: its category's color. Undefined when
+// the type is unknown (callers fall back to their neutral icon color).
+export function connectionTypeColor(config: { type?: string } | null | undefined): string | undefined {
+  return connectionTypeColorOfKind(config?.type ?? '')
+}
+
+// Icon color for a bare type/kind string (tab.type, panel.type, 'group').
+export function connectionTypeColorOfKind(type: string | null | undefined): string | undefined {
+  const info = connectionTypeInfo(type ?? '')
+  return info ? CATEGORY_META[info.category].color : undefined
+}
+
+// Folder icon for connection groups: closed while collapsed, open while
+// expanded. Pair partner of the 'group' registry entry's icon/iconOpen.
+export function connectionGroupIcon(expanded: boolean): Component {
+  return expanded ? FolderOpen : Folder
 }
 
 // Label for a filter key ('database:mysql', 'container:docker', 'redis', ...).
