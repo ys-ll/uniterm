@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -185,7 +186,17 @@ func TestAgentDoesNotFallBackToKeyboardInteractive(t *testing.T) {
 		return nil, nil
 	}
 
-	if _, err := makeSSHAuthMethods(ConnectionConfig{AuthType: "agent"}, kb); err == nil {
-		t.Fatal("makeSSHAuthMethods() error = nil, want missing SSH_AUTH_SOCK error")
+	methods, cleanup, err := makeSSHAuthMethodsForAttempt(ConnectionConfig{AuthType: "agent"}, kb)
+	defer cleanup()
+	// Windows uses Pageant/OpenSSH independently of SSH_AUTH_SOCK.
+	if runtime.GOOS != "windows" && err == nil {
+		t.Fatal("makeSSHAuthMethodsForAttempt() error = nil, want missing SSH_AUTH_SOCK error")
+	}
+	if err != nil {
+		if len(methods) != 0 {
+			t.Fatalf("agent error returned %d fallback methods, want 0", len(methods))
+		}
+	} else if len(methods) != 1 {
+		t.Fatalf("agent auth returned %d methods, want only the public-key method", len(methods))
 	}
 }

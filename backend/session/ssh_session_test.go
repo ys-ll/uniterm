@@ -350,6 +350,7 @@ type probeConnActivity struct {
 // record appended before the handshake.
 func startProbeTrackingServer(t *testing.T, killOnExec bool) (addr string, conns chan *probeConnActivity) {
 	t.Helper()
+	withTempKnownHosts(t)
 	signer, err := ssh.ParsePrivateKey([]byte(testHostKeyPEM))
 	if err != nil {
 		t.Fatalf("parse test host key: %v", err)

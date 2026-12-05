@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -28,19 +29,30 @@ func TestCompletionScannerEveryReadBoundary(t *testing.T) {
 	}
 }
 
+func completionTestShell(t *testing.T, shell string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" && shell == "bash" {
+		paths := []string{`C:\Program Files\Git\bin\bash.exe`}
+		if git, err := exec.LookPath("git"); err == nil {
+			paths = append(paths, filepath.Join(filepath.Dir(git), "..", "bin", "bash.exe"))
+		}
+		for _, path := range paths {
+			if info, err := os.Stat(path); err == nil && !info.IsDir() {
+				return path
+			}
+		}
+	}
+	path, err := exec.LookPath(shell)
+	if err != nil {
+		t.Skipf("%s unavailable: %v", shell, err)
+	}
+	return path
+}
+
 func TestCompletionCommandsInRealShells(t *testing.T) {
 	for _, shell := range []string{"bash", "powershell"} {
 		t.Run(shell, func(t *testing.T) {
-			path, err := exec.LookPath(shell)
-			if runtime.GOOS == "windows" && shell == "bash" {
-				gitBash := `C:\Program Files\Git\bin\bash.exe`
-				if _, statErr := os.Stat(gitBash); statErr == nil {
-					path, err = gitBash, nil
-				}
-			}
-			if err != nil {
-				t.Skip("shell unavailable")
-			}
+			path := completionTestShell(t, shell)
 			const token = "fg-test-real-shell"
 			command := "printf '%s\\n' \"a'b\"; sleep 0.15; printf 'last line\\n'; (exit 7)"
 			if shell == "powershell" {
@@ -76,16 +88,7 @@ func TestCompletionCommandsInRealShells(t *testing.T) {
 // The GBK filter path (see session.LocalSession.ExecFilterEncoding) runs the
 // command's output through a fifo + Perl line filter inside the real shell.
 func TestCompletionCommandGBKFilter(t *testing.T) {
-	bashPath, err := exec.LookPath("bash")
-	if runtime.GOOS == "windows" {
-		gitBash := `C:\Program Files\Git\bin\bash.exe`
-		if _, statErr := os.Stat(gitBash); statErr == nil {
-			bashPath, err = gitBash, nil
-		}
-	}
-	if err != nil {
-		t.Skip("bash unavailable")
-	}
+	bashPath := completionTestShell(t, "bash")
 	const token = "fg-test-gbk"
 	command := "printf 'GBK中文测试\n' | iconv -f utf-8 -t gbk; echo 中文直出"
 	wrapped, _, ok := CompletionCommand(command, "bash", "cp936", token, "\n")

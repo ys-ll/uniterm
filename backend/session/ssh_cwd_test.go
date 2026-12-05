@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -199,6 +200,7 @@ type cwdServerCounters struct {
 
 func startCwdSSHServer(t *testing.T, fs *testCwdFS, subsystemMode string, execHandlers ...func(string) ([]byte, error)) (string, *cwdServerCounters) {
 	t.Helper()
+	withTempKnownHosts(t)
 	signer, err := ssh.ParsePrivateKey([]byte(testHostKeyPEM))
 	if err != nil {
 		t.Fatal(err)
@@ -400,6 +402,30 @@ func TestSSHCwdOverSFTPAndClones(t *testing.T) {
 	}
 	if counts.execs.Load() != 0 {
 		t.Fatal("exec request used for cwd tracking")
+	}
+}
+
+func TestCwdSSHServerIsolatesKnownHosts(t *testing.T) {
+	original := withTempKnownHosts(t)
+	addr, _ := startCwdSSHServer(t, newTestCwdFS(), "deny")
+	key, encoded := generateTestHostKey(t)
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(original), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := appendKnownHostKey(original, knownHostsKey(host, port), key.Type(), encoded); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSSHSession("cwd-isolated-" + t.Name())
+	if err := s.Connect(probeTestConfig(addr)); err != nil {
+		t.Fatalf("fixture used the existing known_hosts instead of an isolated one: %v", err)
+	}
+	defer s.Disconnect()
+	if saved, _, err := lookupKnownHostKey(original, knownHostsKey(host, port), key.Type()); err != nil || saved != encoded {
+		t.Fatalf("fixture modified the existing known_hosts: %v", err)
 	}
 }
 

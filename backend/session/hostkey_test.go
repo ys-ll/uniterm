@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ys-ll/uniterm/backend/log"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -20,6 +21,7 @@ func withTempKnownHosts(t *testing.T) string {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	t.Setenv("USERPROFILE", dir)
+	t.Cleanup(log.Close)
 	return filepath.Join(dir, ".uniterm", "known_hosts")
 }
 
