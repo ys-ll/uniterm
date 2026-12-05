@@ -20,9 +20,8 @@
       <el-icon v-if="expanded.has(node.group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
       <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
     </span>
-    <span class="group-folder">
-      <FolderOpen v-if="expanded.has(node.group.id)" :size="'0.875rem'" />
-      <Folder v-else :size="'0.875rem'" />
+    <span class="group-folder" :style="{ color: groupColor }">
+      <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
     </span>
     <span class="group-name">{{ node.group.name }}</span>
     <span v-if="totalCount > 0" class="group-count">{{ totalCount }}</span>
@@ -50,7 +49,7 @@
         'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
         'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
       }"
-      :style="{ paddingLeft: (24 + depth * 16) + 'px' }"
+      :style="{ paddingLeft: (39 + depth * 16) + 'px' }"
       draggable="true"
       @dragstart="onConnDragStart($event, conn)"
       @dragend="onConnDragEnd"
@@ -60,7 +59,7 @@
       @dblclick="onItemDblClick(conn)"
       @contextmenu.prevent="onConnCtxMenu($event, conn)"
     >
-      <span class="conn-icon"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+      <span class="conn-icon" :style="{ '--conn-color': openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
       <div class="conn-details">
         <span class="name">{{ conn.name }}</span>
         <span class="conn-meta">
@@ -85,11 +84,12 @@
 
 <script setup lang="ts">
 import { inject, computed } from 'vue'
-import { ChevronDown, ChevronRight, Folder, FolderOpen, MoreHorizontal, Star } from '@lucide/vue'
+import { ChevronDown, ChevronRight, MoreHorizontal, Star } from '@lucide/vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import type { GroupTreeNode } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { useSettingsStore } from '../stores/settingsStore'
+import { connectionGroupIcon as groupIcon, connectionTypeColor, connectionTypeColorOfKind } from '../utils/connectionTypes'
 
 const props = defineProps<{
   node: GroupTreeNode
@@ -119,6 +119,8 @@ const { connIcon, getSubtitle, t } = utils
 
 const favoriteStore = useFavoriteStore()
 const settingsStore = useSettingsStore()
+// Folder icon pair + color come from the connectionTypes registry ('group').
+const groupColor = connectionTypeColorOfKind('group')
 // Mirrors Sidebar: "right-click menu" host-list mode hides the hover
 // star/⋯ buttons; the menu itself stays reachable via right-click (#934).
 const showHostRowButtons = computed(() => settingsStore.settings.hostListMenuStyle !== 'rightclick')
@@ -185,7 +187,9 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 .group-header {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  /* Same icon→text spacing as connection rows (0.375rem); the folder's
+     -0.125rem margin pulls it back toward the chevron. */
+  gap: 0.375rem;
   padding: 0.375rem 0.625rem 0.375rem 0;
   user-select: none;
   border-radius: var(--radius-sm);
@@ -235,23 +239,31 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   color: var(--text-disabled);
   flex-shrink: 0;
 }
-/* Folders stand apart from connections: amber folder icon, primary-colour name. */
+/* Folders stand apart from connections: the amber folder color comes inline
+   from the connectionTypes registry ('group' entry) — this rule is only the
+   favorites-star fallback. The negative left margin tucks the folder close
+   to the collapse chevron (against the header's 0.25rem gap). */
 .group-folder {
   display: inline-flex;
   align-items: center;
   color: var(--warning);
   flex-shrink: 0;
-  margin-right: 0.125rem;
+  margin-left: -0.125rem;
 }
 .group-header {
   color: var(--text-primary);
-  font-size: 0.8125rem;
+  /* Same size as the connection rows below. */
+  font-size: 0.75rem;
 }
 .group-name {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Tight line box: the inherited ~1.5 line-height centers the span box but
+     leaves descender space below the glyphs, so the text reads ~1-2px lower
+     than the precisely-centered folder icon. */
+  line-height: 1;
 }
 
 .group-count {
@@ -276,7 +288,10 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   user-select: none;
 }
 .connection-item.indented {
-  padding-left: 1.5rem;
+  /* Glyph column aligns with the folder-icon column one level deeper
+     (folder glyph at 26px per level → children at 42px). The 1.25rem chip
+     centers the 0.875rem glyph, so padding is 42 - 3 = 39px. */
+  padding-left: 2.4375rem;
 }
 .connection-item:hover {
   background: var(--bg-hover);
@@ -288,9 +303,11 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   color: var(--accent);
 }
 
-/* Connection has an open session → highlight its icon with the AI-lock amber */
+/* Open session → the icon's chip lights up with the row's hover background;
+   the glyph is set inline in the template (accent) — an inline --conn-color
+   would beat any rule here. */
 .connection-item.has-session .conn-icon {
-  color: var(--warning);
+  background: var(--bg-hover);
 }
 
 .conn-more-btn {
@@ -350,9 +367,16 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1rem;
+  /* Constant-size chip so rows with and without sessions align; invisible
+     (transparent) until a session lights it up. */
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
-  color: var(--text-muted);
+  transition: background 0.12s ease;
+  /* Category color from the connectionTypes registry via --conn-color;
+     --text-muted when the type is unknown. */
+  color: var(--conn-color, var(--text-muted));
 }
 
 .conn-details {
@@ -361,6 +385,9 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   flex: 1;
   gap: 0.125rem;
   min-width: 0;
+  /* The icon chip centers its glyph with 3px side padding; pull the text
+     back so glyph→text spacing is the plain 6px gap, same as folders. */
+  margin-left: -0.1875rem;
 }
 
 .name {

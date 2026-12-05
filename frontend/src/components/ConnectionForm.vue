@@ -502,7 +502,6 @@
                   @click="form.color = opt.key"
                 ><Check v-if="form.color === opt.key" :size="14" /></button>
               </div>
-              <div class="field-hint">{{ t('conn.tabColorHint') }}</div>
             </el-form-item>
             <div v-if="showAdvancedToggle" class="advanced-toggle" @click="showAdvanced = !showAdvanced">
               <el-icon class="advanced-arrow" :class="{ expanded: showAdvanced }"><ChevronRight :size="'0.875rem'" /></el-icon>

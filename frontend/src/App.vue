@@ -1177,6 +1177,11 @@ onMounted(async () => {
   window.addEventListener('app:connect-monitor', ((e: CustomEvent) => {
     const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; openMonitorPanel(c, prev?.type === 'start' ? prev : undefined, d?.sourceTabId) }
   }) as EventListener)
+  // Context-menu "built-in browser" (tunneled quick access): persist=false so
+  // SSH-tunneled ephemeral configs stay out of the connection list.
+  window.addEventListener('app:connect-web', ((e: CustomEvent) => {
+    const d = e.detail; const c = d?.config || d; if (c) onConnectOnly(c)
+  }) as EventListener)
   window.addEventListener('app:connect-rdp', ((e: CustomEvent) => {
     const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; launchConnection(c, { prevStart: prev?.type === 'start' ? prev : undefined }) }
   }) as EventListener)

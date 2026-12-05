@@ -96,7 +96,7 @@
             @contextmenu.prevent="onContextMenu($event, config, 'fav:')"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :class="config.type">
+              <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
                 <el-icon><component :is="connTypeIcon(config) || Server" :size="'1.75rem'" /></el-icon>
               </div>
               <div>
@@ -128,7 +128,7 @@
             @contextmenu.prevent="onContextMenu($event, config, 'recent:')"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :class="config.type">
+              <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
                 <el-icon><component :is="connTypeIcon(config) || Server" :size="'1.75rem'" /></el-icon>
               </div>
               <div>
@@ -160,7 +160,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group"><el-icon><Folder :size="'1.375rem'" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: groupColor }"><el-icon><component :is="groupIcon(false)" :size="'1.375rem'" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -175,7 +175,7 @@
           @dblclick="enterGroup('__ungrouped__')"
         >
           <div class="start-card-top">
-            <div class="start-card-icon ungrouped"><el-icon><FolderOpen :size="'1.375rem'" /></el-icon></div>
+            <div class="start-card-icon ungrouped" :style="{ color: groupColor }"><el-icon><component :is="groupIcon(false)" :size="'1.375rem'" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ t('conn.noGroup') }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: groupCards.ungroupedCount }) }}</div>
@@ -200,7 +200,7 @@
             @contextmenu.prevent="onContextMenu($event, config)"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :class="config.type">
+              <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
                 <el-icon><component :is="connTypeIcon(config) || Server" :size="'1.75rem'" /></el-icon>
               </div>
               <div>
@@ -233,7 +233,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group"><el-icon><Folder :size="'1.375rem'" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: groupColor }"><el-icon><component :is="groupIcon(false)" :size="'1.375rem'" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -255,7 +255,7 @@
 	          @contextmenu.prevent="onContextMenu($event, config)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon" :class="config.type">
+            <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
               <el-icon><component :is="connTypeIcon(config) || Server" :size="'1.75rem'" /></el-icon>
             </div>
             <div>
@@ -303,6 +303,7 @@
       :targets="ctxTargets"
       v-model:visible="contextMenuVisible"
       @connect="onCtxConnect"
+      @connect-web="onCtxConnectWeb"
       @connect-to-workspace="onCtxConnectToWorkspace"
       @create-workspace="onCtxCreateWorkspace"
       @edit="doEditConnection"
@@ -370,11 +371,11 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'
-import { Filter, Plus, Laptop, Server, Folder, FolderOpen, Zap, MoreHorizontal, ChevronDown, ChevronUp, Settings, Star, LayoutDashboard } from '@lucide/vue'
+import { Filter, Plus, Laptop, Server, Zap, MoreHorizontal, ChevronDown, ChevronUp, Settings, Star, LayoutDashboard } from '@lucide/vue'
 
 const props = defineProps<{
   tab: StartTab
@@ -394,6 +395,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// Directory cards read the folder color from the connectionTypes registry
+// ('group' category); the closed/open icon pair comes via groupIcon().
+const groupColor = connectionTypeColorOfKind('group')
 const connectionStore = useConnectionStore()
 const favoriteStore = useFavoriteStore()
 const tabStore = useTabStore()
@@ -1160,6 +1164,12 @@ function onCtxConnectToWorkspace(targets: ConnectionConfig[], workspaceId: strin
   emit('connect-to-workspace', { configs: targets, workspaceId })
 }
 
+// Context-menu "built-in browser": ride the app:connect-* window-event pattern
+// (App owns the launcher wiring and the persist=false entry).
+function onCtxConnectWeb(config: ConnectionConfig) {
+  window.dispatchEvent(new CustomEvent('app:connect-web', { detail: config }))
+}
+
 function onCtxCreateWorkspace(targets: ConnectionConfig[]) {
   emit('create-workspace', targets)
 }
@@ -1570,6 +1580,11 @@ function doEditConnection(config: ConnectionConfig | null) {
   flex: 1;
 }
 
+/* Icon color comes from the connectionTypes registry via --card-color
+   (category color; the 'group' entry for directory cards). --text-secondary
+   when the type is unknown. The --bg-overlay chip is the start page's own
+   icon language (its lighter backdrop makes category hues read slightly
+   softer than in the sidebar — accepted trade-off). */
 .start-card-icon {
   width: 2.25rem;
   height: 2.25rem;
@@ -1580,20 +1595,8 @@ function doEditConnection(config: ConnectionConfig | null) {
   justify-content: center;
   font-size: 1.375rem;
   background: var(--bg-overlay);
-  color: var(--text-secondary);
+  color: var(--card-color, var(--text-secondary));
 }
-.start-card-icon.ssh,
-.start-card-icon.telnet,
-.start-card-icon.mosh { color: var(--accent); }
-.start-card-icon.local { color: var(--success); }
-.start-card-icon.database { color: var(--warning); }
-.start-card-icon.rdp,
-.start-card-icon.vnc,
-.start-card-icon.spice { color: var(--accent); }
-.start-card-icon.k8s { color: var(--accent); }
-.start-card-icon.serial { color: var(--success-dim); }
-.start-card-icon.group { color: var(--text-secondary); }
-.start-card-icon.ungrouped { color: var(--text-muted); }
 .start-card-icon.quick { background: var(--accent-subtle); color: var(--accent); }
 
 .start-card-name {
