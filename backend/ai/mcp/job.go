@@ -10,7 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/ys-ll/uniterm/backend/commandlimit"
+
+	"github.com/ys-ll/uniterm/backend/utils"
 )
 
 // Job states shared by both modes. The MCP tool layer maps these onto the
@@ -30,7 +31,7 @@ const (
 	DefaultMaxOutput     = 64 * 1024
 	defaultOutputCap     = DefaultMaxOutput * 4
 	defaultJobTTL        = 10 * time.Minute
-	defaultMaxConcurrent = commandlimit.Default
+	defaultMaxConcurrent = utils.CommandLimitDefault
 
 	// takeoverGrace is how long a still-running foreground job may hold the
 	// session before a newer Start supersedes it instead of failing with
@@ -176,7 +177,7 @@ func NewRegistry() *Registry {
 // The one-executor-per-terminal restriction remains independent of this budget.
 func (r *Registry) SetMaxConcurrent(limit int) {
 	r.mu.Lock()
-	r.maxConcurrent = commandlimit.Normalize(limit)
+	r.maxConcurrent = utils.NormalizeCommandLimit(limit)
 	r.mu.Unlock()
 }
 
@@ -222,8 +223,8 @@ func (r *Registry) start(pty Pty, sessionID, command, newline string, hardLimit 
 	}
 
 	r.mu.Lock()
-	if r.running >= commandlimit.Normalize(r.maxConcurrent) {
-		limit := commandlimit.Normalize(r.maxConcurrent)
+	if r.running >= utils.NormalizeCommandLimit(r.maxConcurrent) {
+		limit := utils.NormalizeCommandLimit(r.maxConcurrent)
 		r.mu.Unlock()
 		return nil, fmt.Errorf("%w (max %d); wait for or interrupt existing jobs, or adjust Maximum concurrent commands in MCP settings (higher limits increase memory use and terminal load)", ErrTooMany, limit)
 	}
@@ -739,9 +740,9 @@ type Screen struct {
 	// rows (pre-job screen content a stream scroll displaced) are marked
 	// false and lineAt reports them not-ok, so a scroll at the bottom of a
 	// fresh grid can't emit the pre-job screen as phantom lines.
-	absTop            int
-	scrollback        []string
-	sbDeclared        []bool
+	absTop     int
+	scrollback []string
+	sbDeclared []bool
 
 	// declared[i] marks grid row i as part of the logical line stream: the
 	// cursor entered it via a linefeed/scroll boundary (or runes were painted

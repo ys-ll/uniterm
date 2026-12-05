@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/ys-ll/uniterm/backend/commandlimit"
+	"github.com/ys-ll/uniterm/backend/utils"
 )
 
 const settingsFileName = "settings.json"
@@ -27,13 +27,13 @@ type TerminalSettings struct {
 	// "confirm" opens an editable preview dialog before multi-line clipboard
 	// content is written to the terminal, "direct" pastes without asking.
 	// Empty means the frontend falls back to "confirm".
-	MultilinePaste string `json:"multilinePaste,omitempty"`
-	MaxHistoryLines   int    `json:"maxHistoryLines"`
-	SmartCompletion   *bool  `json:"smartCompletion"`
-	SuggestionPopup   *bool  `json:"suggestionPopup"`
-	InlineHint        *bool  `json:"inlineHint"`
-	AiTranscription   *bool  `json:"aiTranscription"`
-	HighlightEnabled  *bool  `json:"highlightEnabled"`
+	MultilinePaste   string `json:"multilinePaste,omitempty"`
+	MaxHistoryLines  int    `json:"maxHistoryLines"`
+	SmartCompletion  *bool  `json:"smartCompletion"`
+	SuggestionPopup  *bool  `json:"suggestionPopup"`
+	InlineHint       *bool  `json:"inlineHint"`
+	AiTranscription  *bool  `json:"aiTranscription"`
+	HighlightEnabled *bool  `json:"highlightEnabled"`
 	// CursorBlink controls xterm.js's cursor blink. Pointer + omitempty so
 	// settings.json written by older builds (which lack this field) still
 	// load; the frontend falls back to `true` when nil, matching the
@@ -174,18 +174,18 @@ type AIModelConfig struct {
 }
 
 type AISettings struct {
-	MaxTurns           *int            `json:"maxTurns"`
-	AutoCompact        *bool           `json:"autoCompact,omitempty"`
-	ContextTokenBudget int             `json:"contextTokenBudget,omitempty"`
-	SummaryModelID     string          `json:"summaryModelId,omitempty"`
+	MaxTurns           *int   `json:"maxTurns"`
+	AutoCompact        *bool  `json:"autoCompact,omitempty"`
+	ContextTokenBudget int    `json:"contextTokenBudget,omitempty"`
+	SummaryModelID     string `json:"summaryModelId,omitempty"`
 	// UserMessageStyle controls how user messages render in the AI panel:
 	// "" (plain, default) keeps the shared left-aligned full-width layout,
 	// "bubble" right-aligns a content-sized chat bubble (issue #1478).
-	UserMessageStyle string          `json:"userMessageStyle,omitempty"`
+	UserMessageStyle string `json:"userMessageStyle,omitempty"`
 	// SendKey selects the AI-panel send shortcut: "enter" (default) sends on
 	// Enter, "ctrl-enter" sends on Ctrl/Cmd+Enter and Enter inserts a newline.
-	SendKey          string          `json:"sendKey,omitempty"`
-	Models           []AIModelConfig `json:"models"`
+	SendKey string          `json:"sendKey,omitempty"`
+	Models  []AIModelConfig `json:"models"`
 	// Read only for migration to local_state.json. New clients omit this field.
 	ActiveModelID string `json:"activeModelId,omitempty"`
 }
@@ -233,7 +233,7 @@ func DefaultMCPSettings() MCPSettings {
 		Policy:                "confirm_write",
 		ExecMode:              "background",
 		FocusNewTab:           false,
-		MaxConcurrentCommands: commandlimit.Default,
+		MaxConcurrentCommands: utils.CommandLimitDefault,
 	}
 }
 
