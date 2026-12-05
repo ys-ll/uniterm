@@ -136,12 +136,12 @@ type App struct {
 	lastConnSnapshot   session.ConnectionStoreData
 	lastConnSnapshotMu stdsync.RWMutex
 
-	// F-208: single shared http.Client for chatCompletion* /
-	// FetchModels calls. Built lazily once on first use so tests that
-	// don't hit the LLM path don't pay for the transport; subsequent
-	// calls reuse the keep-alive pool and skip the TCP+TLS handshake.
-	httpClient     *http.Client
-	httpClientOnce stdsync.Once
+	// Separate reusable clients keep inference header deadlines independent
+	// from model discovery/auth requests without losing connection reuse.
+	httpClient          *http.Client
+	httpClientOnce      stdsync.Once
+	inferenceClient     *http.Client
+	inferenceClientOnce stdsync.Once
 
 	// ChatGPT plan credentials stay in the OS keychain and are only read by
 	// backend inference/model-list calls; no token is exposed to the renderer.

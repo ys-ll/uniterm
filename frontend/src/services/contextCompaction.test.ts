@@ -9,7 +9,7 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
 }))
 const preferences = vi.hoisted(() => ({
   autoCompact: true, contextTokenBudget: 32000, summaryModelId: '',
-  models: [] as Array<{ id: string; apiKey: string; baseURL: string; model: string; protocol: string; userAgent?: string; proxyId?: string; sessionHeader?: string }>,
+  models: [] as Array<{ id: string; apiKey: string; baseURL: string; model: string; protocol: string; userAgent?: string; proxyId?: string; sessionHeader?: string; requestTimeoutSeconds?: number }>,
 }))
 vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ ai: preferences, activeModel: {
   apiKey: 'test', baseURL: 'https://example.invalid/v1', model: 'test', protocol: 'openai',
@@ -76,13 +76,14 @@ describe('incremental context compaction', () => {
     longSession()
     preferences.summaryModelId = 'summary'
     preferences.models = [{ id: 'summary', apiKey: 'summary-key', baseURL: 'https://summary.invalid',
-      model: 'small-model', protocol: 'responses', userAgent: 'summary-agent', proxyId: 'summary-proxy' }]
+      model: 'small-model', protocol: 'responses', userAgent: 'summary-agent', proxyId: 'summary-proxy', requestTimeoutSeconds: 1200 }]
     await prepareAgentContext('rules', [], false, () => true, {
       id: 'main', name: 'main', apiKey: 'main-key', baseURL: 'https://main.invalid', model: 'large', protocol: 'openai',
     })
     expect(vi.mocked(SummarizeAIContext).mock.calls[0].slice(0, 6)).toEqual([
       'summary-key', 'https://summary.invalid', 'small-model', 'responses', 'summary-agent', 'summary-proxy',
     ])
+    expect(JSON.parse(vi.mocked(SummarizeAIContext).mock.calls[0][7]).request_timeout_seconds).toBe(1200)
   })
 
   it('sends the chat session id in the model session header on summary requests', async () => {
@@ -136,6 +137,7 @@ describe('incremental context compaction', () => {
     // serialized history match the conversation, the instruction is the
     // final user message.
     const summaryRequest = JSON.parse(calls[0][7] as unknown as string)
+    expect(summaryRequest.request_timeout_seconds).toBe(600)
     expect(summaryRequest.system).toBe('rules')
     expect(summaryRequest.messages[summaryRequest.messages.length - 1].content).toContain('handoff')
     expect(summaryRequest.messages[summaryRequest.messages.length - 1].role).toBe('user')

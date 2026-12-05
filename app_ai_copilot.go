@@ -105,7 +105,7 @@ func (a *App) DisconnectCopilotAccount(accountID string) error {
 // chatCompletionCopilot translates uniTerm's Anthropic-shaped model request to
 // a Copilot SDK session and returns an Anthropic-shaped response for the
 // existing frontend/tool runner.
-func (a *App) chatCompletionCopilot(accountID, model string, request map[string]interface{}) (string, error) {
+func (a *App) chatCompletionCopilot(accountID, model string, request map[string]interface{}, timeout time.Duration) (string, error) {
 	manager, err := a.copilotAuthManager()
 	if err != nil {
 		return "", err
@@ -116,14 +116,18 @@ func (a *App) chatCompletionCopilot(accountID, model string, request map[string]
 	}
 	tools, _ := request["tools"].([]interface{})
 	system, _ := request["system"].(string)
-	ctx, cancel := copilotCallContext(a.ctx, 600*time.Second)
+	ctx, cancel := copilotCallContext(a.ctx, timeout)
 	defer cancel()
 	myCancel := cancel
 	a.chatCancel.Store(&myCancel)
 	defer func() { a.chatCancel.CompareAndSwap(&myCancel, nil) }()
-	return manager.Complete(ctx, accountID, model, system, messages, tools, func(text string) {
+	response, err := manager.Complete(ctx, accountID, model, system, messages, tools, func(text string) {
 		a.emit("ai:token", map[string]interface{}{"text": text, "index": 0})
 	})
+	if ctx.Err() == context.DeadlineExceeded {
+		return "", errors.New("AI_REQUEST_TIMEOUT")
+	}
+	return response, err
 }
 
 // summarizeCopilot reuses the conversation adapter without exposing tools to the

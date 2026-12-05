@@ -41,6 +41,20 @@ import (
 // ReloadConf is not goroutine-safe, so all access is serialized here.
 const llmProxyRefreshInterval = 30 * time.Second
 
+const (
+	defaultAIRequestTimeoutSeconds = 600
+	maxAIRequestTimeoutSeconds     = 86400
+)
+
+func aiRequestTimeout(body map[string]interface{}) time.Duration {
+	seconds, ok := body["request_timeout_seconds"].(float64)
+	delete(body, "request_timeout_seconds")
+	if !ok || seconds < 1 || seconds > maxAIRequestTimeoutSeconds || seconds != float64(int(seconds)) {
+		seconds = defaultAIRequestTimeoutSeconds
+	}
+	return time.Duration(int(seconds)) * time.Second
+}
+
 var (
 	llmProxyMu      stdsync.Mutex
 	llmProxyFn      func(*http.Request) (*url.URL, error)
@@ -76,8 +90,10 @@ func llmProxy(req *http.Request) (*url.URL, error) {
 // proxy AND the HTTP(S)_PROXY env vars. Separate from the system-proxy pool
 // so both connection caches stay warm independently.
 var (
-	llmDirectOnce   stdsync.Once
-	llmDirectShared *http.Client
+	llmDirectOnce            stdsync.Once
+	llmDirectShared          *http.Client
+	llmDirectInferenceOnce   stdsync.Once
+	llmDirectInferenceShared *http.Client
 )
 
 func llmDirectClient() *http.Client {
@@ -94,11 +110,15 @@ func llmDirectClient() *http.Client {
 	return llmDirectShared
 }
 
-// llmHTTPClient returns the App-wide *http.Client used by every
-// LLM-bound call. F-208: hoisted here so three back-to-back
-// ChatCompletion calls reuse the same TCP+TLS connection instead of
-// paying a fresh handshake each time. FetchModels uses a shorter
-// timeout via a derived client (see FetchModels).
+func llmDirectInferenceClient() *http.Client {
+	llmDirectInferenceOnce.Do(func() {
+		llmDirectInferenceShared = aiSummaryClient(llmDirectClient())
+	})
+	return llmDirectInferenceShared
+}
+
+// llmHTTPClient returns the reusable system-proxy client with the standard
+// response-header deadline. Inference keeps a separate cloned connection pool.
 func (a *App) llmHTTPClient() *http.Client {
 	a.httpClientOnce.Do(func() {
 		tr := &http.Transport{
@@ -157,12 +177,15 @@ func (a *App) ChatCompletion(apiKey, baseURL, model string, requestJSON string, 
 		return "", err
 	}
 	if protocol == "copilot" {
-		return a.chatCompletionCopilot(apiKey, model, reqBody)
+		return a.chatCompletionCopilot(apiKey, model, reqBody, aiRequestTimeout(reqBody))
 	}
 
-	client, err := a.llmClientFor(proxyID)
+	client, err := a.llmInferenceClientFor(proxyID)
 	if err != nil {
 		return "", err
+	}
+	if proxyID != "" && proxyID != session.ProxyIDSystem {
+		defer client.CloseIdleConnections()
 	}
 
 	switch protocol {
@@ -175,9 +198,13 @@ func (a *App) ChatCompletion(apiKey, baseURL, model string, requestJSON string, 
 		if err != nil {
 			return "", err
 		}
+		shared, err := a.llmClientFor(proxyID)
+		if err != nil {
+			return "", err
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		accessToken, err := manager.AccountTokenWithClient(ctx, apiKey, client)
+		accessToken, err := manager.AccountTokenWithClient(ctx, apiKey, shared)
 		if err != nil {
 			return "", err
 		}
@@ -199,6 +226,27 @@ func applySessionHeader(req *http.Request, sessionHeader, sessionID, baseURL str
 	}
 	if sessionID != "" && isOpenCodeGoBaseURL(baseURL) {
 		req.Header.Set("x-opencode-session", sessionID)
+	}
+}
+
+// llmInferenceClientFor returns a client whose context controls the complete
+// model request. Direct and system-proxy clients keep their own connection
+// pools; saved proxy clients retain the existing per-call lifecycle.
+func (a *App) llmInferenceClientFor(proxyID string) (*http.Client, error) {
+	switch proxyID {
+	case "":
+		return llmDirectInferenceClient(), nil
+	case session.ProxyIDSystem:
+		a.inferenceClientOnce.Do(func() {
+			a.inferenceClient = aiSummaryClient(a.llmHTTPClient())
+		})
+		return a.inferenceClient, nil
+	default:
+		shared, err := a.llmClientFor(proxyID)
+		if err != nil {
+			return nil, err
+		}
+		return aiSummaryClient(shared), nil
 	}
 }
 
@@ -256,6 +304,7 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 	// Computed once so a non-200 response can be reported as a readable
 	// attachment error when the request carried images (FR-6).
 	hasImages := requestHasImageAttachment(reqBody)
+	timeout := aiRequestTimeout(reqBody)
 
 	reqBody["stream"] = true
 
@@ -274,7 +323,7 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 		url = base + "/v1/messages"
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	// F-308: atomic pointer swap so overlapping ChatCompletion calls
@@ -452,6 +501,9 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 	}
 
 	if err := scanner.Err(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("AI_REQUEST_TIMEOUT")
+		}
 		return "", err
 	}
 
@@ -660,6 +712,7 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 	// Computed once so a non-200 response can be reported as a readable
 	// attachment error when the request carried images (FR-6).
 	hasImages := requestHasImageAttachment(reqBody)
+	timeout := aiRequestTimeout(reqBody)
 
 	url := strings.TrimRight(baseURL, "/") + "/chat/completions"
 
@@ -716,7 +769,7 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 		return "", fmt.Errorf("marshal openai request: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	// F-308: register our cancel in the App-level pointer and only
@@ -1026,6 +1079,9 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 	}
 
 	if err := scanner.Err(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("AI_REQUEST_TIMEOUT")
+		}
 		return "", err
 	}
 
@@ -1197,6 +1253,7 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 	// Computed once so a non-200 response can be reported as a readable
 	// attachment error when the request carried images (FR-6).
 	hasImages := requestHasImageAttachment(reqBody)
+	timeout := aiRequestTimeout(reqBody)
 
 	chatGPTPlan, _ := reqBody[chatGPTPlanRequestMarker].(bool)
 	url := strings.TrimRight(baseURL, "/") + "/responses"
@@ -1251,7 +1308,7 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 		return "", fmt.Errorf("marshal responses request: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	// F-308: register our cancel in the App-level pointer and only
@@ -1525,6 +1582,9 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 	}
 
 	if err := scanner.Err(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("AI_REQUEST_TIMEOUT")
+		}
 		return "", err
 	}
 
@@ -1534,10 +1594,8 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 	return "", responsesStreamError([]byte(`{"message":"stream ended without response.completed"}`), "stream_ended", requestID)
 }
 
-// Non-streaming generation may not send headers until the entire answer is
-// ready. The streaming client's 30s header timeout must not override the
-// summary's request deadline. Clone its transport to retain proxy/TLS settings
-// without mutating the shared chat client or its connection pool.
+// Clone the transport so model generation can wait for headers up to its
+// context deadline without changing the shared 30s client used by other calls.
 func aiSummaryClient(shared *http.Client) *http.Client {
 	client := *shared
 	client.Timeout = 0 // The request context owns the full generation deadline.
@@ -1563,8 +1621,6 @@ func aiSummaryClient(shared *http.Client) *http.Client {
 // message. Sharing the serialization (same system, tools and message blocks)
 // lets providers with prefix caching serve the summary request from the
 // conversation's cached prefix instead of re-reading the whole history.
-
-const aiCompactionTimeout = 300 * time.Second
 
 // Whole-request guard, not a transcript cap: the body now carries the same
 // messages (images included) a chat request carries.
@@ -1598,7 +1654,8 @@ func (a *App) SummarizeAIContext(apiKey, baseURL, model, protocol, userAgent, pr
 	if err := json.Unmarshal([]byte(requestJSON), &neutral); err != nil {
 		return "", fmt.Errorf("AI_COMPACTION_INVALID_INPUT")
 	}
-	ctx, cancel := copilotCallContext(a.ctx, aiCompactionTimeout)
+	timeout := aiRequestTimeout(neutral)
+	ctx, cancel := copilotCallContext(a.ctx, timeout)
 	defer cancel()
 	if _, loaded := a.compactionCancels.LoadOrStore(requestID, cancel); loaded {
 		return "", fmt.Errorf("AI_COMPACTION_DUPLICATE_REQUEST")
@@ -1607,19 +1664,24 @@ func (a *App) SummarizeAIContext(apiKey, baseURL, model, protocol, userAgent, pr
 	if protocol == "copilot" {
 		return a.summarizeCopilot(ctx, apiKey, model, neutral)
 	}
-	shared, err := a.llmClientFor(proxyID)
+	client, err := a.llmInferenceClientFor(proxyID)
 	if err != nil {
 		return "", err
 	}
-	client := aiSummaryClient(shared)
-	defer client.CloseIdleConnections()
+	if proxyID != "" && proxyID != session.ProxyIDSystem {
+		defer client.CloseIdleConnections()
+	}
 
 	if protocol == "chatgpt" {
 		manager, err := a.chatGPTAuthManager()
 		if err != nil {
 			return "", err
 		}
-		accessToken, err := manager.AccountTokenWithClient(ctx, apiKey, client)
+		shared, err := a.llmClientFor(proxyID)
+		if err != nil {
+			return "", err
+		}
+		accessToken, err := manager.AccountTokenWithClient(ctx, apiKey, shared)
 		if err != nil {
 			return "", err
 		}
@@ -1703,6 +1765,9 @@ func (a *App) summarizeChatGPTPlan(ctx context.Context, client *http.Client, acc
 		}
 	}
 	if err := scanner.Err(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("AI_REQUEST_TIMEOUT")
+		}
 		return "", err
 	}
 	if !completed {
