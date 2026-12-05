@@ -3,6 +3,7 @@ import { useAIStore } from '../stores/aiStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import type { AIContextSummary } from '../types/ai'
 import type { AIModelConfig } from '../types/settings'
+import { normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { t } from '../i18n'
 import { ChatCancelledError } from './llm'
 import { buildChatRequestBody } from './llm'
@@ -193,6 +194,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
         )
         messages.push({ role: 'user', content: instruction })
         const body = buildChatRequestBody(model.model, system, messages, tools)
+        body.request_timeout_seconds = normalizeAIRequestTimeoutSeconds(model.requestTimeoutSeconds)
         // Carry the same per-model session header the chat request uses: a
         // gateway that requires it rejects a summary request
         // without it, which is what silently broke compaction on long

@@ -1807,6 +1807,10 @@
             </el-button>
           </div>
         </el-form-item>
+        <el-form-item :label="t('settings.modelRequestTimeout')">
+          <el-input-number v-model="modelForm.requestTimeoutSeconds" :min="1" :max="MAX_AI_REQUEST_TIMEOUT_SECONDS" :step="60" :precision="0" controls-position="right" />
+          <span class="setting-desc" style="margin-left: 0.5rem">{{ t('tunnels.seconds') }}</span>
+        </el-form-item>
         <el-form-item :label="t('settings.modelUserAgent')">
           <el-select v-model="modelForm.userAgent" style="width: 100%" filterable allow-create>
             <el-option
@@ -1977,6 +1981,7 @@ import CommandsManager from './CommandsManager.vue'
 import GitHubLogo from './icons/GitHubLogo.vue'
 import GiteeLogo from './icons/GiteeLogo.vue'
 import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings } from '../types/settings'
+import { DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, MAX_AI_REQUEST_TIMEOUT_SECONDS, normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { DEFAULT_MCP_SETTINGS } from '../types/mcp'
 import type { MCPStatus } from '../types/mcp'
 import MCPSetupDialog from './MCPSetupDialog.vue'
@@ -3275,6 +3280,7 @@ const modelForm = reactive({
   chatGPTAccountID: '' as string,
   copilotAccountID: '' as string,
   userAgent: 'uniTerm' as string,
+  requestTimeoutSeconds: DEFAULT_AI_REQUEST_TIMEOUT_SECONDS,
   proxyId: '' as string,
   sessionHeader: '' as string,
 })
@@ -3706,7 +3712,7 @@ function editModel(model: AIModelConfig) {
   selectedProvider.value = 'custom'
   testResult.value = null
   testError.value = ''
-  Object.assign(modelForm, { ...model })
+  Object.assign(modelForm, { ...model, requestTimeoutSeconds: normalizeAIRequestTimeoutSeconds(model.requestTimeoutSeconds) })
   showModelForm.value = true
 }
 
@@ -3737,6 +3743,7 @@ function duplicateModel(model: AIModelConfig) {
 }
 
 function saveModel() {
+  modelForm.requestTimeoutSeconds = normalizeAIRequestTimeoutSeconds(modelForm.requestTimeoutSeconds)
   if (editingModel.value) {
     settingsStore.updateModel(editingModel.value.id, { ...modelForm })
   } else {
@@ -3751,7 +3758,8 @@ function saveModel() {
       copilotAccountID: modelForm.copilotAccountID || undefined,
       userAgent: modelForm.userAgent || undefined,
       proxyId: modelForm.proxyId || undefined,
-      sessionHeader: modelForm.sessionHeader || undefined
+      sessionHeader: modelForm.sessionHeader || undefined,
+      requestTimeoutSeconds: modelForm.requestTimeoutSeconds
     })
   }
   showModelForm.value = false
@@ -3769,6 +3777,7 @@ function resetModelForm() {
   modelForm.chatGPTAccountID = ''
   modelForm.copilotAccountID = ''
   modelForm.userAgent = 'uniTerm'
+  modelForm.requestTimeoutSeconds = DEFAULT_AI_REQUEST_TIMEOUT_SECONDS
   modelForm.proxyId = ''
   modelForm.sessionHeader = ''
   modelSuggestions.value = []
@@ -3834,6 +3843,7 @@ async function testConnection() {
   try {
     const testMsg = JSON.stringify({
       model: modelForm.model,
+      request_timeout_seconds: normalizeAIRequestTimeoutSeconds(modelForm.requestTimeoutSeconds),
       max_tokens: 10,
       system: 'Reply with exactly the word: ok',
       messages: [{ role: 'user', content: 'Say ok' }]

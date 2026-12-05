@@ -170,7 +170,8 @@ type AIModelConfig struct {
 	// BaseURL carries with the current chat session's ID as the value —
 	// for gateways that do prompt caching / sticky routing per session
 	// (issue #1170). Empty = no such header.
-	SessionHeader string `json:"sessionHeader,omitempty"`
+	SessionHeader         string `json:"sessionHeader,omitempty"`
+	RequestTimeoutSeconds int    `json:"requestTimeoutSeconds,omitempty"`
 }
 
 type AISettings struct {

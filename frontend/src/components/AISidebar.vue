@@ -511,6 +511,25 @@ const inputText = ref('')
 const hasSkillTag = ref(false)
 const hasCommandTag = ref(false)
 
+// Reuse saved user text across retained sessions, including after a fresh restart.
+const inputHistory = computed(() => aiStore.sessions.flatMap(session => session.messages
+  .filter(message => message.role === 'user' && message.content.trim())
+  .map(message => ({ text: message.content, time: message.createdAt || session.createdAt })).reverse())
+  .sort((a, b) => b.time - a.time)
+  .map(message => message.text))
+let inputHistoryIndex = -1
+let recalledInput: string | null = null
+
+function resetInputHistory() {
+  inputHistoryIndex = -1
+  recalledInput = null
+}
+
+// If history shifts underneath the cursor, preserve the recalled text as a draft.
+watch(inputHistory, history => {
+  if (inputHistoryIndex >= 0 && history[inputHistoryIndex] !== recalledInput) resetInputHistory()
+}, { flush: 'sync' })
+
 // --- Attachments -----------------------------------------------------------
 // Images and text files queued for the next user turn. Validated on the way in
 // (services/attachments.ts) so nothing invalid ever reaches the input box.
@@ -872,16 +891,22 @@ function syncInputText() {
   inputText.value = getEditableText()
   hasSkillTag.value = extractSkillFromInput() !== null
   hasCommandTag.value = extractCommandFromInput() !== null
+  if (inputText.value !== recalledInput || hasSkillTag.value || hasCommandTag.value) resetInputHistory()
 }
 
 function onEditableInput() {
+  resetInputHistory()
   syncInputText(); refreshHashDropdown(); refreshSkillDropdown()
 }
 
 // MutationObserver as backup — catches changes that don't fire 'input' event
 onMounted(() => {
   if (editableRef.value) {
-    editableObserver = new MutationObserver(() => { syncInputText(); refreshHashDropdown(); refreshSkillDropdown() })
+    editableObserver = new MutationObserver(() => {
+      syncInputText()
+      // Recalled / or # text must not open a menu and steal the next history key.
+      if (inputHistoryIndex < 0) { refreshHashDropdown(); refreshSkillDropdown() }
+    })
     editableObserver.observe(editableRef.value, { childList: true, subtree: true, characterData: true })
   }
 })
@@ -1822,6 +1847,8 @@ function onSessionCommand(sessionId: string) {
 }
 
 watch(() => aiStore.currentSessionId, () => {
+  if (inputHistoryIndex >= 0) clearInput()
+  resetInputHistory()
   isAtBottom.value = true
   scrollToBottom()
 })
@@ -1838,6 +1865,9 @@ const sendTooltip = computed(() =>
   `${t('ai.send')} (${settingsStore.settings.ai.sendKey === 'ctrl-enter' ? (isMac ? '⌘+Enter' : 'Ctrl+Enter') : 'Enter'})`)
 
 function onKeydown(e: KeyboardEvent) {
+  // IME candidate navigation/confirmation must precede menus and history too.
+  if (e.isComposing || e.keyCode === 229) return
+
   // Hash dropdown navigation
   if (hashDropdownVisible.value) {
     if (e.key === 'Escape') {
@@ -1902,9 +1932,27 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
 
-  // IME composition: the Enter that confirms a candidate (or any key while
-  // composing) must never send — keydown carries keyCode 229 on some IMEs.
-  if (e.isComposing || e.keyCode === 229) return
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const el = editableRef.value
+    if (el && (inputHistoryIndex >= 0 || (!getEditableText().trim() && !extractSkillFromInput() && !extractCommandFromInput()))) {
+      const history = inputHistory.value
+      if (!history.length || (e.key === 'ArrowDown' && inputHistoryIndex < 0)) return
+      e.preventDefault()
+      inputHistoryIndex = e.key === 'ArrowUp' ? Math.min(inputHistoryIndex + 1, history.length - 1) : inputHistoryIndex - 1
+      recalledInput = inputHistoryIndex < 0 ? '' : history[inputHistoryIndex]
+      el.textContent = recalledInput
+      syncInputText()
+      hashDropdownVisible.value = false
+      skillDropdownVisible.value = false
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      range.collapse(false)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      return
+    }
+  }
 
   if (settingsStore.settings.ai.sendKey === 'ctrl-enter') {
     // Ctrl/Cmd+Enter sends; Enter falls through to the editor's newline.
@@ -1975,6 +2023,7 @@ function insertTextAtCursor(text: string) {
 }
 
 function clearInput() {
+  resetInputHistory()
   const el = editableRef.value
   if (el) el.innerHTML = ''
   syncInputText(); refreshHashDropdown()
@@ -2031,7 +2080,7 @@ async function onSend() {
   clearAttachments()
   scrollToBottom()
   if (cmd) aiStore.addCommandCard(cmd.name, cmd.args)
-  await runAgent(cmd ? '' : final, skillName, skillBody, cmd ? final : undefined, pending)
+  await runAgent(cmd ? '' : final, skillName || undefined, skillBody, cmd ? final : undefined, pending)
   scrollToBottom()
 }
 
