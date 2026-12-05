@@ -833,6 +833,16 @@ body {
   background-color: var(--bg-base) !important;
 }
 
+/* EP hardcodes .el-select__wrapper { min-height: 32px }, which ignores the
+   app-wide --el-input-height (1.75rem) — dropdowns rendered 4px taller than
+   the text inputs next to them. Align default-size selects with inputs; the
+   small/large variants keep EP's own min-heights. */
+.el-select:not(.el-select--small):not(.el-select--large) .el-select__wrapper {
+  min-height: var(--el-input-height) !important;
+  padding-top: 0.125rem !important;
+  padding-bottom: 0.125rem !important;
+}
+
 .el-button {
   height: 1.75rem !important;
   padding: 0.25rem 0.875rem !important;

@@ -865,10 +865,10 @@
         class="test-status-btn"
         @click="onTest"
       >
-        {{ t('conn.testConnection') }}
+        {{ t('conn.test') }}
       </el-button>
-      <el-button v-if="!isEdit && form.type !== 'container'" @click="onConnectOnly">{{ t('conn.connectOnly') }}</el-button>
-      <el-button @click="onSave">{{ t('conn.saveOnly') }}</el-button>
+      <el-button v-if="!isEdit && form.type !== 'container'" @click="onConnectOnly">{{ t('conn.connect') }}</el-button>
+      <el-button @click="onSave">{{ t('conn.save') }}</el-button>
       <el-button type="primary" @click="onConnect">{{ t('conn.saveConnect') }}</el-button>
     </template>
   </el-dialog>
