@@ -50,7 +50,7 @@
 
         <div class="detail-form">
           <!-- Root directory (file-sharing services only) -->
-          <div v-if="['http','tftp','ssh','ftp','s3'].includes(selected)" class="form-row">
+          <div v-if="hasRootDir(selected)" class="form-row">
             <label class="form-label">{{ t('localsrv.rootDir') }}</label>
             <el-input
               v-model="config[selected].rootDir"
@@ -272,11 +272,16 @@ function isRunning(key: ServiceKey): boolean {
   return running[key]
 }
 
+function hasRootDir(key: ServiceKey): key is 'http' | 'tftp' | 'ssh' | 'ftp' | 's3' {
+  return key === 'http' || key === 'tftp' || key === 'ssh' || key === 'ftp' || key === 's3'
+}
+
 function selectService(key: ServiceKey) {
   selected.value = key
 }
 
 async function browseDir(key: ServiceKey) {
+  if (!hasRootDir(key)) return
   try {
     const dir = await OpenDirectoryDialog(config[key].rootDir)
     if (dir) config[key].rootDir = dir
@@ -290,7 +295,7 @@ const serviceLabel: Record<ServiceKey, string> = {
 }
 
 async function startServer(key: ServiceKey) {
-  const rootDir = config[key].rootDir
+  const rootDir = hasRootDir(key) ? config[key].rootDir : ''
   // Some services (telnet, nfs) don't need a root directory.
   const needsRootDir = ['http', 'tftp', 'ssh', 'ftp', 's3'].includes(key)
   if (needsRootDir && !rootDir) {

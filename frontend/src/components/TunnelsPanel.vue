@@ -9,7 +9,7 @@
         class="tn-search-input"
       />
       <button class="tn-icon-btn" :title="t('tunnels.addTunnel')" @click="addTunnel">
-        <Plus :size="'0.9375rem'" />
+        <Plus style="width: 0.9375rem; height: 0.9375rem" />
       </button>
     </div>
 
@@ -38,8 +38,8 @@
           :title="store.isActive(tn.id) ? t('tunnels.stop') : t('tunnels.start')"
           @click.stop="toggleRun(tn)"
         >
-          <Square v-if="store.isActive(tn.id)" :size="'0.8125rem'" />
-          <Play v-else :size="'0.8125rem'" />
+          <Square v-if="store.isActive(tn.id)" style="width: 0.8125rem; height: 0.8125rem" />
+          <Play v-else style="width: 0.8125rem; height: 0.8125rem" />
         </button>
       </div>
 

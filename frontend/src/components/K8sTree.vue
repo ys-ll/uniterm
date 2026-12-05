@@ -3,7 +3,7 @@
     <div class="tree-content">
       <div class="table-item" :class="{ selected: modelValue === OVERVIEW_KEY }" @click="$emit('update:modelValue', OVERVIEW_KEY)">
         <span class="table-icon-spacer" />
-        <component :is="Gauge" class="table-icon" :size="'0.875rem'" />
+        <component :is="Gauge" class="table-icon" style="width: 0.875rem; height: 0.875rem" />
         <span class="table-name">{{ t('k8s.overview') }}</span>
       </div>
       <template v-for="group in groups" :key="group.key">
@@ -13,9 +13,9 @@
           @click="toggle(group.key)"
         >
           <span class="db-arrow">
-            <component :is="expanded.has(group.key) ? ChevronDown : ChevronRight" :size="'0.75rem'" />
+            <component :is="expanded.has(group.key) ? ChevronDown : ChevronRight" style="width: 0.75rem; height: 0.75rem" />
           </span>
-          <component :is="groupIcon(group.key)" class="db-icon" :size="'0.875rem'" />
+          <component :is="groupIcon(group.key)" class="db-icon" style="width: 0.875rem; height: 0.875rem" />
           <span class="db-name">{{ group.label }}</span>
         </div>
         <template v-if="expanded.has(group.key)">
@@ -27,7 +27,7 @@
             @click="$emit('update:modelValue', r.key)"
           >
             <span class="table-icon-spacer" />
-            <component :is="iconOf(r.icon)" class="table-icon" :size="'0.875rem'" />
+            <component :is="iconOf(r.icon)" class="table-icon" style="width: 0.875rem; height: 0.875rem" />
             <span class="table-name">{{ r.label }}</span>
           </div>
           <div v-if="group.resources.length === 0" class="empty-hint">

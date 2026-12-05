@@ -9,10 +9,10 @@
         :placeholder="t('db.searchTables')"
       />
       <button class="btn btn-ghost btn-icon btn-sm" :title="t('db.refreshDatabases')" @click="refreshAll">
-        <RefreshCw :size="'0.875rem'" />
+        <RefreshCw style="width: 0.875rem; height: 0.875rem" />
       </button>
-      <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget)">
-        <MoreHorizontal :size="'0.875rem'" />
+      <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement)">
+        <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
       </button>
       <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible" align="end">
         <MenuItem :class="{ disabled: !canCreateDatabase }" @click="onMoreNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
@@ -35,9 +35,9 @@
           @contextmenu.prevent="onDbContextMenu($event, row.db.name)"
         >
           <span class="db-arrow" @click.stop="onToggleDb(row.db.name)">
-            <component :is="expandedDbs.has(row.db.name) ? ChevronDown : ChevronRight" :size="'0.75rem'" />
+            <component :is="expandedDbs.has(row.db.name) ? ChevronDown : ChevronRight" style="width: 0.75rem; height: 0.75rem" />
           </span>
-          <Database class="db-icon" :size="'0.875rem'" />
+          <Database class="db-icon" style="width: 0.875rem; height: 0.875rem" />
           <span class="db-name">{{ row.db.name }}</span>
         </div>
         <div
@@ -49,9 +49,9 @@
           @contextmenu.prevent="onSchemaContextMenu($event, row.unitName)"
         >
           <span class="db-arrow" @click.stop="onToggleSchema(row.unitName)">
-            <component :is="expandedSchemas.has(row.unitName) ? ChevronDown : ChevronRight" :size="'0.75rem'" />
+            <component :is="expandedSchemas.has(row.unitName) ? ChevronDown : ChevronRight" style="width: 0.75rem; height: 0.75rem" />
           </span>
-          <FolderOpen class="table-icon" :size="'0.875rem'" />
+          <FolderOpen class="table-icon" style="width: 0.875rem; height: 0.875rem" />
           <span class="db-name">{{ row.schema }}</span>
         </div>
         <div
@@ -64,7 +64,7 @@
           @contextmenu.prevent="onTableContextMenu($event, row.dbName, row.table)"
         >
           <span class="table-icon-spacer" />
-          <component :is="row.table.type === 'view' ? Eye : Table" class="table-icon" :size="'0.875rem'" />
+          <component :is="row.table.type === 'view' ? Eye : Table" class="table-icon" style="width: 0.875rem; height: 0.875rem" />
           <span class="table-name" @mouseenter="onTableNameHover($event, row.table.name)">{{ shortTable(row.table.name) }}</span>
         </div>
         <div v-else-if="row.kind === 'empty'" class="empty-hint" :class="{ nested: !!row.schema }">
@@ -86,7 +86,7 @@
       v-model:visible="ctxMenuVisible"
       v-slot="{ current }"
     >
-      <template v-if="current && current.type === 'db'">
+      <template v-if="isDbMenuCtx(current) && current.type === 'db'">
         <MenuItem @click="onCtxListDatabase">{{ t('db.tableList') }}</MenuItem>
         <MenuItem @click="onCtxNewQuery">{{ t('db.newQuery') }}</MenuItem>
         <MenuItem @click="onCtxRunSqlFile">{{ t('db.runSqlFile') }}</MenuItem>
@@ -102,7 +102,7 @@
         <MenuDivider />
         <MenuItem @click="onCtxRefresh">{{ t('db.refreshTables') }}</MenuItem>
       </template>
-      <template v-else-if="current && current.type === 'table'">
+      <template v-else-if="isDbMenuCtx(current) && current.type === 'table'">
         <MenuItem @click="onCtxViewData">{{ t('db.openData') }}</MenuItem>
         <MenuItem v-if="current.tableType !== 'view'" @click="onCtxViewStructure">{{ t('db.tableStructure') }}</MenuItem>
         <MenuDivider />
@@ -125,7 +125,7 @@
           </template>
         </MenuSubmenu>
       </template>
-      <template v-else-if="current && current.type === 'blank'">
+      <template v-else-if="isDbMenuCtx(current) && current.type === 'blank'">
         <MenuItem @click="onCtxNewQueryBlank">{{ t('db.newQuery') }}</MenuItem>
         <MenuItem v-if="canCreateDatabase" @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
         <MenuItem @click="onCtxRefreshDatabases">{{ t('db.refreshDatabases') }}</MenuItem>
@@ -862,6 +862,11 @@ interface DbMenuCtx {
   dbName: string
   tableName: string
   tableType: string
+}
+
+function isDbMenuCtx(value: unknown): value is DbMenuCtx {
+  return typeof value === 'object' && value !== null && 'type' in value &&
+    (value.type === 'db' || value.type === 'table' || value.type === 'blank')
 }
 
 const ctxMenuVisible = ref(false)

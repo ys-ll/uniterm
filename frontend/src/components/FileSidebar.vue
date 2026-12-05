@@ -115,7 +115,7 @@
             :disabled="!followSupported"
             :title="t('sftp.followPathHint')"
             @click="toggleFollow"
-          ><el-icon><FolderSync :size="'0.875rem'" /></el-icon></button>
+          ><el-icon><FolderSync style="width: 0.875rem; height: 0.875rem" /></el-icon></button>
         </template>
         <template #actions-end>
           <button
@@ -123,7 +123,7 @@
             :disabled="!sessionId"
             :title="t('companion.openSftpTab')"
             @click="openStandaloneSftp"
-          ><el-icon><ExternalLink :size="'0.875rem'" /></el-icon></button>
+          ><el-icon><ExternalLink style="width: 0.875rem; height: 0.875rem" /></el-icon></button>
         </template>
       </TransferPanel>
     </template>
@@ -165,7 +165,7 @@
     <FileEditorDialog
       ref="fileEditorRef"
       v-model:visible="editorVisible"
-      :session-id="sessionId"
+      :session-id="sessionId ?? undefined"
       mode="remote"
       @saved="onRefresh"
     />
@@ -194,6 +194,7 @@ import {
 import { bindExtEditUploadedToast } from '../composables/useFilePanel'
 import FileList from './FileList.vue'
 import type { FileItem } from './FileList.vue'
+import type { SessionInfo } from '../types/session'
 import TransferPanel from './TransferPanel.vue'
 import FileChmodDialog from './FileChmodDialog.vue'
 import FileEditorDialog from './FileEditorDialog.vue'
@@ -310,7 +311,7 @@ async function ensureConnected() {
 async function recoverNotConnected() {
   const sid = sessionId.value
   try {
-    const sessions = await ListSessions()
+    const sessions: SessionInfo[] = await ListSessions()
     const st = sessions.find(s => s.id === sid)?.status
     if (st === 'connecting') return
     if (st === 'connected') { scheduleRefreshRetry(); return }
@@ -686,7 +687,7 @@ watch(sessionId, async (sid) => {
   if (!sid) return
   bindListeners()
   try {
-    const sessions = await ListSessions()
+    const sessions: SessionInfo[] = await ListSessions()
     const sess = sessions.find(s => s.id === sid)
     if (sess?.status === 'connected') await onRefresh()
     else scheduleRefreshRetry()

@@ -26,13 +26,13 @@
         <span class="history-command">{{ entry.command }}</span>
         <div v-if="selectedIds.size <= 1 && (selectedIds.has(entry.id) || hoveredId === entry.id)" class="qc-item-actions">
           <button class="btn btn-ghost btn-icon btn-sm run" @click.stop="runCommand(entry)" :title="t('quickCommands.run')">
-            <Play :size="'0.875rem'" />
+            <Play style="width: 0.875rem; height: 0.875rem" />
           </button>
           <button class="btn btn-ghost btn-icon btn-sm paste" @click.stop="pasteCommand(entry)" :title="t('quickCommands.paste')">
-            <Clipboard :size="'0.875rem'" />
+            <Clipboard style="width: 0.875rem; height: 0.875rem" />
           </button>
           <button class="btn btn-ghost btn-icon btn-sm" @click.stop="copyCommand(entry)" :title="t('quickCommands.copy')">
-            <Copy :size="'0.875rem'" />
+            <Copy style="width: 0.875rem; height: 0.875rem" />
           </button>
         </div>
       </div>
@@ -44,10 +44,12 @@
 
     <!-- Context menu -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
+      <template v-if="isHistoryEntry(current)">
       <MenuItem :class="{ disabled: selectedIds.size > 1 }" @click="selectedIds.size <= 1 && runCommand(current)">{{ t('quickCommands.run') }}</MenuItem>
       <MenuItem :class="{ disabled: selectedIds.size > 1 }" @click="selectedIds.size <= 1 && pasteCommand(current)">{{ t('quickCommands.paste') }}</MenuItem>
       <MenuItem :class="{ disabled: selectedIds.size > 1 }" @click="selectedIds.size <= 1 && copyCommand(current); ctxMenuVisible = false">{{ t('quickCommands.copy') }}</MenuItem>
       <MenuItem :class="{ disabled: selectedIds.size > 1 }" @click="selectedIds.size <= 1 && saveAsQuickCommand(current)">{{ t('quickCommands.saveAs') }}</MenuItem>
+      </template>
       <MenuDivider />
       <MenuItem class="danger" @click="deleteSelected(); ctxMenuVisible = false">{{ t('sidebar.delete') }}</MenuItem>
     </Menu>
@@ -92,6 +94,11 @@ const lastClickId = ref<string | null>(null)
 
 const ctxMenuVisible = ref(false)
 const ctxMenuRef = ref<InstanceType<typeof Menu> | null>(null)
+
+function isHistoryEntry(value: unknown): value is HistoryEntry {
+  return typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string' &&
+    'command' in value && typeof value.command === 'string'
+}
 
 const editDialogVisible = ref(false)
 const editingCmdCommand = ref('')

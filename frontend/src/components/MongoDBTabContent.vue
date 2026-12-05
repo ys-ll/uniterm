@@ -16,10 +16,10 @@
             :placeholder="t('db.searchTables')"
           />
           <button class="btn btn-ghost btn-icon btn-sm" :title="t('mongodb.refresh')" @click="refreshDatabases">
-            <RefreshCw :size="'0.875rem'" />
+            <RefreshCw style="width: 0.875rem; height: 0.875rem" />
           </button>
-          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget)">
-            <MoreHorizontal :size="'0.875rem'" />
+          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement)">
+            <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
           </button>
           <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible" align="end">
             <MenuItem @click="onMoreNewCollection">{{ t('mongodb.newCollection') }}</MenuItem>
@@ -39,9 +39,9 @@
                 @contextmenu.prevent="onDbContextMenu($event, db)"
               >
                 <span class="db-arrow" @click.stop="toggleDb(db)">
-                  <component :is="expandedDbs.has(db) ? ChevronDown : ChevronRight" :size="'0.75rem'" />
+                  <component :is="expandedDbs.has(db) ? ChevronDown : ChevronRight" style="width: 0.75rem; height: 0.75rem" />
                 </span>
-                <Database :size="'0.875rem'" class="db-icon" />
+                <Database style="width: 0.875rem; height: 0.875rem" class="db-icon" />
                 <span class="db-name">{{ db }}</span>
               </div>
               <div v-if="expandedDbs.has(db)" class="child-list">
@@ -54,7 +54,7 @@
                   @contextmenu.prevent="onColContextMenu($event, db, col)"
                 >
                   <span class="table-icon-spacer" />
-                  <Layers :size="'0.875rem'" class="table-icon" />
+                  <Layers style="width: 0.875rem; height: 0.875rem" class="table-icon" />
                   <span class="table-name">{{ col }}</span>
                 </div>
                 <div v-if="!collections[db] || collections[db].length === 0" class="empty-hint">
@@ -82,7 +82,7 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft style="width: 0.875rem; height: 0.875rem" />
             </button>
             <div ref="tabScrollRef" class="mongo-tab-scroll" @wheel="onTabsWheel">
               <template v-for="(tab, index) in tabs" :key="tab.id">
@@ -103,7 +103,7 @@
                   @dragend="clearTabDragState"
                   @drop.prevent="onTabDrop($event, index)"
                 >
-                  <component :is="tab.kind === 'collection' ? Layers : Database" :size="'0.75rem'" class="tab-icon" />
+                  <component :is="tab.kind === 'collection' ? Layers : Database" style="width: 0.75rem; height: 0.75rem" class="tab-icon" />
                   <span class="tab-title">{{ tabTitle(tab) }}</span>
                   <button class="tab-close" :title="t('db.tabClose')" @click.stop="closeTab(tab.id)">×</button>
                 </div>
@@ -114,9 +114,9 @@
               v-if="tabShowMore"
               class="mongo-tab-more"
               :title="t('tab.more')"
-              @click.stop="moreTabsMenuRef?.toggle($event.currentTarget)"
+              @click.stop="moreTabsMenuRef?.toggle($event.currentTarget as HTMLElement)"
             >
-              <MoreHorizontal :size="'0.875rem'" />
+              <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
             </button>
             <Menu ref="moreTabsMenuRef" v-model:visible="moreTabsMenuVisible" align="end">
               <MenuItem
@@ -154,7 +154,7 @@
                   :placeholder="t('db.searchTables')"
                 />
                 <button class="btn btn-default btn-sm" @click="onObjectsNewCollection(tab.dbName)">
-                  <Plus :size="'0.875rem'" /> {{ t('mongodb.newCollection') }}
+                  <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('mongodb.newCollection') }}
                 </button>
               </div>
               <el-table
@@ -168,7 +168,7 @@
                 <el-table-column :label="t('mongodb.collection')" :min-width="uiPx(240)" show-overflow-tooltip>
                   <template #default="{ row }">
                     <span class="object-name" @click="openCollectionTab(tab.dbName, row)">
-                      <Layers :size="'0.875rem'" class="object-icon" />
+                      <Layers style="width: 0.875rem; height: 0.875rem" class="object-icon" />
                       {{ row }}
                     </span>
                   </template>
@@ -180,7 +180,7 @@
                       :title="t('mongodb.dropCollection')"
                       @click.stop="onCtxDropCollection({ db: tab.dbName, col: row } as CtxMenuData)"
                     >
-                      <Trash2 :size="'0.875rem'" />
+                      <Trash2 style="width: 0.875rem; height: 0.875rem" />
                     </button>
                   </template>
                 </el-table-column>
@@ -198,7 +198,7 @@
             :title="treeOpen ? t('common.collapse') : t('common.expand')"
             @click="treeOpen = !treeOpen"
           >
-            <PanelLeft :size="'0.875rem'" />
+            <PanelLeft style="width: 0.875rem; height: 0.875rem" />
           </button>
           <span>{{ t('mongodb.selectHint') }}</span>
         </div>
@@ -207,25 +207,25 @@
 
     <!-- Context menu -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
-      <template v-if="current?.type === 'blank'">
+      <template v-if="isCtxMenuData(current) && current.type === 'blank'">
         <MenuItem @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
         <MenuDivider />
         <MenuItem @click="onCtxRefresh">{{ t('mongodb.refresh') }}</MenuItem>
       </template>
-      <template v-else-if="current?.type === 'db'">
-        <MenuItem @click="onCtxNewCollection(current as CtxMenuData)">{{ t('mongodb.newCollection') }}</MenuItem>
+      <template v-else-if="isCtxMenuData(current) && current.type === 'db'">
+        <MenuItem @click="onCtxNewCollection(current)">{{ t('mongodb.newCollection') }}</MenuItem>
         <MenuDivider />
         <MenuItem @click="onCtxRefresh">{{ t('mongodb.refresh') }}</MenuItem>
         <MenuDivider />
-        <MenuItem class="danger" @click="onCtxDropDatabase(current as CtxMenuData)">{{ t('mongodb.dropDatabase') }}</MenuItem>
+        <MenuItem class="danger" @click="onCtxDropDatabase(current)">{{ t('mongodb.dropDatabase') }}</MenuItem>
       </template>
-      <template v-else-if="current?.type === 'col'">
-        <MenuItem @click="onCtxOpenColQuery(current as CtxMenuData)">{{ t('mongodb.openQuery') }}</MenuItem>
-        <MenuItem @click="onCtxViewIndexes(current as CtxMenuData)">{{ t('mongodb.indexesTab') }}</MenuItem>
+      <template v-else-if="isCtxMenuData(current) && current.type === 'col'">
+        <MenuItem @click="onCtxOpenColQuery(current)">{{ t('mongodb.openQuery') }}</MenuItem>
+        <MenuItem @click="onCtxViewIndexes(current)">{{ t('mongodb.indexesTab') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxCopyName(current as CtxMenuData)">{{ t('mongodb.copyName') }}</MenuItem>
+        <MenuItem @click="onCtxCopyName(current)">{{ t('mongodb.copyName') }}</MenuItem>
         <MenuDivider />
-        <MenuItem class="danger" @click="onCtxDropCollection(current as CtxMenuData)">{{ t('mongodb.dropCollection') }}</MenuItem>
+        <MenuItem class="danger" @click="onCtxDropCollection(current)">{{ t('mongodb.dropCollection') }}</MenuItem>
       </template>
     </Menu>
 
@@ -589,6 +589,11 @@ interface CtxMenuData {
   col: string
 }
 
+function isCtxMenuData(value: unknown): value is CtxMenuData {
+  return typeof value === 'object' && value !== null && 'type' in value &&
+    (value.type === 'db' || value.type === 'col' || value.type === 'blank')
+}
+
 // ── Dialog state ──
 const newColDialogVisible = ref(false)
 const newColName = ref('')
@@ -602,7 +607,7 @@ const newDbFirstCol = ref('')
 async function loadCollectionsFor(db: string) {
   if (collections.value[db]) return
   try {
-    const cols = await MongoListCollections(props.sessionId, db)
+    const cols: string[] = await MongoListCollections(props.sessionId, db)
     collections.value[db] = cols.filter(c => !c.startsWith('system.'))
     collections.value = { ...collections.value }
   } catch (e: any) {
@@ -629,7 +634,7 @@ async function refreshDatabases() {
   if (!props.sessionId) return
   treeLoading.value = true
   try {
-    const allDbs = await MongoListDatabases(props.sessionId)
+    const allDbs: string[] = await MongoListDatabases(props.sessionId)
     databases.value = allDbs.filter(d => d !== 'config' && d !== 'local')
     await expandDefaultDbs(databases.value)
   } catch (e: any) {
@@ -637,7 +642,7 @@ async function refreshDatabases() {
     if (err.includes('not connected') || err.includes('session not found')) {
       await new Promise(r => setTimeout(r, 300))
       try {
-        const allDbs = await MongoListDatabases(props.sessionId)
+        const allDbs: string[] = await MongoListDatabases(props.sessionId)
         databases.value = allDbs.filter(d => d !== 'config' && d !== 'local')
         await expandDefaultDbs(databases.value)
         treeLoading.value = false
@@ -731,7 +736,7 @@ async function createCollection() {
     await MongoCreateCollection(props.sessionId, ctxNewColDb.value, name)
     msg.success(t('mongodb.collectionCreated'))
     newColDialogVisible.value = false
-    const cols = await MongoListCollections(props.sessionId, ctxNewColDb.value)
+    const cols: string[] = await MongoListCollections(props.sessionId, ctxNewColDb.value)
     collections.value[ctxNewColDb.value] = cols.filter(c => !c.startsWith('system.'))
     collections.value = { ...collections.value }
   } catch (e: any) {

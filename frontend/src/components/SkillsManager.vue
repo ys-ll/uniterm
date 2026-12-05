@@ -11,7 +11,7 @@
         <template #prefix><el-icon :size="'0.875rem'"><Search /></el-icon></template>
       </el-input>
       <el-button size="small" @click="showCreate = true">
-        <Plus :size="'0.875rem'" /> {{ t('settings.skillsCreate') }}
+        <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('settings.skillsCreate') }}
       </el-button>
     </div>
 
@@ -25,14 +25,14 @@
       class="skill-card"
       @click="openEdit(skill)"
     >
-      <BookOpen :size="'1.125rem'" class="skill-card-icon" />
+      <BookOpen style="width: 1.125rem; height: 1.125rem" class="skill-card-icon" />
       <div class="skill-card-info">
         <div class="skill-card-title">
           <span class="skill-card-name">{{ skill.name }}</span>
         </div>
         <div class="skill-card-desc">{{ skill.description }}</div>
         <div v-if="skill.path" class="skill-card-path" @click.stop="openFolder(skill)" :title="t('settings.skillsOpenFolder')">
-          <FolderOpen :size="'0.75rem'" class="skill-card-path-icon" />
+          <FolderOpen style="width: 0.75rem; height: 0.75rem" class="skill-card-path-icon" />
           <span class="skill-card-path-text">{{ skill.path }}</span>
         </div>
       </div>

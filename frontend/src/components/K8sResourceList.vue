@@ -40,10 +40,10 @@
       <el-table-column :label="t('k8s.actions')" :width="uiPx(66)" fixed="right" class-name="k8s-action-cell">
         <template #default="{ row }">
           <button class="btn btn-ghost btn-icon btn-sm" :title="t('k8s.actionEdit')" @click.stop="emit('open-yaml', row)">
-            <Pencil :size="'0.875rem'" />
+            <Pencil style="width: 0.875rem; height: 0.875rem" />
           </button>
           <button class="btn btn-ghost btn-icon btn-sm danger" :title="t('k8s.actionDelete')" @click.stop="onDeleteCr(row)">
-            <Trash2 :size="'0.875rem'" />
+            <Trash2 style="width: 0.875rem; height: 0.875rem" />
           </button>
         </template>
       </el-table-column>
@@ -94,7 +94,7 @@
             :title="actionMeta[a].title(row)"
             @click.stop="actionMeta[a].run(row, $event)"
           >
-            <component :is="actionMeta[a].icon(row)" :size="'0.875rem'" />
+            <component :is="actionMeta[a].icon(row)" style="width: 0.875rem; height: 0.875rem" />
           </button>
         </template>
       </el-table-column>

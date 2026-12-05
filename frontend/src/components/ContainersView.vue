@@ -50,12 +50,12 @@
         border
         @row-click="openDetail"
       >
-        <el-table-column :label="t('container.colName')" :min-width="uiPx(180)" sortable :sort-method="(a, b) => a.name.localeCompare(b.name)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colName')" :min-width="uiPx(180)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.name.localeCompare(b.name)" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.colImage')" :min-width="uiPx(220)" sortable :sort-method="(a, b) => a.image.localeCompare(b.image)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colImage')" :min-width="uiPx(220)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.image.localeCompare(b.image)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.image }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colId')" :width="uiPx(120)">
@@ -65,39 +65,39 @@
           :label="t('container.colState')"
           :width="uiPx(110)"
           sortable
-          :sort-method="(a, b) => a.state.localeCompare(b.state)"
+          :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.state.localeCompare(b.state)"
           :filters="stateFilters"
-          :filter-method="(val, row) => row.state === val"
+          :filter-method="(val: string, row: ContainerInfo) => row.state === val"
         >
           <template #default="{ row }">
             <span :data-state="row.state" class="container-state">{{ row.state }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.colPorts')" :min-width="uiPx(160)" sortable :sort-method="(a, b) => a.ports.localeCompare(b.ports)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colPorts')" :min-width="uiPx(160)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.ports.localeCompare(b.ports)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.ports }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(130)" sortable :sort-method="(a, b) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(130)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.createdAt }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colActions')" :width="uiPx(150)" fixed="right" class-name="k8s-action-cell">
           <template #default="{ row }">
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.exec')" :disabled="row.state !== 'running'" @click.stop="openExec(row)">
-              <SquareTerminal :size="'0.875rem'" />
+              <SquareTerminal style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.openFiles')" :disabled="row.state !== 'running'" @click.stop="openFiles(row)">
-              <FolderOpen :size="'0.875rem'" />
+              <FolderOpen style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.logs')" @click.stop="openLogs(row)">
-              <ScrollText :size="'0.875rem'" />
+              <ScrollText style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button v-if="row.state !== 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.start')" @click.stop="runAction(row, 'start')">
-              <Play :size="'0.875rem'" />
+              <Play style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button v-if="row.state === 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.stop')" @click.stop="runAction(row, 'stop')">
-              <Square :size="'0.875rem'" />
+              <Square style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement, row)">
-              <Ellipsis :size="'0.875rem'" />
+              <Ellipsis style="width: 0.875rem; height: 0.875rem" />
             </button>
           </template>
         </el-table-column>

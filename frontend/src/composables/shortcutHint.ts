@@ -1,6 +1,7 @@
 import { useSettingsStore } from '../stores/settingsStore'
 import { isMobilePlatform } from '../utils/platform'
-import { formatKeyBinding, type ShortcutAction } from './useKeyboardShortcuts'
+import { formatKeyBinding } from './useKeyboardShortcuts'
+import type { ShortcutAction } from '../types/settings'
 
 // " (Ctrl+Shift+K)" suffix for a shortcut action's tooltip, '' when the
 // action is unbound or on mobile (no hardware keyboard — the hint would be

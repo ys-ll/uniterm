@@ -17,12 +17,12 @@
     @drop.prevent="onGrpDrop"
   >
     <span class="group-arrow">
-      <el-icon v-if="expanded.has(node.group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
-      <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+      <el-icon v-if="expanded.has(node.group.id)"><ChevronDown style="width: 0.875rem; height: 0.875rem" /></el-icon>
+      <el-icon v-else><ChevronRight style="width: 0.875rem; height: 0.875rem" /></el-icon>
     </span>
     <span class="group-folder">
-      <FolderOpen v-if="expanded.has(node.group.id)" :size="'0.875rem'" />
-      <Folder v-else :size="'0.875rem'" />
+      <FolderOpen v-if="expanded.has(node.group.id)" style="width: 0.875rem; height: 0.875rem" />
+      <Folder v-else style="width: 0.875rem; height: 0.875rem" />
     </span>
     <span class="group-name">{{ node.group.name }}</span>
     <span v-if="totalCount > 0" class="group-count">{{ totalCount }}</span>
@@ -60,7 +60,7 @@
       @dblclick="onItemDblClick(conn)"
       @contextmenu.prevent="onConnCtxMenu($event, conn)"
     >
-      <span class="conn-icon"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+      <span class="conn-icon"><component :is="connIcon(conn)" style="width: 0.875rem; height: 0.875rem" /></span>
       <div class="conn-details">
         <span class="name">{{ conn.name }}</span>
         <span class="conn-meta">
@@ -74,10 +74,10 @@
         :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')"
         @click.stop="favoriteStore.toggle(conn.id)"
       >
-        <Star :size="'0.75rem'" />
+        <Star style="width: 0.75rem; height: 0.75rem" />
       </button>
       <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onMoreClick($event, conn)" :title="t('terminal.more')">
-        <MoreHorizontal :size="'0.875rem'" />
+        <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
       </button>
     </div>
   </template>
@@ -86,7 +86,7 @@
 <script setup lang="ts">
 import { inject, computed } from 'vue'
 import { ChevronDown, ChevronRight, Folder, FolderOpen, MoreHorizontal, Star } from '@lucide/vue'
-import type { ConnectionConfig, ConnectionGroup } from '../types/session'
+import type { ConnectionConfig } from '../types/session'
 import type { GroupTreeNode } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { useSettingsStore } from '../stores/settingsStore'

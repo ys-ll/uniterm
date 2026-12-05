@@ -42,7 +42,7 @@ const palette: PreviewPalette = {
   ],
 }
 
-function makeLine(cells: Array<Partial<PreviewBufferCell>>) {
+function makeLine(cells: PreviewBufferCell[]) {
   return {
     isWrapped: false,
     getCell(x: number): PreviewBufferCell | undefined {
@@ -129,7 +129,7 @@ describe('colorToCss', () => {
 })
 
 describe('lineToRuns', () => {
-  function cell(over: Partial<PreviewBufferCell>): PreviewBufferCell {
+  function cell(over: Partial<PreviewBufferCell & { getFgColorMode(): number }>): PreviewBufferCell {
     return {
       getWidth: () => 1,
       getChars: () => 'a',

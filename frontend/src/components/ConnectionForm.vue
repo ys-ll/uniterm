@@ -10,7 +10,7 @@
           :class="{ active: category === cat.key }"
           @click="onCategorySelect(cat.key)"
         >
-          <component :is="cat.icon" :size="'1.25rem'" />
+          <component :is="cat.icon" style="width: 1.25rem; height: 1.25rem" />
           <span>{{ cat.label }}</span>
         </div>
       </div>
@@ -29,7 +29,7 @@
             :class="{ active: isSubTypeActive(st) }"
             @click="selectType(st)"
           >
-            <component :is="st.icon" :size="'1.125rem'" />
+            <component :is="st.icon" style="width: 1.125rem; height: 1.125rem" />
             <span>{{ st.label }}</span>
           </button>
         </div>
@@ -46,7 +46,7 @@
                 :class="{ active: isSubTypeActive(st) }"
                 @click="selectType(st)"
               >
-                <component :is="st.icon" :size="'1.125rem'" />
+                <component :is="st.icon" style="width: 1.125rem; height: 1.125rem" />
                 <span>{{ st.label }}</span>
               </button>
               <button
@@ -54,7 +54,7 @@
                 :class="{ active: sqlTypesExpanded }"
                 @click="onToggleSqlExpanded"
               >
-                <component :is="sqlTypesExpanded ? ChevronUp : ChevronDown" :size="'1.125rem'" />
+                <component :is="sqlTypesExpanded ? ChevronUp : ChevronDown" style="width: 1.125rem; height: 1.125rem" />
                 <span>{{ sqlTypesExpanded ? t('conn.fewerDbTypes') : t('conn.moreDbTypes') }}</span>
               </button>
             </div>
@@ -82,7 +82,7 @@
                   :class="{ active: isSubTypeActive(st) }"
                   @click="selectType(st)"
                 >
-                  <component :is="st.icon" :size="'1.125rem'" />
+                  <component :is="st.icon" style="width: 1.125rem; height: 1.125rem" />
                   <span>{{ st.label }}</span>
                 </button>
               </div>
@@ -107,7 +107,7 @@
                   class="group-select"
                 />
                 <el-button class="new-group-btn" @click="onGroupSelect('__new__')" :title="t('conn.newGroup')">
-                  <Plus :size="'0.875rem'" />
+                  <Plus style="width: 0.875rem; height: 0.875rem" />
                 </el-button>
               </div>
             </el-form-item>
@@ -174,7 +174,7 @@
                   <el-option v-for="id in selectableIdentities" :key="id.id" :label="`${id.name} (${id.username})`" :value="id.id" />
                 </el-select>
                 <el-button class="inline-add-btn" :title="t('conn.newIdentity')" @click="openNewIdentityDialog">
-                  <Plus :size="'0.875rem'" />
+                  <Plus style="width: 0.875rem; height: 0.875rem" />
                 </el-button>
               </div>
             </el-form-item>
@@ -216,13 +216,13 @@
                   <div class="key-path-actions">
                     <el-tooltip :content="t('conn.selectKeyFile')" placement="top">
                       <el-button :aria-label="t('conn.selectKeyFile')" @click="selectKeyFile">
-                        <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                        <el-icon><FolderOpen style="width: 1rem; height: 1rem" /></el-icon>
                       </el-button>
                     </el-tooltip>
                     <span class="key-path-divider" aria-hidden="true"></span>
                     <el-tooltip :content="t('conn.useDefaultKey')" placement="top">
                       <el-button :aria-label="t('conn.useDefaultKey')" @click="useDefaultKeyPath">
-                        <el-icon><KeyRound :size="'1rem'" /></el-icon>
+                        <el-icon><KeyRound style="width: 1rem; height: 1rem" /></el-icon>
                       </el-button>
                     </el-tooltip>
                   </div>
@@ -232,7 +232,7 @@
             <el-form-item v-if="form.authType === 'keyText' && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyContent')">
               <template v-if="!keyContentRevealed">
                 <el-button size="small" @click="keyContentRevealed = true">
-                  <el-icon><Eye :size="'0.875rem'" /></el-icon>
+                  <el-icon><Eye style="width: 0.875rem; height: 0.875rem" /></el-icon>
                   <span style="margin-left: 0.25rem">{{ t('conn.keyTextReveal') }}</span>
                 </el-button>
               </template>
@@ -247,11 +247,11 @@
                 />
                 <div class="key-content-actions">
                   <el-button size="small" @click="keyContentRevealed = false">
-                    <el-icon><EyeOff :size="'0.875rem'" /></el-icon>
+                    <el-icon><EyeOff style="width: 0.875rem; height: 0.875rem" /></el-icon>
                     <span style="margin-left: 0.25rem">{{ t('conn.keyTextHide') }}</span>
                   </el-button>
                   <el-button size="small" @click="importKeyText">
-                    <el-icon><FolderOpen :size="'0.875rem'" /></el-icon>
+                    <el-icon><FolderOpen style="width: 0.875rem; height: 0.875rem" /></el-icon>
                     <span style="margin-left: 0.25rem">{{ t('conn.importFromFile') }}</span>
                   </el-button>
                 </div>
@@ -366,7 +366,7 @@
                 <el-input v-model="form.k8sConfigPath" placeholder="~/.kube/config">
                   <template #append>
                     <el-button @click="pickKubeconfigFile">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon><FolderOpen style="width: 1rem; height: 1rem" /></el-icon>
                     </el-button>
                   </template>
                 </el-input>
@@ -375,7 +375,7 @@
               <el-form-item v-else :label="t('conn.k8sConfigInline')">
                 <template v-if="!k8sConfigRevealed">
                   <el-button size="small" @click="k8sConfigRevealed = true">
-                    <el-icon><Eye :size="'0.875rem'" /></el-icon>
+                    <el-icon><Eye style="width: 0.875rem; height: 0.875rem" /></el-icon>
                     <span style="margin-left: 0.25rem">{{ t('conn.k8sConfigReveal') }}</span>
                   </el-button>
                 </template>
@@ -388,11 +388,11 @@
                   />
                   <div class="key-content-actions">
                     <el-button size="small" @click="k8sConfigRevealed = false">
-                      <el-icon><EyeOff :size="'0.875rem'" /></el-icon>
+                      <el-icon><EyeOff style="width: 0.875rem; height: 0.875rem" /></el-icon>
                       <span style="margin-left: 0.25rem">{{ t('conn.k8sConfigHide') }}</span>
                     </el-button>
                     <el-button size="small" @click="importKubeconfigText">
-                      <el-icon><FolderOpen :size="'0.875rem'" /></el-icon>
+                      <el-icon><FolderOpen style="width: 0.875rem; height: 0.875rem" /></el-icon>
                       <span style="margin-left: 0.25rem">{{ t('conn.importFromFile') }}</span>
                     </el-button>
                   </div>
@@ -405,7 +405,7 @@
                     <el-option v-for="c in k8sContexts" :key="c.name" :value="c.name" :label="c.current ? c.name + ' (current)' : c.name" />
                   </el-select>
                   <el-button @click="reloadK8sContexts" :loading="k8sContextsLoading" :title="t('conn.k8sReloadContexts')">
-                    <el-icon><RefreshCw :size="'1rem'" /></el-icon>
+                    <el-icon><RefreshCw style="width: 1rem; height: 1rem" /></el-icon>
                   </el-button>
                 </div>
               </el-form-item>
@@ -505,7 +505,7 @@
               <div class="field-hint">{{ t('conn.tabColorHint') }}</div>
             </el-form-item>
             <div v-if="showAdvancedToggle" class="advanced-toggle" @click="showAdvanced = !showAdvanced">
-              <el-icon class="advanced-arrow" :class="{ expanded: showAdvanced }"><ChevronRight :size="'0.875rem'" /></el-icon>
+              <el-icon class="advanced-arrow" :class="{ expanded: showAdvanced }"><ChevronRight style="width: 0.875rem; height: 0.875rem" /></el-icon>
               <span>{{ t('conn.advanced') }}</span>
             </div>
             <template v-if="showAdvanced">
@@ -792,12 +792,12 @@
                           :title="t('conn.expectRemoveStep')"
                           @click="removeExpectStep(idx)"
                         >
-                          <Trash2 :size="'0.875rem'" />
+                          <Trash2 style="width: 0.875rem; height: 0.875rem" />
                         </el-button>
                       </div>
                     </div>
                     <el-button class="add-step-btn" @click="addExpectStep">
-                      <Plus :size="'0.875rem'" />
+                      <Plus style="width: 0.875rem; height: 0.875rem" />
                       {{ t('conn.expectAddStep') }}
                     </el-button>
                     <div class="expect-help">{{ t('conn.expectVariableHint') }}</div>
@@ -845,7 +845,7 @@
                       />
                     </el-select>
                     <el-button class="inline-add-btn" :title="t('conn.newProxy')" @click="openNewProxyDialog">
-                      <Plus :size="'0.875rem'" />
+                      <Plus style="width: 0.875rem; height: 0.875rem" />
                     </el-button>
                   </div>
                 </el-form-item>
@@ -941,7 +941,7 @@ import { TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
-import { isMobilePlatform, supportsLocalTerminal } from '../utils/platform'
+import { isMobilePlatform, supportsLocalTerminal, type UiPlatform } from '../utils/platform'
 import type { Identity } from '../types/identity'
 import type { Proxy } from '../types/proxy'
 
@@ -975,7 +975,7 @@ const platform = ref<string>('')
 // usable key path — hide the key-file auth option (key-text paste still works).
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
-GetPlatform().then(p => {
+GetPlatform().then((p: UiPlatform) => {
   platform.value = p
   isWindows.value = p === 'windows'
   isMac.value = p === 'darwin'
@@ -983,7 +983,7 @@ GetPlatform().then(p => {
 
 // ── Categories & sub-types ──
 interface SubTypeInfo {
-  type: string
+  type: ConnectionConfig['type']
   dbType?: string
   containerRuntime?: string
   label: string
@@ -1002,7 +1002,7 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
   const groups: Record<string, SubTypeInfo[]> = {}
   for (const cat of CATEGORY_ORDER) groups[cat] = []
   for (const info of CONNECTION_TYPES) {
-    if (info.formHidden) continue
+    if (info.formHidden || info.type === 'container-exec' || info.type === 'settings' || info.type === 'netscan' || info.type === 'tools' || info.type === 'start') continue
     if (info.windowsOnly && !isWindows.value) continue
     if (info.type === 'local' && !supportsLocalTerminal()) continue
     // Serial hardware and a local X server remain desktop-only; in a browser
@@ -1215,7 +1215,7 @@ function queryBaudRateSuggestions(queryString: string, cb: (results: { value: st
 
 const props = defineProps<{
   modelValue: boolean
-  editConfig?: ConnectionConfig
+  editConfig?: ConnectionConfig | null
   defaultGroupId?: string
 }>()
 
@@ -2026,7 +2026,7 @@ async function useDefaultKeyPath() {
   try {
     const paths = await GetDefaultSSHKeyPaths()
     if (!paths?.length) return
-    const current = form.keyPath.trim()
+    const current = (form.keyPath || '').trim()
     const idx = paths.indexOf(current)
     form.keyPath = idx >= 0 ? paths[(idx + 1) % paths.length] : paths[0]
   } catch (e) {

@@ -89,7 +89,7 @@ watch([hashInput, encodeMode, encodeKind], ([value, mode, kind]) => {
   encodeError.value = ''
   if (!value) return
   EncodeString(value, kind, mode === 'decode')
-    .then((out) => { encodeResult.value = out })
+    .then((out: string) => { encodeResult.value = out })
     .catch((err: any) => { encodeError.value = String(err?.message ?? err) })
 })
 </script>

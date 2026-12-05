@@ -5,14 +5,14 @@
          load, so it tracks in-frame navigations too. -->
     <div class="browser-toolbar">
       <button class="browser-btn" :disabled="histCounts.back === 0" :title="t('browser.back')" @click="goBack" @contextmenu.prevent="openHistoryMenu($event, 'back')">
-        <ChevronLeft :size="'0.9375rem'" />
+        <ChevronLeft style="width: 0.9375rem; height: 0.9375rem" />
       </button>
       <button class="browser-btn" :disabled="histCounts.forward === 0" :title="t('browser.forward')" @click="goForward" @contextmenu.prevent="openHistoryMenu($event, 'forward')">
-        <ChevronRight :size="'0.9375rem'" />
+        <ChevronRight style="width: 0.9375rem; height: 0.9375rem" />
       </button>
       <button class="browser-btn" :title="t('browser.reload')" @click="reload">
         <span v-if="pageLoading" class="browser-spinner browser-spinner--btn"></span>
-        <RotateCw v-else :size="'0.9375rem'" />
+        <RotateCw v-else style="width: 0.9375rem; height: 0.9375rem" />
       </button>
       <input
         v-model="addressInput"
@@ -22,7 +22,7 @@
         @keydown.enter="navigate"
       />
       <button class="browser-btn" :title="t('browser.openExternal')" @click="openExternal">
-        <ExternalLink :size="'0.9375rem'" />
+        <ExternalLink style="width: 0.9375rem; height: 0.9375rem" />
       </button>
     </div>
 
@@ -30,7 +30,7 @@
          proxied page. -->
     <div class="browser-body">
       <div v-if="state === 'blank'" class="browser-message">
-        <Globe :size="'1.5rem'" />
+        <Globe style="width: 1.5rem; height: 1.5rem" />
         <span>{{ t('browser.blank') }}</span>
       </div>
       <div v-else-if="state === 'starting'" class="browser-message">

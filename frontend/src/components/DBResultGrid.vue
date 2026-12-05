@@ -118,7 +118,7 @@
               :title="editLabel"
               @click.stop.prevent="emit('edit-row', row)"
             >
-              <Pencil :size="'0.875rem'" />
+              <Pencil style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button
               type="button"
@@ -126,7 +126,7 @@
               :title="duplicateLabel"
               @click.stop.prevent="emit('duplicate-row', row)"
             >
-              <Copy :size="'0.875rem'" />
+              <Copy style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button
               type="button"
@@ -134,7 +134,7 @@
               :title="deleteLabel"
               @click.stop.prevent="emit('delete-row', row)"
             >
-              <Trash2 :size="'0.875rem'" />
+              <Trash2 style="width: 0.875rem; height: 0.875rem" />
             </button>
           </div>
         </template>

@@ -78,6 +78,6 @@ describe('SPICE keyboard packets', () => {
       [102, 0, 4, 0, 0, 0, 0xaf, 0, 0, 0],
     ])
     keyboard.release()
-    expect(packets.at(-1)).toEqual([102, 0, 4, 0, 0, 0, 0xe0, 0x9d, 0, 0])
+    expect(packets[packets.length - 1]).toEqual([102, 0, 4, 0, 0, 0, 0xe0, 0x9d, 0, 0])
   })
 })

@@ -63,6 +63,7 @@ import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
+import type { UiPlatform } from '../utils/platform'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
 import { Browser } from '@wailsio/runtime'
 import { GetPlatform, LaunchMstsc } from '../../bindings/github.com/ys-ll/uniterm/app'
@@ -104,7 +105,7 @@ defineExpose({ openAt: (x: number, y: number, data?: unknown) => menuRef.value?.
 // mstsc only exists on Windows; the item is hidden on every other platform.
 const isWindows = ref(false)
 onMounted(() => {
-  GetPlatform().then(p => { isWindows.value = p === 'windows' })
+  GetPlatform().then((p: UiPlatform) => { isWindows.value = p === 'windows' })
 })
 
 const visible = computed({

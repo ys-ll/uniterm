@@ -51,7 +51,7 @@
         </div>
 
         <div v-if="sec('allCpu')" class="expand-toggle" @click="showCores = !showCores">
-          <ChevronRight :size="'0.75rem'" class="chev" :class="{ open: showCores }" />
+          <ChevronRight style="width: 0.75rem; height: 0.75rem" class="chev" :class="{ open: showCores }" />
           <span>{{ t('monitor.allCores') }} ({{ cpus.length }})</span>
         </div>
         <div v-if="showCores" class="detail-list">
@@ -97,7 +97,7 @@
         </div>
 
         <div v-if="sec('allNet')" class="expand-toggle" @click="showNets = !showNets">
-          <ChevronRight :size="'0.75rem'" class="chev" :class="{ open: showNets }" />
+          <ChevronRight style="width: 0.75rem; height: 0.75rem" class="chev" :class="{ open: showNets }" />
           <span>{{ t('monitor.allNetworks') }} ({{ nets.length }})</span>
         </div>
         <div v-if="showNets" class="detail-list">
@@ -121,7 +121,7 @@
         </div>
 
         <div v-if="sec('allDisk')" class="expand-toggle" @click="toggleDisks">
-          <ChevronRight :size="'0.75rem'" class="chev" :class="{ open: showDisks }" />
+          <ChevronRight style="width: 0.75rem; height: 0.75rem" class="chev" :class="{ open: showDisks }" />
           <span>{{ t('monitor.allDisks') }} ({{ mountedDisks.length }})</span>
         </div>
         <div v-if="showDisks" class="detail-list">

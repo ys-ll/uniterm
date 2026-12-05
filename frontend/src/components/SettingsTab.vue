@@ -379,7 +379,7 @@
                   </el-option-group>
                 </el-select>
                 <button class="btn btn-ghost btn-icon btn-sm" :title="t('theme.newTitle')" @click="openThemeEditor()">
-                  <Plus :size="'0.875rem'" />
+                  <Plus style="width: 0.875rem; height: 0.875rem" />
                 </button>
                 <button
                   v-if="isCustomTheme(settingsStore.settings.terminal.theme)"
@@ -387,7 +387,7 @@
                   :title="t('theme.editTitle')"
                   @click="openThemeEditor(settingsStore.settings.terminal.theme)"
                 >
-                  <Pencil :size="'0.875rem'" />
+                  <Pencil style="width: 0.875rem; height: 0.875rem" />
                 </button>
               </div>
             </div>
@@ -790,7 +790,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickZmodemDownloadDir">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon><FolderOpen style="width: 1rem; height: 1rem" /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -851,7 +851,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickLogDir">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon><FolderOpen style="width: 1rem; height: 1rem" /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -1085,11 +1085,11 @@
           </div>
           <div class="about-links">
             <a href="#" class="about-link" @click.prevent="openExternalUrl('https://uniterm.net')">
-              <Globe :size="'0.875rem'" class="about-link-icon" />
+              <Globe style="width: 0.875rem; height: 0.875rem" class="about-link-icon" />
               {{ t('settings.homepage') }}
             </a>
             <a href="#" class="about-link" @click.prevent="openExternalUrl(locale === 'zh-CN' ? 'https://uniterm.net/guide/zh/introduction' : 'https://uniterm.net/guide/en/introduction')">
-              <BookOpen :size="'0.875rem'" class="about-link-icon" />
+              <BookOpen style="width: 0.875rem; height: 0.875rem" class="about-link-icon" />
               {{ t('settings.userManual') }}
             </a>
             <a href="#" class="about-link" @click.prevent="openExternalUrl('https://github.com/ys-ll/uniterm')">
@@ -1398,7 +1398,7 @@
               <div class="setting-desc">{{ t('settings.modelListDesc') }}</div>
             </div>
             <div class="setting-control action-control">
-              <el-button @click="openNewModelForm"><Plus :size="'0.875rem'" /> {{ t('settings.addModel') }}</el-button>
+              <el-button @click="openNewModelForm"><Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('settings.addModel') }}</el-button>
             </div>
           </div>
 
@@ -1420,13 +1420,13 @@
             </div>
             <div class="model-actions">
               <el-button link :title="t('common.copy')" @click="duplicateModel(model)">
-                <el-icon><Copy :size="'0.875rem'" /></el-icon>
+                <el-icon><Copy style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
               <el-button link @click="editModel(model)">
-                <el-icon><Pencil :size="'0.875rem'" /></el-icon>
+                <el-icon><Pencil style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
               <el-button link type="danger" @click="removeModelConfirm(model)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon><Trash2 style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1562,12 +1562,12 @@
             class="model-card"
           >
             <div class="model-main mcp-token-main">
-              <el-icon class="mcp-token-icon"><Key :size="'0.875rem'" /></el-icon>
+              <el-icon class="mcp-token-icon"><Key style="width: 0.875rem; height: 0.875rem" /></el-icon>
               <span class="model-name">{{ name }}</span>
             </div>
             <div class="model-actions">
               <el-button link type="danger" @click="revokeToken(name)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon><Trash2 style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1585,12 +1585,12 @@
               <div class="setting-title">{{ t('settings.mcpClientAdd') }}</div>
             </div>
             <div class="setting-control">
-              <el-button @click="openMcpClientForm()"><Plus :size="'0.875rem'" /> {{ t('settings.mcpClientAddButton') }}</el-button>
+              <el-button @click="openMcpClientForm()"><Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('settings.mcpClientAddButton') }}</el-button>
             </div>
           </div>
 
           <div v-for="c in mcpClients" :key="c.name" class="model-card mcp-client-card">
-            <Plug :size="'1rem'" class="mcp-client-icon" />
+            <Plug style="width: 1rem; height: 1rem" class="mcp-client-icon" />
             <div class="mcp-client-main">
               <div class="mcp-client-heading">
                 <span class="model-name mcp-client-name" :title="c.name">{{ c.name }}</span>
@@ -1608,10 +1608,10 @@
             <div class="model-actions mcp-client-actions">
               <el-switch v-model="c.enabled" @change="saveMcpClient(c)" />
               <el-button link :title="t('common.edit')" :aria-label="t('common.edit')" @click="openMcpClientForm(c)">
-                <el-icon><Pencil :size="'0.875rem'" /></el-icon>
+                <el-icon><Pencil style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
               <el-button link type="danger" :title="t('settings.mcpClientRemove')" :aria-label="t('settings.mcpClientRemove')" @click="removeMcpClient(c.name)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon><Trash2 style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1835,7 +1835,7 @@
               />
             </el-select>
             <el-button class="inline-add-btn" :title="t('conn.newProxy')" @click="modelProxyDialogVisible = true">
-              <Plus :size="'0.875rem'" />
+              <Plus style="width: 0.875rem; height: 0.875rem" />
             </el-button>
           </div>
         </el-form-item>
@@ -1965,7 +1965,7 @@ import { useLocalStateStore } from '../stores/localStateStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { useI18n, locale } from '../i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS } from '../types/settings'
+import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS } from '../types/settings'
 import { formatFontFamily, normalizeFontFamilyValue } from '../utils/formatFontFamily'
 import { backendErrorText } from '../utils/backendError'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
@@ -2001,7 +2001,7 @@ import { useTunnelStore } from '../stores/tunnelStore'
 import { useTunnelCredentials } from '../composables/useTunnelCredentials'
 import type { Tunnel, TunnelMode } from '../stores/tunnelStore'
 import type { Identity } from '../types/identity'
-import { Browser, Events } from '@wailsio/runtime'
+import { Events } from '@wailsio/runtime'
 import { isMobilePlatform, supportsLocalTerminal } from '../utils/platform'
 import type { Proxy } from '../types/proxy'
 import { uiPx } from '../utils/uiScale'
@@ -2601,8 +2601,8 @@ onMounted(async () => {
   // Populate the external-editor dropdown with editors actually installed on
   // this host; fall back to the curated presets if detection returns nothing.
   try {
-    const editors = await ListExternalEditors()
-    detectedEditors.value = (editors || []).map(e => ({ label: e.label, value: e.value }))
+    const editors: { label: string; value: string }[] = await ListExternalEditors()
+    detectedEditors.value = editors.map(e => ({ label: e.label, value: e.value }))
   } catch {
     detectedEditors.value = []
   }
@@ -2737,7 +2737,7 @@ const rebindingTrayHotkey = ref(false)
 // Computed (not a plain const): the web-mode filter for toggleTunnels must
 // re-evaluate once isWebServerMode() resolves — at setup time it is still
 // false even in a browser.
-const shortcutCategories = computed<{ key: string; label: string; actions: ShortcutAction[] }[]>(() => [
+const shortcutCategories = computed((): { key: string; label: string; actions: ShortcutAction[] }[] => [
   {
     key: 'tabs',
     label: 'shortcut.catTabs',
@@ -2746,7 +2746,7 @@ const shortcutCategories = computed<{ key: string; label: string; actions: Short
   {
     key: 'sidebar',
     label: 'shortcut.catSidebar',
-    actions: ['toggleSidebar', 'openQuickCommands', 'toggleNotes', 'focusAI', 'toggleFilePanel', 'toggleMonitor', ...(!webServerMode.value ? ['toggleTunnels'] : []), 'toggleHistory', 'togglePersonalization', 'toggleCommandSend', 'openSettings'],
+    actions: ['toggleSidebar', 'openQuickCommands', 'toggleNotes', 'focusAI', 'toggleFilePanel', 'toggleMonitor', ...(!webServerMode.value ? ['toggleTunnels' as ShortcutAction] : []), 'toggleHistory', 'togglePersonalization', 'toggleCommandSend', 'openSettings'],
   },
   {
     key: 'terminal',

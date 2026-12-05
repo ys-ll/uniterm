@@ -17,7 +17,7 @@
           :class="{ active: form.mode === m.value }"
           @click="form.mode = m.value"
         >
-          <component :is="m.icon" :size="'1.125rem'" />
+          <component :is="m.icon" style="width: 1.125rem; height: 1.125rem" />
           <span>{{ m.label }}</span>
         </button>
       </div>
@@ -279,8 +279,7 @@ function handleSave() {
   if (!form.name.trim()) { errorMsg.value = t('tunnels.errName'); return }
   const invalid = validate()
   if (invalid) { errorMsg.value = invalid; return }
-  const payload = formPayload()
-  delete payload.id
+  const { id: _id, ...payload } = { ...formPayload(), listenPort: form.listenPort! }
   if (props.editingId) {
     store.updateTunnel(props.editingId, payload)
   } else {

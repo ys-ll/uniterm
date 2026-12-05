@@ -2,14 +2,14 @@
   <div class="ai-message" :class="[message.role, { interrupted: isInterrupted || isTimeout, 'bubble-mode': userBubbleStyle }]">
     <!-- Skill card: 仅显示用了哪个 skill，正文已隐藏进 _contextHeader -->
     <div v-if="message.skillName" class="skill-card">
-      <BookOpen :size="'0.8125rem'" class="skill-card-icon" />
+      <BookOpen style="width: 0.8125rem; height: 0.8125rem" class="skill-card-icon" />
       <span class="skill-card-name">{{ message.skillName }}</span>
       <span class="skill-card-src">{{ message.skillSource === 'auto' ? t('ai.skillAuto') : t('ai.skillExplicit') }}</span>
     </div>
 
     <!-- Command card: 显示命令名 + 参数，正文已展开进 user 消息 -->
     <div v-if="message.commandName" class="skill-card">
-      <Terminal :size="'0.8125rem'" class="skill-card-icon" />
+      <Terminal style="width: 0.8125rem; height: 0.8125rem" class="skill-card-icon" />
       <span class="skill-card-name">{{ message.commandName }}</span>
       <span v-if="message.commandArgs" class="skill-card-src">{{ message.commandArgs }}</span>
     </div>
@@ -77,7 +77,7 @@
               <span class="tool-box-label">{{ t('ai.in') }}</span>
               <span class="tool-box-name">{{ formatToolName(tc) }}</span>
               <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('ai.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-in'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
+              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('ai.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-in'" style="width: 0.875rem; height: 0.875rem" /><Copy v-else style="width: 0.875rem; height: 0.875rem" /></el-icon></button>
               <span class="toggle-icon">{{ inExpanded ? '▼' : '▶' }}</span>
             </div>
             <div v-show="inExpanded" class="tool-box-body">
@@ -90,7 +90,7 @@
             <div class="tool-box-header" @click="outExpanded = !outExpanded">
               <span class="tool-box-label">{{ t('ai.out') }}</span>
               <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('ai.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-out'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
+              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('ai.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-out'" style="width: 0.875rem; height: 0.875rem" /><Copy v-else style="width: 0.875rem; height: 0.875rem" /></el-icon></button>
               <span class="toggle-icon">{{ outExpanded ? '▼' : '▶' }}</span>
             </div>
             <div v-show="outExpanded" class="tool-box-body">
@@ -127,7 +127,7 @@
             @click="toggleOption(i, !pendingQ.multiSelect)"
           >
             <span v-if="pendingQ.multiSelect" class="option-check">
-              <el-icon v-if="selectedOptions.includes(i)"><Check :size="'0.875rem'" /></el-icon>
+              <el-icon v-if="selectedOptions.includes(i)"><Check style="width: 0.875rem; height: 0.875rem" /></el-icon>
               <span v-else class="option-check-empty"></span>
             </span>
             <span v-else class="option-radio" :class="{ on: selectedOptions.includes(i) }"></span>
@@ -142,7 +142,7 @@
             @click="toggleOther"
           >
             <span v-if="pendingQ.multiSelect" class="option-check">
-              <el-icon v-if="otherSelected"><Check :size="'0.875rem'" /></el-icon>
+              <el-icon v-if="otherSelected"><Check style="width: 0.875rem; height: 0.875rem" /></el-icon>
               <span v-else class="option-check-empty"></span>
             </span>
             <span v-else class="option-radio" :class="{ on: otherSelected }"></span>
@@ -230,14 +230,14 @@
             @click="onReplyCopy"
             :title="t('ai.copyMarkdown')"
           >
-            <el-icon><Check v-if="replyCopied" :size="'0.8125rem'" /><Copy v-else :size="'0.8125rem'" /></el-icon>
+            <el-icon><Check v-if="replyCopied" style="width: 0.8125rem; height: 0.8125rem" /><Copy v-else style="width: 0.8125rem; height: 0.8125rem" /></el-icon>
           </button>
           <template v-if="message.role === 'user'">
             <button class="msg-action-btn" :class="{ active: userCopied }" @click="onUserCopy" :title="t('ai.copy')">
-              <el-icon><Check v-if="userCopied" :size="'0.8125rem'" /><Copy v-else :size="'0.8125rem'" /></el-icon>
+              <el-icon><Check v-if="userCopied" style="width: 0.8125rem; height: 0.8125rem" /><Copy v-else style="width: 0.8125rem; height: 0.8125rem" /></el-icon>
             </button>
             <button class="msg-action-btn danger" @click="onUserDelete" :title="t('common.delete')">
-              <el-icon><Trash2 :size="'0.8125rem'" /></el-icon>
+              <el-icon><Trash2 style="width: 0.8125rem; height: 0.8125rem" /></el-icon>
             </button>
           </template>
         </div>

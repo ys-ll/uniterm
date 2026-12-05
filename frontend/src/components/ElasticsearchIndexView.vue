@@ -27,8 +27,8 @@
             :title="editorCollapsed ? t('common.expand') : t('common.collapse')"
             @click="editorCollapsed = !editorCollapsed"
           >
-            <ChevronDown v-if="editorCollapsed" :size="'0.875rem'" />
-            <ChevronUp v-else :size="'0.875rem'" />
+            <ChevronDown v-if="editorCollapsed" style="width: 0.875rem; height: 0.875rem" />
+            <ChevronUp v-else style="width: 0.875rem; height: 0.875rem" />
           </button>
         </div>
         <div v-if="queryMode === 'simple' && !editorCollapsed" class="simple-query-wrap">
@@ -68,7 +68,7 @@
             :placeholder="t('db.filterResults')"
           />
           <button class="btn btn-default btn-sm result-toolbar-add" @click="openNewDocument">
-            <Plus :size="'0.875rem'" /> {{ t('es.newDocument') }}
+            <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('es.newDocument') }}
           </button>
         </div>
 
@@ -102,10 +102,10 @@
               <el-table-column :width="uiPx(80)" fixed="right">
                 <template #default="{ row }">
                   <button class="btn btn-ghost btn-icon btn-sm" @click.stop="onRowDblClick(row)">
-                    <Pencil :size="'0.875rem'" />
+                    <Pencil style="width: 0.875rem; height: 0.875rem" />
                   </button>
                   <button class="btn btn-ghost btn-icon btn-sm danger" @click.stop="deleteDocument(row)">
-                    <Trash2 :size="'0.875rem'" />
+                    <Trash2 style="width: 0.875rem; height: 0.875rem" />
                   </button>
                 </template>
               </el-table-column>

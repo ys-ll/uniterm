@@ -30,8 +30,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from '../../i18n'
 import { CronNextRuns } from '../../../bindings/github.com/ys-ll/uniterm/app'
-import cronstrueEn from 'cronstrue'
-import cronstrueZh from 'cronstrue/locales/zh_CN'
+import cronstrue from 'cronstrue'
+import 'cronstrue/locales/zh_CN'
 
 const { t, locale } = useI18n()
 
@@ -42,8 +42,7 @@ const description = computed(() => {
   const value = expr.value.trim()
   if (!value) return ''
   try {
-    const instance = locale.value.toLowerCase().startsWith('zh') ? cronstrueZh : cronstrueEn
-    return instance.toString(value)
+    return cronstrue.toString(value, { locale: locale.value.toLowerCase().startsWith('zh') ? 'zh_CN' : 'en' })
   } catch {
     return '—'
   }

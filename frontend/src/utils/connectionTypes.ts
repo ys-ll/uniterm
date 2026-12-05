@@ -10,6 +10,7 @@
 // new-connection form card. Pure UI tab kinds (workspace, settings, start)
 // are not connection types and stay local to their consumers.
 import type { Component } from 'vue'
+import type { ConnectionConfig } from '../types/session'
 import {
   Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database, DatabaseSearch,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
@@ -20,7 +21,7 @@ import {
 export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'other'
 
 export interface ConnectionTypeInfo {
-  type: string
+  type: ConnectionConfig['type'] | 'container-exec' | 'settings' | 'netscan' | 'tools' | 'start'
   dbType?: string           // SQL family discriminator on the 'database' type
   containerRuntime?: string // discriminator on the 'container' type
   // Static display label (type filters, badges).

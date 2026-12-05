@@ -9,7 +9,7 @@ import { useSettingsStore } from './settingsStore'
 import { useUiLayoutStore } from './uiLayoutStore'
 import { fileTransferProto } from '../utils/fileTransferUtils'
 import { unregisterTransferRoute } from '../services/transferTaskCenter'
-import type { ConnectionConfig } from '../types/session'
+import type { ConnectionConfig, SessionInfo } from '../types/session'
 
 export interface CompanionEntry {
   sftpSessionId?: string
@@ -31,10 +31,10 @@ export interface FileViewCache {
 export interface MonitorViewCache {
   systemInfo: Record<string, any> | null
   systemInfoAt: number
-  cpu: Record<string, any>
-  mem: Record<string, any>
-  swap: Record<string, any>
-  net: Record<string, any>
+  cpu: { usage: number; total: number; user: number; system: number; iowait: number; cores: number; processes: number; load1: string; load5: string; load15: string }
+  mem: { total: number; used: number; free: number; usage: number }
+  swap: { total: number; used: number; usage: number }
+  net: { rx: number; tx: number; rxTotal: number; txTotal: number }
   // Expandable detail lists / their expansion state, kept per panel so the
   // sidebar restores them on return.
   cpus: any[]
@@ -207,7 +207,7 @@ export const useCompanionStore = defineStore('companion', () => {
   async function sessionAlive(sessionId: string | undefined): Promise<boolean> {
     if (!sessionId) return false
     try {
-      const sessions = await ListSessions()
+      const sessions: SessionInfo[] = await ListSessions()
       const sess = sessions.find(s => s.id === sessionId)
       return sess?.status === 'connected' || sess?.status === 'connecting'
     } catch {
@@ -242,7 +242,7 @@ export const useCompanionStore = defineStore('companion', () => {
       // served by the container-file session over docker exec/cp.
       if (isContainerExecPanel(sshPanelId)) {
         config.type = 'container-file'
-        config.id = config.containerExecConnId
+        config.id = config.containerExecConnId ?? ''
         config.containerId = config.containerExecContainerId
         config.containerNamespace = config.containerExecNamespace
         const info = await CreateSession('container-file', config)

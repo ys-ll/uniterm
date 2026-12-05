@@ -12,10 +12,10 @@
         <div class="search-wrap">
           <input v-model="treeSearchQuery" class="search-input" :placeholder="t('es.searchIndices')" />
           <button class="btn btn-ghost btn-icon btn-sm" :title="t('es.refresh')" @click="loadIndices">
-            <RefreshCw :size="'0.875rem'" />
+            <RefreshCw style="width: 0.875rem; height: 0.875rem" />
           </button>
-          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget)">
-            <MoreHorizontal :size="'0.875rem'" />
+          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement)">
+            <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
           </button>
           <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible" align="end">
             <MenuItem @click="onMoreToggleSystem">{{ (hideSystemIndices ? '✓ ' : '') + t('es.hideSystem') }}</MenuItem>
@@ -34,7 +34,7 @@
               @contextmenu.prevent="onClusterContextMenu"
             >
               <span class="db-arrow" @click.stop="clusterExpanded = !clusterExpanded">
-                <component :is="clusterExpanded ? ChevronDown : ChevronRight" :size="'0.75rem'" />
+                <component :is="clusterExpanded ? ChevronDown : ChevronRight" style="width: 0.75rem; height: 0.75rem" />
               </span>
               <span class="health-dot" :class="healthStatus" />
               <span class="cluster-root-name" :title="clusterTooltip">{{ clusterName }}</span>
@@ -67,7 +67,7 @@
             :title="treeOpen ? t('common.collapse') : t('common.expand')"
             @click="treeOpen = !treeOpen"
           >
-            <PanelLeft :size="'0.875rem'" />
+            <PanelLeft style="width: 0.875rem; height: 0.875rem" />
           </button>
           <div ref="tabScrollRef" class="es-tab-scroll" @wheel="onTabsWheel">
             <template v-for="(tab, index) in tabs" :key="tab.id">
@@ -88,7 +88,7 @@
                 @dragend="clearTabDragState"
                 @drop.prevent="onTabDrop($event, index)"
               >
-                <component :is="tab.kind === 'cluster' ? Database : Layers" :size="'0.75rem'" class="tab-icon" />
+                <component :is="tab.kind === 'cluster' ? Database : Layers" style="width: 0.75rem; height: 0.75rem" class="tab-icon" />
                 <span class="tab-title">{{ tabTitle(tab) }}</span>
                 <button class="tab-close" :title="t('tab.close')" @click.stop="closeTab(tab.id)">×</button>
               </div>
@@ -99,9 +99,9 @@
             v-if="tabShowMore"
             class="es-tab-more"
             :title="t('tab.more')"
-            @click.stop="moreTabsMenuRef?.toggle($event.currentTarget)"
+            @click.stop="moreTabsMenuRef?.toggle($event.currentTarget as HTMLElement)"
           >
-            <MoreHorizontal :size="'0.875rem'" />
+            <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
           </button>
           <Menu ref="moreTabsMenuRef" v-model:visible="moreTabsMenuVisible" align="end">
             <MenuItem
@@ -190,7 +190,7 @@
                   @click="hideSystemIndices = !hideSystemIndices"
                 >{{ (hideSystemIndices ? '✓ ' : '') + t('es.hideSystem') }}</button>
                 <button class="btn btn-default btn-sm" @click="onClusterNewIndex">
-                  <Plus :size="'0.875rem'" /> {{ t('es.newIndex') }}
+                  <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('es.newIndex') }}
                 </button>
               </div>
               <el-table
@@ -204,7 +204,7 @@
                 <el-table-column prop="name" :label="t('es.indexName')" :min-width="uiPx(180)" show-overflow-tooltip>
                   <template #default="{ row }">
                     <span class="object-name" @click="openIndexTab(row.name)">
-                      <Layers :size="'0.875rem'" class="object-icon" />
+                      <Layers style="width: 0.875rem; height: 0.875rem" class="object-icon" />
                       {{ row.name }}
                     </span>
                   </template>
@@ -225,7 +225,7 @@
                       :title="t('es.deleteIndex')"
                       @click.stop="ctxDeleteIndex(row)"
                     >
-                      <Trash2 :size="'0.875rem'" />
+                      <Trash2 style="width: 0.875rem; height: 0.875rem" />
                     </button>
                   </template>
                 </el-table-column>

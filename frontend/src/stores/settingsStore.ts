@@ -172,7 +172,7 @@ export const useSettingsStore = defineStore('settings', () => {
     // state.
     deferToIdle(() => {
       GetAvailableShells()
-        .then(shells => { availableShells.value = shells })
+        .then((shells: string[]) => { availableShells.value = shells })
         .catch(() => { availableShells.value = [] })
     })
     // Push the persisted log directory override to the backend so

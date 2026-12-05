@@ -24,10 +24,10 @@
       >
       <div class="ai-actions">
         <button class="ai-action-btn" @click="onNewSession" :title="t('ai.newSession')">
-          <el-icon><MessageSquarePlus :size="'0.875rem'" /></el-icon>
+          <el-icon><MessageSquarePlus style="width: 0.875rem; height: 0.875rem" /></el-icon>
         </button>
-        <button v-if="aiStore.sessions.length > 0" class="ai-action-btn" :title="t('ai.recentSessions')" @click.stop="sessionMenuRef?.toggle($event.currentTarget)" >
-          <el-icon><History :size="'0.875rem'" /></el-icon>
+        <button v-if="aiStore.sessions.length > 0" class="ai-action-btn" :title="t('ai.recentSessions')" @click.stop="sessionMenuRef?.toggle($event.currentTarget as HTMLElement)" >
+          <el-icon><History style="width: 0.875rem; height: 0.875rem" /></el-icon>
         </button>
         <Menu ref="sessionMenuRef" v-model:visible="sessionMenuVisible">
           <MenuItem
@@ -39,13 +39,13 @@
             <span class="session-item-name">{{ s.name }}</span>
             <span class="session-time">{{ formatRelativeTime(s.updatedAt) }}</span>
             <template #trailing>
-              <el-icon class="session-delete" :title="t('ai.renameSession')" @click.stop="onSessionRename(s.id)"><Pencil :size="'0.875rem'" /></el-icon>
-              <el-icon class="session-delete" :title="t('common.delete')" @click.stop="aiStore.deleteSession(s.id)"><Trash2 :size="'0.875rem'" /></el-icon>
+              <el-icon class="session-delete" :title="t('ai.renameSession')" @click.stop="onSessionRename(s.id)"><Pencil style="width: 0.875rem; height: 0.875rem" /></el-icon>
+              <el-icon class="session-delete" :title="t('common.delete')" @click.stop="aiStore.deleteSession(s.id)"><Trash2 style="width: 0.875rem; height: 0.875rem" /></el-icon>
             </template>
           </MenuItem>
         </Menu>
         <button class="ai-action-btn" @click="searchVisible = !searchVisible" :title="t('ai.search')">
-          <el-icon><Search :size="'0.875rem'" /></el-icon>
+          <el-icon><Search style="width: 0.875rem; height: 0.875rem" /></el-icon>
         </button>
       </div>
     </div>
@@ -63,13 +63,13 @@
       />
       <span class="search-count" v-if="searchText">{{ currentMatchIndex + 1 }}/{{ totalMatchCount || 0 }}</span>
       <button class="search-btn" @click="onSearchPrev" :title="t('terminal.searchPrev')">
-        <ChevronUp :size="'0.875rem'" />
+        <ChevronUp style="width: 0.875rem; height: 0.875rem" />
       </button>
       <button class="search-btn" @click="onSearchNext" :title="t('terminal.searchNext')">
-        <ChevronDown :size="'0.875rem'" />
+        <ChevronDown style="width: 0.875rem; height: 0.875rem" />
       </button>
       <button class="search-btn" @click="closeSearch" :title="t('ai.close')">
-        <el-icon><X :size="'0.75rem'" /></el-icon>
+        <el-icon><X style="width: 0.75rem; height: 0.75rem" /></el-icon>
       </button>
     </div>
 
@@ -95,8 +95,8 @@
           <span v-if="liveThinkingElapsed" class="thinking-panel-time">{{ liveThinkingElapsed }}</span>
           <span v-if="liveCompactionElapsed" class="thinking-panel-time">{{ liveCompactionElapsed }}</span>
           <template v-if="thinkingToggleVisible">
-            <ChevronDown v-if="!aiStore.thinkingExpanded" :size="'0.75rem'" class="thinking-chevron" />
-            <ChevronUp v-else :size="'0.75rem'" class="thinking-chevron" />
+            <ChevronDown v-if="!aiStore.thinkingExpanded" style="width: 0.75rem; height: 0.75rem" class="thinking-chevron" />
+            <ChevronUp v-else style="width: 0.75rem; height: 0.75rem" class="thinking-chevron" />
           </template>
         </div>
         <div v-if="thinkingToggleVisible && aiStore.thinkingExpanded" ref="thinkingPanelRef" class="thinking-panel">
@@ -151,7 +151,7 @@
               <button class="panel-tag-close" @click="onRemovePanelTag(pid)">&times;</button>
             </span>
           </template>
-          <button class="panel-tag-add-btn" :title="t('ai.addTerminal')" @click.stop="addTagMenuRef?.toggle($event.currentTarget)">+</button>
+          <button class="panel-tag-add-btn" :title="t('ai.addTerminal')" @click.stop="addTagMenuRef?.toggle($event.currentTarget as HTMLElement)">+</button>
             <Menu ref="addTagMenuRef" v-model:visible="addTagMenuVisible">
               <MenuItem
                 v-for="p in availableTerminalPanels"
@@ -208,7 +208,7 @@
             :class="{ highlighted: i === skillHighlightIndex }"
             @mousedown.prevent="onSelectItem(item)"
           >
-            <component :is="item.kind === 'command' ? Terminal : BookOpen" :size="'0.8125rem'" class="skill-dropdown-kind-icon" />
+            <component :is="item.kind === 'command' ? Terminal : BookOpen" style="width: 0.8125rem; height: 0.8125rem" class="skill-dropdown-kind-icon" />
             <span class="skill-dropdown-name">/{{ item.name }}</span>
             <span v-if="item.kind === 'command' && item.argumentHint" class="skill-dropdown-args">{{ item.argumentHint }}</span>
             <span class="skill-dropdown-desc">{{ item.description }}</span>
@@ -219,7 +219,7 @@
           <div v-for="q in aiStore.queuedMessages" :key="q.id" class="queued-chip">
             <span class="queued-text">{{ q.content }}</span>
             <button class="queued-remove" :title="t('ai.queueRemove')" @click="aiStore.removeQueuedMessage(q.id)">
-              <X :size="'0.75rem'" />
+              <X style="width: 0.75rem; height: 0.75rem" />
             </button>
           </div>
         </div>
@@ -264,7 +264,7 @@
               class="ghost-btn hash-btn add-btn"
               :title="t('ai.addMenu')"
               :disabled="lockedPanels.length === 0 && !currentIsTerminal"
-              @click.stop="addMenuRef?.toggle($event.currentTarget)"
+              @click.stop="addMenuRef?.toggle($event.currentTarget as HTMLElement)"
             >
               <Plus :size="14" />
             </button>
@@ -274,7 +274,7 @@
               <MenuItem iconic :icon="SquareSlash" @click="runAddAction(onSlashButtonClick)">{{ t('ai.skillCommand') }}</MenuItem>
             </Menu>
             <template v-if="settingsStore.settings.ai.models.length > 0">
-              <button class="ghost-btn model-btn" :title="currentModelName" @click.stop="modelMenuRef?.toggle($event.currentTarget)">
+              <button class="ghost-btn model-btn" :title="currentModelName" @click.stop="modelMenuRef?.toggle($event.currentTarget as HTMLElement)">
                 <span>{{ currentModelName }}</span>
                 <span v-if="reasoningPreference.reasoningEffort !== 'default'" class="model-effort">{{ reasoningLabel(reasoningPreference.reasoningEffort) }}</span>
                 <ChevronDown :size="12" />
@@ -304,12 +304,12 @@
               </Menu>
             </template>
             <button v-else class="ghost-btn model-btn add-model-btn" @click="onModelChange('__add_model__')">
-            <Plus :size="'0.875rem'" />
+            <Plus style="width: 0.875rem; height: 0.875rem" />
             <span>{{ t('settings.addModel') }}</span>
           </button>
           </div>
           <div class="input-actions-right">
-            <button class="ghost-btn mode-btn" :title="modeLabel" @click.stop="modeMenuRef?.toggle($event.currentTarget)">{{ modeLabel }}</button>
+            <button class="ghost-btn mode-btn" :title="modeLabel" @click.stop="modeMenuRef?.toggle($event.currentTarget as HTMLElement)">{{ modeLabel }}</button>
             <Menu ref="modeMenuRef" v-model:visible="modeMenuVisible">
               <MenuItem @click="onModeSelect('confirm_all')">
                 <span class="mode-option mode-confirm">{{ t('ai.confirmAll') }}</span>
@@ -331,10 +331,10 @@
               :title="busy ? t('ai.queue') : sendTooltip"
               @click="onSend"
             >
-              <ArrowUp :size="'1.125rem'" />
+              <ArrowUp style="width: 1.125rem; height: 1.125rem" />
             </button>
             <button v-else class="send-btn stop" :title="t('ai.stop')" @click="onStop">
-              <Square :size="'0.9375rem'" :fill="'currentColor'" />
+              <Square style="width: 0.9375rem; height: 0.9375rem" :fill="'currentColor'" />
             </button>
           </div>
         </div>
@@ -1172,6 +1172,7 @@ async function onSessionRename(id: string) {
 async function onMsgCtxExport() {
   msgCtxMenuVisible.value = false
   const id = aiStore.currentSessionId
+  if (!id) return
   const s = aiStore.sessions.find(x => x.id === id)
   if (!s) return
   try {
@@ -1700,16 +1701,16 @@ function onHashButtonClick() {
     range.insertNode(textNode)
     range.setStart(textNode, 1)
     range.collapse(true)
-    sel.removeAllRanges()
-    sel.addRange(range)
+    sel?.removeAllRanges()
+    sel?.addRange(range)
   } else {
     const textNode = document.createTextNode('#')
     el.appendChild(textNode)
     const range = document.createRange()
     range.setStart(textNode, 1)
     range.collapse(true)
-    sel.removeAllRanges()
-    sel.addRange(range)
+    sel?.removeAllRanges()
+    sel?.addRange(range)
   }
   syncInputText(); refreshHashDropdown()
 }
@@ -1727,16 +1728,16 @@ function onSlashButtonClick() {
     range.insertNode(textNode)
     range.setStart(textNode, 1)
     range.collapse(true)
-    sel.removeAllRanges()
-    sel.addRange(range)
+    sel?.removeAllRanges()
+    sel?.addRange(range)
   } else {
     const textNode = document.createTextNode('/')
     el.appendChild(textNode)
     const range = document.createRange()
     range.setStart(textNode, 1)
     range.collapse(true)
-    sel.removeAllRanges()
-    sel.addRange(range)
+    sel?.removeAllRanges()
+    sel?.addRange(range)
   }
   syncInputText(); refreshSkillDropdown()
 }
@@ -2013,8 +2014,8 @@ function insertTextAtCursor(text: string) {
     range.deleteContents()
     range.insertNode(document.createTextNode(text))
     range.collapse(false)
-    sel.removeAllRanges()
-    sel.addRange(range)
+    sel?.removeAllRanges()
+    sel?.addRange(range)
   } else {
     el.textContent += text
   }

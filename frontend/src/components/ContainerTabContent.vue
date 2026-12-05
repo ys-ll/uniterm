@@ -28,7 +28,7 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft style="width: 0.875rem; height: 0.875rem" />
             </button>
           </template>
         </OverviewView>
@@ -48,7 +48,7 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft style="width: 0.875rem; height: 0.875rem" />
             </button>
           </template>
         </ContainersView>
@@ -64,7 +64,7 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft style="width: 0.875rem; height: 0.875rem" />
             </button>
           </template>
         </ImagesView>

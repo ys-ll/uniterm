@@ -19,6 +19,7 @@ import { parseWslFromShell } from '../utils/shellLabel'
 import { t } from '../i18n'
 import { msg } from '../services/message'
 import type { ConnectionConfig, MemberConnectResult } from '../types/session'
+import type { PanelType } from '../types/workspace'
 
 // App.vue-provided dependencies: the credential dialog and the start-tab
 // repositioning helper both live in App.vue. Wired once via configureLauncher.
@@ -150,8 +151,8 @@ export async function launchContainerFileBrowser(config: ConnectionConfig, opts:
 // - onError: session-creation failure handling; the default closes the tab
 //   and removes the panel (sessionFirst failure just removes the panel).
 interface ConnectSpec {
-  uiType?: string
-  panelType?: string
+  uiType?: PanelType
+  panelType?: PanelType
   title?(config: ConnectionConfig): string
   tabExtra?(config: ConnectionConfig): Record<string, unknown>
   sessionType?: string | ((config: ConnectionConfig) => string)
@@ -269,6 +270,34 @@ const SPECS: Record<string, ConnectSpec> = {
       msg.error(String((e as any)?.message || e))
     },
   },
+}
+
+function isPanelType(type: ConnectionConfig['type']): type is Extract<ConnectionConfig['type'], PanelType> {
+  switch (type) {
+    case 'redis':
+    case 'mongodb':
+    case 'elasticsearch':
+    case 'opensearch':
+    case 'scp':
+    case 'ftp':
+    case 'smb':
+    case 'webdav':
+    case 's3':
+    case 'wsl-file':
+    case 'local-file':
+    case 'container-file':
+    case 'workspace':
+      return false
+    default:
+      return true
+  }
+}
+
+export function panelTypeForConnection(type: ConnectionConfig['type']): PanelType {
+  const spec = SPECS[type]
+  if (spec?.panelType) return spec.panelType
+  if (spec?.uiType) return spec.uiType
+  return isPanelType(type) ? type : 'other'
 }
 
 async function runSpec(key: string, config: ConnectionConfig, spec: ConnectSpec, opts: LaunchOptions) {

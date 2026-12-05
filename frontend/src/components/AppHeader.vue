@@ -239,8 +239,8 @@
           <MenuItem @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
           <!-- MCP features have no mobile backend; the built-in MCP server is
                also hidden in server deployments (binds a worker loopback port). -->
-          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpClientProcess')" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
-          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpServer')" @click="openCategory('mcp')">{{ t('settings.mcp') }}</MenuItem>
+          <MenuItem v-if="!isMobilePlatform(platform) && features.enabled('mcpClientProcess')" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
+          <MenuItem v-if="!isMobilePlatform(platform) && features.enabled('mcpServer')" @click="openCategory('mcp')">{{ t('settings.mcp') }}</MenuItem>
         </MenuSubmenu>
 
         <MenuDivider />
@@ -257,7 +257,7 @@
         <MenuItem @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>
         <!-- In-app update download is desktop-only; server deployments update
              by pulling a new image and the backend refuses the call. -->
-        <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
+        <MenuItem v-if="!isMobilePlatform(platform) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
       </Menu>
 
       <ImportDialog v-model:visible="showImportDialog" />
@@ -590,11 +590,8 @@ async function linuxMaximise() {
     // Before native maximise, set max size to current screen dimensions
     // to prevent GTK from clamping to the wrong monitor's size.
     try {
-      const screens = await Screens.GetAll()
-      const current = screens.find((s: { isCurrent: boolean }) => s.isCurrent) || screens[0]
-      if (current) {
-        Window.SetMaxSize(current.Size.Width, current.Size.Height)
-      }
+      const current = await Screens.GetCurrent()
+      Window.SetMaxSize(current.Size.Width, current.Size.Height)
     } catch {
       // Fallback: set large max size to disable any constraint
       Window.SetMaxSize(9999, 9999)
@@ -631,7 +628,7 @@ async function onClose() {
           h('div', { style: 'display:flex;flex-direction:column;gap:0.625rem' }, [
             h('span', t('app.closeConfirm')),
             h(ElCheckbox, {
-              'onUpdate:modelValue': (v: boolean) => { dontShowAgain.value = v }
+              'onUpdate:modelValue': (v: string | number | boolean) => { dontShowAgain.value = v === true }
             }, () => t('app.dontShowAgain'))
           ]),
           t('app.closeTitle'),

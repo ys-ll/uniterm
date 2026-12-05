@@ -43,8 +43,8 @@
           @click.stop="toggleMaximize"
           :title="maximizeTitle"
         >
-          <Minimize2 v-if="isMaximized" :size="'0.875rem'" />
-          <Maximize2 v-else :size="'0.875rem'" />
+          <Minimize2 v-if="isMaximized" style="width: 0.875rem; height: 0.875rem" />
+          <Maximize2 v-else style="width: 0.875rem; height: 0.875rem" />
         </button>
         <button
           v-if="(panel.type === 'ssh' || panel.type === 'local' || panel.type === 'wsl') && workspaceId"
@@ -53,7 +53,7 @@
           @click.stop="onBroadcastClick"
           :title="broadcastTitle"
         >
-          <Radio :size="'0.875rem'" />
+          <Radio style="width: 0.875rem; height: 0.875rem" />
         </button>
         <div class="panel-more-wrapper">
           <button
@@ -61,7 +61,7 @@
             @click.stop="toggleMoreMenu($event)"
             :title="t('terminal.more')"
           >
-            <MoreHorizontal :size="'0.875rem'" />
+            <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
           </button>
           <Menu ref="moreMenuRef" align="end" v-model:visible="moreMenuVisible">
             <!-- ① 面板操作 -->
@@ -138,7 +138,7 @@
             </MenuItem>
           </Menu>
         </div>
-        <button class="panel-close" @click.stop="emit('close', panel.id)"><X :size="'0.875rem'" /></button>
+        <button class="panel-close" @click.stop="emit('close', panel.id)"><X style="width: 0.875rem; height: 0.875rem" /></button>
       </div>
     </div>
     <BaseTerminal
@@ -180,7 +180,7 @@ import {
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../services/message'
 import { useI18n } from '../i18n'
-import type { Panel } from '../types/workspace'
+import type { Panel, WorkspaceTab } from '../types/workspace'
 import { waitForTerminalSize } from '../services/terminalManager'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { isMobilePlatform } from '../utils/platform'
@@ -245,7 +245,7 @@ const panelShortcut = computed(() => {
   return formatDigitShortcut(prefix, props.shortcutIndex, isMac)
 })
 const workspaceTab = computed(() =>
-  props.workspaceId ? tabStore.tabs.find(tab => tab.id === props.workspaceId && tab.type === 'workspace') : undefined
+  props.workspaceId ? tabStore.tabs.find((tab): tab is WorkspaceTab => tab.id === props.workspaceId && tab.type === 'workspace') : undefined
 )
 const isMaximized = computed(() => workspaceTab.value?.maximizedPanelId === props.panel.id)
 const maximizeTitle = computed(() => {
@@ -323,7 +323,7 @@ const panelIcon = computed(() => {
 
 function toggleMoreMenu(e: MouseEvent) {
   const opening = !moreMenuVisible.value
-  moreMenuRef.value?.toggle(e.currentTarget)
+  moreMenuRef.value?.toggle(e.currentTarget as HTMLElement)
   if (opening) refreshOutputLogState()
 }
 
@@ -371,7 +371,7 @@ async function copyHostAddress() {
   // Wails clipboard, falling back to the browser API when the runtime is
   // absent (plain dev in a browser) or the call fails.
   let ok = false
-  try { ok = await Clipboard.SetText(host) } catch { ok = false }
+  try { ok = await Clipboard.SetText(host).then((value: unknown) => value !== false) } catch { ok = false }
   if (!ok) {
     try { await navigator.clipboard.writeText(host) } catch { /* no clipboard */ }
   }
@@ -526,6 +526,7 @@ async function repromptCredentials() {
 }
 
 async function retryConnection() {
+  if (!props.panel.config) return
   retryAttempt++
   if (props.panel.type === 'local') {
     baseTerminalRef.value?.write(RESET_MOUSE_MODES + '\r\n\x1b[33mRestarting local shell...\x1b[0m\r\n')
@@ -546,7 +547,7 @@ async function retryConnection() {
         config.initialCols = size.cols
         config.initialRows = size.rows
       }
-      await SessionStart(info.id, config).catch((e) => {
+      await SessionStart(info.id, config).catch((e: unknown) => {
         baseTerminalRef.value?.write(`\r\n\x1b[31mFailed to start local shell: ${e}\x1b[0m\r\n`)
         CloseSession(info.id).catch(() => {})
       })
@@ -624,7 +625,7 @@ async function retryConnection() {
       config.initialCols = size.cols
       config.initialRows = size.rows
     }
-    await SessionStart(info.id, config).catch((e) => {
+    await SessionStart(info.id, config).catch((e: unknown) => {
       baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e}\x1b[0m\r\n`)
       CloseSession(info.id).catch(() => {})
     })

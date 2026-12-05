@@ -17,8 +17,8 @@
         @mouseenter="onHover(index)"
       >
         <span class="suggestion-desc">
-          <el-icon v-if="item.type === 'quick-command'"><Zap :size="'0.75rem'" /></el-icon>
-          <el-icon v-else-if="item.type === 'history'"><Clock :size="'0.75rem'" /></el-icon>
+          <el-icon v-if="item.type === 'quick-command'"><Zap style="width: 0.75rem; height: 0.75rem" /></el-icon>
+          <el-icon v-else-if="item.type === 'history'"><Clock style="width: 0.75rem; height: 0.75rem" /></el-icon>
         </span>
         <span v-if="item.type === 'quick-command' && item.label !== item.value" class="suggestion-label">
           <span class="qc-name">
@@ -39,7 +39,7 @@
         </span>
         <!-- Entries read from the login shell's own history file are not
              uniTerm's to delete, so they get no delete button. -->
-        <button class="delete-btn" :class="{ visible: item.type === 'history' && !item.readonly }" @click.stop="onRemove(item.id)"><Trash2 :size="'0.75rem'" /></button>
+        <button class="delete-btn" :class="{ visible: item.type === 'history' && !item.readonly }" @click.stop="item.id && onRemove(item.id)"><Trash2 style="width: 0.75rem; height: 0.75rem" /></button>
       </div>
     </div>
     <!-- AI section (fixed at bottom) -->
@@ -55,7 +55,7 @@
       @mouseenter="onHover(aiItemWithIndex.index)"
     >
       <span class="suggestion-desc">
-        <el-icon><Sparkles :size="'0.75rem'" /></el-icon>
+        <el-icon><Sparkles style="width: 0.75rem; height: 0.75rem" /></el-icon>
       </span>
       <span class="suggestion-label">{{ aiItemWithIndex.item.label }}</span>
     </div>

@@ -18,7 +18,7 @@
           <code>{{ token }}</code>
           <el-tooltip :content="copied === 'token' ? t('common.copied') : t('common.copy')" placement="top">
             <el-button link :type="copied === 'token' ? ('success' as const) : ('default' as const)" @click="copy('token', token)">
-              <el-icon><Check v-if="copied === 'token'" /><Copy v-else :size="'0.875rem'" /></el-icon>
+              <el-icon><Check v-if="copied === 'token'" /><Copy v-else style="width: 0.875rem; height: 0.875rem" /></el-icon>
             </el-button>
           </el-tooltip>
         </div>
@@ -37,7 +37,7 @@
             <pre>{{ c.config }}</pre>
             <el-tooltip :content="copied === c.id ? t('common.copied') : t('common.copy')" placement="top">
               <el-button link class="mcp-setup-copy" :type="copied === c.id ? ('success' as const) : ('default' as const)" @click="copy(c.id, c.config)">
-                <el-icon><Check v-if="copied === c.id" /><Copy v-else :size="'0.875rem'" /></el-icon>
+                <el-icon><Check v-if="copied === c.id" /><Copy v-else style="width: 0.875rem; height: 0.875rem" /></el-icon>
               </el-button>
             </el-tooltip>
           </div>

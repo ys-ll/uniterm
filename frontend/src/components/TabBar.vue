@@ -40,7 +40,7 @@
       ></div>
     </div>
     <div class="tab-more" v-if="tabs.length > 0">
-      <span class="tab-more-btn" :title="t('tab.more')" @click.stop="tabMoreRef?.toggle($event.currentTarget)">
+      <span class="tab-more-btn" :title="t('tab.more')" @click.stop="tabMoreRef?.toggle($event.currentTarget as HTMLElement)">
         <el-icon class="tab-more-icon"><MoreHorizontal /></el-icon>
       </span>
       <Menu ref="tabMoreRef" v-model:visible="tabMoreVisible" align="end">
@@ -58,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { MoreHorizontal } from '@lucide/vue'
 import { useTabStore } from '../stores/tabStore'

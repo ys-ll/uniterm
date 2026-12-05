@@ -598,7 +598,7 @@ export function useFilePanel(opts: FilePanelOptions) {
         refresh()
         return
       }
-      const localPaths = await OpenMultipleFilesDialog(...await dialogStartDirs(opts.localCwd?.()))
+      const localPaths: string[] = await OpenMultipleFilesDialog(...await dialogStartDirs(opts.localCwd?.()))
       if (!localPaths?.length) return
       rememberDialogDir(parentDirOf(localPaths[0]))
       const names = localPaths.map(fp => fp.replace(/\\/g, '/').split('/').pop() || 'upload')
@@ -650,7 +650,7 @@ export function useFilePanel(opts: FilePanelOptions) {
       // Conflict check against the target directory (may differ from cwd).
       let targetNames: string[] = []
       try {
-        const result = await SftpListLocal(id, dir)
+        const result: ListingResult = await SftpListLocal(id, dir)
         targetNames = result.files.map(f => f.name)
       } catch {
         // A saved default may have been moved or deleted since it was set.
@@ -1123,7 +1123,7 @@ export function useNativeFileDrop(opts: {
     if (bound) return
     try {
       unsub = Events.On('common:WindowFilesDropped', (ev) => {
-        const d = ev.data as { elementId?: string; filenames: string[] }
+        const d = ev.data
         if (!opts.isActive() || !d?.filenames?.length) return
         if (d.elementId && opts.elementId && d.elementId !== opts.elementId) return
         opts.upload(d.filenames)

@@ -311,7 +311,7 @@ import { Application, Clipboard, Events } from '@wailsio/runtime'
 import { parseQuickConnect } from './utils/quickConnect'
 import { getShellLabel as getShellLabelBase, parseWslFromShell } from './utils/shellLabel'
 import { reconnectFileTransferPanel } from './composables/usePanelReconnect'
-import { launchConnection, launchFileBrowser, launchMonitor, launchWslFileBrowser, launchLocalFileBrowser, launchContainerFileBrowser, persistConnection, configureLauncher } from './composables/connectionLauncher'
+import { launchConnection, launchFileBrowser, launchMonitor, launchWslFileBrowser, launchLocalFileBrowser, launchContainerFileBrowser, persistConnection, configureLauncher, panelTypeForConnection } from './composables/connectionLauncher'
 import { isWebServerMode, logoutWebUser } from './services/webSftpBridge'
 
 // Headless server deployments hide OS-bound chrome; resolve once at startup.
@@ -1143,8 +1143,8 @@ onMounted(async () => {
     const c = connId ? connectionStore.connections.find(x => x.id === connId) : undefined
     if (c) void openConnectionAtIndex(c, typeof index === 'number' ? index : tabStore.tabs.length)
   }) as EventListener)
-  window.addEventListener('app:connect-sftp', (async (e: CustomEvent) => {
-    const d = e.detail; const c = d?.config || d
+  window.addEventListener('app:connect-sftp', (async (e: Event) => {
+    const d = (e as CustomEvent).detail; const c = d?.config || d
     if (c) {
       const prev = tabStore.activeTab
       // Explicit initialPath (sidebar "open standalone tab") wins; otherwise
@@ -1424,7 +1424,7 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
       if (panel) {
         duplicateSession(
           { type: 'terminal', panelId: pid, title: panel.title },
-          { workspaceId: tab.id, targetPanelId: pid },
+          { workspaceId: tab.id, targetPanelId: pid ?? undefined },
         )
       }
       return
@@ -1555,7 +1555,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
             h('div', { style: 'display:flex;flex-direction:column;gap:0.625rem' }, [
               h('span', t('tab.closeConnectedConfirm')),
               h(ElCheckbox, {
-                'onUpdate:modelValue': (v: boolean) => { dontShowAgain.value = v }
+                'onUpdate:modelValue': (v: string | number | boolean) => { dontShowAgain.value = v === true }
               }, () => t('tab.dontShowAgain'))
             ]),
             t('tab.closeConfirmTitle'),
@@ -1719,7 +1719,7 @@ async function closeTabBatch(tabIds: string[]) {
         h('div', { style: 'display:flex;flex-direction:column;gap:0.625rem' }, [
           h('span', t('tab.closeConnectedBatchConfirm', { count: connectedCount })),
           h(ElCheckbox, {
-            'onUpdate:modelValue': (v: boolean) => { dontShowAgain.value = v }
+            'onUpdate:modelValue': (v: string | number | boolean) => { dontShowAgain.value = v === true }
           }, () => t('tab.dontShowAgain'))
         ]),
         t('tab.closeConfirmTitle'),
@@ -1880,7 +1880,7 @@ async function connectTerminalSession(config: ConnectionConfig, persist: boolean
     return { status: 'failed' }
   }
 
-  const panel = panelStore.createPanel(config, config.type)
+  const panel = panelStore.createPanel(config, panelTypeForConnection(config.type))
   const displayTitle = config.name || (config.type === 'local' || config.type === 'wsl'
     ? getShellLabel(config.shellPath)
     : config.type === 'serial'
@@ -2040,8 +2040,8 @@ function onPanelReconnectEvent(e: Event) {
   else if (panel.type === 'sftp') reconnectSftpPanel(panel)
 }
 
-function getShellLabel(path: string): string {
-  return getShellLabelBase(path, 'Local')
+function getShellLabel(path: string | undefined): string {
+  return getShellLabelBase(path ?? '', 'Local')
 }
 
 async function createLocalTerminalWithShell(shellPath: string, keepOpen?: boolean) {

@@ -8,7 +8,7 @@
         :class="{ selected: modelValue === item.key }"
         @click="$emit('update:modelValue', item.key)"
       >
-        <component :is="item.icon" class="table-icon" :size="'0.875rem'" />
+        <component :is="item.icon" class="table-icon" style="width: 0.875rem; height: 0.875rem" />
         <span class="table-name">{{ t('container.' + item.key) }}</span>
       </div>
     </div>

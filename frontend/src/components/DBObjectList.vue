@@ -15,7 +15,7 @@
         :placeholder="t('db.searchTables')"
       />
       <button class="btn btn-default btn-sm" @click="openNewTable">
-        <Plus :size="'0.875rem'" /> {{ t('db.newTable') }}
+        <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('db.newTable') }}
       </button>
     </div>
     <!-- 大数据量列表：用轻量分页列表替代 el-table，避免数千行一次性渲染导致渲染进程卡死 -->
@@ -34,7 +34,7 @@
         >
           <span class="oc-name" :title="row.name">
             <span class="object-name" @click="onRowClick(row)">
-              <component :is="row.type === 'view' ? Eye : Table" :size="'0.875rem'" class="object-icon" />
+              <component :is="row.type === 'view' ? Eye : Table" style="width: 0.875rem; height: 0.875rem" class="object-icon" />
               <span class="object-name-text">{{ shortName(row.name) }}</span>
             </span>
           </span>
@@ -47,14 +47,14 @@
               :title="t('db.dropView')"
               @click.stop="askDropView(row)"
             >
-              <Trash2 :size="'0.875rem'" />
+              <Trash2 style="width: 0.875rem; height: 0.875rem" />
             </button>
             <template v-else>
               <button class="btn btn-ghost btn-icon btn-sm" :title="t('db.truncateTable')" @click.stop="askTruncate(row)">
-                <Eraser :size="'0.875rem'" />
+                <Eraser style="width: 0.875rem; height: 0.875rem" />
               </button>
               <button class="btn btn-ghost btn-icon btn-sm danger" :title="t('db.dropTable')" @click.stop="askDrop(row)">
-                <Trash2 :size="'0.875rem'" />
+                <Trash2 style="width: 0.875rem; height: 0.875rem" />
               </button>
             </template>
           </span>
@@ -66,11 +66,11 @@
       </div>
       <div v-if="totalPages > 1" class="object-pager">
         <button class="btn btn-ghost btn-icon btn-sm" :disabled="currentPage <= 1" @click="currentPage--">
-          <ChevronLeft :size="'0.875rem'" />
+          <ChevronLeft style="width: 0.875rem; height: 0.875rem" />
         </button>
         <span class="pager-info">{{ currentPage }} / {{ totalPages }}</span>
         <button class="btn btn-ghost btn-icon btn-sm" :disabled="currentPage >= totalPages" @click="currentPage++">
-          <ChevronRight :size="'0.875rem'" />
+          <ChevronRight style="width: 0.875rem; height: 0.875rem" />
         </button>
       </div>
     </div>
@@ -113,6 +113,7 @@ import { Table, Eye, Eraser, Trash2, Plus, ChevronLeft, ChevronRight } from '@lu
 import { useI18n } from '../i18n'
 import { GetTables, GetTablePage, GetSchemas, GetDBCapabilities, CreateTable, DropTable, DropView, TruncateTable } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../services/message'
+import { backendErrorText } from '../utils/backendError'
 import type { TableInfo } from '../types/database'
 
 defineOptions({ name: 'DBObjectList' })
@@ -208,7 +209,7 @@ async function load() {
     // Don't silently swallow: a failed table list used to show an empty list
     // with no clue why (e.g. SQL Server 2008 OFFSET syntax errors). Surface
     // the real error so the cause is visible instead of a blank list.
-    msg.error(e?.message || String(e))
+    msg.error(backendErrorText(e))
   }
 }
 

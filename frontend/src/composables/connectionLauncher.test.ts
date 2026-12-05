@@ -26,7 +26,7 @@ vi.mock('../services/message', () => ({
 import { useConnectionStore, migrateLegacyDatabaseTypes } from '../stores/connectionStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
-import { launchConnection, launchFileBrowser, configureLauncher } from './connectionLauncher'
+import { launchConnection, launchFileBrowser, configureLauncher, panelTypeForConnection } from './connectionLauncher'
 import { msg } from '../services/message'
 
 const ensureCredentials = vi.fn(async (c: any) => c)
@@ -41,6 +41,20 @@ beforeEach(() => {
   recordRecentMock.mockReset()
   ensureCredentials.mockClear()
   configureLauncher({ ensureCredentials, closeStartAndReposition: () => () => {} })
+})
+
+describe('panelTypeForConnection', () => {
+  it.each([
+    ['ssh', 'ssh'],
+    ['redis', 'database'],
+    ['mongodb', 'database'],
+    ['scp', 'sftp'],
+    ['wsl-file', 'sftp'],
+    ['container-file', 'sftp'],
+    ['workspace', 'other'],
+  ] as const)('maps %s to panel type %s', (type, expected) => {
+    expect(panelTypeForConnection(type)).toBe(expected)
+  })
 })
 
 describe('launchConnection persistence', () => {
@@ -83,7 +97,7 @@ describe('launchConnection routing', () => {
       tunnelSSHConnId: 'jump', tunnelSSHUser: 'jump-user', tunnelSSHPassword: 'jump-password' }
     await launchConnection(cfg, { persist: false })
     expect(createSessionMock).toHaveBeenCalledWith('spice', expect.objectContaining(cfg))
-    const tab = useTabStore().tabs.at(-1)!
+    const tab = useTabStore().tabs[useTabStore().tabs.length - 1]!
     expect(tab.type).toBe('spice')
     const panelId = (tab as any).panelId
     expect(usePanelStore().getPanel(panelId)?.sessionId).toBe('spice-session')
@@ -98,7 +112,7 @@ describe('launchConnection routing', () => {
       const cfg = { ...baseConfig('rdp'), rdpEngine: obsoleteEngine, rdpEnableNLA: true, rdpAdminSession: true }
       await launchConnection(cfg, { persist: false })
       expect(createSessionMock).toHaveBeenCalledWith('rdp', expect.objectContaining({ rdpEnableNLA: true, rdpAdminSession: true }))
-      const tab = useTabStore().tabs.at(-1)!
+      const tab = useTabStore().tabs[useTabStore().tabs.length - 1]!
       expect(tab.type).toBe('rdp')
       const panelId = (tab as any).panelId
       expect(usePanelStore().getPanel(panelId)?.type).toBe('rdp')

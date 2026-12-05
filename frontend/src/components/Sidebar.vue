@@ -49,7 +49,7 @@
           :title="t('sidebar.more')"
           @click.stop="toggleMoreMenu($event)"
         >
-          <el-icon><MoreHorizontal :size="'0.875rem'" /></el-icon>
+          <el-icon><MoreHorizontal style="width: 0.875rem; height: 0.875rem" /></el-icon>
         </button>
         <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible">
           <!-- ① Folded-out tabs (rule ②③): icon + name, same as clicking
@@ -137,7 +137,7 @@
           <MenuItem iconic @click="hideActivePanel">{{ t('sidebar.hidePanel') }}</MenuItem>
         </Menu>
         <button class="icon-btn" @click="emit('collapse')" :title="t('sidebar.collapse')">
-          <el-icon><X :size="'0.875rem'" /></el-icon>
+          <el-icon><X style="width: 0.875rem; height: 0.875rem" /></el-icon>
         </button>
       </div>
     </div>
@@ -158,7 +158,7 @@
             class="empty-chip"
             @click="uiLayout.movePanel(key, dock, Number.MAX_SAFE_INTEGER)"
           >
-            <el-icon><component :is="PANEL_VIEW_ICONS[key]" :size="'0.75rem'" /></el-icon>
+            <el-icon><component :is="PANEL_VIEW_ICONS[key]" style="width: 0.75rem; height: 0.75rem" /></el-icon>
             {{ t(tabTitleKey(key)) }}
           </button>
         </div>
@@ -178,7 +178,7 @@
             class="empty-chip"
             @click="uiLayout.movePanel(key, dock, Number.MAX_SAFE_INTEGER)"
           >
-            <el-icon><component :is="PANEL_VIEW_ICONS[key]" :size="'0.75rem'" /></el-icon>
+            <el-icon><component :is="PANEL_VIEW_ICONS[key]" style="width: 0.75rem; height: 0.75rem" /></el-icon>
             {{ t(tabTitleKey(key)) }}
           </button>
         </div>

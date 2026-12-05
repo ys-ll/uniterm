@@ -99,6 +99,8 @@ export interface RuntimeInfo {
   arch: string
   kernelVersion: string
   driver: string
+  cgroupDriver: string
+  cgroupVersion: string
   ncpu: string
   memTotal: string
 }

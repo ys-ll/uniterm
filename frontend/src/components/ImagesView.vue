@@ -39,19 +39,19 @@
         border
         @row-click="openDetail"
       >
-        <el-table-column :label="t('container.colRepository')" :min-width="uiPx(200)" sortable :sort-method="(a, b) => a.repository.localeCompare(b.repository)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colRepository')" :min-width="uiPx(200)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.repository.localeCompare(b.repository)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.repository }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colTag')" :min-width="uiPx(120)" sortable :sort-method="(a, b) => a.tag.localeCompare(b.tag)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colTag')" :min-width="uiPx(120)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.tag.localeCompare(b.tag)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.tag }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colId')" :width="uiPx(120)">
           <template #default="{ row }">{{ shortId(row.id) }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colSize')" :width="uiPx(100)" sortable :sort-method="(a, b) => a.size.localeCompare(b.size)">
+        <el-table-column :label="t('container.colSize')" :width="uiPx(100)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.size.localeCompare(b.size)">
           <template #default="{ row }">{{ row.size }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(120)" sortable :sort-method="(a, b) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(120)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.createdAt }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colRelated')" :width="uiPx(90)" align="center">
@@ -68,16 +68,16 @@
         <el-table-column :label="t('container.colActions')" :width="uiPx(120)" fixed="right" class-name="k8s-action-cell">
           <template #default="{ row }">
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.create')" @click.stop="onRunImage(row)">
-              <Play :size="'0.875rem'" />
+              <Play style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button v-if="session?.runtime !== 'wslc'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.tag')" @click.stop="onTag(row)">
-              <Tag :size="'0.875rem'" />
+              <Tag style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.push')" @click.stop="openTransfer('push', imageRef(row))">
-              <ArrowUpFromLine :size="'0.875rem'" />
+              <ArrowUpFromLine style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm danger" :title="t('container.removeImage')" @click.stop="onRemoveImage(row)">
-              <Trash2 :size="'0.875rem'" />
+              <Trash2 style="width: 0.875rem; height: 0.875rem" />
             </button>
           </template>
         </el-table-column>
@@ -91,14 +91,14 @@
             class="filter-icon-btn"
             :title="t('companion.clearTransfers')"
             @click="clearFinishedTasks"
-          ><el-icon><BrushCleaning :size="'0.875rem'" /></el-icon></button>
+          ><el-icon><BrushCleaning style="width: 0.875rem; height: 0.875rem" /></el-icon></button>
         </div>
         <div class="task-list">
           <div v-for="tk in tasks" :key="tk.id" class="task-row">
             <div class="task-main" @click="expandedTaskId = expandedTaskId === tk.id ? null : tk.id">
               <span class="task-kind" :data-kind="tk.kind">
-                <ArrowDownToLine v-if="tk.kind === 'pull'" :size="'0.75rem'" />
-                <ArrowUpFromLine v-else :size="'0.75rem'" />
+                <ArrowDownToLine v-if="tk.kind === 'pull'" style="width: 0.75rem; height: 0.75rem" />
+                <ArrowUpFromLine v-else style="width: 0.75rem; height: 0.75rem" />
               </span>
               <span class="task-image" :title="tk.image">{{ tk.image }}</span>
               <span class="task-bar" v-if="tk.status === 'running'">
@@ -110,13 +110,13 @@
                 <span class="task-elapsed">{{ elapsedText(tk) }}</span>
                 <span class="task-actions" @click.stop>
                   <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.logs')" @click.stop="expandedTaskId = expandedTaskId === tk.id ? null : tk.id">
-                    <ScrollText :size="'0.75rem'" />
+                    <ScrollText style="width: 0.75rem; height: 0.75rem" />
                   </button>
                   <button v-if="tk.status === 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.stop')" @click.stop="stopTask(tk)">
-                    <Square :size="'0.75rem'" />
+                    <Square style="width: 0.75rem; height: 0.75rem" />
                   </button>
                   <button v-if="tk.status !== 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('k8s.logClear')" @click.stop="clearTask(tk)">
-                    <Trash2 :size="'0.75rem'" />
+                    <Trash2 style="width: 0.75rem; height: 0.75rem" />
                   </button>
                 </span>
               </span>

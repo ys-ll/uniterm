@@ -23,11 +23,11 @@
           v-if="item === '...'"
           class="breadcrumb-part breadcrumb-ellipsis"
           @click.stop="onEllipsisClick"
-        ><MoreHorizontal :size="'0.875rem'" /></span>
+        ><MoreHorizontal style="width: 0.875rem; height: 0.875rem" /></span>
         <span
           v-else-if="isWindowsPath && item === pathParts[0]"
           class="breadcrumb-part breadcrumb-drive"
-          @click.stop="driveMenuRef?.toggle($event.currentTarget)"
+          @click.stop="driveMenuRef?.toggle($event.currentTarget as HTMLElement)"
         >
           {{ item }}
           <span class="drive-arrow">&#9660;</span>
@@ -45,9 +45,9 @@
         v-if="bookmarkMode"
         class="bookmark-btn"
         :title="t('sftp.bookmark.title')"
-        @click.stop="bookmarkMenuRef?.toggle($event.currentTarget)"
+        @click.stop="bookmarkMenuRef?.toggle($event.currentTarget as HTMLElement)"
       >
-        <Bookmark :size="'0.875rem'" :class="{ 'bookmark-active': hasCurrentPathBookmarked }" />
+        <Bookmark style="width: 0.875rem; height: 0.875rem" :class="{ 'bookmark-active': hasCurrentPathBookmarked }" />
       </button>
     </template>
 
@@ -99,12 +99,12 @@
             @click.stop="onRemoveBookmark(savedPath)"
             :title="t('sftp.bookmark.remove')"
           >
-            <Trash2 :size="'0.75rem'" />
+            <Trash2 style="width: 0.75rem; height: 0.75rem" />
           </button>
         </template>
       </MenuItem>
       <MenuItem
-        v-if="savedPaths.length === 0"
+        v-if="!savedPaths?.length"
         class="bookmark-empty"
       >
         {{ t('sftp.bookmark.empty') }}

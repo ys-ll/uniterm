@@ -21,7 +21,7 @@
             @keydown.enter="generateFilter"
           />
           <button class="btn btn-default btn-sm" @click="generateFilter" :disabled="aiGenerating || !nlInput.trim()">
-            <Sparkles :size="'0.875rem'" :class="{ 'ai-pulse': aiGenerating }" />
+            <Sparkles style="width: 0.875rem; height: 0.875rem" :class="{ 'ai-pulse': aiGenerating }" />
             {{ aiGenerating ? '...' : 'AI' }}
           </button>
           <button class="btn btn-primary btn-sm" title="Ctrl+Enter" @click="onExecute">{{ t('mongodb.executeQuery') }}</button>
@@ -30,8 +30,8 @@
             :title="editorCollapsed ? t('common.expand') : t('common.collapse')"
             @click="editorCollapsed = !editorCollapsed"
           >
-            <ChevronDown v-if="editorCollapsed" :size="'0.875rem'" />
-            <ChevronUp v-else :size="'0.875rem'" />
+            <ChevronDown v-if="editorCollapsed" style="width: 0.875rem; height: 0.875rem" />
+            <ChevronUp v-else style="width: 0.875rem; height: 0.875rem" />
           </button>
         </div>
         <div v-show="!editorCollapsed" class="filter-editor-wrap">
@@ -64,7 +64,7 @@
             :placeholder="t('db.filterResults')"
           />
           <button class="btn btn-default btn-sm result-toolbar-add" @click="openNewDocument">
-            <Plus :size="'0.875rem'" /> {{ t('mongodb.newDocument') }}
+            <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('mongodb.newDocument') }}
           </button>
         </div>
 
@@ -97,10 +97,10 @@
               <el-table-column :width="uiPx(80)" fixed="right">
                 <template #default="{ row }">
                   <button class="btn btn-ghost btn-icon btn-sm" @click.stop="onRowDblClick(row)">
-                    <Pencil :size="'0.875rem'" />
+                    <Pencil style="width: 0.875rem; height: 0.875rem" />
                   </button>
                   <button class="btn btn-ghost btn-icon btn-sm danger" @click.stop="deleteDocument(row)">
-                    <Trash2 :size="'0.875rem'" />
+                    <Trash2 style="width: 0.875rem; height: 0.875rem" />
                   </button>
                 </template>
               </el-table-column>
@@ -140,7 +140,7 @@
       </div>
       <div style="margin-bottom:0.5rem;display:flex;justify-content:flex-end">
         <button class="btn btn-default btn-sm" @click="openNewIndexDialog">
-          <Plus :size="'0.875rem'" /> {{ t('db.addIndex') }}
+          <Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('db.addIndex') }}
         </button>
       </div>
       <el-table :data="indexes" border size="small" style="width:100%" :empty-text="t('db.noData')">
@@ -159,7 +159,7 @@
         <el-table-column :width="uiPx(60)">
           <template #default="{ row }">
             <button v-if="row.name !== '_id_'" class="btn btn-ghost btn-icon btn-sm" style="color:var(--error)" @click="dropIndex(row.name)">
-              <Trash2 :size="'0.875rem'" />
+              <Trash2 style="width: 0.875rem; height: 0.875rem" />
             </button>
           </template>
         </el-table-column>

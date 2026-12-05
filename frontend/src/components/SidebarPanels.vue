@@ -20,23 +20,23 @@
           @keydown="onListKeydown"
         >
           <template #suffix>
-            <span class="filter-trigger" :class="{ active: selectedTypeFilter !== 'all' }" @click.stop="filterMenuRef?.toggle($event.currentTarget)">
-              <el-icon><Filter :size="'0.875rem'" /></el-icon>
+            <span class="filter-trigger" :class="{ active: selectedTypeFilter !== 'all' }" @click.stop="filterMenuRef?.toggle($event.currentTarget as HTMLElement)">
+              <el-icon><Filter style="width: 0.875rem; height: 0.875rem" /></el-icon>
             </span>
             <TypeFilterMenu ref="filterMenuRef" align="end" v-model="selectedTypeFilter" />
           </template>
         </el-input>
         <button class="sb-icon-btn" :class="{ on: sortAlpha }" :title="t('sidebar.sortAlpha')" @click.stop="toggleSortAlpha">
-          <ArrowDownAZ :size="'0.9375rem'" />
+          <ArrowDownAZ style="width: 0.9375rem; height: 0.9375rem" />
         </button>
         <button class="sb-icon-btn" :title="t('sidebar.expandAll')" @click.stop="setAllGroupsExpanded(true)">
-          <ChevronsUpDown :size="'0.9375rem'" />
+          <ChevronsUpDown style="width: 0.9375rem; height: 0.9375rem" />
         </button>
         <button class="sb-icon-btn" :title="t('sidebar.collapseAll')" @click.stop="setAllGroupsExpanded(false)">
-          <ChevronsDownUp :size="'0.9375rem'" />
+          <ChevronsDownUp style="width: 0.9375rem; height: 0.9375rem" />
         </button>
-        <button class="sb-icon-btn" :title="t('header.newConnection')" @click.stop="newConnMenuRef?.toggle($event.currentTarget)">
-          <Plus :size="'0.9375rem'" />
+        <button class="sb-icon-btn" :title="t('header.newConnection')" @click.stop="newConnMenuRef?.toggle($event.currentTarget as HTMLElement)">
+          <Plus style="width: 0.9375rem; height: 0.9375rem" />
         </button>
         <!-- New-connection menu — Menu.vue, teleported + anchored right-edge (align=end). -->
         <Menu ref="newConnMenuRef" align="end" v-model:visible="showNewConnMenu">
@@ -56,10 +56,10 @@
       <template v-if="favoriteConns.length > 0">
         <div class="group-header" @click="favoritesExpanded = !favoritesExpanded" @contextmenu.prevent>
           <span class="group-arrow">
-            <el-icon v-if="favoritesExpanded"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon v-if="favoritesExpanded"><ChevronDown style="width: 0.875rem; height: 0.875rem" /></el-icon>
+            <el-icon v-else><ChevronRight style="width: 0.875rem; height: 0.875rem" /></el-icon>
           </span>
-          <span class="group-folder fav"><Star :size="'0.875rem'" /></span>
+          <span class="group-folder fav"><Star style="width: 0.875rem; height: 0.875rem" /></span>
           <span class="group-name">{{ t('sidebar.favorites') }}</span>
           <span class="group-count">{{ favoriteConns.length }}</span>
         </div>
@@ -84,7 +84,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+            <span class="conn-icon"><component :is="connIcon(conn)" style="width: 0.875rem; height: 0.875rem" /></span>
             <div class="conn-details">
               <span class="name">{{ conn.name }}</span>
               <span class="conn-meta">
@@ -93,8 +93,8 @@
             </div>
             <!-- Inside the favorites group the star is hover-only (everything
                  here is favorited; a lit star would be redundant noise) -->
-            <button v-if="showHostRowButtons" class="conn-fav-btn lit" :title="t('sidebar.removeFromFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
-            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            <button v-if="showHostRowButtons" class="conn-fav-btn lit" :title="t('sidebar.removeFromFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star style="width: 0.75rem; height: 0.75rem" /></button>
+            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal style="width: 0.875rem; height: 0.875rem" /></button>
           </div>
         </template>
       </template>
@@ -119,12 +119,12 @@
           @drop.prevent="onGroupDrop('__ungrouped__', $event)"
         >
           <span class="group-arrow">
-            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown style="width: 0.875rem; height: 0.875rem" /></el-icon>
+            <el-icon v-else><ChevronRight style="width: 0.875rem; height: 0.875rem" /></el-icon>
           </span>
           <span class="group-folder">
-            <FolderOpen v-if="expandedGroups.has('__ungrouped__')" :size="'0.875rem'" />
-            <Folder v-else :size="'0.875rem'" />
+            <FolderOpen v-if="expandedGroups.has('__ungrouped__')" style="width: 0.875rem; height: 0.875rem" />
+            <Folder v-else style="width: 0.875rem; height: 0.875rem" />
           </span>
           <span class="group-name">{{ t('conn.noGroup') }}</span>
           <span v-if="filteredGrouped.ungrouped.length > 0" class="group-count">{{ filteredGrouped.ungrouped.length }}</span>
@@ -150,15 +150,15 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+            <span class="conn-icon"><component :is="connIcon(conn)" style="width: 0.875rem; height: 0.875rem" /></span>
             <div class="conn-details">
               <span class="name">{{ conn.name }}</span>
               <span class="conn-meta">
                 <span class="host">{{ getSubtitle(conn) }}</span>
               </span>
             </div>
-            <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
-            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star style="width: 0.75rem; height: 0.75rem" /></button>
+            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal style="width: 0.875rem; height: 0.875rem" /></button>
           </div>
         </template>
       </template>
@@ -185,7 +185,7 @@
           @dblclick="onItemDblClick(conn)"
           @contextmenu.prevent="onContextMenu($event, conn)"
         >
-          <span class="conn-icon"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+          <span class="conn-icon"><component :is="connIcon(conn)" style="width: 0.875rem; height: 0.875rem" /></span>
           <div class="conn-details">
             <span class="name">{{ conn.name }}</span>
             <span class="conn-meta">
@@ -193,7 +193,7 @@
             </span>
           </div>
           <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="12" /></button>
-          <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+          <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal style="width: 0.875rem; height: 0.875rem" /></button>
         </div>
       </template>
 
@@ -285,7 +285,7 @@
               </el-option-group>
             </el-select>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('theme.newTitle')" @click="openThemeEditor()">
-              <Plus :size="'0.875rem'" />
+              <Plus style="width: 0.875rem; height: 0.875rem" />
             </button>
             <button
               v-if="isCustomTheme(settingsStore.settings.terminal.theme)"
@@ -293,7 +293,7 @@
               :title="t('theme.editTitle')"
               @click="openThemeEditor(settingsStore.settings.terminal.theme)"
             >
-              <Pencil :size="'0.875rem'" />
+              <Pencil style="width: 0.875rem; height: 0.875rem" />
             </button>
           </div>
         </div>
@@ -499,7 +499,6 @@ const panelStore = usePanelStore()
 const tabStore = useTabStore()
 const companionStore = useCompanionStore()
 const { t } = useI18n()
-const isMacPlatform = /Mac|iPhone|iPad/.test(navigator.userAgent)
 // Connection ids that currently have an open panel/session (panel.config.id),
 // plus saved-workspace records whose live workspace tab is open. Reactive
 // over the panel/tab stores, so it updates as panels and tabs open/close.

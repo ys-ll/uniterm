@@ -8,10 +8,10 @@
           <el-radio-button value="light">{{ t('theme.typeLight') }}</el-radio-button>
         </el-radio-group>
         <button class="btn btn-ghost btn-icon btn-sm" :title="t('theme.importItermcolors')" @click="onImport">
-          <Upload :size="'0.875rem'" />
+          <Upload style="width: 0.875rem; height: 0.875rem" />
         </button>
         <button class="btn btn-ghost btn-icon btn-sm" :title="t('theme.exportItermcolors')" @click="onExport">
-          <Download :size="'0.875rem'" />
+          <Download style="width: 0.875rem; height: 0.875rem" />
         </button>
       </div>
 

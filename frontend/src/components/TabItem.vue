@@ -36,7 +36,7 @@
       <span v-else-if="!isActive && hasNotification && !tab.locked" class="tab-notification-dot" />
     </span>
     <span v-if="!editing" class="tab-name" :class="{ 'tab-disconnected': isDisconnected }" :title="tab.name + (tabShortcut ? ` (${tabShortcut})` : '')" @dblclick.stop="startEdit">
-      <ArrowDownUp v-if="hasActiveTransfers" class="transfer-indicator" :size="'0.875rem'" title="Transferring..." />
+      <ArrowDownUp v-if="hasActiveTransfers" class="transfer-indicator" style="width: 0.875rem; height: 0.875rem" title="Transferring..." />
       <span class="tab-name-text">{{ tab.name }}</span>
     </span>
     <input
@@ -62,7 +62,7 @@
     <Radio
       v-if="showBroadcastIcon"
       class="tab-broadcast-icon"
-      :size="'0.875rem'"
+      style="width: 0.875rem; height: 0.875rem"
       :title="t('tab.unbroadcast')"
     />
     <button
@@ -178,7 +178,7 @@ import { useOutputLog } from '../composables/useOutputLog'
 import { msg } from '../services/message'
 import { ElMessageBox } from 'element-plus'
 import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
-import type { TerminalTab, SettingsTab, NetscanTab, SFTPTab, RDPTab, VNCTab, SPICETab, DBTab, MonitorTab, WorkspaceTab } from '../types/workspace'
+import type { Tab, TerminalTab, SFTPTab, WorkspaceTab, RDPTab, VNCTab, SPICETab } from '../types/workspace'
 import { connectFileMenuKey, fileTransferProto, canOpenSshTerminal, asSshTerminalConfig } from '../utils/fileTransferUtils'
 import { connectionTypeIconOfKind } from '../utils/connectionTypes'
 import { tabColorRgb } from '../utils/tabColors'
@@ -194,7 +194,7 @@ import { isMobilePlatform } from '../utils/platform'
 import { SquareTerminal, FolderUp, X, ArrowDownUp, Lock, Radio } from '@lucide/vue'
 
 const props = defineProps<{
-  tab: TerminalTab | SettingsTab | NetscanTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | WorkspaceTab
+  tab: Tab
   shortcutIndex?: number
   isActive: boolean
   hasNotification?: boolean
@@ -347,6 +347,7 @@ const showBroadcastIcon = computed(() =>
 
 const hasActiveTransfers = computed(() => {
   if (props.tab.type === 'workspace') return false
+  if (!('panelId' in props.tab)) return false
   const keys = [props.tab.panelId]
   // Terminal tabs also surface their companion file panel's transfers.
   if (props.tab.type === 'terminal') {
@@ -366,7 +367,7 @@ const isDisconnected = computed(() => {
   // Web (embedded browser) tabs have no backend session; their status is the
   // panel status maintained by BrowserTabContent — connected immediately when
   // no SSH tunnel is configured, once the proxy launched otherwise.
-  if ((props.tab.type as string) === 'web') {
+  if ((props.tab.type as string) === 'web' && 'panelId' in props.tab) {
     const p = panelStore.getPanel(props.tab.panelId)
     return !p || p.status === 'error' || p.status === 'disconnected'
   }
@@ -491,7 +492,7 @@ const hasServerHost = computed(() => !!serverHost.value)
 // and is not counted here).
 const hasTabMenu = computed(() => {
   if (props.tab.type !== 'start' && props.tab.type !== 'settings' && props.tab.type !== 'netscan') return true
-  return props.tab.type === 'terminal' || hasLocatableConnection.value || hasServerHost.value
+  return hasLocatableConnection.value || hasServerHost.value
 })
 
 function onDragStart(e: DragEvent) {
@@ -613,7 +614,7 @@ async function copyHostAddress() {
   // Wails clipboard, falling back to the browser API when the runtime is
   // absent (plain dev in a browser) or the call fails.
   let ok = false
-  try { ok = await Clipboard.SetText(host) } catch { ok = false }
+  try { ok = await Clipboard.SetText(host).then((value: unknown) => value !== false) } catch { ok = false }
   if (!ok) {
     try { await navigator.clipboard.writeText(host) } catch { /* no clipboard */ }
   }

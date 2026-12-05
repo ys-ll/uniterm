@@ -30,7 +30,7 @@
             :title="treeOpen ? t('common.collapse') : t('common.expand')"
             @click="treeOpen = !treeOpen"
           >
-            <PanelLeft :size="'0.875rem'" />
+            <PanelLeft style="width: 0.875rem; height: 0.875rem" />
           </button>
           <span>{{ t('db.selectTableHint') }}</span>
         </div>
@@ -41,7 +41,7 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft style="width: 0.875rem; height: 0.875rem" />
             </button>
             <div ref="docTabsScrollRef" class="doc-tabs-scroll" @wheel="onTabsWheel">
               <template v-for="(doc, index) in docs" :key="doc.id">
@@ -62,10 +62,10 @@
                   @dragend="clearDragState"
                   @drop.prevent="onDocDrop($event, index)"
                 >
-                  <Table v-if="doc.kind === 'table' && !doc.isView" :size="'0.75rem'" class="doc-tab-icon" />
-                  <Eye v-else-if="doc.kind === 'table'" :size="'0.75rem'" class="doc-tab-icon" />
-                  <Database v-else-if="doc.kind === 'db-objects'" :size="'0.75rem'" class="doc-tab-icon" />
-                  <Code2 v-else :size="'0.75rem'" class="doc-tab-icon" />
+                  <Table v-if="doc.kind === 'table' && !doc.isView" style="width: 0.75rem; height: 0.75rem" class="doc-tab-icon" />
+                  <Eye v-else-if="doc.kind === 'table'" style="width: 0.75rem; height: 0.75rem" class="doc-tab-icon" />
+                  <Database v-else-if="doc.kind === 'db-objects'" style="width: 0.75rem; height: 0.75rem" class="doc-tab-icon" />
+                  <Code2 v-else style="width: 0.75rem; height: 0.75rem" class="doc-tab-icon" />
                   <span class="doc-tab-title" :title="docTitle(doc)">{{ docTitle(doc) }}</span>
                   <span class="doc-tab-close" @click.stop="closeDoc(doc.id)">×</span>
                 </button>
@@ -76,9 +76,9 @@
               v-if="docTabsShowMore"
               class="doc-tab-more"
               :title="t('tab.more')"
-              @click.stop="docMoreMenuRef?.toggle($event.currentTarget)"
+              @click.stop="docMoreMenuRef?.toggle($event.currentTarget as HTMLElement)"
             >
-              <MoreHorizontal :size="'0.875rem'" />
+              <MoreHorizontal style="width: 0.875rem; height: 0.875rem" />
             </button>
             <Menu ref="docMoreMenuRef" v-model:visible="docMoreMenuVisible" align="end">
               <MenuItem
@@ -92,9 +92,9 @@
           </div>
 
           <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
-            <template v-if="current">
+            <template v-if="typeof current === 'string'">
               <MenuItem @click="onCtxClose(current)">{{ t('tab.close') }}</MenuItem>
-              <MenuItem :class="{ disabled: !canCloseOthersOf(current) }" @click="onCtxCloseOthers(current)">{{ t('tab.closeOther') }}</MenuItem>
+              <MenuItem :class="{ disabled: !canCloseOthersOf() }" @click="onCtxCloseOthers(current)">{{ t('tab.closeOther') }}</MenuItem>
               <MenuItem :class="{ disabled: !canCloseLeftOf(current) }" @click="onCtxCloseLeft(current)">{{ t('tab.closeLeft') }}</MenuItem>
               <MenuItem :class="{ disabled: !canCloseRightOf(current) }" @click="onCtxCloseRight(current)">{{ t('tab.closeRight') }}</MenuItem>
               <MenuDivider />
@@ -224,7 +224,7 @@ import DBTableStructure from './DBTableStructure.vue'
 import DBQueryEditor from './DBQueryEditor.vue'
 import DBObjectList from './DBObjectList.vue'
 import { GetTableSchema, LogMessage } from '../../bindings/github.com/ys-ll/uniterm/app'
-import type { ColumnInfo } from '../types/database'
+import type { ColumnInfo, SchemaResult } from '../types/database'
 
 defineOptions({ name: 'DBTabContent' })
 
@@ -515,7 +515,7 @@ function findDbDoc(kind: 'db-query' | 'db-objects', dbName: string) {
 async function loadSchema(doc: DocTab) {
   void LogMessage(`T1 loadSchema start table=${doc.tableName}`)
   try {
-    const schema = await GetTableSchema(props.sessionId, doc.dbName, doc.tableName)
+    const schema: SchemaResult = await GetTableSchema(props.sessionId, doc.dbName, doc.tableName)
     doc.tableColumns = schema.columns
     doc.primaryKeys = schema.columns.filter(c => c.isPrimary).map(c => c.name)
     void LogMessage(`T2 loadSchema done table=${doc.tableName} cols=${schema.columns.length}`)

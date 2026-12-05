@@ -16,15 +16,15 @@
           @keydown.enter="generateSQL"
         />
         <button class="btn btn-default btn-sm" @click="generateSQL" :disabled="aiGenerating || !nlInput.trim()">
-          <Sparkles :size="'0.875rem'" :class="{ 'ai-pulse': aiGenerating }" />
+          <Sparkles style="width: 0.875rem; height: 0.875rem" :class="{ 'ai-pulse': aiGenerating }" />
           {{ aiGenerating ? '...' : 'AI' }}
         </button>
         <button class="btn btn-default btn-sm" @click="historyOpen = !historyOpen">
-          <History :size="'0.875rem'" />
+          <History style="width: 0.875rem; height: 0.875rem" />
           {{ t('db.queryHistory') }}
         </button>
         <button class="btn btn-ghost btn-icon btn-sm" :title="t('db.runSqlFile')" @click="onOpenScriptFile">
-          <FolderOpen :size="'0.875rem'" />
+          <FolderOpen style="width: 0.875rem; height: 0.875rem" />
         </button>
         <button class="btn btn-primary btn-sm" title="Ctrl+Enter" @click="onExecute">{{ t('db.execute') }}</button>
         <button
@@ -32,8 +32,8 @@
           :title="editorCollapsed ? t('common.expand') : t('common.collapse')"
           @click="editorCollapsed = !editorCollapsed"
         >
-          <ChevronDown v-if="editorCollapsed" :size="'0.875rem'" />
-          <ChevronUp v-else :size="'0.875rem'" />
+          <ChevronDown v-if="editorCollapsed" style="width: 0.875rem; height: 0.875rem" />
+          <ChevronUp v-else style="width: 0.875rem; height: 0.875rem" />
         </button>
       </div>
       <div v-if="historyOpen" class="history-panel">
@@ -100,12 +100,12 @@
             v-if="tableName && !isView"
             class="btn btn-default btn-sm"
             @click="startInsertRow"
-          ><Plus :size="'0.875rem'" /> {{ t('db.insertRow') }}</button>
+          ><Plus style="width: 0.875rem; height: 0.875rem" /> {{ t('db.insertRow') }}</button>
           <button
             v-if="tableName && !isView"
             ref="importBtnRef"
             class="btn btn-default btn-sm"
-            @click.stop="importMenuRef?.toggle($event.currentTarget)"
+            @click.stop="importMenuRef?.toggle($event.currentTarget as HTMLElement)"
           >
             <Download :size="14" /> {{ t('db.import') }}
           </button>
@@ -121,7 +121,7 @@
             ref="exportBtnRef"
             class="btn btn-default btn-sm"
             :title="t('db.exportResults')"
-            @click.stop="exportMenuRef?.toggle($event.currentTarget)"
+            @click.stop="exportMenuRef?.toggle($event.currentTarget as HTMLElement)"
           >
             <Upload :size="14" /> {{ t('db.export') }}
           </button>
@@ -319,7 +319,7 @@ import { msg } from '../services/message'
 import { isWebServerMode, pickAndStageLocalFileInBrowser, pickBrowserFiles, readBrowserFileAsText, saveBase64InWebServerMode } from '../services/webSftpBridge'
 import { Clipboard } from '@wailsio/runtime'
 import { loadSqlHistory, pushSqlHistory } from '../composables/useDbSqlHistory'
-import type { QueryResult, ExecResult, ColumnInfo, HistoryEntry } from '../types/database'
+import type { QueryResult, ExecResult, ColumnInfo, HistoryEntry, SchemaResult } from '../types/database'
 import { ScriptResult } from '../../bindings/github.com/ys-ll/uniterm/backend/database/models'
 import { tryAndroidSave } from '../utils/androidSave'
 
@@ -756,7 +756,7 @@ async function generateSQL() {
     for (const name of preferred.slice(0, 12)) {
       if (schemas[name]) continue
       try {
-        const schema = await GetTableSchema(props.sessionId, dbName, name)
+        const schema: SchemaResult = await GetTableSchema(props.sessionId, dbName, name)
         schemas[name] = schema.columns?.map(c => ({
           name: c.name,
           type: c.type,
@@ -1182,7 +1182,7 @@ async function startInsertRow() {
   if (!(await confirmDiscardEdits())) return false
   let cols: ColumnInfo[]
   try {
-    const schema = await GetTableSchema(props.sessionId, props.dbName || '', props.tableName || '')
+    const schema: SchemaResult = await GetTableSchema(props.sessionId, props.dbName || '', props.tableName || '')
     cols = schema.columns
   } catch {
     cols = queryResult.value!.columns.map(c => ({ name: c.name, type: c.type, nullable: true, defaultVal: '', defaultType: 'none', isPrimary: false, collation: '', comment: '', onUpdate: false }))
