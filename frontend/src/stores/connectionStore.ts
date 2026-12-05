@@ -4,7 +4,7 @@ import { SaveConnections, LoadConnections } from '../../bindings/github.com/ys-l
 import { Events } from '@wailsio/runtime'
 import { msg } from '../services/message'
 import { backendErrorText } from '../utils/backendError'
-import { warmPinyinCache } from '../utils/pinyinSearch'
+import { warmPinyinCache, compareByName } from '../utils/pinyinSearch'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 
 // Module-level un-subscriber for the cross-window store:connections:changed listener.
@@ -277,6 +277,64 @@ export const useConnectionStore = defineStore('connection', () => {
     await save()
   }
 
+  // One-shot alphabetize: reorders the groups and connections arrays by name
+  // so every sibling set displays in name order, then persists — the new
+  // array order simply becomes the manual drag order.
+  async function sortByName() {
+    groups.value.sort((a, b) => compareByName(a.name, b.name))
+    connections.value.sort((a, b) => compareByName(a.name, b.name))
+    await save()
+  }
+
+  // Alphabetize the ungrouped (No Group) connections only.
+  async function sortUngroupedByName() {
+    const conns = connections.value.filter(c => !c.groupId)
+    conns.sort((a, b) => compareByName(a.name, b.name))
+    connections.value = [...connections.value.filter(c => !!c.groupId), ...conns]
+    await save()
+  }
+
+  // Alphabetize the root level only: top-level groups and ungrouped
+  // connections. Nested groups' contents keep their manual order.
+  async function sortRootByName() {
+    const rootGroups = groups.value.filter(g => !g.parentId)
+    rootGroups.sort((a, b) => compareByName(a.name, b.name))
+    groups.value = [...groups.value.filter(g => g.parentId), ...rootGroups]
+    const rootConns = connections.value.filter(c => !c.groupId)
+    rootConns.sort((a, b) => compareByName(a.name, b.name))
+    connections.value = [...connections.value.filter(c => !!c.groupId), ...rootConns]
+    await save()
+  }
+
+  // Same, scoped to one group's subtree: its child groups and every
+  // descendant's connections are reordered by name; the rest of the tree
+  // keeps its manual order.
+  async function sortGroupByName(groupId: string) {
+    // Collect the subtree (root included) via parentId closure.
+    const ids = new Set<string>([groupId])
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const g of groups.value) {
+        if (g.parentId && ids.has(g.parentId) && !ids.has(g.id)) {
+          ids.add(g.id)
+          changed = true
+        }
+      }
+    }
+    // Rebuild the arrays: untouched entries keep their relative order, the
+    // subtree entries land sorted at the end. Per-sibling display order is
+    // derived from relative array order, so this yields name order inside
+    // the subtree and leaves everything else untouched.
+    const subGroups = groups.value.filter(g => g.id !== groupId && ids.has(g.id))
+    subGroups.sort((a, b) => compareByName(a.name, b.name))
+    groups.value = [...groups.value.filter(g => g.id === groupId || !ids.has(g.id)), ...subGroups]
+    const subConns = connections.value.filter(c => !!c.groupId && ids.has(c.groupId))
+    subConns.sort((a, b) => compareByName(a.name, b.name))
+    connections.value = [...connections.value.filter(c => !c.groupId || !ids.has(c.groupId)), ...subConns]
+    await save()
+  }
+
   // Reparent a group (reusing reparentGroup's cycle/name guards) and reorder
   // it within the groups array so it lands right before beforeId sibling
   // (or at the end of its new parent when beforeId is omitted).
@@ -390,6 +448,10 @@ export const useConnectionStore = defineStore('connection', () => {
     setConnectionsGroup,
     moveConnections,
     moveGroup,
+    sortByName,
+    sortRootByName,
+    sortUngroupedByName,
+    sortGroupByName,
     groupedConnections,
     allGroupIds,
     dispose

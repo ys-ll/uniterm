@@ -228,6 +228,16 @@ export const usePanelStore = defineStore('panel', () => {
     }
   }
 
+  // Merge-patch a panel's config snapshot (e.g. the tab-menu color change).
+  // Panels live in a shallowReactive map — the nested config object is not
+  // reactive on its own, so the entry is re-set to trigger subscribers.
+  function updatePanelConfig(panelId: string, patch: Partial<ConnectionConfig>) {
+    const p = panelState.panels.get(panelId)
+    if (!p) return
+    p.config = p.config ? { ...p.config, ...patch } : ({ ...patch } as ConnectionConfig)
+    panelState.panels.set(panelId, p)
+  }
+
   return {
     panels: panelState.panels,
     transferTasks: panelState.transferTasks,
@@ -243,6 +253,7 @@ export const usePanelStore = defineStore('panel', () => {
     updateTitle,
     setOutputLog,
     movePanelToTab,
+    updatePanelConfig,
     setProxyAddr,
     getProxyAddr,
     removeProxyAddr,
