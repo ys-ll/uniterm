@@ -3842,6 +3842,10 @@ async function testConnection() {
   testError.value = ''
   try {
     const testMsg = JSON.stringify({
+      // Issue #1738: probe mode — the backend only waits for the first stream
+      // event, so reasoning models (e.g. Kimi For Coding) pass without having
+      // to fit a completion into the tiny max_tokens budget.
+      _uniterm_connectivity_probe: true,
       model: modelForm.model,
       request_timeout_seconds: normalizeAIRequestTimeoutSeconds(modelForm.requestTimeoutSeconds),
       max_tokens: 10,
