@@ -77,7 +77,7 @@
               <span class="tool-box-label">{{ t('ai.in') }}</span>
               <span class="tool-box-name">{{ formatToolName(tc) }}</span>
               <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('ai.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-in'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
+              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-in'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
               <span class="toggle-icon">{{ inExpanded ? '▼' : '▶' }}</span>
             </div>
             <div v-show="inExpanded" class="tool-box-body">
@@ -90,7 +90,7 @@
             <div class="tool-box-header" @click="outExpanded = !outExpanded">
               <span class="tool-box-label">{{ t('ai.out') }}</span>
               <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('ai.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-out'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
+              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('common.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-out'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
               <span class="toggle-icon">{{ outExpanded ? '▼' : '▶' }}</span>
             </div>
             <div v-show="outExpanded" class="tool-box-body">
@@ -160,7 +160,7 @@
           </label>
         </div>
         <div class="question-actions">
-          <el-button type="primary" @click="handleAnswer">{{ t('ai.confirm') }}</el-button>
+          <el-button type="primary" @click="handleAnswer">{{ t('common.confirm') }}</el-button>
           <el-button @click="handleDismiss">{{ t('ai.skip') }}</el-button>
         </div>
       </div>
@@ -233,7 +233,7 @@
             <el-icon><Check v-if="replyCopied" :size="'0.8125rem'" /><Copy v-else :size="'0.8125rem'" /></el-icon>
           </button>
           <template v-if="message.role === 'user'">
-            <button class="msg-action-btn" :class="{ active: userCopied }" @click="onUserCopy" :title="t('ai.copy')">
+            <button class="msg-action-btn" :class="{ active: userCopied }" @click="onUserCopy" :title="t('common.copy')">
               <el-icon><Check v-if="userCopied" :size="'0.8125rem'" /><Copy v-else :size="'0.8125rem'" /></el-icon>
             </button>
             <button class="msg-action-btn danger" @click="onUserDelete" :title="t('common.delete')">
@@ -701,7 +701,7 @@ const renderedContent = computed(() => {
   } else if (props.message.role === 'user') {
     html = escapeHtml(contentForRender.value)
   } else {
-    html = renderMarkdownHtml(contentForRender.value, { copyButtonTitle: t('ai.copy') })
+    html = renderMarkdownHtml(contentForRender.value, { copyButtonTitle: t('common.copy') })
     // Sanitize the markdown output before assigning to v-html. Model
     // output can include `javascript:` / `data:` URLs in `[link](url)`
     // markdown and `![alt](x" onerror="...)` payloads that escape the

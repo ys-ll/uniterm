@@ -22,8 +22,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="emit('update:visible', false)">{{ t('conn.cancel') }}</el-button>
-      <el-button type="primary" @click="onConfirm">{{ t('conn.save') }}</el-button>
+      <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" @click="onConfirm">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

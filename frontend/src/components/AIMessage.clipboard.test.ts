@@ -66,7 +66,7 @@ for (const platform of ['Macintosh', 'Windows NT 10.0']) {
 
     it('copies Markdown, tool input/output and code blocks through the platform clipboard path', async () => {
       await handlers.copyAsMarkdown()
-      expect(handlers.copyMdLabel).toBe('ai.copied')
+      expect(handlers.copyMdLabel).toBe('common.copied')
       await handlers.copyToolText('printf "你好"', 'tool-in')
       expect(handlers.copiedTool).toBe('tool-in')
       await handlers.copyToolText('输出\r\nsecond line', 'tool-out')
@@ -86,7 +86,7 @@ for (const platform of ['Macintosh', 'Windows NT 10.0']) {
       const primary = platform === 'Macintosh' ? setText : writeText
       primary.mockRejectedValue(new Error('preferred API unavailable'))
       await handlers.copyAsMarkdown()
-      expect(handlers.copyMdLabel).toBe('ai.copied')
+      expect(handlers.copyMdLabel).toBe('common.copied')
       expect(setText).toHaveBeenCalledWith(markdown)
       expect(writeText).toHaveBeenCalledWith(markdown)
     })

@@ -33,7 +33,7 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="close(false)">{{ t('sftp.dialog.cancel') }}</el-button>
+      <el-button @click="close(false)">{{ t('common.cancel') }}</el-button>
       <el-button type="primary" @click="close(true)">{{ t('sftp.dialog.confirm') }}</el-button>
     </template>
   </el-dialog>

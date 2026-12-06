@@ -64,10 +64,10 @@
               <button class="btn btn-ghost btn-icon qc-action-btn run" @click.stop="runCommand(cmd)" :title="t('quickCommands.run')">
                 <Play :size="'1rem'" />
               </button>
-              <button class="btn btn-ghost btn-icon qc-action-btn paste" @click.stop="pasteCommand(cmd)" :title="t('quickCommands.paste')">
+              <button class="btn btn-ghost btn-icon qc-action-btn paste" @click.stop="pasteCommand(cmd)" :title="t('common.paste')">
                 <Clipboard :size="'1rem'" />
               </button>
-              <button class="btn btn-ghost btn-icon qc-action-btn" @click.stop="copyCommand(cmd)" :title="t('quickCommands.copy')">
+              <button class="btn btn-ghost btn-icon qc-action-btn" @click.stop="copyCommand(cmd)" :title="t('common.copy')">
                 <Copy :size="'1rem'" />
               </button>
             </div>
@@ -102,10 +102,10 @@
             <button class="btn btn-ghost btn-icon qc-action-btn run" @click.stop="runCommand(cmd)" :title="t('quickCommands.run')">
               <Play :size="'1rem'" />
             </button>
-            <button class="btn btn-ghost btn-icon qc-action-btn paste" @click.stop="pasteCommand(cmd)" :title="t('quickCommands.paste')">
+            <button class="btn btn-ghost btn-icon qc-action-btn paste" @click.stop="pasteCommand(cmd)" :title="t('common.paste')">
               <Clipboard :size="'1rem'" />
             </button>
-            <button class="btn btn-ghost btn-icon qc-action-btn" @click.stop="copyCommand(cmd)" :title="t('quickCommands.copy')">
+            <button class="btn btn-ghost btn-icon qc-action-btn" @click.stop="copyCommand(cmd)" :title="t('common.copy')">
               <Copy :size="'1rem'" />
             </button>
           </div>
@@ -154,10 +154,10 @@
               <button class="btn btn-ghost btn-icon qc-action-btn run" @click.stop="runCommand(cmd)" :title="t('quickCommands.run')">
                 <Play :size="'1rem'" />
               </button>
-              <button class="btn btn-ghost btn-icon qc-action-btn paste" @click.stop="pasteCommand(cmd)" :title="t('quickCommands.paste')">
+              <button class="btn btn-ghost btn-icon qc-action-btn paste" @click.stop="pasteCommand(cmd)" :title="t('common.paste')">
                 <Clipboard :size="'1rem'" />
               </button>
-              <button class="btn btn-ghost btn-icon qc-action-btn" @click.stop="copyCommand(cmd)" :title="t('quickCommands.copy')">
+              <button class="btn btn-ghost btn-icon qc-action-btn" @click.stop="copyCommand(cmd)" :title="t('common.copy')">
                 <Copy :size="'1rem'" />
               </button>
             </div>
@@ -177,8 +177,8 @@
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
       <template v-if="current && (current as CtxPayload).kind === 'command'">
         <MenuItem @click="runCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('quickCommands.run') }}</MenuItem>
-        <MenuItem @click="pasteCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('quickCommands.paste') }}</MenuItem>
-        <MenuItem @click="copyCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('quickCommands.copy') }}</MenuItem>
+        <MenuItem @click="pasteCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('common.paste') }}</MenuItem>
+        <MenuItem @click="copyCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('common.copy') }}</MenuItem>
         <MenuDivider />
         <MenuItem @click="editCommand((current as CtxPayload).cmd)">{{ t('quickCommands.editCommand') }}</MenuItem>
         <MenuItem class="danger" @click="deleteCommand((current as CtxPayload).cmd)">{{ t('quickCommands.deleteCommand') }}</MenuItem>
@@ -214,9 +214,9 @@
     >
       <el-input v-model="groupNameInput" :placeholder="t('quickCommands.groupName')" maxlength="30" @keyup.enter="doSaveGroupName" />
       <template #footer>
-        <el-button @click="groupNameDialogVisible = false">{{ t('quickCommands.cancel') }}</el-button>
+        <el-button @click="groupNameDialogVisible = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" :disabled="!groupNameInput.trim()" @click="doSaveGroupName">
-          {{ t('quickCommands.save') }}
+          {{ t('common.save') }}
         </el-button>
       </template>
     </el-dialog>

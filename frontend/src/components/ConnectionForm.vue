@@ -55,7 +55,7 @@
                 @click="onToggleSqlExpanded"
               >
                 <component :is="sqlTypesExpanded ? ChevronUp : ChevronDown" :size="'1.125rem'" />
-                <span>{{ sqlTypesExpanded ? t('conn.fewerDbTypes') : t('conn.moreDbTypes') }}</span>
+                <span>{{ sqlTypesExpanded ? t('conn.fewerDbTypes') : t('common.more') }}</span>
               </button>
             </div>
             <!-- Same key/value structure and styling as the form items below;
@@ -856,7 +856,7 @@
       </div>
     </div>
     <template #footer>
-      <el-button @click="visible = false">{{ t('conn.cancel') }}</el-button>
+      <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
       <el-button
         v-if="canTest"
         :loading="testStatus === 'checking'"
@@ -868,7 +868,7 @@
         {{ t('conn.test') }}
       </el-button>
       <el-button v-if="!isEdit && form.type !== 'container'" @click="onConnectOnly">{{ t('conn.connect') }}</el-button>
-      <el-button @click="onSave">{{ t('conn.save') }}</el-button>
+      <el-button @click="onSave">{{ t('common.save') }}</el-button>
       <el-button type="primary" @click="onConnect">{{ t('conn.saveConnect') }}</el-button>
     </template>
   </el-dialog>
@@ -896,8 +896,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="showNewGroupDialog = false">{{ t('conn.cancel') }}</el-button>
-      <el-button type="primary" @click="confirmNewGroup">{{ t('conn.save') }}</el-button>
+      <el-button @click="showNewGroupDialog = false">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" @click="confirmNewGroup">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 

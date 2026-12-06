@@ -59,10 +59,10 @@
          becomes an array, so toggle() never resolves to a real Menu instance. -->
     <Menu ref="actionMenuRef" v-model:visible="actionMenuVisible">
       <template #default="{ current }">
-        <MenuItem @click="onAction('edit', current)">{{ t('settings.skillsEdit') }}</MenuItem>
+        <MenuItem @click="onAction('edit', current)">{{ t('common.edit') }}</MenuItem>
         <MenuItem @click="onAction('openFolder', current)">{{ t('settings.skillsOpenFolder') }}</MenuItem>
         <MenuDivider />
-        <MenuItem class="danger" @click="onAction('delete', current)">{{ t('settings.skillsDelete') }}</MenuItem>
+        <MenuItem class="danger" @click="onAction('delete', current)">{{ t('common.delete') }}</MenuItem>
       </template>
     </Menu>
 
@@ -194,7 +194,7 @@ async function onDelete(skill: SkillMeta) {
   try {
     await ElMessageBox.confirm(
       t('settings.skillsDeleteConfirm', { name: skill.name }),
-      t('settings.skillsDelete')
+      t('common.delete')
     )
     await store.remove(skill.name)
   } catch {

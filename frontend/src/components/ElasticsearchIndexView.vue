@@ -161,8 +161,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="docDialogVisible = false">{{ t('settings.cancel') }}</el-button>
-        <el-button type="primary" :loading="docSaving" @click="saveDocument">{{ t('redis.save') }}</el-button>
+        <el-button @click="docDialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="docSaving" @click="saveDocument">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

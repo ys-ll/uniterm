@@ -15,7 +15,7 @@
             class="search-input"
             :placeholder="t('db.searchTables')"
           />
-          <button class="btn btn-ghost btn-icon btn-sm" :title="t('mongodb.refresh')" @click="refreshDatabases">
+          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.refresh')" @click="refreshDatabases">
             <RefreshCw :size="'0.875rem'" />
           </button>
           <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget)">
@@ -25,7 +25,7 @@
             <MenuItem @click="onMoreNewCollection">{{ t('mongodb.newCollection') }}</MenuItem>
             <MenuItem @click="onMoreNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
             <MenuDivider />
-            <MenuItem @click="onMoreRefresh">{{ t('mongodb.refresh') }}</MenuItem>
+            <MenuItem @click="onMoreRefresh">{{ t('common.refresh') }}</MenuItem>
           </Menu>
         </div>
         <div class="tree-content" @contextmenu.prevent="onTreeContextMenu">
@@ -210,12 +210,12 @@
       <template v-if="current?.type === 'blank'">
         <MenuItem @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxRefresh">{{ t('mongodb.refresh') }}</MenuItem>
+        <MenuItem @click="onCtxRefresh">{{ t('common.refresh') }}</MenuItem>
       </template>
       <template v-else-if="current?.type === 'db'">
         <MenuItem @click="onCtxNewCollection(current as CtxMenuData)">{{ t('mongodb.newCollection') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxRefresh">{{ t('mongodb.refresh') }}</MenuItem>
+        <MenuItem @click="onCtxRefresh">{{ t('common.refresh') }}</MenuItem>
         <MenuDivider />
         <MenuItem class="danger" @click="onCtxDropDatabase(current as CtxMenuData)">{{ t('mongodb.dropDatabase') }}</MenuItem>
       </template>
@@ -232,7 +232,7 @@
     <!-- Tab context menu -->
     <Menu ref="tabMenuRef" v-model:visible="tabMenuVisible" v-slot="{ current }">
       <template v-if="current">
-        <MenuItem @click="onTabClose(current as number)">{{ t('tab.close') }}</MenuItem>
+        <MenuItem @click="onTabClose(current as number)">{{ t('common.close') }}</MenuItem>
         <MenuItem :class="{ disabled: tabs.length <= 1 }" @click="onTabCloseOthers(current as number)">{{ t('tab.closeOther') }}</MenuItem>
         <MenuItem :class="{ disabled: tabIndexFor(current as number) <= 0 }" @click="onTabCloseLeft(current as number)">{{ t('tab.closeLeft') }}</MenuItem>
         <MenuItem :class="{ disabled: tabIndexFor(current as number) >= tabs.length - 1 }" @click="onTabCloseRight(current as number)">{{ t('tab.closeRight') }}</MenuItem>

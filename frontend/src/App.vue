@@ -183,9 +183,9 @@
     />
 
     <Menu ref="inputMenuRef" v-model:visible="inputMenuVisible">
-      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuCut">{{ t('input.cut') }}</MenuItem>
-      <MenuItem @click="inputMenuCopy">{{ t('input.copy') }}</MenuItem>
-      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuPaste">{{ t('input.paste') }}</MenuItem>
+      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuCut">{{ t('common.cut') }}</MenuItem>
+      <MenuItem @click="inputMenuCopy">{{ t('common.copy') }}</MenuItem>
+      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuPaste">{{ t('common.paste') }}</MenuItem>
       <MenuItem @click="inputMenuSelectAll">{{ t('input.selectAll') }}</MenuItem>
     </Menu>
 
@@ -512,7 +512,7 @@ function resolveCredentialDialog() {
 function onDataDirDone(restart: boolean) {
   if (restart) {
     ElMessageBox.confirm(t('dataDir.restartMsg'), t('dataDir.restartTitle'),
-      { confirmButtonText: t('settings.restartNow'), cancelButtonText: t('conn.cancel'), type: 'warning' })
+      { confirmButtonText: t('settings.restartNow'), cancelButtonText: t('common.cancel'), type: 'warning' })
       .then(() => RelaunchApp()).catch(() => {})
     return
   }
@@ -1564,7 +1564,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
               }, () => t('tab.dontShowAgain'))
             ]),
             t('tab.closeConfirmTitle'),
-            { confirmButtonText: t('tab.close'), cancelButtonText: t('conn.cancel'), type: 'warning' }
+            { confirmButtonText: t('common.close'), cancelButtonText: t('common.cancel'), type: 'warning' }
           )
         } catch {
           return
@@ -1728,7 +1728,7 @@ async function closeTabBatch(tabIds: string[]) {
           }, () => t('tab.dontShowAgain'))
         ]),
         t('tab.closeConfirmTitle'),
-        { confirmButtonText: t('tab.close'), cancelButtonText: t('conn.cancel'), type: 'warning' }
+        { confirmButtonText: t('common.close'), cancelButtonText: t('common.cancel'), type: 'warning' }
       )
     } catch {
       return

@@ -48,9 +48,9 @@
     <div v-if="errorMsg" class="form-error">{{ errorMsg }}</div>
 
     <template #footer>
-      <el-button @click="visible = false">{{ t('quickCommands.cancel') }}</el-button>
+      <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
       <el-button type="primary" :disabled="!formCommand.trim()" @click="handleSave">
-        {{ t('quickCommands.save') }}
+        {{ t('common.save') }}
       </el-button>
     </template>
   </el-dialog>
@@ -63,8 +63,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="showNewGroupDialog = false">{{ t('conn.cancel') }}</el-button>
-      <el-button type="primary" :disabled="!newGroupName.trim()" @click="confirmNewGroup">{{ t('conn.save') }}</el-button>
+      <el-button @click="showNewGroupDialog = false">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" :disabled="!newGroupName.trim()" @click="confirmNewGroup">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

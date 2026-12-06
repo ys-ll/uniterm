@@ -49,7 +49,7 @@
             </el-option>
           </el-select>
           <el-button class="flat-btn" :disabled="capturing || loadingInterfaces" @click="refreshInterfaces">
-            {{ t('packetcap.refresh') }}
+            {{ t('common.refresh') }}
           </el-button>
         </template>
 
@@ -88,7 +88,7 @@
             />
           </el-select>
           <el-button class="flat-btn" :disabled="capturing || loadingRemoteInterfaces" @click="refreshRemoteInterfaces">
-            {{ t('packetcap.refresh') }}
+            {{ t('common.refresh') }}
           </el-button>
         </template>
 

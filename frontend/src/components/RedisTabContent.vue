@@ -15,7 +15,7 @@
             <el-option v-for="n in dbCount" :key="n-1" :label="`${n-1} (${dbSizes[n-1] ?? '?'})`" :value="n-1" />
           </el-select>
           <el-input v-model="scanPattern" size="small" placeholder="*" style="flex: 1; min-width: 5.0rem" @keyup.enter="onScan" />
-          <button class="btn btn-ghost btn-icon btn-sm" :title="t('redis.refresh')" @click="onScan" style="flex-shrink: 0"><RefreshCw :size="'0.875rem'" /></button>
+          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.refresh')" @click="onScan" style="flex-shrink: 0"><RefreshCw :size="'0.875rem'" /></button>
           <button class="btn btn-ghost btn-icon btn-sm" :title="treeMode ? t('redis.flatView') : t('redis.treeView')" @click="treeMode = !treeMode" style="flex-shrink: 0">
             <FolderTree :size="'0.875rem'" v-if="!treeMode" />
             <List :size="'0.875rem'" v-else />
@@ -206,9 +206,9 @@
 
             <!-- Action buttons -->
             <div class="value-actions">
-              <el-button type="primary" size="small" @click="onSave" :loading="saving">{{ t('redis.save') }}</el-button>
+              <el-button type="primary" size="small" @click="onSave" :loading="saving">{{ t('common.save') }}</el-button>
               <el-button size="small" @click="onRevert">{{ t('redis.revert') }}</el-button>
-              <el-button type="danger" size="small" @click="onDeleteKey" :loading="deleting">{{ t('redis.deleteKey') }}</el-button>
+              <el-button type="danger" size="small" @click="onDeleteKey" :loading="deleting">{{ t('common.delete') }}</el-button>
             </div>
           </div>
         </template>
@@ -319,7 +319,7 @@
         </template>
       </el-form>
       <template #footer>
-        <el-button @click="showNewKeyDialog = false">{{ t('redis.cancel') }}</el-button>
+        <el-button @click="showNewKeyDialog = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" @click="onCreateKey">{{ t('redis.create') }}</el-button>
       </template>
     </el-dialog>
@@ -734,7 +734,7 @@ async function onRevert() {
 // --- Delete key ---
 async function onDeleteKey() {
   try {
-    await ElMessageBox.confirm(t('redis.confirmDelete', { key: selectedKey.value }), t('redis.delete'), { confirmButtonText: t('redis.delete'), cancelButtonText: t('redis.cancel'), type: 'warning' })
+    await ElMessageBox.confirm(t('redis.confirmDelete', { key: selectedKey.value }), t('common.delete'), { confirmButtonText: t('common.delete'), cancelButtonText: t('common.cancel'), type: 'warning' })
   } catch (_) { return }
   deleting.value = true
   try {

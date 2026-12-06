@@ -31,7 +31,7 @@
     <MenuItem @click="close(); emit('changeGroup', targets)">{{ t('conn.moveTo') }}</MenuItem>
     <MenuItem @click="close(); emit('newGroup')">{{ t('conn.newGroupTitle') }}</MenuItem>
     <MenuDivider />
-    <MenuItem class="danger" @click="onDeleteClick">{{ t('sidebar.delete') }}</MenuItem>
+    <MenuItem class="danger" @click="onDeleteClick">{{ t('common.delete') }}</MenuItem>
   </Menu>
 
   <!-- Batch execute dialog (opened from the context menu) -->
@@ -335,8 +335,8 @@ async function onDeleteClick() {
   try {
     await ElMessageBox.confirm(
       t('sidebar.deleteConfirm', { count: ids.length }),
-      t('sidebar.delete'),
-      { confirmButtonText: t('sftp.dialog.confirm'), cancelButtonText: t('sftp.dialog.cancel'), type: 'warning' }
+      t('common.delete'),
+      { confirmButtonText: t('sftp.dialog.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' }
     )
   } catch {
     return

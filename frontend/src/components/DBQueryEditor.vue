@@ -202,7 +202,7 @@
 
       <div v-if="queryResult && canEditRows && pendingCount > 0" class="save-bar">
         <span class="save-hint">{{ pendingCount }} {{ t('db.unsavedChanges') }}</span>
-        <button class="btn btn-default btn-sm" :disabled="savingRows" @click="onUndoEdits">{{ t('db.undo') }}</button>
+        <button class="btn btn-default btn-sm" :disabled="savingRows" @click="onUndoEdits">{{ t('common.undo') }}</button>
         <button class="btn btn-primary btn-sm" :disabled="savingRows" @click="onSaveEdits">{{ t('common.save') }}</button>
       </div>
 

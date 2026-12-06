@@ -79,7 +79,7 @@
         <el-table-column :label="t('container.colCreated')" :min-width="uiPx(130)" sortable :sort-method="(a, b) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.createdAt }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colActions')" :width="uiPx(150)" fixed="right" class-name="k8s-action-cell">
+        <el-table-column :label="t('common.actions')" :width="uiPx(150)" fixed="right" class-name="k8s-action-cell">
           <template #default="{ row }">
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.exec')" :disabled="row.state !== 'running'" @click.stop="openExec(row)">
               <SquareTerminal :size="'0.875rem'" />

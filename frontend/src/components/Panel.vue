@@ -59,7 +59,7 @@
           <button
             class="panel-more"
             @click.stop="toggleMoreMenu($event)"
-            :title="t('terminal.more')"
+            :title="t('common.more')"
           >
             <MoreHorizontal :size="'0.875rem'" />
           </button>
@@ -134,7 +134,7 @@
             <!-- ④ 关闭 -->
             <MenuDivider />
             <MenuItem :shortcut="menuShortcut('closePanel')" @click="emit('close', panel.id); moreMenuVisible = false">
-              {{ t('tab.close') }}
+              {{ t('common.close') }}
             </MenuItem>
           </Menu>
         </div>

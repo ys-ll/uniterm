@@ -368,12 +368,12 @@ export function useFilePanel(opts: FilePanelOptions) {
 
   function onCopyToClipboard(items: FileItem[]) {
     clipboard.value = { items: items.map(i => i.name), sourceDir: cwd.value, mode: 'copy' }
-    msg.success(t('sftp.copy'))
+    msg.success(t('common.copy'))
   }
 
   function onCutToClipboard(items: FileItem[]) {
     clipboard.value = { items: items.map(i => i.name), sourceDir: cwd.value, mode: 'cut' }
-    msg.success(t('sftp.cut'))
+    msg.success(t('common.cut'))
   }
 
   function onClearClipboard() {
@@ -446,7 +446,7 @@ export function useFilePanel(opts: FilePanelOptions) {
     } else if (failed.length > 0) {
       msg.error(`Copied/Moved ${success}/${items.length}, ${failed.length} failed`)
     } else {
-      msg.success(t('sftp.paste'))
+      msg.success(t('common.paste'))
     }
 
     if (!pasteCancelled) clipboard.value = null
@@ -485,7 +485,7 @@ export function useFilePanel(opts: FilePanelOptions) {
     } else {
       confirmMsg = t('sftp.dialog.deleteConfirmFile', { count: targets.length })
     }
-    const r = await openGeneric({ type: 'message', title: t('sftp.dialog.deleteTitle'), message: confirmMsg })
+    const r = await openGeneric({ type: 'message', title: t('common.delete'), message: confirmMsg })
     if (!r.ok) return
 
     const names = new Set(targets.map(i => i.name))

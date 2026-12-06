@@ -46,7 +46,7 @@
         <button
           v-if="activeView"
           class="panel-more-btn"
-          :title="t('sidebar.more')"
+          :title="t('common.more')"
           @click.stop="toggleMoreMenu($event)"
         >
           <el-icon><MoreHorizontal :size="'0.875rem'" /></el-icon>
@@ -136,7 +136,7 @@
           </MenuSubmenu>
           <MenuItem iconic @click="hideActivePanel">{{ t('sidebar.hidePanel') }}</MenuItem>
         </Menu>
-        <button class="icon-btn" @click="emit('collapse')" :title="t('sidebar.collapse')">
+        <button class="icon-btn" @click="emit('collapse')" :title="t('common.collapse')">
           <el-icon><X :size="'0.875rem'" /></el-icon>
         </button>
       </div>
