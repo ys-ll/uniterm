@@ -2027,3 +2027,98 @@ func TestSummarizeAIContextChatGPTUsesStatelessStreaming(t *testing.T) {
 		t.Fatalf("summary = %q", got)
 	}
 }
+
+// TestChatCompletionConnectivityProbe verifies the settings dialog's
+// connection test (issue #1738): with the probe marker set, ChatCompletion
+// succeeds on the first well-formed stream event without waiting for the
+// stream to complete, reports a leading in-stream error, and never forwards
+// the marker key upstream.
+func TestChatCompletionConnectivityProbe(t *testing.T) {
+	// streamingHandler writes the given SSE lines, flushes, then blocks until
+	// the client disconnects — a probe must return before the handler does.
+	streamingHandler := func(lines ...string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if body, err := io.ReadAll(r.Body); err == nil && strings.Contains(string(body), "_uniterm_connectivity_probe") {
+				t.Errorf("connectivity probe marker leaked to the upstream request body: %s", body)
+			}
+			w.Header().Set("Content-Type", sseContentType)
+			for _, line := range lines {
+				fmt.Fprint(w, line+"\n\n")
+			}
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		}
+	}
+	probeJSON := fmt.Sprintf(`{"model":"m","max_tokens":10,"messages":[{"role":"user","content":"hi"}],"%s":true}`, connectivityProbeMarker)
+
+	for _, tc := range []struct {
+		protocol string
+		lines    []string
+		wantErr  string
+	}{
+		{
+			protocol: "anthropic",
+			lines:    []string{`data: {"type":"message_start","message":{"role":"assistant"}}`},
+		},
+		{
+			protocol: "openai",
+			lines:    []string{`data: {"choices":[{"delta":{"content":""}}]}`},
+		},
+		{
+			protocol: "responses",
+			lines:    []string{`data: {"type":"response.created"}`},
+		},
+		{
+			protocol: "anthropic",
+			lines:    []string{`data: {"type":"error","error":{"message":"boom"}}`},
+			wantErr:  `stream error: boom`,
+		},
+		{
+			protocol: "openai",
+			lines:    []string{`data: {"error":{"message":"boom"}}`},
+			wantErr:  `stream error: boom`,
+		},
+		{
+			protocol: "responses",
+			lines:    []string{`data: {"type":"response.failed","response":{"error":{"message":"boom"}}}`},
+			wantErr:  `boom`,
+		},
+	} {
+		t.Run(tc.protocol+"/"+fmt.Sprint(len(tc.lines))+"/"+tc.wantErr, func(t *testing.T) {
+			srv := httptest.NewServer(streamingHandler(tc.lines...))
+			defer srv.Close()
+			app := &App{}
+			_, err := app.ChatCompletion("k", srv.URL, "m", probeJSON, tc.protocol, "test", "", "", "")
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("probe should succeed on the first stream event, got: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("probe error = %v, want it to contain %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestChatCompletionProbeTimesOutOnSilentUpstream verifies the probe still
+// honors the request timeout when the upstream returns 200 but never sends a
+// stream event.
+func TestChatCompletionProbeTimesOutOnSilentUpstream(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", sseContentType)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	app := &App{}
+	probeJSON := fmt.Sprintf(`{"model":"m","max_tokens":10,"messages":[{"role":"user","content":"hi"}],"%s":true,"request_timeout_seconds":1}`, connectivityProbeMarker)
+	_, err := app.ChatCompletion("k", srv.URL, "m", probeJSON, "anthropic", "test", "", "", "")
+	if err == nil {
+		t.Fatal("probe should fail when the upstream never streams an event")
+	}
+	if !strings.Contains(err.Error(), "AI_REQUEST_TIMEOUT") {
+		t.Fatalf("probe error = %v, want AI_REQUEST_TIMEOUT", err)
+	}
+}

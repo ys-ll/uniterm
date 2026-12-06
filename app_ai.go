@@ -309,6 +309,8 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 	// attachment error when the request carried images (FR-6).
 	hasImages := requestHasImageAttachment(reqBody)
 	timeout := aiRequestTimeout(reqBody)
+	probe, _ := reqBody[connectivityProbeMarker].(bool)
+	delete(reqBody, connectivityProbeMarker)
 
 	reqBody["stream"] = true
 
@@ -390,6 +392,13 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 		}
 
 		eventType, _ := event["type"].(string)
+
+		// Connectivity probe (issue #1738): the first well-formed stream event
+		// proves the upstream accepted the request and is answering. Return
+		// immediately — no completion required, no wasted output tokens.
+		if probe && eventType != "" && eventType != "error" {
+			return "", nil
+		}
 
 		switch eventType {
 		case "message_start":
@@ -520,6 +529,9 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 		return string(resultJSON), nil
 	}
 
+	if probe {
+		return "", fmt.Errorf("stream ended without any response events")
+	}
 	return "", fmt.Errorf("stream ended without message_stop")
 }
 
@@ -717,6 +729,7 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 	// attachment error when the request carried images (FR-6).
 	hasImages := requestHasImageAttachment(reqBody)
 	timeout := aiRequestTimeout(reqBody)
+	probe, _ := reqBody[connectivityProbeMarker].(bool)
 
 	url := strings.TrimRight(baseURL, "/") + "/chat/completions"
 
@@ -911,6 +924,18 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 		if err := json.Unmarshal([]byte(dataStr), &ev); err != nil {
 			continue
 		}
+		// Connectivity probe (issue #1738): the first well-formed chunk proves
+		// the upstream accepted the request and is answering. A chunk carrying
+		// an error object still counts as a failure.
+		if probe {
+			var raw map[string]interface{}
+			if json.Unmarshal([]byte(dataStr), &raw) == nil && len(raw) > 0 {
+				if _, isErr := raw["error"]; isErr {
+					return "", fmt.Errorf("stream error: %s", upstreamErrorDetail([]byte(dataStr)))
+				}
+				return "", nil
+			}
+		}
 		if len(ev.Choices) == 0 {
 			continue
 		}
@@ -1101,10 +1126,20 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 		return string(resultJSON), nil
 	}
 
+	if probe {
+		return "", fmt.Errorf("stream ended without any response events")
+	}
 	return "", fmt.Errorf("stream ended without completion")
 }
 
 const chatGPTPlanRequestMarker = "_uniterm_chatgpt_plan"
+
+// connectivityProbeMarker is set by the settings dialog's connection test
+// (issue #1738). A probe only verifies that the upstream accepts the request
+// and begins streaming; the stream is abandoned at the first event, so
+// reasoning models whose output would never fit the probe's tiny max_tokens
+// budget (e.g. Kimi For Coding) still pass the test.
+const connectivityProbeMarker = "_uniterm_connectivity_probe"
 
 // buildChatGPTPlanRequestBody creates the restricted plan-inference payload.
 // ChatGPT plan inference requires stateless streaming; unlike the standard
@@ -1258,6 +1293,7 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 	// attachment error when the request carried images (FR-6).
 	hasImages := requestHasImageAttachment(reqBody)
 	timeout := aiRequestTimeout(reqBody)
+	probe, _ := reqBody[connectivityProbeMarker].(bool)
 
 	chatGPTPlan, _ := reqBody[chatGPTPlanRequestMarker].(bool)
 	url := strings.TrimRight(baseURL, "/") + "/responses"
@@ -1429,6 +1465,17 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 			ev.Type = eventType
 		}
 
+		// Connectivity probe (issue #1738): the first non-error stream event
+		// proves the upstream accepted the request and is answering.
+		if probe && ev.Type != "" {
+			switch ev.Type {
+			case "error", "response.failed", "response.incomplete", "response.cancelled":
+				// Fall through to the stream-error handling below.
+			default:
+				return "", nil
+			}
+		}
+
 		switch ev.Type {
 		case "response.output_item.added":
 			var item responsesStreamItem
@@ -1595,6 +1642,9 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 	// Completed output items do not imply a completed response. In particular,
 	// never dispatch a tool call from a stream that disconnected before its
 	// terminal event.
+	if probe {
+		return "", fmt.Errorf("stream ended without any response events")
+	}
 	return "", responsesStreamError([]byte(`{"message":"stream ended without response.completed"}`), "stream_ended", requestID)
 }
 
