@@ -1,3 +1,11 @@
+// rsa1024min=0 re-enables RSA keys below 1024 bits in crypto/rsa. Old network
+// devices (e.g. switches) ship 768-bit RSA host keys and cannot
+// generate larger ones; without this the SSH handshake dies inside
+// x/crypto/ssh's host-key signature verification, before the host key
+// callback, so no connection-level setting can work around it.
+//
+//go:debug rsa1024min=0
+
 package main
 
 import (

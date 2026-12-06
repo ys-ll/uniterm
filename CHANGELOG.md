@@ -37,6 +37,7 @@
 
 **Bug Fixes**
 
+- SSH: switches whose RSA host key is below 1024 bits (e.g. Ruijie RGOS devices) now connect instead of failing the handshake with "keys are insecure".
 - Windows: quitting the app no longer occasionally leaves a frozen background process behind that silently blocks the next launch — the root cause is a quit-teardown race in the Wails framework, fixed at the framework level in our Wails build.
 - RDP: missing credentials are asked for before authentication, instead of being rejected by the server with an empty password.
 - RDP: DPI negotiation now covers all resolution modes — the remote desktop no longer renders visibly smaller than local apps on scaled high-DPI displays.
@@ -99,6 +100,7 @@ Thanks to @elmenshawy90, @hshloveyy, @Munchkin5819, @AuroraLZDF, @NatureLProokie
 
 **问题修复**
 
+- SSH：RSA 主机密钥不足 1024 位的老交换机（如锐捷 RGOS）可以正常连接了，不再握手报 "keys are insecure" 错误。
 - Windows：关闭应用不再偶发残留卡死后台进程、导致再次点击启动无反应——根因是 Wails 框架的 Windows 退出逻辑存在竞态，已在框架层修复。
 - RDP：凭据缺失时先弹窗输入再认证，不再带着空密码被服务器拒绝而连接失败。
 - RDP：DPI 协商扩展到所有分辨率配置，高缩放高分屏上远端桌面不再明显小于本地应用。
