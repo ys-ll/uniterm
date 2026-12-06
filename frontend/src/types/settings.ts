@@ -469,6 +469,7 @@ export const SIDEBAR_TAB_DEFAULTS: Record<string, boolean> = {
   commandSend: true,
   notes: true,
   ai: true,
+  tmux: true,
 }
 
 // Canonical sidebar tab order shared by the tab-strip context menu and the
@@ -484,6 +485,7 @@ export const SIDEBAR_TAB_ORDER: { key: string; labelKey: string }[] = [
   { key: 'commandSend', labelKey: 'sidebar.commandSend' },
   { key: 'notes', labelKey: 'notes.notesTab' },
   { key: 'ai', labelKey: 'ai.title' },
+  { key: 'tmux', labelKey: 'tmux.title' },
 ]
 
 // Default dock position per sidebar view: "sidebar" (left), "right" (right
@@ -501,6 +503,7 @@ export const PANEL_LOCATION_DEFAULTS: Record<string, 'sidebar' | 'right' | 'bott
   quickCommands: 'bottom',
   commandSend: 'bottom',
   notes: 'bottom',
+  tmux: 'right',
 }
 
 // Monitor sections with their default enabled state. Disabled sections are

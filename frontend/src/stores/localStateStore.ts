@@ -75,6 +75,9 @@ interface LocalState {
   // Root directory of each built-in local server (http/tftp/ssh/ftp/s3),
   // restored when the Local Services dialog opens. Local-only, never synced.
   localServiceDirs: Record<string, string>
+  // Tmux panel's key-bindings help section collapsed. Local-only UI
+  // preference, never synced; false (default) keeps it expanded.
+  tmuxKeysCollapsed: boolean
 }
 
 const DEFAULT: LocalState = {
@@ -114,6 +117,7 @@ const DEFAULT: LocalState = {
   commandSendWrap: true,
   commandSendAppendEnter: true,
   localServiceDirs: {},
+  tmuxKeysCollapsed: false,
 } as LocalState
 
 export const useLocalStateStore = defineStore('localState', () => {
