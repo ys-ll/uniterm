@@ -181,10 +181,10 @@ const connectError = ref('')
 const systemInfo = ref<Record<string, any> | null>(null)
 
 // Card refreshing flags, keyed by the payload type that feeds each card
-// (basic/clock ← 'system'; cpu/memory/network/disk ← 'performance'). Set on
-// every session switch: restored cache values are the PREVIOUS visit's
-// snapshot, so cards show a loading veil until the new session's own payload
-// lands — stale numbers must not look current.
+// (basic/clock ← 'system'; cpu/memory/network/disk ← 'performance'). Raised
+// only when a session with no cached snapshot is targeted, so its cards veil
+// until that session's own payload lands. A restored cache shows immediately
+// instead — veiling it made every tab switch look like a fresh load.
 const awaitingSystem = ref(false)
 const awaitingPerf = ref(false)
 
@@ -460,23 +460,26 @@ function restoreCache(): boolean {
 }
 
 watch(sessionId, (sid) => {
-  // Any session switch invalidates the displayed values: restored cache is
-  // the previous visit's snapshot and a fresh panel has nothing yet. Both
-  // card groups show their loading veil until the new session's payloads
-  // arrive (cleared in the session:data handler above).
-  awaitingSystem.value = true
-  awaitingPerf.value = true
   // Re-entering an already-visited tab: restore its cached values instead of
-  // resetting, so switching back shows the previous content instantly.
+  // resetting, so switching back shows the previous content instantly. The
+  // loading veil stays OFF in that case — the cache is the intended display
+  // and live payloads overwrite it as soon as they land (perf within one
+  // poll tick; system at most 30s). Veiling cached values made every switch
+  // look like a fresh load.
   if (restoreCache()) {
+    awaitingSystem.value = false
+    awaitingPerf.value = false
     if (sid) {
       bindListeners()
       SetMonitorActiveTab(sid, 'overview').catch(() => {})
     }
     return
   }
-  // No cache for this panel yet → clear any stale info from the previously
-  // viewed panel until the new one reports in.
+  // Fresh (never-visited) session: nothing to show yet, so both card groups
+  // keep their loading veil until this session's own payloads arrive
+  // (cleared in the session:data handler above).
+  awaitingSystem.value = true
+  awaitingPerf.value = true
   systemInfo.value = null
   cpus.value = []
   nets.value = []

@@ -5,7 +5,6 @@ package session
 
 import (
 	"context"
-	"fmt"
 	"os/exec"
 	"time"
 )
