@@ -478,3 +478,33 @@ func TestReadShellHistoryTail(t *testing.T) {
 		}
 	}
 }
+
+func TestIsMachineReport(t *testing.T) {
+	machine := []string{
+		"\x1b[I",         // focus in
+		"\x1b[O",         // focus out — clicking the AI panel fires this
+		"\x1b[<0;33;12M", // SGR mouse press
+		"\x1b[<0;33;12m", // SGR mouse release
+		"\x1b[<64;10;5M", // SGR wheel up (tmux mouse-mode scroll)
+		"\x1b[M !\"",     // X10 mouse: ESC [ M + 3 bytes
+	}
+	for _, s := range machine {
+		if !isMachineReport(s) {
+			t.Errorf("expected %q classified as machine report", s)
+		}
+	}
+	typed := []string{
+		"ls\r",
+		"\x03",                    // Ctrl+C
+		"\x1b[A",                  // arrow up — real keyboard key
+		"exit\n",
+		"\x1b[200~paste\x1b[201~", // bracketed paste is user input
+		"\x1b[<0;33;12Mls\r",      // mixed chunk still counts as user input
+		"\x1b[<",                  // truncated garbage — not a report
+	}
+	for _, s := range typed {
+		if isMachineReport(s) {
+			t.Errorf("expected %q classified as typed input", s)
+		}
+	}
+}

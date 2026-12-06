@@ -585,8 +585,39 @@ func (a *App) SessionWrite(sessionID string, data string) error {
 	// output stays pollable by id) and free the lock before the user's bytes
 	// reach the terminal; no extra interrupt is sent — the user's own Ctrl+C
 	// is one.
-	a.jobRegistry().UserInput(sessionID)
+	//
+	// Mouse-report and focus-report escapes are NOT user input: the emulator
+	// emits them on behalf of the remote application that enabled tracking
+	// (tmux mouse mode / focus events — clicking the AI panel itself fires a
+	// focus-out). They must not kill a running foreground job (#1775 follow-up:
+	// AI commands inside tmux died on the first click or wheel scroll).
+	if !isMachineReport(data) {
+		a.jobRegistry().UserInput(sessionID)
+	}
 	return s.Write([]byte(data))
+}
+
+// isMachineReport reports whether data is a terminal-emitter report rather
+// than typed keyboard input: focus in/out (CSI I / CSI O), SGR mouse
+// (CSI < b;x;y M/m) and legacy X10 mouse (CSI M + 3 bytes). Only whole-payload
+// matches are exempted — a chunk that also carries real keystrokes still
+// counts as user input.
+func isMachineReport(data string) bool {
+	if data == "" || data[0] != '\x1b' {
+		return false
+	}
+	if data == "\x1b[I" || data == "\x1b[O" {
+		return true
+	}
+	if strings.HasPrefix(data, "\x1b[<") {
+		last := data[len(data)-1]
+		return (last == 'M' || last == 'm') && len(data) >= 6
+	}
+	// X10 mouse: ESC [ M followed by exactly three encoded bytes.
+	if strings.HasPrefix(data, "\x1b[M") && len(data) == 6 {
+		return true
+	}
+	return false
 }
 
 // SessionGetCwd refreshes an SSH terminal's cwd on demand. Other terminal
@@ -1720,4 +1751,138 @@ func (a *App) LoadShellHistory() ([]string, error) {
 		return []string{}, nil
 	}
 	return parseShellHistory(string(raw), shellHistoryLimit), nil
+}
+
+// ── tmux session manager (issue #1775) ──
+// All operations run one-shot tmux commands on an EXISTING connected terminal
+// session (SSH exec channel, local process or WSL distro) — the session
+// manager never opens its own connection. The active sessionID is passed from
+// the frontend sidebar, which resolves it from the active terminal panel.
+//
+// Server build note: these are GroupRemote methods — they only operate on
+// hosts the tenant already has a terminal session on, no new egress.
+
+// tmuxTimeout bounds one-shot tmux commands. `tmux new-session -d` can be
+// slow on loaded hosts (spawns a full login shell); keep a generous budget.
+const tmuxTimeout = 15 * time.Second
+
+func (a *App) tmuxRunner(sessionID string) (session.OneShotCommandRunner, error) {
+	if a.sessionManager == nil {
+		return nil, fmt.Errorf("session manager not initialized")
+	}
+	s, ok := a.sessionManager.Get(sessionID)
+	if !ok {
+		return nil, fmt.Errorf("session not found: %s", sessionID)
+	}
+	runner, ok := s.(session.OneShotCommandRunner)
+	if !ok {
+		return nil, fmt.Errorf("session type %s does not support tmux operations", s.Type())
+	}
+	return runner, nil
+}
+
+// TmuxListSessions lists the tmux server sessions on the session's host.
+// A stopped tmux server is an empty list, not an error.
+func (a *App) TmuxListSessions(sessionID string) ([]session.TmuxSessionInfo, error) {
+	runner, err := a.tmuxRunner(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := runner.RunOneShotCommand(session.BuildTmuxListCommand(), tmuxTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return session.ParseTmuxListOutput(out), nil
+}
+
+// TmuxNewSession creates a detached tmux session, optionally with an initial
+// window command. The session is NOT attached — the user attaches from the
+// sidebar afterwards.
+func (a *App) TmuxNewSession(sessionID, name, startCmd string) error {
+	if !session.TmuxSessionNameValid(name) {
+		return fmt.Errorf("invalid tmux session name")
+	}
+	runner, err := a.tmuxRunner(sessionID)
+	if err != nil {
+		return err
+	}
+	_, err = runner.RunOneShotCommand(session.BuildTmuxNewSessionCommand(name, startCmd), tmuxTimeout)
+	return err
+}
+
+// TmuxKillSession kills the named tmux session. Destructive: the frontend
+// confirms before calling.
+func (a *App) TmuxKillSession(sessionID, name string) error {
+	if !session.TmuxSessionNameValid(name) {
+		return fmt.Errorf("invalid tmux session name")
+	}
+	runner, err := a.tmuxRunner(sessionID)
+	if err != nil {
+		return err
+	}
+	_, err = runner.RunOneShotCommand(session.BuildTmuxKillSessionCommand(name), tmuxTimeout)
+	return err
+}
+
+// TmuxRenameSession renames a tmux session.
+func (a *App) TmuxRenameSession(sessionID, oldName, newName string) error {
+	if !session.TmuxSessionNameValid(oldName) || !session.TmuxSessionNameValid(newName) {
+		return fmt.Errorf("invalid tmux session name")
+	}
+	runner, err := a.tmuxRunner(sessionID)
+	if err != nil {
+		return err
+	}
+	_, err = runner.RunOneShotCommand(session.BuildTmuxRenameSessionCommand(oldName, newName), tmuxTimeout)
+	return err
+}
+
+// TmuxListKeys returns the tmux server's prefix-table key bindings for the
+// sidebar's shortcut help.
+func (a *App) TmuxListKeys(sessionID string) ([]session.TmuxKeyBinding, error) {
+	runner, err := a.tmuxRunner(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := runner.RunOneShotCommand(session.BuildTmuxListKeysCommand(), tmuxTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return session.ParseTmuxKeyBindings(out), nil
+}
+
+// TmuxSendKey triggers a prefix-table binding by typing <prefix><key> into
+// the terminal session — the same bytes the user's keyboard would produce,
+// routed through the attached tmux client (works across nested ssh hops).
+// The prefix is read live from the server's `prefix` option so a customized
+// prefix (C-a etc.) still triggers the binding.
+func (a *App) TmuxSendKey(sessionID, key string) error {
+	if a.sessionManager == nil {
+		return fmt.Errorf("session manager not initialized")
+	}
+	s, ok := a.sessionManager.Get(sessionID)
+	if !ok {
+		return fmt.Errorf("session not found: %s", sessionID)
+	}
+	runner, err := a.tmuxRunner(sessionID)
+	if err != nil {
+		return err
+	}
+	prefixOut, err := runner.RunOneShotCommand(session.BuildTmuxShowPrefixCommand(), tmuxTimeout)
+	if err != nil {
+		return fmt.Errorf("could not read tmux prefix: %w", err)
+	}
+	prefixName := strings.TrimSpace(prefixOut)
+	if prefixName == "" {
+		prefixName = "C-b" // tmux default; show-options failed on old servers
+	}
+	prefixBytes, ok := session.DecodeTmuxKey(prefixName)
+	if !ok {
+		return fmt.Errorf("unsupported tmux prefix key: %s", prefixName)
+	}
+	keyBytes, ok := session.DecodeTmuxKey(key)
+	if !ok {
+		return fmt.Errorf("unsupported tmux key: %s", key)
+	}
+	return s.Write(append(prefixBytes, keyBytes...))
 }

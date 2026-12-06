@@ -443,6 +443,8 @@ export const useCompanionStore = defineStore('companion', () => {
     setMonitorWidth,
     getActiveSshPanelId,
     getActiveFilesPanelId,
+    getActiveWslPanelId,
+    getActiveLocalPanelId,
     isWslPanel,
     isLocalPanel,
     isContainerExecPanel,

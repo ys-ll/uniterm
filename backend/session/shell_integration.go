@@ -415,6 +415,12 @@ func sshRunCommand(client *ssh.Client, cmd, stdin string, timeout time.Duration)
 	if stdin != "" {
 		sess.Stdin = strings.NewReader(stdin)
 	}
+	// Capture stderr: Output() only collects stdout, and the fork's
+	// ssh.ExitError carries no Stderr — without this buffer a failed command
+	// surfaces as a bare "exit status 1" (tmux writes "duplicate session: x"
+	// and "tmux: not found" to stderr).
+	var stderr bytes.Buffer
+	sess.Stderr = &stderr
 	type result struct {
 		out []byte
 		err error
@@ -427,7 +433,13 @@ func sshRunCommand(client *ssh.Client, cmd, stdin string, timeout time.Duration)
 	select {
 	case r := <-done:
 		closeSSHSessionAsync(sess)
-		return string(r.out), r.err
+		if r.err != nil {
+			if detail := strings.TrimSpace(stderr.String()); detail != "" && !strings.Contains(r.err.Error(), detail) {
+				r.err = fmt.Errorf("%w: %s", r.err, detail)
+			}
+			return "", r.err
+		}
+		return string(r.out), nil
 	case <-timer.C:
 		// Session.Close writes a channel-close packet and can itself block when
 		// the transport is wedged. Do it asynchronously so the timeout remains

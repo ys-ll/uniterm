@@ -20,6 +20,7 @@ export type SidebarView =
   | 'commandSend'
   | 'notes'
   | 'ai'
+  | 'tmux'
 
 // Minimum size shared by all three docks: the left sidebar's and right
 // rail's min WIDTH and the bottom panel's min HEIGHT (unified, was

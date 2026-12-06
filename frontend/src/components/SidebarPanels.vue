@@ -231,6 +231,10 @@
       <FileSidebar v-if="uiLayout.isViewActive('files')" />
     </DockHost>
 
+    <DockHost :location="uiLayout.effectiveLocation('tmux')">
+      <TmuxSessionSidebar v-if="uiLayout.isViewActive('tmux')" />
+    </DockHost>
+
     <DockHost :location="uiLayout.effectiveLocation('monitor')">
       <MonitorOverviewSidebar v-if="uiLayout.isViewActive('monitor')" />
     </DockHost>
@@ -458,6 +462,7 @@ import CommandSendPanel from './CommandSendPanel.vue'
 import NotesPanel from './NotesPanel.vue'
 import AISidebar from './AISidebar.vue'
 import FileSidebar from './FileSidebar.vue'
+import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
 import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
 import { useCompanionStore } from '../stores/companionStore'
 import CustomThemeEditor from './CustomThemeEditor.vue'
