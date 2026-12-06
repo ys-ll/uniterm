@@ -153,6 +153,7 @@
   "conn.port": "連接埠",
   "conn.user": "使用者名稱",
   "conn.userPlaceholder": "例如 root",
+  "conn.vncUserPlaceholder": "macOS 使用者名稱（選填）",
   "conn.authType": "認證方式",
   "conn.totpEnabled": "自動填入 TOTP 驗證碼",
   "conn.totpSecret": "TOTP 金鑰",
