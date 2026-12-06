@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/text/encoding"
@@ -171,33 +172,49 @@ func NewSSHSession(id string) *SSHSession {
 	return s
 }
 
-// keyboardInteractiveChallenge builds the keyboard-interactive callback used
-// during the SSH handshake. Saved password-only challenges are auto-answered
-// once (see isSavedPasswordChallenge); every other challenge is prompted in
-// the terminal and read from authAnswerCh. When the server re-challenges —
-// meaning the previous answer was rejected — a denial line precedes the new
-// prompt (matching the OpenSSH client) so the user is not left staring at a
-// silent re-prompt while the server's auth-fail delay runs (issue #949).
+// sshChallengeText renders server-supplied authentication text as plain
+// terminal text, with each menu line starting at the first column.
+func sshChallengeText(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
+	return strings.ReplaceAll(text, "\n", "\r\n")
+}
+
+// keyboardInteractiveChallenge displays the server's title, instructions and
+// prompts. A repeated password prompt with no server explanation keeps the
+// retry feedback from #949; a new challenge is not an authentication failure.
 func (s *SSHSession) keyboardInteractiveChallenge(config ConnectionConfig, autoAnswered *int32) ssh.KeyboardInteractiveChallenge {
-	challenged := false
-	return func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-		defer func() { challenged = true }()
+	var previousPasswordPrompt string
+	return func(name, instruction string, questions []string, echos []bool) ([]string, error) {
 		if len(questions) != len(echos) {
 			return nil, fmt.Errorf("invalid SSH authentication challenge")
 		}
-		if !config.TOTPEnabled && isSavedPasswordChallenge(config, questions, echos) && atomic.CompareAndSwapInt32(autoAnswered, 0, 1) {
-			answers := make([]string, len(questions))
-			for i := range questions {
-				answers[i] = config.Password
-			}
-			return answers, nil
+		var passwordPrompt string
+		if len(questions) == 1 && !echos[0] && isPasswordPrompt(questions[0]) {
+			passwordPrompt = questions[0]
 		}
-		answers := make([]string, len(questions))
-		if challenged {
+		retryingPassword := passwordPrompt != "" && passwordPrompt == previousPasswordPrompt
+		previousPasswordPrompt = passwordPrompt
+
+		for _, text := range []string{name, instruction} {
+			if text = sshChallengeText(text); strings.TrimSpace(text) != "" {
+				s.emitData([]byte("\r\n" + text))
+			}
+		}
+		if !config.TOTPEnabled && isSavedPasswordChallenge(config, questions, echos) && atomic.CompareAndSwapInt32(autoAnswered, 0, 1) {
+			return []string{config.Password}, nil
+		}
+		if retryingPassword && strings.TrimSpace(instruction) == "" {
 			s.emitData([]byte("\r\nPermission denied, please try again."))
 		}
+		answers := make([]string, len(questions))
 		for i, q := range questions {
-			s.emitData([]byte("\r\n" + q + " "))
+			s.emitData([]byte("\r\n" + sshChallengeText(q) + " "))
 			var answer string
 		loop:
 			for {
