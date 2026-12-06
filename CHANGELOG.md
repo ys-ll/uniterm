@@ -37,6 +37,7 @@
 
 **Bug Fixes**
 
+- Windows: quitting the app no longer occasionally leaves a frozen background process behind that silently blocks the next launch — the root cause is a quit-teardown race in the Wails framework, fixed at the framework level in our Wails build.
 - RDP: missing credentials are asked for before authentication, instead of being rejected by the server with an empty password.
 - RDP: DPI negotiation now covers all resolution modes — the remote desktop no longer renders visibly smaller than local apps on scaled high-DPI displays.
 - AI: the connection test is now a connectivity probe — it succeeds on the first stream event instead of waiting for a complete model response, so reasoning-only models (e.g. Kimi For Coding) no longer fail on reachable endpoints.
@@ -97,6 +98,7 @@ Thanks to @elmenshawy90, @hshloveyy, @Munchkin5819, @AuroraLZDF, @NatureLProokie
 
 **问题修复**
 
+- Windows：关闭应用不再偶发残留卡死后台进程、导致再次点击启动无反应——根因是 Wails 框架的 Windows 退出逻辑存在竞态，已在框架层修复。
 - RDP：凭据缺失时先弹窗输入再认证，不再带着空密码被服务器拒绝而连接失败。
 - RDP：DPI 协商扩展到所有分辨率配置，高缩放高分屏上远端桌面不再明显小于本地应用。
 - AI：「测试连接」改为连通性探针——收到首个流事件即判定成功，不再要求模型完整回答，纯推理模型（如 Kimi For Coding）不再在端点可达时误报失败。
