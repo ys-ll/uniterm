@@ -7,15 +7,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
-	"strings"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
-	"github.com/ys-ll/uniterm/backend/filedrop"
 	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/packetcap"
 	"github.com/ys-ll/uniterm/backend/session"
@@ -352,28 +351,13 @@ func main() {
 	// runs after startup) can capture it.
 	var window *application.WebviewWindow
 
-	assetHandler := indexNoCache(resolvedTheme, application.AssetFileServerFS(assets))
-	cleanupFileDrops := func() {}
-	if runtime.GOOS == "windows" && !serverMode {
-		// Each drop gets its own directory, preserving archive entry names.
-		// Keep staged sources for asynchronous transfers/retries until exit.
-		dropRoot, err := os.MkdirTemp("", "uniterm-file-drops-")
-		if err != nil {
-			log.Writef("file drop staging unavailable: %v", err)
-		} else {
-			cleanupFileDrops = func() { _ = os.RemoveAll(dropRoot) }
-			assetHandler = filedrop.Handler(dropRoot, assetHandler)
-		}
-	}
-
 	w3app := application.New(application.Options{
-		Name:       "uniTerm",
-		Server:     BuildServerOptions(), // empty unless built with -tags server
-		Assets:     application.AssetOptions{Handler: assetHandler},
-		OnShutdown: func() {
-			app.shutdown()
-			cleanupFileDrops()
+		Name:   "uniTerm",
+		Server: BuildServerOptions(), // empty unless built with -tags server
+		Assets: application.AssetOptions{
+			Handler: indexNoCache(resolvedTheme, application.AssetFileServerFS(assets)),
 		},
+		OnShutdown: app.shutdown,
 		// AppKit's terminate: exits the process without returning from Run().
 		// PostShutdown runs after store cleanup and single-instance lock release.
 		PostShutdown: func() {

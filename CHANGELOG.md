@@ -53,8 +53,9 @@
 - UI: dropdowns match the height of text inputs, so forms no longer look uneven.
 - Monitor: the disk list is correct on non-English hosts and totals all disks, not just the system one. (@hshloveyy)
 - Monitor: right-aligned values in scrolling lists are no longer partially covered by the overlay scrollbar. (@hshloveyy)
-- Files: archive entries dragged into the file panel keep their original names instead of getting numeric suffixes. (@MirrorUv)
-- Files: dropping RAR entries no longer crashes the app and makes server windows disappear. (@MirrorUv)
+- Files: uploads that cannot start (e.g. the session dropped or a dropped folder is unreadable) are now reported instead of being silently dropped. (@MirrorUv)
+- Files: band-selecting files in the panel no longer stutters — the sweep is frame-throttled and no longer re-renders the whole table when the selection has not changed.
+- Terminal: dragging the rz transfer progress box no longer crashes and reloads the UI. A global guard also stops accidental promotion into native drags — a WebView2 renderer-kill defect — covering dialog headers as well.
 - Local services: chosen root directories survive restarts, no need to set them again on every launch. (@arsalankhan786777)
 
 **Notes**
@@ -114,8 +115,9 @@ Thanks to @elmenshawy90, @hshloveyy, @Munchkin5819, @AuroraLZDF, @NatureLProokie
 - 界面：下拉选择与输入框高度对齐，表单不再高低不一。
 - 监控：非英文系统磁盘列表显示正确，且统计所有磁盘而非仅系统盘。(@hshloveyy)
 - 监控：滚动列表中右对齐的数值不再被悬浮滚动条遮挡。(@hshloveyy)
-- 文件：拖拽压缩包内文件上传保留原始文件名，不再出现递增编号。(@MirrorUv)
-- 文件：拖拽 RAR 内文件不再导致应用崩溃、服务器窗口消失。(@MirrorUv)
+- 文件：上传无法启动时（如会话已断开、拖入的目录不可读）现在会明确提示，不再被静默吞掉。(@MirrorUv)
+- 文件：文件面板框选文件不再卡顿——拖动按帧节流，选区未变化时不再触发整表重渲染。
+- 终端：拖动 rz 传输进度框不再导致界面崩溃重载；同时全局阻止非拖拽元素升级为系统级拖拽（WebView2 渲染进程崩溃缺陷），弹窗标题栏拖动一并防护。
 - 本地服务：已选择的根目录跨重启保留，无需每次启动重新设置。(@arsalankhan786777)
 
 **说明**

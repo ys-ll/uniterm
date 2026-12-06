@@ -1,5 +1,10 @@
 <template>
-  <div v-if="hasActiveTransfers" class="zmodem-transfer-panel">
+  <div
+    v-if="hasActiveTransfers"
+    class="zmodem-transfer-panel"
+    @mousedown.prevent
+    @dragstart.prevent
+  >
     <div v-for="t in activeTransfers" :key="t.id" class="transfer-item">
       <div class="transfer-header">
         <span class="transfer-icon"><Download v-if="t.direction === 'download'" :size="'0.875rem'" /><Upload v-else :size="'0.875rem'" /></span>
@@ -84,6 +89,12 @@ function cancelTransfer(t: ReturnType<typeof store.getTransfers>[number]) {
   z-index: 20;
   backdrop-filter: blur(0.5rem);
   box-shadow: var(--shadow-lg);
+  /* Same guard as the d9386261 resizer fix: an un-preventDefaulted drag here
+     can promote into a native OLE drag, which on WebView2 131.x ends with
+     Edge killing the renderer (failed LocalFrameHost deserialization) and
+     the webview reloading mid-transfer. */
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .transfer-item + .transfer-item {
   margin-top: 0.625rem;

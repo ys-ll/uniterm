@@ -110,6 +110,40 @@ document.addEventListener('contextmenu', (e) => {
   window.dispatchEvent(new CustomEvent('global:close-context-menus'))
 }, true)
 
+// Native-drag promotion guard (WebView2 renderer-kill mitigation).
+//
+// An un-preventDefaulted mouse drag whose default action stays alive can
+// promote into a native OLE drag mid-gesture. On WebView2 131.x that drag
+// sequence can end with Edge killing the renderer over a failed proprietary
+// LocalFrameHost message deserialization — a silent kind=1 renderer exit with
+// no dump, and the webview reloads (the "UI quits and reloads" symptom seen
+// when dragging the ZMODEM transfer panel). See commit d9386261 for the
+// original resizer investigation; every custom resizer already calls
+// preventDefault on its mousedown, this net covers everything that does not.
+//
+// Default-deny dragstart: a drag starting anywhere outside the explicit
+// draggable surfaces is cancelled at capture phase. Every legitimate HTML5
+// drag source in the app (tabs, SFTP file rows, quick commands, sidebar trees,
+// dock panels, …) carries draggable="true", so the allowlist is a single
+// selector. Trade-off: dragging selected text inside editors is disabled —
+// those gestures are rare and were the remaining promotion path.
+document.addEventListener('dragstart', (e) => {
+  const t = e.target as Element | null
+  if (t?.closest?.('[draggable="true"]')) return
+  e.preventDefault()
+}, true)
+
+// Element Plus's useDraggable starts dialog-header drags with a raw mousedown
+// (no preventDefault — third-party code we cannot patch in place). The header
+// drag itself is pure JS translation and does not need the default action, so
+// kill it in capture phase: the dialog still drags normally, the
+// native-drag promotion path is cut. Clicks (e.g. the close button) are
+// unaffected — preventDefault on mousedown does not suppress click.
+document.addEventListener('mousedown', (e) => {
+  const t = e.target as Element | null
+  if (t?.closest?.('.el-dialog__header')) e.preventDefault()
+}, true)
+
 interface EditableSelectionSnapshot {
   target: HTMLElement
   start?: number | null

@@ -2,7 +2,6 @@ import { ref, reactive, computed } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
-import { stageWindowsFileDrop } from '../services/desktopFileDrop'
 import {
   SftpCopy, SftpMove, SftpRename, SftpRemove, SftpMakeDir, SftpPutContent,
   SftpPut, SftpGet, SftpChmod, SftpSymlink,
@@ -828,36 +827,38 @@ export function useFilePanel(opts: FilePanelOptions) {
 
   // --- Drag-drop upload (native OS paths) -----------------------------------
 
-  function uploadTarget() {
-    return { id: sid(), dir: cwd.value, existing: files.value.map(f => f.name) }
-  }
-
   /** Upload absolute local paths (native drop / file dialog) into cwd. */
-  async function uploadPaths(localPaths: string[], target = uploadTarget()) {
-    const { id, dir } = target
+  async function uploadPaths(localPaths: string[]) {
+    const id = sid()
     if (!id || !localPaths.length) return
     const names = localPaths.map(fp => fp.replace(/\\/g, '/').replace(/\/$/, '').split('/').pop() || 'upload')
-    const action = await conflicts.resolveConflicts(names, target.existing)
+    const action = await conflicts.resolveConflicts(names, files.value.map(f => f.name))
     if (action === 'cancel') return
-    const existing = [...target.existing]
+    const existing = files.value.map(f => f.name)
+    const uploads: Promise<unknown>[] = []
     for (let i = 0; i < localPaths.length; i++) {
       let name = names[i]
       if (action === 'rename' && existing.includes(name)) {
         name = autoRename(name, existing)
       }
       existing.push(name)
-      // false = single file; backend auto-upgrades to recursive for directories
-      await ops.put(id, localPaths[i], joinPath(dir, name), false)
+      // false = single file; backend auto-upgrades to recursive for directories.
+      // Fire-and-forget on purpose: the put promise only covers task
+      // registration — the actual transfers run concurrently in the backend,
+      // bounded by the connection's SftpMaxConcurrency semaphore.
+      uploads.push(ops.put(id, localPaths[i], joinPath(cwd.value, name), false))
     }
-  }
-
-  /** Own Windows HTML drops before Wails tries to resolve a native path. */
-  function uploadDrop(event: DragEvent): boolean {
-    const target = uploadTarget()
-    const staging = stageWindowsFileDrop(event)
-    if (!staging) return false
-    void staging.then(paths => uploadPaths(paths, target)).catch(e => msg.error(String(e)))
-    return true
+    // Registration failures (dead session, unreadable dropped folder, …) never
+    // create a transfer task, so the transfer panel would never show them —
+    // surface them here. A rejected put must not stop the remaining files
+    // from being attempted, hence allSettled rather than awaiting each.
+    const results = await Promise.allSettled(uploads)
+    const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (failures.length === 1) {
+      msg.error(String(failures[0].reason))
+    } else if (failures.length > 1) {
+      msg.error(`${failures.length} uploads failed to start: ${String(failures[0].reason)}`)
+    }
   }
 
   // --- Bookmarks ---
@@ -885,7 +886,6 @@ export function useFilePanel(opts: FilePanelOptions) {
     onSaveBookmark, onRemoveBookmark,
     // drag-drop upload
     uploadPaths,
-    uploadDrop,
   }
 }
 

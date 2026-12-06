@@ -368,8 +368,11 @@ const unbindFileDrop = nativeDrop.unbind
 function onDropUpload(e: DragEvent) {
   e.preventDefault()
   clearDragState()
-  // Windows streams File objects; other platforms keep native path drops.
-  uploadDrop(e)
+  // OS file drops are owned by the Wails native file-drop event
+  // (common:WindowFilesDropped, routed by element id) and uploaded by
+  // absolute path. Nothing to do on the HTML5 side. Do NOT read dropped File
+  // objects here: WebView2 does not stream path-backed files' content to page
+  // JS, so any in-browser staging silently produces 0-byte uploads.
 }
 
 // Open the current companion's file view as a standalone tab. SSH panels open
@@ -551,7 +554,6 @@ const {
   onCancelTransfer, onPauseTransfer, onResumeTransfer, onRetryTransfer, clearFinishedTransfers,
   onSaveBookmark, onRemoveBookmark,
   uploadPaths,
-  uploadDrop,
 } = useFilePanel({
   sid: () => sessionId.value ?? undefined,
   cwd,
