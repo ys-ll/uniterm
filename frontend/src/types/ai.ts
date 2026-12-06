@@ -88,6 +88,7 @@ export interface AISession {
 }
 
 export interface AIContextSummary {
+  source?: 'manual'
   version: 1
   content: string
   throughMessageId: string

@@ -469,6 +469,32 @@ function buildSkillIndex(): string {
   return `\n\nAVAILABLE SKILLS (when one matches the task, call the use_skill tool with its name to load its full instructions before acting; do NOT duplicate an existing one with save_skill):\n${lines}`
 }
 
+export async function compactConversation(): Promise<'compacted' | 'noop' | 'failed' | 'busy'> {
+  const store = useAIStore()
+  if (store.isRunning || store.pendingCommand || store.pendingQuestion) return 'busy'
+  const generation = ++activeGeneration
+  const sessionId = store.currentSessionId
+  const revision = store.contextRevision
+  const isCurrent = () => generation === activeGeneration && store.currentSessionId === sessionId && store.contextRevision === revision
+  const prior = store.contextSummary
+  store.resetStop()
+  store.isRunning = true
+  store.status = 'compacting'
+  store.contextStats = null
+  try {
+    const configuration = captureChatConfiguration()
+    const remoteTools = await loadRemoteMCPTools()
+    const result = await prepareAgentContext(buildSystemPrompt(), [...AVAILABLE_TOOLS, ...remoteTools.map(toAgentToolEntry)],
+      false, isCurrent, configuration?.model, true)
+    return result.failed ? 'failed' : store.contextSummary !== prior ? 'compacted' : 'noop'
+  } finally {
+    if (generation === activeGeneration) {
+      store.isRunning = false
+      store.status = 'thinking'
+    }
+  }
+}
+
 /**
  * Run one user turn (plus the autonomous tool loop that follows it).
  *

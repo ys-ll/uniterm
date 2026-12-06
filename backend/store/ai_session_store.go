@@ -29,6 +29,7 @@ type AISessionEntry struct {
 
 // AIContextSummary is a checkpoint for API context only. Messages remain intact.
 type AIContextSummary struct {
+	Source           string `json:"source,omitempty"`
 	Version          int    `json:"version"`
 	Content          string `json:"content"`
 	ThroughMessageID string `json:"throughMessageId"`

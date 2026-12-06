@@ -356,7 +356,7 @@ import { useCommandStore } from '../stores/commandStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useI18n } from '../i18n'
-import { runAgent, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion } from '../services/agent'
+import { runAgent, compactConversation, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion } from '../services/agent'
 import { CancelChatStream, CancelAICompaction, SaveFileDialogFiltered, WriteFileBase64, ReadLocalAttachmentFile, ClipboardGetFiles, ClipboardReadFileChunkByID } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { AIAttachment, ExecutionMode, AIReasoningPreference, AIReasoningEffort } from '../types/ai'
 import { REASONING_EFFORTS, normalizeReasoning } from '../services/aiReasoning'
@@ -1379,13 +1379,14 @@ const hashMatchingPanels = computed(() => {
 // `/` 补全的查询串可能带参数（如 `review 修复 bug`）：首段是名字用于匹配。
 const skillNameToken = computed(() => skillQuery.value.trimStart().split(/\s+/)[0] || '')
 
-type SlashItem = { kind: 'skill' | 'command'; name: string; description: string; argumentHint?: string }
+type SlashItem = { kind: 'skill' | 'command' | 'builtin'; name: string; description: string; argumentHint?: string }
 
 const skillMatchingItems = computed<SlashItem[]>(() => {
   const q = skillNameToken.value.toLowerCase()
   const commands: SlashItem[] = commandStore.enabledCommands.map(c => ({ kind: 'command', name: c.name, description: c.description, argumentHint: c.argumentHint }))
   const skills: SlashItem[] = skillStore.enabledSkills.map(s => ({ kind: 'skill', name: s.name, description: s.description }))
-  let list = [...commands, ...skills]
+  let list: SlashItem[] = [{ kind: 'builtin', name: 'compact', description: t('ai.compactDescription') },
+    ...commands.filter(c => c.name !== 'compact'), ...skills.filter(s => s.name !== 'compact')]
   if (q) list = list.filter(i => i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q))
   return list.slice(0, 8)
 })
@@ -2038,6 +2039,22 @@ async function onSend() {
   const cmd = extractCommandFromInput()
   // F5: 显式调用 skill —— 输入框里挂了 skill tag 则注入其 L2 正文
   const skillName = extractSkillFromInput()
+  if (text === '/compact' || cmd?.name === 'compact') {
+    if (busy.value || pending.length || skillName || (cmd && cmd.args.trim())) {
+      ElMessage.info(t('ai.compactUnavailable'))
+      return
+    }
+    const originalInput = editableRef.value?.innerHTML
+    try {
+      const outcome = await compactConversation()
+      if (outcome === 'busy') { ElMessage.info(t('ai.compactUnavailable')); return }
+      if (outcome === 'noop') ElMessage.info(t('ai.compactNoop'))
+      if ((outcome === 'compacted' || outcome === 'noop') && editableRef.value?.innerHTML === originalInput) clearInput()
+    } catch (error) {
+      if (!aiStore.stopRequested) ElMessage.error(error instanceof Error ? error.message : String(error))
+    }
+    return
+  }
   if (!text && !skillName && !cmd && pending.length === 0) return
   let skillBody = ''
   if (skillName) {

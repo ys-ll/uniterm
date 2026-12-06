@@ -6,9 +6,9 @@ import AISidebar from './AISidebar.vue'
 import { useAIStore } from '../stores/aiStore'
 import type { AIAttachment, AIMessage, AISession } from '../types/ai'
 
-const { settings, loadSessions, saveSessions, runAgent } = vi.hoisted(() => ({
+const { settings, loadSessions, saveSessions, runAgent, compactConversation } = vi.hoisted(() => ({
   settings: { ai: { models: [], sendKey: 'enter' } },
-  loadSessions: vi.fn(), saveSessions: vi.fn(), runAgent: vi.fn(),
+  loadSessions: vi.fn(), saveSessions: vi.fn(), runAgent: vi.fn(), compactConversation: vi.fn(),
 }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   LoadAISessions: loadSessions, SaveAISessions: saveSessions,
@@ -17,9 +17,9 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   ClipboardReadFileChunkByID: vi.fn(),
 }))
 vi.mock('@wailsio/runtime', () => ({ Clipboard: { Text: vi.fn() } }))
-vi.mock('element-plus', () => ({ ElMessage: { error: vi.fn() }, ElMessageBox: {} }))
+vi.mock('element-plus', () => ({ ElMessage: { error: vi.fn(), info: vi.fn() }, ElMessageBox: {} }))
 vi.mock('../services/agent', () => ({
-  runAgent, approveTool: vi.fn(), rejectTool: vi.fn(), continueAgent: vi.fn(),
+  runAgent, compactConversation, approveTool: vi.fn(), rejectTool: vi.fn(), continueAgent: vi.fn(),
   answerQuestion: vi.fn(), dismissQuestion: vi.fn(),
 }))
 vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ settings }) }))
@@ -110,6 +110,31 @@ beforeEach(() => {
 afterEach(() => {
   app.unmount()
   document.body.innerHTML = ''
+})
+
+describe('native /compact', () => {
+  it('compacts directly instead of sending a model turn', async () => {
+    compactConversation.mockResolvedValue('compacted')
+    await edit('/compact')
+    await handlers.onSend()
+    expect(compactConversation).toHaveBeenCalledOnce()
+    expect(runAgent).not.toHaveBeenCalled()
+    expect(editor.textContent).toBe('')
+  })
+
+  it('preserves busy input and attachments instead of queuing the command', async () => {
+    await edit('/compact')
+    store.isRunning = true
+    await handlers.onSend()
+    store.isRunning = false
+    handlers.attachments = [attachment]
+    await handlers.onSend()
+    expect(compactConversation).not.toHaveBeenCalled()
+    expect(runAgent).not.toHaveBeenCalled()
+    expect(store.queuedMessages).toEqual([])
+    expect(editor.textContent).toBe('/compact')
+    expect(handlers.attachments).toEqual([attachment])
+  })
 })
 
 describe('AI input history', () => {
