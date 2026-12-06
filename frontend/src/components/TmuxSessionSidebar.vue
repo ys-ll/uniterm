@@ -589,16 +589,18 @@ async function submitNew() {
 }
 
 .tmux-retry {
-  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.35));
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 4px 12px;
   font-size: 0.8125rem;
   cursor: pointer;
+  color: var(--text-secondary);
 }
 
 .tmux-retry:hover {
-  background: var(--hover-bg, rgba(128, 128, 128, 0.15));
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .tmux-list {
@@ -616,7 +618,7 @@ async function submitNew() {
 }
 
 .tmux-row:hover {
-  background: var(--hover-bg, rgba(128, 128, 128, 0.12));
+  background: var(--bg-hover);
 }
 
 .tmux-row-main {
@@ -659,9 +661,9 @@ async function submitNew() {
 }
 
 .tmux-attach-btn {
-  border: 1px solid var(--border-color, rgba(128, 128, 128, 0.35));
+  border: 1px solid var(--border-subtle);
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 2px 10px;
   font-size: 0.75rem;
   cursor: pointer;
@@ -669,7 +671,7 @@ async function submitNew() {
 }
 
 .tmux-attach-btn:hover {
-  background: var(--hover-bg, rgba(128, 128, 128, 0.15));
+  background: var(--bg-hover);
 }
 
 .tmux-kill:hover {
@@ -679,7 +681,7 @@ async function submitNew() {
 /* ── Key-bindings help ── */
 .tmux-keys-section {
   flex-shrink: 0;
-  border-top: 1px solid var(--border-color, rgba(128, 128, 128, 0.25));
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   max-height: 45%;
@@ -744,7 +746,7 @@ async function submitNew() {
 }
 
 .tmux-key-row:hover {
-  background: var(--hover-bg, rgba(128, 128, 128, 0.12));
+  background: var(--bg-hover);
 }
 
 .tmux-key-row .icon-btn {

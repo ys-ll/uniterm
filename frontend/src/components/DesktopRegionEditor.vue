@@ -213,7 +213,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 .desktop-region-editor { position: absolute; inset: 0; z-index: 100; background: var(--bg-base); color: var(--text-primary); outline: none; }
 .region-preview { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; user-select: none; }
 .region-selection { cursor: move; }
-.region-editor-toolbar { position: absolute; max-width: calc(100% - 1.5rem); padding: 0.625rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: var(--shadow-lg); font-size: 0.75rem; }
+.region-editor-toolbar { position: absolute; max-width: calc(100% - 1.5rem); padding: 0.625rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-elevated); box-shadow: var(--shadow-lg); font-size: 0.75rem; }
 .region-toolbar-heading, .region-toolbar-coordinates { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .region-toolbar-heading { margin-bottom: 0.625rem; }
 .region-toolbar-grip { display: flex; align-items: center; padding: 0.25rem 0; cursor: move; touch-action: none; color: var(--text-muted); }

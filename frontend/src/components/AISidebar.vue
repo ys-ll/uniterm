@@ -2522,7 +2522,7 @@ defineExpose({ focusInput })
   max-width: 100%;
   padding: 0.25rem 0.375rem;
   background: var(--bg-tertiary, rgba(127, 127, 127, 0.12));
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
 .attachment-thumb {

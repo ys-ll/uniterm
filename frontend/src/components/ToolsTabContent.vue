@@ -333,7 +333,7 @@ onActivated(() => {
 .tools-inner :deep(.json-output) {
   margin: 0;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--border-color, rgba(144, 147, 153, 0.3));
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   min-height: 12rem;
   max-height: 32rem;

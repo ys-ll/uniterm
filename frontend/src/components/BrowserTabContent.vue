@@ -642,7 +642,7 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--bg-primary, #1e1e1e);
+  background: var(--bg-base);
 }
 
 .browser-toolbar {
@@ -650,8 +650,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.375rem;
   padding: 0.25rem 0.5rem;
-  border-bottom: 1px solid var(--border-color, #333);
-  background: var(--bg-secondary, #252526);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   flex-shrink: 0;
 }
 
@@ -689,16 +689,16 @@ onUnmounted(() => {
   min-width: 0;
   height: 1.75rem;
   padding: 0 0.625rem;
-  border: 1px solid var(--border-color, #333);
+  border: 1px solid var(--border-subtle);
   border-radius: 0.25rem;
-  background: var(--bg-primary, #1e1e1e);
+  background: var(--bg-base);
   color: var(--text-primary, #ddd);
   font-size: 0.8125rem;
   outline: none;
 }
 
 .browser-address:focus {
-  border-color: var(--accent-color, #007acc);
+  border-color: var(--accent);
 }
 
 .browser-body {
@@ -739,14 +739,14 @@ onUnmounted(() => {
 }
 
 .browser-message.error {
-  color: var(--error-color, #f14c4c);
+  color: var(--error);
 }
 
 .browser-spinner {
   width: 1.25rem;
   height: 1.25rem;
-  border: 2px solid var(--border-color, #444);
-  border-top-color: var(--accent-color, #007acc);
+  border: 2px solid var(--border-subtle);
+  border-top-color: var(--accent);
   border-radius: 50%;
   animation: browser-spin 0.8s linear infinite;
 }
@@ -764,7 +764,7 @@ onUnmounted(() => {
 
 .browser-retry {
   padding: 0.25rem 1rem;
-  border: 1px solid var(--border-color, #444);
+  border: 1px solid var(--border-subtle);
   border-radius: 0.25rem;
   background: transparent;
   color: var(--text-primary, #ddd);

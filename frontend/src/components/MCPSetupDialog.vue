@@ -239,7 +239,7 @@ async function copy(key: string, text: string) {
   padding: 0.4rem 0.6rem;
   background: var(--bg-surface);
   color: var(--text-primary);
-  border: 1px solid var(--border-color, var(--el-border-color));
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   white-space: nowrap;
   overflow-x: auto;
@@ -265,7 +265,7 @@ async function copy(key: string, text: string) {
   line-height: 1.5;
   background: var(--bg-surface);
   color: var(--text-primary);
-  border: 1px solid var(--border-color, var(--el-border-color));
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   white-space: pre-wrap;
   word-break: break-all;
