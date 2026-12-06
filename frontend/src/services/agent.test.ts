@@ -1,13 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-const { settings } = vi.hoisted(() => ({ settings: { ai: { maxTurns: 0 } } }))
+const { settings, listeners } = vi.hoisted(() => ({
+  settings: { ai: { maxTurns: 0 } },
+  listeners: new Map<string, Set<(event: any) => void>>(),
+}))
 
-vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn(() => () => {}), Off: vi.fn() } }))
+vi.mock('@wailsio/runtime', () => ({ Events: {
+  On: vi.fn((name: string, callback: (event: any) => void) => {
+    if (!listeners.has(name)) listeners.set(name, new Set())
+    listeners.get(name)!.add(callback)
+    return () => listeners.get(name)?.delete(callback)
+  }),
+  Off: vi.fn(),
+} }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   SaveAISessions: vi.fn().mockResolvedValue(undefined),
   LoadAISessions: vi.fn().mockResolvedValue({ sessions: [], currentSessionId: '' }),
   ChatCompletion: vi.fn(), SummarizeAIContext: vi.fn(), GetSkillFile: vi.fn(), ListSkillFiles: vi.fn(),
+  CancelAIRequest: vi.fn().mockResolvedValue(undefined),
   SessionWrite: vi.fn().mockResolvedValue(undefined),
   DisableSessionOutputLog: vi.fn().mockResolvedValue(undefined),
   RegisterSessionForPanel: vi.fn().mockResolvedValue(undefined),
@@ -26,7 +37,7 @@ vi.mock('./terminalAgent', () => ({
 }))
 vi.mock('./llm', async (original) => ({ ...await original<typeof import('./llm')>(), chat: vi.fn() }))
 
-import { GetSkillFile, SaveAISessions } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { CancelAIRequest, GetSkillFile, SaveAISessions } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useAIStore } from '../stores/aiStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
@@ -43,6 +54,7 @@ const mockStartCommand = vi.mocked(startCommand)
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
+  listeners.clear()
   settings.ai.maxTurns = 0
   useTabStore().clearAILockedPanels()
 })
@@ -370,6 +382,126 @@ describe('failed AI turns remain in saved session history', () => {
     expect(last.content).toContain('trace-123')
     expect(last._rawApiMsg).toBe('')
     expect(store.isRunning).toBe(false)
+  })
+})
+
+describe('request retry and recovery', () => {
+  beforeEach(() => {
+    settings.ai.maxTurns = 20
+    setupActiveTerminalPanel()
+    useAIStore().createSession()
+  })
+
+  it('resumes the exact failed call without replaying completed tools or adding a user turn', async () => {
+    const store = useAIStore()
+    mockExecuteCommand.mockResolvedValue({ output: 'done', exitCode: 0, timedOut: false })
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      expect(opts.retry).toEqual({ count: 5, intervalSeconds: 2 })
+      opts.onToolUse?.({ id: 'executed', name: 'execute_command', input: { command: 'pwd', risk: 'read' } })
+    }).mockImplementationOnce(async (opts) => {
+      opts.onRequestError?.({ outputObserved: false, retriesExhausted: true })
+      throw new Error('HTTP 503')
+    })
+    await runAgent('inspect')
+    const failedCall = vi.mocked(chat).mock.calls[1][0]
+    const snapshot = JSON.stringify(failedCall.messages)
+    expect(store.failedRequest?.exhausted).toBe(true)
+    expect(store.failedRequest?.partialOutput).toBe(false)
+    vi.mocked(chat).mockImplementationOnce(async (opts) => { opts.onChunk?.('finished') })
+    await store.failedRequest!.retry()
+    const recovered = vi.mocked(chat).mock.calls[2][0]
+    expect(JSON.stringify(recovered.messages)).toBe(snapshot)
+    expect(recovered.system).toBe(failedCall.system)
+    expect(recovered.requestId).not.toBe(failedCall.requestId)
+    expect(mockExecuteCommand).toHaveBeenCalledOnce()
+    expect(store.messages.filter(m => m.role === 'user')).toHaveLength(1)
+    expect(store.messages[store.messages.length - 1]?.content).toBe('finished')
+    expect(store.failedRequest).toBeNull()
+  })
+
+  it('retries a queued user turn before draining later input, even with a reset turn budget', async () => {
+    const store = useAIStore()
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      store.enqueueMessage('queued instruction')
+      opts.onChunk?.('first result')
+    }).mockImplementationOnce(async () => { throw new Error('offline') })
+    await runAgent('inspect')
+    const snapshot = JSON.stringify(vi.mocked(chat).mock.calls[1][0].messages)
+    store.enqueueMessage('later instruction')
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      expect(JSON.stringify(opts.messages)).toBe(snapshot)
+      expect(store.queuedMessages).toHaveLength(1)
+      opts.onChunk?.('recovered')
+    }).mockImplementationOnce(async (opts) => { opts.onChunk?.('later result') })
+    await store.failedRequest!.retry()
+    expect(chat).toHaveBeenCalledTimes(4)
+    expect(store.messages.filter(m => m.role === 'user').map(m => m.content)).toEqual(['inspect', 'queued instruction', 'later instruction'])
+  })
+
+  it.each(['resolve', 'reject'])('ignores a command that completes after session switch (%s)', async (outcome) => {
+    const store = useAIStore()
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      opts.onToolUse?.({ id: 'running', name: 'execute_command', input: { command: 'pwd', risk: 'read' } })
+    })
+    mockExecuteCommand.mockImplementationOnce(async () => {
+      store.createSession()
+      if (outcome === 'reject') throw new Error('late failure')
+      return { output: 'late result', exitCode: 0, timedOut: false }
+    })
+    await runAgent('inspect')
+    expect(store.messages).toEqual([])
+    expect(store.isRunning).toBe(false)
+    expect(chat).toHaveBeenCalledOnce()
+  })
+
+  it.each(['switch', 'stop', 'edit', 'new input'])('invalidates recovery after %s', async (action) => {
+    const store = useAIStore()
+    vi.mocked(chat).mockRejectedValueOnce(new Error('offline'))
+    await runAgent('inspect')
+    const failed = store.failedRequest!
+    expect(failed).not.toBeNull()
+    if (action === 'switch') store.createSession()
+    if (action === 'stop') store.stop()
+    if (action === 'edit') store.deleteMessage(store.messages[0].id)
+    if (action === 'new input') store.addMessage({ id: 'new', role: 'user', content: 'new question' })
+    expect(store.failedRequest).toBeNull()
+    // A confirmation dialog may still hold the old callback.
+    await failed.retry()
+    expect(chat).toHaveBeenCalledOnce()
+  })
+
+  it.each(['switch', 'stop'])('cancels only its request and ignores late tools after %s', async (action) => {
+    const store = useAIStore()
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      opts.onRetry?.({ retryNumber: 2, maxRetries: 5, delaySeconds: 2 })
+      expect(store.status).toBe('retrying')
+      expect(store.retryStatus?.retryNumber).toBe(2)
+      if (action === 'switch') store.createSession()
+      else store.stop()
+      expect(CancelAIRequest).toHaveBeenCalledWith(opts.requestId)
+      opts.onChunk?.('late text')
+      opts.onToolUse?.({ id: 'late', name: 'execute_command', input: { command: 'pwd', risk: 'read' } })
+    })
+    await runAgent('inspect')
+    expect(mockExecuteCommand).not.toHaveBeenCalled()
+    expect(store.messages.some(m => m.content.includes('late text'))).toBe(false)
+    expect(store.failedRequest).toBeNull()
+    expect(store.retryStatus).toBeNull()
+    expect(store.isRunning).toBe(false)
+  })
+
+  it('filters live output by request ID and retains partial output on failure', async () => {
+    const store = useAIStore()
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      for (const callback of listeners.get('ai:token') || []) callback({ data: { requestId: 'other', text: 'unrelated' } })
+      for (const callback of listeners.get('ai:token') || []) callback({ data: { requestId: opts.requestId, text: 'partial' } })
+      opts.onRequestError?.({ outputObserved: true, retriesExhausted: false })
+      throw new Error('broken stream')
+    })
+    await runAgent('inspect')
+    expect(store.messages[store.messages.length - 1]?.content).toContain('partial')
+    expect(store.messages[store.messages.length - 1]?.content).not.toContain('unrelated')
+    expect(store.failedRequest?.partialOutput).toBe(true)
   })
 })
 

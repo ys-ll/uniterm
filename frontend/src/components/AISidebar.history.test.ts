@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import AISidebar from './AISidebar.vue'
+import { ElMessageBox } from 'element-plus'
+import { CancelAIRequest } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useAIStore } from '../stores/aiStore'
 import type { AIAttachment, AIMessage, AISession } from '../types/ai'
 
@@ -12,12 +14,12 @@ const { settings, loadSessions, saveSessions, runAgent, compactConversation } = 
 }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   LoadAISessions: loadSessions, SaveAISessions: saveSessions,
-  CancelChatStream: vi.fn(), CancelAICompaction: vi.fn(), SaveFileDialogFiltered: vi.fn(),
+  CancelAIRequest: vi.fn().mockResolvedValue(undefined), CancelAICompaction: vi.fn(), SaveFileDialogFiltered: vi.fn(),
   WriteFileBase64: vi.fn(), ReadLocalAttachmentFile: vi.fn(), ClipboardGetFiles: vi.fn(),
   ClipboardReadFileChunkByID: vi.fn(),
 }))
 vi.mock('@wailsio/runtime', () => ({ Clipboard: { Text: vi.fn() } }))
-vi.mock('element-plus', () => ({ ElMessage: { error: vi.fn(), info: vi.fn() }, ElMessageBox: {} }))
+vi.mock('element-plus', () => ({ ElMessage: { error: vi.fn(), info: vi.fn() }, ElMessageBox: { confirm: vi.fn() } }))
 vi.mock('../services/agent', () => ({
   runAgent, compactConversation, approveTool: vi.fn(), rejectTool: vi.fn(), continueAgent: vi.fn(),
   answerQuestion: vi.fn(), dismissQuestion: vi.fn(),
@@ -61,6 +63,8 @@ type Handlers = {
   hashHighlightIndex: number
   skillHighlightIndex: number
   onSend(): Promise<void>
+  onRetryFailed(): Promise<void>
+  onStop(): void
   clearInput(): void
   insertTextAtCursor(text: string): void
 }
@@ -110,6 +114,44 @@ beforeEach(() => {
 afterEach(() => {
   app.unmount()
   document.body.innerHTML = ''
+})
+
+describe('retry controls', () => {
+  it('shows retry exhaustion and retries the saved call instead of sending input again', async () => {
+    const retry = vi.fn().mockResolvedValue(undefined)
+    store.failedRequest = { exhausted: true, partialOutput: false, retry }
+    await nextTick()
+    expect(document.body.textContent).toContain('ai.retriesExhausted')
+    expect(document.body.textContent).toContain('ai.retryRequest')
+    await handlers.onRetryFailed()
+    expect(retry).toHaveBeenCalledOnce()
+    expect(runAgent).not.toHaveBeenCalled()
+  })
+
+  it('requires confirmation for partial output and rechecks snapshot validity afterwards', async () => {
+    const retry = vi.fn().mockResolvedValue(undefined)
+    store.failedRequest = { exhausted: false, partialOutput: true, retry }
+    vi.mocked(ElMessageBox.confirm).mockImplementationOnce(async () => {
+      store.clearFailedRequest()
+      return 'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>
+    })
+    await handlers.onRetryFailed()
+    expect(ElMessageBox.confirm).toHaveBeenCalledOnce()
+    expect(retry).not.toHaveBeenCalled()
+  })
+
+  it('shows retry progress and stops only the active request', async () => {
+    store.isRunning = true
+    store.status = 'retrying'
+    store.retryStatus = { retryNumber: 2, maxRetries: 5, delaySeconds: 2 }
+    store.activeRequestId = 'own-request'
+    await nextTick()
+    expect(document.body.textContent).toContain('ai.retryWaiting')
+    handlers.onStop()
+    expect(CancelAIRequest).toHaveBeenCalledWith('own-request')
+    expect(store.retryStatus).toBeNull()
+    expect(store.isRunning).toBe(false)
+  })
 })
 
 describe('native /compact', () => {

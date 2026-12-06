@@ -5,7 +5,7 @@ import { useAIStore } from '../stores/aiStore'
 import { t } from '../i18n'
 import { useLocalStateStore } from '../stores/localStateStore'
 import type { AIModelConfig } from '../types/settings'
-import { normalizeAIRequestTimeoutSeconds } from '../types/settings'
+import { normalizeAIRequestTimeoutSeconds, normalizeAIRetryCount, normalizeAIRetryInterval } from '../types/settings'
 import type { AIReasoningPreference } from '../types/ai'
 import { normalizeReasoning, reasoningParameters } from './aiReasoning'
 
@@ -21,6 +21,11 @@ export function captureChatConfiguration(): ChatConfiguration | undefined {
 }
 
 export interface ChatOptions {
+  requestId?: string
+  sessionId?: string
+  retry?: { count: number; intervalSeconds: number }
+  onRetry?: (status: { retryNumber: number; maxRetries: number; delaySeconds: number }) => void
+  onRequestError?: (status: { outputObserved: boolean; retriesExhausted: boolean }) => void
   configuration?: ChatConfiguration
   system: string
   messages: Array<Record<string, unknown>>
@@ -137,7 +142,8 @@ export async function chat(options: ChatOptions): Promise<void> {
   const configuration = options.configuration || captureChatConfiguration()
   const activeModel = configuration?.model || settingsStore.activeModel
 
-  const sessionId = aiStore.currentSessionId || `uniterm-${Date.now()}`
+  const sessionId = options.sessionId || aiStore.currentSessionId || `uniterm-${Date.now()}`
+  const requestId = options.requestId || crypto.randomUUID()
 
   const apiKey = activeModel?.apiKey || ''
   const baseURL = activeModel?.baseURL || ''
@@ -163,6 +169,11 @@ export async function chat(options: ChatOptions): Promise<void> {
   )
 
   requestBody.request_timeout_seconds = normalizeAIRequestTimeoutSeconds(activeModel?.requestTimeoutSeconds)
+  requestBody.client_request_id = requestId
+  if (options.retry) {
+    requestBody.retry_count = normalizeAIRetryCount(options.retry.count)
+    requestBody.retry_interval_seconds = normalizeAIRetryInterval(options.retry.intervalSeconds)
+  }
   const requestJSON = JSON.stringify(requestBody)
 
   let responseText: string
@@ -173,10 +184,20 @@ export async function chat(options: ChatOptions): Promise<void> {
   // Accumulate tokens as a fallback; do NOT forward them to onChunk here (the
   // agent already listens to ai:token and would double-append).
   let streamedText = ''
-  const unsubToken =Events.On('ai:token', (ev) => { const data: any = ev.data; 
-    const text = typeof data === 'string' ? data : (data?.text ?? data?.Text ?? '')
+  const unsubToken = Events.On('ai:token', (ev) => {
+    const data: any = ev.data
+    if (data?.requestId !== requestId) return
+    const text = data.text ?? data.Text ?? ''
     if (text) streamedText += text
-   })
+  })
+  const unsubRetry = Events.On('ai:retry', (ev) => {
+    const data: any = ev.data
+    if (data?.requestId === requestId) options.onRetry?.(data)
+  })
+  const unsubError = Events.On('ai:request-error', (ev) => {
+    const data: any = ev.data
+    if (data?.requestId === requestId) options.onRequestError?.(data)
+  })
   try {
     responseText = await ChatCompletion(
       credentialRef,
@@ -200,6 +221,8 @@ export async function chat(options: ChatOptions): Promise<void> {
     throw new Error(formatAPIError(raw))
   } finally {
     unsubToken?.()
+    unsubRetry?.()
+    unsubError?.()
   }
 
   let json: any

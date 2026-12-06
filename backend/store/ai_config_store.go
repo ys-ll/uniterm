@@ -15,19 +15,21 @@ const aiConfigFileName = "ai.json"
 // model choice lives in local_state.json — it is per-device
 // "current selection" state, not a shareable asset.
 type AIStoreData struct {
-	MaxTurns           *int            `json:"maxTurns"`
+	RetryCount           *int `json:"retryCount,omitempty"`
+	RetryIntervalSeconds *int `json:"retryIntervalSeconds,omitempty"`
+	MaxTurns             *int `json:"maxTurns"`
 	// Nil keeps automatic compaction enabled for older configurations.
-	AutoCompact        *bool           `json:"autoCompact,omitempty"`
-	ContextTokenBudget int             `json:"contextTokenBudget,omitempty"`
-	SummaryModelID     string          `json:"summaryModelId,omitempty"`
+	AutoCompact        *bool  `json:"autoCompact,omitempty"`
+	ContextTokenBudget int    `json:"contextTokenBudget,omitempty"`
+	SummaryModelID     string `json:"summaryModelId,omitempty"`
 	// UserMessageStyle controls how user messages render in the AI panel:
 	// "" (plain, default) keeps the shared left-aligned full-width layout,
 	// "bubble" right-aligns a content-sized chat bubble (issue #1478).
-	UserMessageStyle string          `json:"userMessageStyle,omitempty"`
+	UserMessageStyle string `json:"userMessageStyle,omitempty"`
 	// SendKey selects the AI-panel send shortcut: "enter" (default) sends on
 	// Enter, "ctrl-enter" sends on Ctrl/Cmd+Enter and Enter inserts a newline.
-	SendKey          string          `json:"sendKey,omitempty"`
-	Models           []AIModelConfig `json:"models"`
+	SendKey string          `json:"sendKey,omitempty"`
+	Models  []AIModelConfig `json:"models"`
 }
 
 type AIConfigStore struct {
@@ -81,6 +83,8 @@ func (s *AIConfigStore) save(cfg AIStoreData, force bool) error {
 	models := make([]AIModelConfig, len(cfg.Models))
 	copy(models, cfg.Models)
 	cfg.Models = models
+	cfg.RetryCount = normalizeAIRetryValue(cfg.RetryCount, defaultAIRetryCount, 10)
+	cfg.RetryIntervalSeconds = normalizeAIRetryValue(cfg.RetryIntervalSeconds, defaultAIRetryInterval, 3600)
 	// Shared Save envelope (filestore.go): hash-skip, encrypt, atomic write.
 	skip := s.lastSavedHash
 	if force {
@@ -108,6 +112,14 @@ func (s *AIConfigStore) Load() (AIStoreData, error) {
 		return AIStoreData{}, err
 	}
 	needsSave := res.Plaintext > 0
+	if retryCount := normalizeAIRetryValue(cfg.RetryCount, defaultAIRetryCount, 10); cfg.RetryCount != retryCount {
+		cfg.RetryCount = retryCount
+		needsSave = true
+	}
+	if interval := normalizeAIRetryValue(cfg.RetryIntervalSeconds, defaultAIRetryInterval, 3600); cfg.RetryIntervalSeconds != interval {
+		cfg.RetryIntervalSeconds = interval
+		needsSave = true
+	}
 	if cfg.MaxTurns == nil {
 		cfg.MaxTurns = intPtr(defaultMaxTurns)
 		needsSave = true
@@ -130,7 +142,7 @@ func (s *AIConfigStore) MigrateFromSettingsIfNeeded(settings AppSettings) error 
 	if s.Exists() {
 		return nil
 	}
-	if len(settings.AI.Models) == 0 && settings.AI.MaxTurns == nil {
+	if len(settings.AI.Models) == 0 && settings.AI.MaxTurns == nil && settings.AI.RetryCount == nil && settings.AI.RetryIntervalSeconds == nil {
 		return nil
 	}
 	maxTurns := settings.AI.MaxTurns
@@ -139,6 +151,7 @@ func (s *AIConfigStore) MigrateFromSettingsIfNeeded(settings AppSettings) error 
 		maxTurns = &t
 	}
 	return s.Save(AIStoreData{MaxTurns: maxTurns, Models: settings.AI.Models,
+		RetryCount: settings.AI.RetryCount, RetryIntervalSeconds: settings.AI.RetryIntervalSeconds,
 		AutoCompact: settings.AI.AutoCompact, ContextTokenBudget: settings.AI.ContextTokenBudget,
 		SummaryModelID: settings.AI.SummaryModelID, UserMessageStyle: settings.AI.UserMessageStyle,
 		SendKey: settings.AI.SendKey})

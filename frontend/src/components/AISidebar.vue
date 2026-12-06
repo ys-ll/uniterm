@@ -89,7 +89,12 @@
         <div v-if="msgIndex === contextRecordIndex" class="ai-context-notice" :class="{ 'ai-context-record-failed': aiStore.contextRecord?.failed }" role="status">{{ aiStore.contextRecord?.text }}</div>
       </template>
       <div v-if="aiStore.contextRecord && contextRecordIndex < 0" class="ai-context-notice" :class="{ 'ai-context-record-failed': aiStore.contextRecord.failed }" role="status">{{ aiStore.contextRecord.text }}</div>
-      <div v-if="aiStore.isRunning || aiStore.pendingCommand || aiStore.pendingQuestion" class="ai-thinking">
+      <div v-if="aiStore.failedRequest && !busy" class="ai-context-notice" role="status">
+        <span>{{ t(aiStore.failedRequest.exhausted ? 'ai.retriesExhausted' : 'ai.requestFailed') }}</span>
+        <button class="ai-action-btn" @click="onRetryFailed">{{ t('ai.retryRequest') }}</button>
+        <button class="ai-action-btn" @click="aiStore.clearFailedRequest()">{{ t('ai.stop') }}</button>
+      </div>
+      <div v-if="aiStore.isRunning || aiStore.pendingCommand || aiStore.pendingQuestion" class="ai-thinking" role="status" aria-live="polite">
         <div class="thinking-row" :class="{ clickable: thinkingToggleVisible }" :title="thinkingToggleVisible ? t('ai.thinkingToggleHint') : undefined" @click="thinkingToggleVisible && toggleThinking()">
           <div class="thinking-text">{{ statusText }}</div>
           <span v-if="liveThinkingElapsed" class="thinking-panel-time">{{ liveThinkingElapsed }}</span>
@@ -357,7 +362,7 @@ import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useI18n } from '../i18n'
 import { runAgent, compactConversation, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion } from '../services/agent'
-import { CancelChatStream, CancelAICompaction, SaveFileDialogFiltered, WriteFileBase64, ReadLocalAttachmentFile, ClipboardGetFiles, ClipboardReadFileChunkByID } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { CancelAIRequest, CancelAICompaction, SaveFileDialogFiltered, WriteFileBase64, ReadLocalAttachmentFile, ClipboardGetFiles, ClipboardReadFileChunkByID } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { AIAttachment, ExecutionMode, AIReasoningPreference, AIReasoningEffort } from '../types/ai'
 import { REASONING_EFFORTS, normalizeReasoning } from '../services/aiReasoning'
 import {
@@ -1005,6 +1010,12 @@ watch(() => [searchText.value, visibleMessages.value.length], () => {
 const statusText = computed(() => {
   if (aiStore.pendingCommand) return t('ai.confirming')
   if (aiStore.pendingQuestion) return t('ai.awaitingAnswer')
+  if (aiStore.retryStatus) {
+    const status = aiStore.retryStatus
+    return t(status.delaySeconds > 0 ? 'ai.retryWaiting' : 'ai.retryAttempt', {
+      seconds: status.delaySeconds, current: status.retryNumber, total: status.maxRetries,
+    })
+  }
   const key = `ai.${aiStore.status}` as any
   return t(key) || t('ai.thinking')
 })
@@ -2101,6 +2112,19 @@ async function onSend() {
   scrollToBottom()
 }
 
+async function onRetryFailed() {
+  const failed = aiStore.failedRequest
+  if (!failed || busy.value) return
+  if (failed.partialOutput) {
+    try {
+      await ElMessageBox.confirm(t('ai.retryPartialWarning'), t('ai.retryRequest'), { type: 'warning' })
+    } catch { return }
+  }
+  if (aiStore.failedRequest !== failed || busy.value) return
+  await failed.retry()
+  scrollToBottom()
+}
+
 function onStop() {
   if (aiStore.pendingCommand) {
     const cmd = aiStore.pendingCommand
@@ -2119,7 +2143,7 @@ function onStop() {
     aiStore.clearQueue()
     return
   }
-  CancelChatStream().catch(() => { /* ignore */ })
+  if (aiStore.activeRequestId) CancelAIRequest(aiStore.activeRequestId).catch(() => { /* ignore */ })
   if (aiStore.compactionRequestId) CancelAICompaction(aiStore.compactionRequestId).catch(() => { /* ignore */ })
   aiStore.stop()
 }

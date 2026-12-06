@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { AppSettings, AIModelConfig, CustomTerminalTheme } from '../types/settings'
-import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget } from '../types/settings'
+import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval } from '../types/settings'
 import { SaveSettings, LoadSettings, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import { setLocale } from '../i18n'
@@ -17,7 +17,9 @@ let unsubSettingsChanged: (() => void) | null = null
 let unsubAiChanged: (() => void) | null = null
 
 export const useSettingsStore = defineStore('settings', () => {
-  const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS })
+  const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS, ai: { ...DEFAULT_SETTINGS.ai,
+    retryCount: normalizeAIRetryCount(), retryIntervalSeconds: normalizeAIRetryInterval(),
+  } })
   const loaded = ref(false)
   const availableShells = ref<string[]>([])
 
@@ -65,6 +67,8 @@ export const useSettingsStore = defineStore('settings', () => {
     const aiCfg = useAIConfigStore()
     const models = aiCfg.models.length ? aiCfg.models : settings.value.ai.models
     settings.value.ai = {
+      retryCount: aiCfg.retryCount,
+      retryIntervalSeconds: aiCfg.retryIntervalSeconds,
       maxTurns: aiCfg.maxTurns,
       autoCompact: aiCfg.autoCompact,
       contextTokenBudget: aiCfg.contextTokenBudget,
@@ -80,6 +84,8 @@ export const useSettingsStore = defineStore('settings', () => {
     if (aiJson === lastSavedAiJson) return
     lastSavedAiJson = aiJson
     const aiCfg = useAIConfigStore()
+    aiCfg.retryCount = normalizeAIRetryCount(settings.value.ai.retryCount)
+    aiCfg.retryIntervalSeconds = normalizeAIRetryInterval(settings.value.ai.retryIntervalSeconds)
     aiCfg.maxTurns = settings.value.ai.maxTurns
     aiCfg.autoCompact = settings.value.ai.autoCompact ?? true
     aiCfg.contextTokenBudget = normalizeContextTokenBudget(settings.value.ai.contextTokenBudget)
@@ -233,7 +239,10 @@ export const useSettingsStore = defineStore('settings', () => {
   async function save() {
     if (applyingLoadedSettings || !settingsReadyToSave) return
     try {
-      await SaveSettings(settings.value)
+      await SaveSettings({ ...settings.value, ai: { ...settings.value.ai,
+        retryCount: normalizeAIRetryCount(settings.value.ai.retryCount),
+        retryIntervalSeconds: normalizeAIRetryInterval(settings.value.ai.retryIntervalSeconds),
+      } })
       // Mirror the syncable AI slice into ai.json (skipped when unchanged).
       syncAiConfigFromSettings()
       // Keep the backend override in sync on every save. Cheap and
@@ -385,6 +394,8 @@ export const useSettingsStore = defineStore('settings', () => {
     const data = ev.data as Partial<AppSettings['ai']> | null
     if (data) {
       const aiCfg = useAIConfigStore()
+      aiCfg.retryCount = normalizeAIRetryCount(data.retryCount)
+      aiCfg.retryIntervalSeconds = normalizeAIRetryInterval(data.retryIntervalSeconds)
       aiCfg.maxTurns = data.maxTurns ?? DEFAULT_SETTINGS.ai.maxTurns
       aiCfg.autoCompact = data.autoCompact ?? true
       aiCfg.contextTokenBudget = normalizeContextTokenBudget(data.contextTokenBudget)
@@ -460,6 +471,8 @@ function mergeSettings(loaded: AppSettings): AppSettings {
         : loaded.terminal?.theme || DEFAULT_SETTINGS.terminal.theme
     },
     ai: {
+      retryCount: normalizeAIRetryCount(loaded.ai?.retryCount),
+      retryIntervalSeconds: normalizeAIRetryInterval(loaded.ai?.retryIntervalSeconds),
       maxTurns: loaded.ai?.maxTurns ?? DEFAULT_SETTINGS.ai.maxTurns,
       autoCompact: loaded.ai?.autoCompact ?? true,
       contextTokenBudget: normalizeContextTokenBudget(loaded.ai?.contextTokenBudget),
