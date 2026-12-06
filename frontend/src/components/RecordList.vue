@@ -50,7 +50,7 @@
             {{ t('record.play') }}
           </el-button>
           <el-button size="small" type="danger" link @click="deleteRecording(row)">
-            {{ t('record.delete') }}
+            {{ t('common.delete') }}
           </el-button>
         </template>
       </el-table-column>
@@ -128,7 +128,7 @@ async function deleteRecording(row: RecordingInfo) {
   }
   try {
     await RecorderDelete(row.filePath)
-    msg.success(t('record.delete'))
+    msg.success(t('common.delete'))
     await loadList()
   } catch (e: any) {
     msg.error(t('record.deleteFailed', { error: String(e?.message ?? e) }))

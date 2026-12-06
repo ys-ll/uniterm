@@ -70,7 +70,7 @@ async function closePanel(panelId: string) {
       await ElMessageBox.confirm(
         t('tab.closeConnectedConfirm'),
         t('tab.closeConfirmTitle'),
-        { confirmButtonText: t('tab.close'), cancelButtonText: t('conn.cancel'), type: 'warning' }
+        { confirmButtonText: t('common.close'), cancelButtonText: t('common.cancel'), type: 'warning' }
       )
     } catch {
       return

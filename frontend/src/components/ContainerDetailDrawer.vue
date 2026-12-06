@@ -31,7 +31,7 @@
 
       <div v-show="tab === 'json'" class="json-pane">
         <div class="json-actions">
-          <el-button size="small" @click="copyRaw">{{ t('container.copy') }}</el-button>
+          <el-button size="small" @click="copyRaw">{{ t('common.copy') }}</el-button>
         </div>
         <pre class="json-body" @contextmenu="onCopyContextMenu">{{ prettyRaw }}</pre>
       </div>
@@ -55,7 +55,7 @@
     </div>
 
     <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-      <MenuItem @click="onCopyMenu">{{ t('container.copy') }}</MenuItem>
+      <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -203,7 +203,7 @@ const prettyRaw = computed(() => {
 })
 
 async function copyRaw() {
-  try { await navigator.clipboard.writeText(prettyRaw.value); ElMessage.success(t('k8s.copied')) }
+  try { await navigator.clipboard.writeText(prettyRaw.value); ElMessage.success(t('common.copied')) }
   catch (e: any) { ElMessage.error(`${t('k8s.copyFailed')}: ${e?.message || e}`) }
 }
 

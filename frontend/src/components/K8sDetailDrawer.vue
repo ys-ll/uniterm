@@ -88,7 +88,7 @@
               </div>
               <template v-else>
                 <span class="detail-value">{{ entry.value === '' ? '—' : entry.value }}</span>
-                <el-button v-if="!target?.immutable" link size="small" :disabled="keyEditVisible || editing || saving" @click.stop="startKeyEdit(entry)">{{ t('k8s.edit') }}</el-button>
+                <el-button v-if="!target?.immutable" link size="small" :disabled="keyEditVisible || editing || saving" @click.stop="startKeyEdit(entry)">{{ t('common.edit') }}</el-button>
               </template>
             </div>
             <details v-else class="config-entry" :open="expandedConfig.has(entry.key)" @toggle="onConfigToggle(entry.key, $event)">
@@ -99,7 +99,7 @@
                   <el-button v-if="expandedConfig.has(entry.key) && !isEditingKey(entry.key) && entry.lang === 'conf' && decodePropertiesUnicode(entry.value) !== entry.value"
                     link size="small" @click.stop.prevent="toggleRawProperties(entry.key)">{{ rawProperties.has(entry.key) ? 'Unicode' : 'Raw' }}</el-button>
                   <el-button v-if="!target?.immutable && !isEditingKey(entry.key)" link size="small"
-                    :disabled="keyEditVisible || editing || saving" @click.stop.prevent="startKeyEdit(entry)">{{ t('k8s.edit') }}</el-button>
+                    :disabled="keyEditVisible || editing || saving" @click.stop.prevent="startKeyEdit(entry)">{{ t('common.edit') }}</el-button>
                 </span>
               </summary>
               <div v-if="expandedConfig.has(entry.key)">
@@ -147,8 +147,8 @@
       <div v-show="tab === 'yaml'" class="yaml-pane">
         <div class="yaml-actions">
           <template v-if="!editing">
-            <el-button size="small" @click="startEdit">{{ t('k8s.edit') }}</el-button>
-            <el-button size="small" @click="copyYaml">{{ t('k8s.copy') }}</el-button>
+            <el-button size="small" @click="startEdit">{{ t('common.edit') }}</el-button>
+            <el-button size="small" @click="copyYaml">{{ t('common.copy') }}</el-button>
           </template>
           <template v-else>
             <el-button size="small" type="primary" :loading="saving" @click="save">{{ t('common.save') }}</el-button>
@@ -188,7 +188,7 @@
     </div>
 
     <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-      <MenuItem @click="onCopyMenu">{{ t('k8s.copy') }}</MenuItem>
+      <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -566,7 +566,7 @@ const yamlText = computed(() => {
 function startEdit() { draft.value = yamlText.value; editing.value = true; saveError.value = '' }
 function cancelEdit() { editing.value = false; saveError.value = '' }
 async function copyYaml() {
-  if (await writeClipboard(yamlText.value)) ElMessage.success(t('k8s.copied'))
+  if (await writeClipboard(yamlText.value)) ElMessage.success(t('common.copied'))
   else ElMessage.error(t('k8s.copyFailed'))
 }
 

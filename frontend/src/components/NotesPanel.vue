@@ -95,7 +95,7 @@
         <div class="editor-header">
           <el-input v-model="editTitle" class="title-input" :placeholder="t('notes.titlePlaceholder')" />
           <div class="view-toggle">
-            <button class="toggle-btn" :class="{ active: !previewing }" :title="t('notes.edit')" @click="setPreviewMode(false)">
+            <button class="toggle-btn" :class="{ active: !previewing }" :title="t('common.edit')" @click="setPreviewMode(false)">
               <Pencil :size="'0.75rem'" />
             </button>
             <button class="toggle-btn" :class="{ active: previewing }" :title="t('notes.preview')" @click="setPreviewMode(true)">
@@ -118,12 +118,12 @@
          the list, with a back button — no dialog. -->
     <div v-else-if="viewMode === 'editor' && current" class="notes-editor-col">
       <div class="editor-header narrow-header">
-        <button class="sb-icon-btn" :title="t('sidebar.collapse')" @click="backToList">
+        <button class="sb-icon-btn" :title="t('common.collapse')" @click="backToList">
           <ArrowLeft :size="'0.9375rem'" />
         </button>
         <el-input v-model="editTitle" class="title-input" :placeholder="t('notes.titlePlaceholder')" />
         <div class="view-toggle">
-          <button class="toggle-btn" :class="{ active: !previewing }" :title="t('notes.edit')" @click="setPreviewMode(false)">
+          <button class="toggle-btn" :class="{ active: !previewing }" :title="t('common.edit')" @click="setPreviewMode(false)">
             <Pencil :size="'0.75rem'" />
           </button>
           <button class="toggle-btn" :class="{ active: previewing }" :title="t('notes.preview')" @click="setPreviewMode(true)">
@@ -142,8 +142,8 @@
     <el-dialog v-model="categoryDialogVisible" :title="t('notes.newCategory')" width="22rem" append-to-body>
       <el-input v-model="categoryNameInput" :placeholder="t('notes.categoryPlaceholder')" maxlength="30" @keyup.enter="doCreateCategory" />
       <template #footer>
-        <el-button @click="categoryDialogVisible = false">{{ t('conn.cancel') }}</el-button>
-        <el-button type="primary" @click="doCreateCategory">{{ t('conn.save') }}</el-button>
+        <el-button @click="categoryDialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="doCreateCategory">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -151,8 +151,8 @@
     <el-dialog v-model="renameDialogVisible" :title="t('notes.renameCategory')" width="22rem" append-to-body>
       <el-input v-model="renameCategoryInput" :placeholder="t('notes.categoryPlaceholder')" maxlength="30" @keyup.enter="doRenameCategory" />
       <template #footer>
-        <el-button @click="renameDialogVisible = false">{{ t('conn.cancel') }}</el-button>
-        <el-button type="primary" @click="doRenameCategory">{{ t('conn.save') }}</el-button>
+        <el-button @click="renameDialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="doRenameCategory">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

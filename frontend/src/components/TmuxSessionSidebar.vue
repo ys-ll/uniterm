@@ -7,7 +7,7 @@
         <button
           class="icon-btn"
           :disabled="!canQuery"
-          :title="t('tmux.refresh')"
+          :title="t('common.refresh')"
           @click="refresh"
         >
           <el-icon><RefreshCw :size="'0.875rem'" /></el-icon>
@@ -77,7 +77,7 @@
           </el-icon>
           <span>{{ t('tmux.keysTitle') }}</span>
         </button>
-        <button class="icon-btn tmux-keys-refresh" :title="t('tmux.refresh')" @click="loadKeys">
+        <button class="icon-btn tmux-keys-refresh" :title="t('common.refresh')" @click="loadKeys">
           <el-icon><RefreshCw :size="'0.75rem'" /></el-icon>
         </button>
       </div>

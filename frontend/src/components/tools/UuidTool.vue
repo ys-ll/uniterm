@@ -10,7 +10,7 @@
     <div class="hash-list">
       <div v-for="(id, i) in uuids" :key="`${id}-${i}`" class="hash-row">
         <span class="hash-value">{{ id }}</span>
-        <el-button size="small" @click="copy(id)">{{ t('tools.copy') }}</el-button>
+        <el-button size="small" @click="copy(id)">{{ t('common.copy') }}</el-button>
       </div>
     </div>
     <div v-if="uuids.length > 1" class="toolbar-actions">
@@ -34,7 +34,7 @@
     <div class="hash-list">
       <div v-for="(s, i) in randomStrings" :key="`${s}-${i}`" class="hash-row">
         <span class="hash-value">{{ s }}</span>
-        <el-button size="small" @click="copy(s)">{{ t('tools.copy') }}</el-button>
+        <el-button size="small" @click="copy(s)">{{ t('common.copy') }}</el-button>
       </div>
     </div>
     <div v-if="randomStrings.length > 1" class="toolbar-actions">

@@ -1,7 +1,7 @@
 <template>
   <!-- macOS: traffic-light style (close/minimise/zoom as coloured dots) -->
   <div v-if="variant === 'mac'" class="window-controls mac">
-      <button class="wc-btn mac close" @click="$emit('close')" :aria-label="t('window.close')" :title="t('window.close')">
+      <button class="wc-btn mac close" @click="$emit('close')" :aria-label="t('common.close')" :title="t('common.close')">
         <MacClose />
       </button>
       <button class="wc-btn mac minimise" @click="$emit('minimise')" :aria-label="t('window.minimize')" :title="t('window.minimize')">
@@ -22,7 +22,7 @@
         <WinRestore v-if="isMaximised" />
         <WinMaximise v-else />
       </button>
-      <button class="wc-btn win close" @click="$emit('close')" :aria-label="t('window.close')">
+      <button class="wc-btn win close" @click="$emit('close')" :aria-label="t('common.close')">
         <!-- Same glyph as the dialog close keys (WinClose / --win-close-x) -->
         <WinClose />
       </button>

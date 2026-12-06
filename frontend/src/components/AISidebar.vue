@@ -68,7 +68,7 @@
       <button class="search-btn" @click="onSearchNext" :title="t('terminal.searchNext')">
         <ChevronDown :size="'0.875rem'" />
       </button>
-      <button class="search-btn" @click="closeSearch" :title="t('ai.close')">
+      <button class="search-btn" @click="closeSearch" :title="t('common.close')">
         <el-icon><X :size="'0.75rem'" /></el-icon>
       </button>
     </div>
@@ -114,7 +114,7 @@
 
     <!-- AI messages context menu -->
     <Menu ref="aiMenuRef" v-model:visible="aiMenuVisible">
-      <MenuItem @click="aiCopySelection">{{ t('terminal.copy') }}</MenuItem>
+      <MenuItem @click="aiCopySelection">{{ t('common.copy') }}</MenuItem>
       <MenuItem @click="aiAskSelection">{{ t('terminal.askAI') }}</MenuItem>
     </Menu>
 
@@ -123,7 +123,7 @@
     <Menu ref="msgCtxMenuRef" v-model:visible="msgCtxMenuVisible">
       <template v-if="msgCtxId">
         <template v-if="msgCtxHasSelection">
-          <MenuItem @click="aiCopySelection">{{ t('terminal.copy') }}</MenuItem>
+          <MenuItem @click="aiCopySelection">{{ t('common.copy') }}</MenuItem>
           <MenuItem @click="aiAskSelection">{{ t('terminal.askAI') }}</MenuItem>
           <MenuDivider />
         </template>

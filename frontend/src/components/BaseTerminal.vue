@@ -52,7 +52,7 @@
       <button class="search-btn" @click="onSearchNext" :title="`${t('terminal.searchNext')} (Shift+Enter)`">
         <ChevronDown :size="'0.875rem'" />
       </button>
-      <button class="search-btn" @click="closeSearch" :title="t('terminal.searchClose')">
+      <button class="search-btn" @click="closeSearch" :title="t('common.close')">
         <X :size="'0.875rem'" />
       </button>
     </div>
@@ -61,14 +61,14 @@
     <Menu ref="terminalMenuRef" v-model:visible="terminalMenuVisible">
       <!-- ① 剪贴板 -->
       <MenuItem :class="{ disabled: !menu.hasSelection.value }" :shortcut="menuShortcut('copy')" @click="menu.copySelection">
-        {{ t('terminal.copy') }}
+        {{ t('common.copy') }}
       </MenuItem>
       <MenuItem :class="{ disabled: !menu.hasSelection.value }" @click="menu.copySingleLine">{{ t('terminal.copySingleLine') }}</MenuItem>
       <MenuItem :class="{ disabled: !menu.hasSelection.value }" @click="menu.copyAndPaste">
         {{ t('terminal.copyAndPaste') }}
       </MenuItem>
       <MenuItem :shortcut="menuShortcut('paste')" @click="menu.pasteFromClipboard">
-        {{ t('terminal.paste') }}
+        {{ t('common.paste') }}
       </MenuItem>
       <MenuItem @click="menu.selectAll">
         {{ t('terminal.selectAll') }}

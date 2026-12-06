@@ -74,7 +74,7 @@
           :aria-disabled="status === 'connecting'"
           @click="disconnectMcpSession(tab.id, status)"
         >
-          {{ status === 'connected' || status === 'connecting' ? t('mcp.sessions.disconnect') : t('tab.close') }}
+          {{ status === 'connected' || status === 'connecting' ? t('mcp.sessions.disconnect') : t('common.close') }}
         </MenuItem>
       </MenuSubmenu>
     </Menu>
@@ -635,7 +635,7 @@ async function onClose() {
             }, () => t('app.dontShowAgain'))
           ]),
           t('app.closeTitle'),
-          { confirmButtonText: t('tab.close'), cancelButtonText: t('conn.cancel'), type: 'warning' }
+          { confirmButtonText: t('common.close'), cancelButtonText: t('common.cancel'), type: 'warning' }
         )
       } catch {
         return // user cancelled

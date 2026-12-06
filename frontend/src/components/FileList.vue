@@ -26,7 +26,7 @@
       </button>
       <!-- View group: refresh + hidden-files visibility. -->
       <span v-if="flatToolbar" class="toolbar-divider" />
-      <button class="filter-icon-btn" @click="emit('refresh')" :title="t('sftp.refresh')">
+      <button class="filter-icon-btn" @click="emit('refresh')" :title="t('common.refresh')">
         <el-icon><RefreshCw :size="'0.875rem'" /></el-icon>
       </button>
       <button
@@ -55,7 +55,7 @@
       <button v-if="flatToolbar && supportsSymlink" class="filter-icon-btn" @click="doSymlink" :title="t('sftp.newLink')">
         <el-icon><Link :size="'0.875rem'" /></el-icon>
       </button>
-      <button v-if="!flatToolbar" class="filter-icon-btn" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement)" :title="t('sftp.more')">
+      <button v-if="!flatToolbar" class="filter-icon-btn" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement)" :title="t('common.more')">
         <el-icon><MoreHorizontal :size="'0.875rem'" /></el-icon>
       </button>
     </div>
@@ -70,16 +70,16 @@
       @remove-bookmark="(p: string) => emit('removeBookmark', p)"
     />
     <div v-if="clipboardCount" class="clipboard-bar">
-      <span class="clipboard-info">{{ clipboardMode === 'cut' ? t('sftp.cut') : t('sftp.copy') }} ({{ clipboardCount }})</span>
-      <el-button type="primary" @click="emit('paste')">{{ t('sftp.paste') }}</el-button>
-      <el-button @click="emit('clearClipboard')">{{ t('sftp.dialog.cancel') }}</el-button>
+      <span class="clipboard-info">{{ clipboardMode === 'cut' ? t('common.cut') : t('common.copy') }} ({{ clipboardCount }})</span>
+      <el-button type="primary" @click="emit('paste')">{{ t('common.paste') }}</el-button>
+      <el-button @click="emit('clearClipboard')">{{ t('common.cancel') }}</el-button>
     </div>
     <div class="table-wrapper" @contextmenu.prevent="onEmptyAreaContextMenu" @mousedown="onTableMouseDown">
       <div v-if="loading || pasteLoading" class="loading-overlay">
         <div class="loading-content">
           <div class="loading-spinner"></div>
           <span class="loading-text">{{ pasteLoading ? t('sftp.pasting') : t('sftp.loading') }}</span>
-          <el-button @click="pasteLoading ? emit('cancelPaste') : emit('cancelLoad')">{{ t('sftp.cancel') }}</el-button>
+          <el-button @click="pasteLoading ? emit('cancelPaste') : emit('cancelLoad')">{{ t('common.cancel') }}</el-button>
         </div>
       </div>
       <el-table
@@ -168,9 +168,9 @@
             <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem @click="doCopyToClipboard">{{ t('sftp.copy') }}</MenuItem>
-          <MenuItem @click="doCutToClipboard">{{ t('sftp.cut') }}</MenuItem>
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
+          <MenuItem @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
+          <MenuItem @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
+          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
           <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
@@ -184,10 +184,10 @@
           </MenuSubmenu>
           <MenuDivider />
           <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
-          <MenuItem @click="doDelete">{{ t('sftp.delete') }}</MenuItem>
+          <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
           <MenuItem v-if="mode === 'remote'" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('sftp.refresh') }}</MenuItem>
+          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'dir'">
           <MenuSubmenu :label="t('sftp.newMenu')">
@@ -196,9 +196,9 @@
             <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem @click="doCopyToClipboard">{{ t('sftp.copy') }}</MenuItem>
-          <MenuItem @click="doCutToClipboard">{{ t('sftp.cut') }}</MenuItem>
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
+          <MenuItem @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
+          <MenuItem @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
+          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
           <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
@@ -212,15 +212,15 @@
           </MenuSubmenu>
           <MenuDivider />
           <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
-          <MenuItem @click="doDelete">{{ t('sftp.delete') }}</MenuItem>
+          <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
           <MenuItem v-if="mode === 'remote'" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('sftp.refresh') }}</MenuItem>
+          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'batch'">
-          <MenuItem @click="doCopyToClipboard">{{ t('sftp.copy') }}</MenuItem>
-          <MenuItem @click="doCutToClipboard">{{ t('sftp.cut') }}</MenuItem>
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
+          <MenuItem @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
+          <MenuItem @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
+          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
           <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
@@ -235,10 +235,10 @@
           <MenuDivider />
           <MenuItem v-if="mode === 'remote'" class="disabled">{{ t('sftp.renameDisabled') }}</MenuItem>
           <MenuItem v-if="mode === 'local'" @click="doRename">{{ t('sftp.rename') }}</MenuItem>
-          <MenuItem @click="doDelete">{{ t('sftp.delete') }}</MenuItem>
+          <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
           <MenuItem v-if="mode === 'remote'" class="disabled">{{ t('sftp.chmodDisabled') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('sftp.refresh') }}</MenuItem>
+          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'empty'">
           <MenuSubmenu :label="t('sftp.newMenu')">
@@ -247,11 +247,11 @@
             <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('sftp.paste') }}</MenuItem>
+          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
           <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('sftp.refresh') }}</MenuItem>
+          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
     </Menu>
 

@@ -65,7 +65,7 @@
             >{{ relatedCount(row) }}</el-link>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.colActions')" :width="uiPx(120)" fixed="right" class-name="k8s-action-cell">
+        <el-table-column :label="t('common.actions')" :width="uiPx(120)" fixed="right" class-name="k8s-action-cell">
           <template #default="{ row }">
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.create')" @click.stop="onRunImage(row)">
               <Play :size="'0.875rem'" />
@@ -144,7 +144,7 @@
       @start="onTransferStart"
     />
     <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-      <MenuItem @click="onCopyMenu">{{ t('container.copy') }}</MenuItem>
+      <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>

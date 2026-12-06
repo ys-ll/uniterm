@@ -12,7 +12,7 @@
       <li v-for="f in files" :key="f">{{ f }}</li>
     </ul>
     <template #footer>
-      <el-button @click="emit('resolve', 'cancel')">{{ t('sftp.dialog.cancel') }}</el-button>
+      <el-button @click="emit('resolve', 'cancel')">{{ t('common.cancel') }}</el-button>
       <el-button @click="emit('resolve', 'overwrite')">{{ t('sftp.dialog.conflictOverwrite') }}</el-button>
       <el-button type="primary" @click="emit('resolve', 'rename')">{{ t('sftp.dialog.conflictRename') }}</el-button>
     </template>

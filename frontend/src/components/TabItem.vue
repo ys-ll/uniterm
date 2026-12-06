@@ -168,7 +168,7 @@
       <!-- ④ 关闭标签操作 -->
       <MenuDivider />
       <MenuItem :class="{ disabled: tab.locked }" :shortcut="menuShortcut('closePanel')" @click="tab.locked ? null : closeTab()">
-        {{ t('tab.close') }}
+        {{ t('common.close') }}
       </MenuItem>
       <MenuItem @click="closeOther">{{ t('tab.closeOther') }}</MenuItem>
       <MenuItem @click="closeRight">{{ t('tab.closeRight') }}</MenuItem>

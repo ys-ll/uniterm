@@ -125,8 +125,8 @@
         :title="editActive ? t('tunnels.testDisabledRunning') : undefined"
         @click="handleTest"
       >{{ t('tunnels.test') }}</el-button>
-      <el-button @click="visible = false">{{ t('tunnels.cancel') }}</el-button>
-      <el-button type="primary" :disabled="editActive" :title="editActive ? t('tunnels.editDisabledActive') : undefined" @click="handleSave">{{ t('tunnels.save') }}</el-button>
+      <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" :disabled="editActive" :title="editActive ? t('tunnels.editDisabledActive') : undefined" @click="handleSave">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

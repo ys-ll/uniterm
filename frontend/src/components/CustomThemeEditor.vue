@@ -82,10 +82,10 @@
 
     <template #footer>
       <div class="theme-editor-footer">
-        <el-button v-if="isEdit" class="theme-editor-delete-btn" @click="onDelete">{{ t('theme.delete') }}</el-button>
+        <el-button v-if="isEdit" class="theme-editor-delete-btn" @click="onDelete">{{ t('common.delete') }}</el-button>
         <div class="theme-editor-footer-spacer" />
-        <el-button @click="visible = false">{{ t('conn.cancel') }}</el-button>
-        <el-button type="primary" @click="onSave">{{ t('conn.save') }}</el-button>
+        <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="onSave">{{ t('common.save') }}</el-button>
       </div>
     </template>
   </el-dialog>
@@ -204,7 +204,7 @@ async function onDelete() {
   try {
     await ElMessageBox.confirm(t('theme.deleteConfirm'), t('theme.deleteTitle'), {
       confirmButtonText: t('sftp.dialog.confirm'),
-      cancelButtonText: t('conn.cancel'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning'
     })
   } catch {

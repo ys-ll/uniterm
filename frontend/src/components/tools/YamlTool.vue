@@ -18,7 +18,7 @@
     <template v-else-if="output">
       <div class="pane-subtoolbar">
         <span>{{ t('tools.output') }}</span>
-        <el-button size="small" @click="copy(output)">{{ t('tools.copy') }}</el-button>
+        <el-button size="small" @click="copy(output)">{{ t('common.copy') }}</el-button>
       </div>
       <pre class="json-output" v-html="highlightedOutput"></pre>
     </template>
