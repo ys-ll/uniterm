@@ -30,8 +30,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="onCancel">{{ t('conn.cancel') }}</el-button>
-      <el-button type="primary" :disabled="!state.name.trim()" @click="onConfirm">{{ t('conn.save') }}</el-button>
+      <el-button @click="onCancel">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" :disabled="!state.name.trim()" @click="onConfirm">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

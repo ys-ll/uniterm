@@ -2,7 +2,7 @@
   <el-dialog append-to-body :model-value="visible" :title="t('conn.deleteGroupTitle')" width="28.125rem" @update:model-value="(v: boolean) => emit('update:visible', v)">
     <p>{{ promptText }}</p>
     <template #footer>
-      <el-button @click="emit('update:visible', false)">{{ t('conn.deleteGroupCancel') }}</el-button>
+      <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
       <el-button type="warning" @click="onConfirm('move-out')">{{ t('conn.deleteGroupMoveUp') }}</el-button>
       <el-button type="danger" @click="onConfirm('delete-connections')">{{ t('conn.deleteGroupDeleteAll') }}</el-button>
     </template>

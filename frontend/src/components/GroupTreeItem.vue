@@ -75,7 +75,7 @@
       >
         <Star :size="'0.75rem'" />
       </button>
-      <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onMoreClick($event, conn)" :title="t('terminal.more')">
+      <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onMoreClick($event, conn)" :title="t('common.more')">
         <MoreHorizontal :size="'0.875rem'" />
       </button>
     </div>

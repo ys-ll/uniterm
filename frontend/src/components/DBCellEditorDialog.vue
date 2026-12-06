@@ -12,22 +12,22 @@
   >
     <div class="editor-toolbar">
       <!-- Clipboard ops: cut/paste need an editable buffer; copy always works. -->
-      <button v-if="!readOnly" class="toolbar-icon-btn" :title="t('db.cellEditor.cut')" @click="editorRef?.cut()">
+      <button v-if="!readOnly" class="toolbar-icon-btn" :title="t('common.cut')" @click="editorRef?.cut()">
         <el-icon><Scissors :size="14" /></el-icon>
       </button>
-      <button class="toolbar-icon-btn" :title="t('db.cellEditor.copy')" @click="editorRef?.copy()">
+      <button class="toolbar-icon-btn" :title="t('common.copy')" @click="editorRef?.copy()">
         <el-icon><Copy :size="14" /></el-icon>
       </button>
-      <button v-if="!readOnly" class="toolbar-icon-btn" :title="t('db.cellEditor.paste')" @click="editorRef?.paste()">
+      <button v-if="!readOnly" class="toolbar-icon-btn" :title="t('common.paste')" @click="editorRef?.paste()">
         <el-icon><ClipboardPaste :size="14" /></el-icon>
       </button>
       <template v-if="!readOnly">
         <span class="toolbar-divider" />
         <!-- Edit ops: undo/redo wired to CodeMirror history. -->
-        <button class="toolbar-icon-btn" @click="editorRef?.undo()" :title="t('db.cellEditor.undo')">
+        <button class="toolbar-icon-btn" @click="editorRef?.undo()" :title="t('common.undo')">
           <el-icon><Undo2 :size="14" /></el-icon>
         </button>
-        <button class="toolbar-icon-btn" @click="editorRef?.redo()" :title="t('db.cellEditor.redo')">
+        <button class="toolbar-icon-btn" @click="editorRef?.redo()" :title="t('common.redo')">
           <el-icon><Redo2 :size="14" /></el-icon>
         </button>
       </template>
@@ -92,8 +92,8 @@
           <span v-if="isNull" class="null-hint">{{ t('db.null') }}</span>
         </div>
         <div class="editor-buttons">
-          <el-button @click="close">{{ t('db.cellEditor.cancel') }}</el-button>
-          <el-button v-if="!readOnly" type="primary" @click="save">{{ t('db.cellEditor.save') }}</el-button>
+          <el-button @click="close">{{ t('common.cancel') }}</el-button>
+          <el-button v-if="!readOnly" type="primary" @click="save">{{ t('common.save') }}</el-button>
         </div>
       </div>
     </template>

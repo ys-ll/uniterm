@@ -11,7 +11,7 @@
       >
         <div class="search-wrap">
           <input v-model="treeSearchQuery" class="search-input" :placeholder="t('es.searchIndices')" />
-          <button class="btn btn-ghost btn-icon btn-sm" :title="t('es.refresh')" @click="loadIndices">
+          <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.refresh')" @click="loadIndices">
             <RefreshCw :size="'0.875rem'" />
           </button>
           <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget)">
@@ -90,7 +90,7 @@
               >
                 <component :is="tab.kind === 'cluster' ? Database : Layers" :size="'0.75rem'" class="tab-icon" />
                 <span class="tab-title">{{ tabTitle(tab) }}</span>
-                <button class="tab-close" :title="t('tab.close')" @click.stop="closeTab(tab.id)">×</button>
+                <button class="tab-close" :title="t('common.close')" @click.stop="closeTab(tab.id)">×</button>
               </div>
             </template>
             <div v-if="tabDragOverIndex === tabs.length - 1 && tabDragInsertAfter" class="es-tab-indicator" />
@@ -263,12 +263,12 @@
     <Menu ref="clusterMenuRef" v-model:visible="clusterMenuVisible">
       <MenuItem @click="onClusterNewIndex">{{ t('es.newIndex') }}</MenuItem>
       <MenuDivider />
-      <MenuItem @click="onClusterRefresh">{{ t('es.refresh') }}</MenuItem>
+      <MenuItem @click="onClusterRefresh">{{ t('common.refresh') }}</MenuItem>
     </Menu>
 
     <!-- Index context menu -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
-      <MenuItem @click="ctxRefresh(current)">{{ t('es.refresh') }}</MenuItem>
+      <MenuItem @click="ctxRefresh(current)">{{ t('common.refresh') }}</MenuItem>
       <MenuItem @click="ctxToggleIndex(current)">{{ toggleIndexAction(current) }}</MenuItem>
       <MenuDivider />
       <MenuItem class="danger" @click="ctxDeleteIndex(current)">{{ t('es.deleteIndex') }}</MenuItem>
@@ -277,7 +277,7 @@
     <!-- Tab context menu -->
     <Menu ref="tabMenuRef" v-model:visible="tabMenuVisible" v-slot="{ current }">
       <template v-if="current">
-        <MenuItem @click="onTabClose(current as number)">{{ t('tab.close') }}</MenuItem>
+        <MenuItem @click="onTabClose(current as number)">{{ t('common.close') }}</MenuItem>
         <MenuItem :class="{ disabled: indexTabCount <= 1 }" @click="onTabCloseOthers(current as number)">{{ t('tab.closeOther') }}</MenuItem>
         <MenuItem :class="{ disabled: tabIndexFor(current as number) <= 0 }" @click="onTabCloseLeft(current as number)">{{ t('tab.closeLeft') }}</MenuItem>
         <MenuItem :class="{ disabled: tabIndexFor(current as number) >= tabs.length - 1 }" @click="onTabCloseRight(current as number)">{{ t('tab.closeRight') }}</MenuItem>
@@ -297,8 +297,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createIndexVisible = false">{{ t('settings.cancel') }}</el-button>
-        <el-button type="primary" :disabled="!newIndexName.trim()" @click="createIndex">{{ t('redis.save') }}</el-button>
+        <el-button @click="createIndexVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :disabled="!newIndexName.trim()" @click="createIndex">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
   </div>

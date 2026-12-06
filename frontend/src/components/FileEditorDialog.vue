@@ -12,21 +12,21 @@
   >
     <div class="editor-toolbar">
       <!-- Clipboard ops: cut/copy/paste through the editor (Wails clipboard). -->
-      <button class="toolbar-icon-btn" :title="t('sftp.cut')" @click="editorRef?.cut()">
+      <button class="toolbar-icon-btn" :title="t('common.cut')" @click="editorRef?.cut()">
         <el-icon><Scissors :size="'0.875rem'" /></el-icon>
       </button>
-      <button class="toolbar-icon-btn" :title="t('sftp.copy')" @click="editorRef?.copy()">
+      <button class="toolbar-icon-btn" :title="t('common.copy')" @click="editorRef?.copy()">
         <el-icon><Copy :size="'0.875rem'" /></el-icon>
       </button>
-      <button class="toolbar-icon-btn" :title="t('sftp.paste')" @click="editorRef?.paste()">
+      <button class="toolbar-icon-btn" :title="t('common.paste')" @click="editorRef?.paste()">
         <el-icon><ClipboardPaste :size="'0.875rem'" /></el-icon>
       </button>
       <span class="toolbar-divider" />
       <!-- Edit ops: undo/redo wired to CodeMirror history. -->
-      <button class="toolbar-icon-btn" @click="editorRef?.undo()" :title="t('sftp.edit.undo')">
+      <button class="toolbar-icon-btn" @click="editorRef?.undo()" :title="t('common.undo')">
         <el-icon><Undo2 :size="'0.875rem'" /></el-icon>
       </button>
-      <button class="toolbar-icon-btn" @click="editorRef?.redo()" :title="t('sftp.edit.redo')">
+      <button class="toolbar-icon-btn" @click="editorRef?.redo()" :title="t('common.redo')">
         <el-icon><Redo2 :size="'0.875rem'" /></el-icon>
       </button>
       <span class="toolbar-divider" />
@@ -113,8 +113,8 @@
         </div>
         <div class="editor-buttons">
           <el-button v-if="!isMobilePlatform() && !webServerMode" size="small" @click="onExternal">{{ t('sftp.editExternal') }}</el-button>
-          <el-button @click="close">{{ t('sftp.dialog.cancel') }}</el-button>
-          <el-button :loading="saving" @click="onSave(false)">{{ t('sftp.edit.save') }}</el-button>
+          <el-button @click="close">{{ t('common.cancel') }}</el-button>
+          <el-button :loading="saving" @click="onSave(false)">{{ t('common.save') }}</el-button>
           <el-button type="primary" :loading="saving" @click="onSave(true)">{{ t('sftp.edit.saveClose') }}</el-button>
         </div>
       </div>

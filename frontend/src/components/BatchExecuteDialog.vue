@@ -125,8 +125,8 @@
     <!-- 底部按钮 -->
     <template #footer>
       <div class="dialog-footer">
-        <el-button v-if="batchStore.isExecuting" type="warning" @click="onCancel">{{ t('batch.cancel') }}</el-button>
-        <el-button v-else @click="visible = false">{{ t('batch.close') }}</el-button>
+        <el-button v-if="batchStore.isExecuting" type="warning" @click="onCancel">{{ t('common.cancel') }}</el-button>
+        <el-button v-else @click="visible = false">{{ t('common.close') }}</el-button>
         <el-button
           type="primary"
           :disabled="!canExecute"
@@ -148,14 +148,14 @@
     <div v-if="fullOutputTruncated" class="truncated-hint">{{ t('batch.outputTruncated') }}</div>
     <pre ref="fullOutputPreRef" class="full-output-pre" @contextmenu="onCopyContextMenu">{{ fullOutputText }}</pre>
     <template #footer>
-      <el-button @click="fullOutputVisible = false">{{ t('batch.close') }}</el-button>
+      <el-button @click="fullOutputVisible = false">{{ t('common.close') }}</el-button>
     </template>
   </el-dialog>
 
   <!-- Right-click copy menu for the log output (same pattern as the
        container/K8s log panels) -->
   <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-    <MenuItem @click="onCopyMenu">{{ t('container.copy') }}</MenuItem>
+    <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     <MenuItem @click="onSelectAllMenu">{{ t('batch.selectAll') }}</MenuItem>
   </Menu>
 </template>
@@ -281,7 +281,7 @@ async function confirmIfRisky(cmd: string): Promise<boolean> {
       t('batch.riskTitle'),
       {
         confirmButtonText: t('batch.execute'),
-        cancelButtonText: t('batch.cancel'),
+        cancelButtonText: t('common.cancel'),
         type: 'warning',
       },
     )
@@ -328,9 +328,9 @@ async function onExecute() {
 // ── 取消 ──
 async function onCancel() {
   try {
-    await ElMessageBox.confirm(t('batch.confirmCancel'), t('batch.cancel'), {
-      confirmButtonText: t('batch.cancel'),
-      cancelButtonText: t('batch.close'),
+    await ElMessageBox.confirm(t('batch.confirmCancel'), t('common.cancel'), {
+      confirmButtonText: t('common.cancel'),
+      cancelButtonText: t('common.close'),
       type: 'warning',
     })
   } catch {
@@ -346,9 +346,9 @@ async function onBeforeClose(done: () => void) {
     return
   }
   try {
-    await ElMessageBox.confirm(t('batch.confirmClose'), t('batch.close'), {
-      confirmButtonText: t('batch.close'),
-      cancelButtonText: t('batch.cancel'),
+    await ElMessageBox.confirm(t('batch.confirmClose'), t('common.close'), {
+      confirmButtonText: t('common.close'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     })
     batchStore.requestCancel()

@@ -276,7 +276,7 @@
         @click="hideCtxMenu"
       >
         <li class="ctx-item" @click.stop="copyResults(ctxMenu.kind)">
-          <span class="ctx-label">{{ t('netscan.export.copy') }}</span>
+          <span class="ctx-label">{{ t('common.copy') }}</span>
         </li>
         <li class="ctx-item" @click.stop="exportResults(ctxMenu.kind)">
           <span class="ctx-label">{{ t('netscan.export.results') }}</span>

@@ -95,6 +95,9 @@ type LocalState struct {
 	// (issue #1703). Local-only, never synced; omitted when empty so older
 	// configs still load.
 	LocalServiceDirs map[string]string `json:"localServiceDirs,omitempty"`
+	// TmuxKeysCollapsed collapses the tmux panel's key-bindings help section.
+	// Local-only UI preference, never synced; false (default) keeps it open.
+	TmuxKeysCollapsed bool `json:"tmuxKeysCollapsed"`
 }
 
 // AILocalState holds device-local selections, separate from the synced model catalog.

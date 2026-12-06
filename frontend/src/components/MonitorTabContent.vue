@@ -158,7 +158,7 @@
       <div class="od-toolbar">
         <el-input v-model="portSearch" :placeholder="t('monitor.searchPort')" clearable class="od-search" />
         <el-button :icon="RefreshRight" :loading="loadingPorts" @click="fetchPorts">
-          {{ t('monitor.refresh') }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
       <el-table :data="filteredPorts" size="small" border v-loading="loadingPorts" height="calc(100% - 2.25rem)" class="od-table">
@@ -173,7 +173,7 @@
       <div class="od-toolbar">
         <el-input v-model="diskSearch" :placeholder="t('monitor.searchDisk')" clearable class="od-search" />
         <el-button :icon="RefreshRight" :loading="loadingDisks" @click="fetchDisks">
-          {{ t('monitor.refresh') }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
       <el-table :data="filteredDisks" size="small" border v-loading="loadingDisks" height="calc(100% - 2.25rem)" class="od-table">
@@ -202,7 +202,7 @@
       <div class="od-toolbar">
         <el-input v-model="netSearch" :placeholder="t('monitor.searchNetwork')" clearable class="od-search" />
         <el-button :icon="RefreshRight" :loading="loadingNetCards" @click="fetchNetCards">
-          {{ t('monitor.refresh') }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
       <el-table :data="filteredNetCards" size="small" border v-loading="loadingNetCards" height="calc(100% - 2.25rem)" class="od-table">
@@ -239,7 +239,7 @@
       <div class="od-toolbar">
         <el-input v-model="serviceSearch" :placeholder="t('monitor.searchService')" clearable class="od-search" />
         <el-button :icon="RefreshRight" :loading="loadingServices" @click="fetchServices">
-          {{ t('monitor.refresh') }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
       <el-table :data="filteredServices" size="small" border v-loading="loadingServices" height="calc(100% - 2.25rem)" class="od-table" @row-click="onServiceRowClick">
@@ -253,10 +253,10 @@
           <template #default="{ row }">{{ row.enabled || '-' }}</template>
         </el-table-column>
         <el-table-column prop="description" :label="t('monitor.service.description')" :min-width="uiPx(220)" show-overflow-tooltip />
-        <el-table-column :label="t('monitor.service.actions')" :width="uiPx(120)" align="center">
+        <el-table-column :label="t('common.actions')" :width="uiPx(120)" align="center">
           <template #default="{ row }">
             <el-button size="small" @click.stop="onServiceActionMenu(row, $event)">
-              {{ t('monitor.service.actions') }}
+              {{ t('common.actions') }}
             </el-button>
           </template>
         </el-table-column>
@@ -268,7 +268,7 @@
       <div class="od-toolbar">
         <el-input v-model="deviceSearch" :placeholder="t('monitor.searchDevice')" clearable class="od-search" />
         <el-button :icon="RefreshRight" :loading="loadingDevices" @click="fetchDevices">
-          {{ t('monitor.refresh') }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
       <el-table :data="deviceTreeData" row-key="rowKey" :tree-props="{ children: 'children' }" size="small" border v-loading="loadingDevices" height="calc(100% - 2.25rem)" class="od-table">
@@ -545,7 +545,7 @@
     </Menu>
 
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
-      <MenuItem @click="copyContextText(current)">{{ t('terminal.copy') }}</MenuItem>
+      <MenuItem @click="copyContextText(current)">{{ t('common.copy') }}</MenuItem>
     </Menu>
 
     <!-- Send-signal dropdown for the per-row table button. Kept OUTSIDE the
@@ -1445,7 +1445,7 @@ function showContextMenu(e: MouseEvent) {
 function copyContextText(text: unknown) {
   if (typeof text !== 'string' || !text) return
   navigator.clipboard.writeText(text).then(() => {
-    msg.success(t('ai.copied'))
+    msg.success(t('common.copied'))
   }).catch(() => {
     // fallback
     const ta = document.createElement('textarea')
@@ -1454,7 +1454,7 @@ function copyContextText(text: unknown) {
     ta.select()
     document.execCommand('copy')
     document.body.removeChild(ta)
-    msg.success(t('ai.copied'))
+    msg.success(t('common.copied'))
   })
   ctxMenuVisible.value = false
 }

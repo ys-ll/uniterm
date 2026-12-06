@@ -127,7 +127,7 @@ async function closeTab(id: string) {
         await ElMessageBox.confirm(
           t('sftp.closeConfirmTransfer', { count: activeCount }),
           t('sftp.closeConfirmTitle'),
-          { confirmButtonText: t('sftp.dialog.confirm'), cancelButtonText: t('sftp.dialog.cancel'), type: 'warning' }
+          { confirmButtonText: t('sftp.dialog.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' }
         )
       } catch {
         return

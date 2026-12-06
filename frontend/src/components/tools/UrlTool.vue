@@ -22,7 +22,7 @@
     </div>
     <div class="hash-row single">
       <span class="hash-value">{{ urlResult || '—' }}</span>
-      <el-button size="small" :disabled="!urlResult" @click="copy(urlResult)">{{ t('tools.copy') }}</el-button>
+      <el-button size="small" :disabled="!urlResult" @click="copy(urlResult)">{{ t('common.copy') }}</el-button>
     </div>
 
     <template v-if="urlParts">

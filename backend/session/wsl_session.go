@@ -17,6 +17,9 @@ import (
 // (when the user enables directory follow), never at session start.
 type WSLSession struct {
 	*LocalSession
+	// shellPath caches the connect config's wsl://<distro> path so one-shot
+	// commands (tmux session manager) can resolve the distro later.
+	shellPath string
 }
 
 func NewWSLSession(id string) *WSLSession {
@@ -33,5 +36,6 @@ func (s *WSLSession) Connect(config ConnectionConfig) error {
 	if !strings.HasPrefix(strings.ToLower(config.ShellPath), "wsl://") {
 		return fmt.Errorf("WSL session requires a wsl://<distro> shell path")
 	}
+	s.shellPath = config.ShellPath
 	return s.LocalSession.Connect(config)
 }

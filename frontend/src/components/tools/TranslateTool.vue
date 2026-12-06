@@ -26,7 +26,7 @@
       </span>
       <div class="hash-row single">
         <span class="hash-value">{{ result }}</span>
-        <button class="tools-btn small" @click="copy(result)">{{ t('tools.copy') }}</button>
+        <button class="tools-btn small" @click="copy(result)">{{ t('common.copy') }}</button>
       </div>
     </template>
   </div>

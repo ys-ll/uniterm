@@ -1146,7 +1146,7 @@
               <tr>
                 <th>{{ t('shortcut.colFunction') }}</th>
                 <th>{{ t('shortcut.colBinding') }}</th>
-                <th>{{ t('shortcut.colActions') }}</th>
+                <th>{{ t('common.actions') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -1165,7 +1165,7 @@
                       v-if="rebindingTabSwitch"
                       @click="stopRebind()"
                     >
-                      {{ t('shortcut.cancel') }}
+                      {{ t('common.cancel') }}
                     </el-button>
                     <el-button
                       v-if="rebindingTabSwitch"
@@ -1197,7 +1197,7 @@
                       v-if="rebindingPanelSwitch"
                       @click="stopRebind()"
                     >
-                      {{ t('shortcut.cancel') }}
+                      {{ t('common.cancel') }}
                     </el-button>
                     <el-button
                       v-if="rebindingPanelSwitch"
@@ -1235,7 +1235,7 @@
 
                     @click="stopRebind()"
                   >
-                    {{ t('shortcut.cancel') }}
+                    {{ t('common.cancel') }}
                   </el-button>
                   <el-button
                     v-if="rebindingAction === action"
@@ -1267,7 +1267,7 @@
             <tr>
               <th>{{ t('shortcut.colFunction') }}</th>
               <th>{{ t('shortcut.colBinding') }}</th>
-              <th>{{ t('shortcut.colActions') }}</th>
+              <th>{{ t('common.actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -1285,7 +1285,7 @@
                   v-if="rebindingTrayHotkey"
                   @click="stopRebind()"
                 >
-                  {{ t('shortcut.cancel') }}
+                  {{ t('common.cancel') }}
                 </el-button>
                 <el-button
                   v-if="rebindingTrayHotkey"
@@ -1691,9 +1691,9 @@
         </template>
       </el-form>
       <template #footer>
-        <el-button :disabled="mcpClientSaving || mcpClientTesting" @click="showMcpClientForm = false">{{ t('settings.cancel') }}</el-button>
+        <el-button :disabled="mcpClientSaving || mcpClientTesting" @click="showMcpClientForm = false">{{ t('common.cancel') }}</el-button>
         <el-button :loading="mcpClientTesting" :disabled="mcpClientSaving || !canAddMcpClient" @click="testMcpClientForm">{{ t('settings.mcpClientTest') }}</el-button>
-        <el-button type="primary" :loading="mcpClientSaving" :disabled="!canAddMcpClient || mcpClientTesting" @click="submitMcpClient">{{ t('settings.save') }}</el-button>
+        <el-button type="primary" :loading="mcpClientSaving" :disabled="!canAddMcpClient || mcpClientTesting" @click="submitMcpClient">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -1821,7 +1821,7 @@
           </div>
           <div v-if="copilotLoginChallenge" class="setting-desc">
             <span>{{ t('settings.copilotOpenDevicePage', { uri: copilotLoginChallenge.verificationUri, code: copilotLoginChallenge.userCode }) }}
-              <el-button size="small" @click.stop="copyCopilotCode">{{ copilotCodeCopied ? t('settings.copilotCopied') : t('settings.copilotCopy') }}</el-button>
+              <el-button size="small" @click.stop="copyCopilotCode">{{ copilotCodeCopied ? t('settings.copilotCopied') : t('common.copy') }}</el-button>
             </span>
             <el-button size="small" type="primary" :disabled="copilotSigningIn" :loading="copilotSigningIn" @click="completeCopilotSignIn">
               {{ t('settings.copilotAuthorized') }}
@@ -1899,8 +1899,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="showModelForm = false">{{ t('settings.cancel') }}</el-button>
-        <el-button type="primary" @click="saveModel">{{ t('settings.save') }}</el-button>
+        <el-button @click="showModelForm = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="saveModel">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -3945,7 +3945,7 @@ async function onToggleSystemTitleBar(v: boolean) {
     await ElMessageBox.confirm(
       t('settings.titleBarRestartMsg'),
       t('settings.titleBarRestartTitle'),
-      { confirmButtonText: t('settings.restartNow'), cancelButtonText: t('conn.cancel'), type: 'warning' }
+      { confirmButtonText: t('settings.restartNow'), cancelButtonText: t('common.cancel'), type: 'warning' }
     )
   } catch {
     return

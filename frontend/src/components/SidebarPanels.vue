@@ -89,7 +89,7 @@
             <!-- Inside the favorites group the star is hover-only (everything
                  here is favorited; a lit star would be redundant noise) -->
             <button v-if="showHostRowButtons" class="conn-fav-btn lit" :title="t('sidebar.removeFromFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
-            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
           </div>
         </template>
       </template>
@@ -152,7 +152,7 @@
               </span>
             </div>
             <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
-            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
           </div>
         </template>
       </template>
@@ -187,7 +187,7 @@
             </span>
           </div>
           <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="12" /></button>
-          <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('terminal.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+          <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
         </div>
       </template>
 
@@ -229,6 +229,10 @@
 
     <DockHost :location="uiLayout.effectiveLocation('files')">
       <FileSidebar v-if="uiLayout.isViewActive('files')" />
+    </DockHost>
+
+    <DockHost :location="uiLayout.effectiveLocation('tmux')">
+      <TmuxSessionSidebar v-if="uiLayout.isViewActive('tmux')" />
     </DockHost>
 
     <DockHost :location="uiLayout.effectiveLocation('monitor')">
@@ -424,8 +428,8 @@
         style="width:100%"
       />
       <template #footer>
-        <el-button @click="showChangeGroupDialog = false">{{ t('conn.cancel') }}</el-button>
-        <el-button type="primary" @click="confirmChangeGroup">{{ t('conn.save') }}</el-button>
+        <el-button @click="showChangeGroupDialog = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="confirmChangeGroup">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
 
@@ -458,6 +462,7 @@ import CommandSendPanel from './CommandSendPanel.vue'
 import NotesPanel from './NotesPanel.vue'
 import AISidebar from './AISidebar.vue'
 import FileSidebar from './FileSidebar.vue'
+import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
 import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
 import { useCompanionStore } from '../stores/companionStore'
 import CustomThemeEditor from './CustomThemeEditor.vue'

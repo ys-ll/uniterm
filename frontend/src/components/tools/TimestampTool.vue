@@ -26,7 +26,7 @@
           <span class="hash-name">{{ row.name }}</span>
           <span class="hash-value">{{ row.value }}</span>
           <el-button size="small" :title="t('tools.reuse')" @click="timeInput = row.reuse">{{ t('tools.reuse') }}</el-button>
-          <el-button size="small" @click="copy(row.value)">{{ t('tools.copy') }}</el-button>
+          <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
         </div>
       </div>
     </template>

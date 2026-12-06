@@ -31,7 +31,7 @@
       <p v-if="error" class="generic-dialog-error">{{ error }}</p>
     </template>
     <template #footer>
-      <el-button :disabled="loading" @click="emit('cancel')">{{ t('sftp.dialog.cancel') }}</el-button>
+      <el-button :disabled="loading" @click="emit('cancel')">{{ t('common.cancel') }}</el-button>
       <el-button type="primary" :loading="loading" @click="emit('confirm')">{{ t('sftp.dialog.confirm') }}</el-button>
     </template>
   </el-dialog>

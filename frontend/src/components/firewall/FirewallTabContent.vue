@@ -34,7 +34,7 @@
             />
           </el-select>
           <el-button class="flat-btn" :disabled="!selectedRemoteConn || loading || busy" @click="refreshConfig">
-            {{ t('firewall.refresh') }}
+            {{ t('common.refresh') }}
           </el-button>
         </div>
         <div class="fw-host-switches">
@@ -129,7 +129,7 @@
               </el-table-column>
               <el-table-column :label="t('firewall.colActions')" width="80" align="center">
                 <template #default="{ row }">
-                  <el-button link type="danger" @click="removeRule(row)">{{ t('firewall.delete') }}</el-button>
+                  <el-button link type="danger" @click="removeRule(row)">{{ t('common.delete') }}</el-button>
                 </template>
               </el-table-column>
             </el-table>

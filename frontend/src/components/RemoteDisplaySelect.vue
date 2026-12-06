@@ -62,7 +62,7 @@ function choose(event: Event) {
 
 <style scoped>
 .remote-display-select { display: inline-flex; align-items: center; gap: 0.35rem; flex-shrink: 0; font-size: 0.6875rem; }
-select { max-width: 15rem; height: 1.25rem; color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-sm); font: inherit; }
+select { max-width: 15rem; height: 1.25rem; color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font: inherit; }
 button { display: flex; padding: 0.1rem; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.4; }
 </style>

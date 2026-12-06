@@ -1,5 +1,129 @@
 # Changelog
 
+## v2.1.0
+
+### What's Changed
+
+**New Features**
+
+- Embedded browser: a new "web" connection type opens web pages inside the app, with an optional SSH tunnel configured on the connection.
+- Embedded browser: an SSH connection can directly launch the embedded browser with its traffic tunneled through that SSH session — handy for intranet web UIs, with no need to save a separate connection.
+- Tmux: a session manager sidebar for the connected host — list, create, rename and kill tmux sessions, attach any of them in a new terminal tab, and single-click send common key bindings from a built-in cheat sheet.
+- AI: GitHub Copilot and ChatGPT (Codex plan) subscription sign-in — connect your accounts from Settings via OAuth and start using them. (@elmenshawy90)
+- SSH: a "tunneled web browser" context-menu entry opens the embedded browser through that connection — handy for intranet web UIs, with no need to save a separate connection.
+- Import: connections from NyaTerm (.nya) — enter the export password and connections, groups, credentials and private keys come over. (@Munchkin5819)
+- Tools: a Chinese–English translation tool for quick translation while reading docs or logs, no API key needed. (@AuroraLZDF)
+
+**Improvements**
+
+- AI: long-reasoning models no longer get cut off mid-answer — a request timeout can be set per model, so slow providers no longer leave the chat hanging. (@NatureLProokie)
+- AI: the chat input recalls previous inputs with ↑ / ↓, making it easy to reuse or tweak a prompt you sent earlier. (@NatureLProokie)
+- Tools: a side-by-side JSON formatter — original and formatted output compared without scrolling, with a collapsible tree to browse. (@hshloveyy)
+- Tools: two-way timestamp conversion — results can be fed back for the reverse conversion, and date parsing is more accurate. (@hshloveyy)
+- Connections: theme-aware icons recolored per category, making connection types easier to tell apart in the sidebar and start page.
+- Connections: one-click sidebar sort by name — the sorted order is remembered and manual drag order is untouched.
+- Connections: search matches Chinese names by pinyin and initials.
+- Connections sidebar: expand-all / collapse-all buttons and folder icons on group headers. (@Munchkin5819)
+- Connections: an optional color per connection that tints its tabs — production and test environments tell apart at a glance. (@hshloveyy)
+- UI: the deep-blue theme's primary accent is darker (lightness ~74% → ~48%, same hue) — filled primary buttons no longer glare against the dark background.
+- UI: the title-bar panel-toggle layout is switchable — all buttons on the right, or split to both edges — arranged to taste.
+- Tabs: close a tab with a middle-click, matching the habit from browsers and other terminals. (@Munchkin5819)
+- Backup: quick commands are now included in .utm export / import, so commands and groups travel with the connections. (@hshloveyy)
+- Files: a default download directory for SFTP can be set — "Download to..." saves straight into it, without the picker. (@hshloveyy)
+- Files: the file sidebar shows friendly empty and error states — failures show error detail and offer a one-click Retry.
+- Terminal: the interrupt key is configurable — rebind copy to Ctrl+C and still be able to interrupt running commands.
+- Monitor: overview cards show a spinner while loading instead of the previous session's stale values.
+- MCP: terminals opened by external AI agents no longer steal focus — they open quietly in the background and their output is there when you switch to the tab. (@surenwuyuwuqiu)
+
+**Bug Fixes**
+
+- Windows: quitting the app no longer occasionally leaves a frozen background process behind that silently blocks the next launch — the root cause is a quit-teardown race in the Wails framework, fixed at the framework level in our Wails build.
+- RDP: missing credentials are asked for before authentication, instead of being rejected by the server with an empty password.
+- RDP: DPI negotiation now covers all resolution modes — the remote desktop no longer renders visibly smaller than local apps on scaled high-DPI displays.
+- AI: the connection test is now a connectivity probe — it succeeds on the first stream event instead of waiting for a complete model response, so reasoning-only models (e.g. Kimi For Coding) no longer fail on reachable endpoints.
+- Database: ClickHouse tables with aggregate columns display correctly, no longer failing to decode the aggregate-state columns.
+- Database: browsing or editing tables in a non-default ClickHouse database no longer errors — statements always run in the selected database.
+- Database: MongoDB connects even without a default database — the connection URI is no longer rejected for a missing path slash.
+- Terminal: fixed a garbled terminal layout at startup when the bundled monospace font had not finished loading — restored sessions render correctly from the first frame.
+- Terminal: line-number / timestamp gutters are now sized from the measured glyph width instead of rendered pixels, ending a 1px rounding feedback loop that made idle sessions flicker between column counts. (@hehuang139)
+- Terminal: accented characters (é, è, ç) type correctly on Linux, no longer replaying previously typed input. (@hehuang139)
+- Terminal: command suggestions no longer mangle what you typed in shells like cmd.exe — suggestions append only the missing part. (@fengjingyan)
+- Terminal: the suggestion popup width adapts to its content, so long commands display in full instead of truncating. (@fengjingyan)
+- UI: the dock gutter highlight no longer flashes as the mouse sweeps past — it appears only after the pointer dwells on it.
+- UI: dropdowns match the height of text inputs, so forms no longer look uneven.
+- Monitor: the disk list is correct on non-English hosts and totals all disks, not just the system one. (@hshloveyy)
+- Monitor: right-aligned values in scrolling lists are no longer partially covered by the overlay scrollbar. (@hshloveyy)
+- Files: archive entries dragged into the file panel keep their original names instead of getting numeric suffixes. (@MirrorUv)
+- Files: dropping RAR entries no longer crashes the app and makes server windows disappear. (@MirrorUv)
+- Local services: chosen root directories survive restarts, no need to set them again on every launch. (@arsalankhan786777)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @elmenshawy90, @hshloveyy, @Munchkin5819, @AuroraLZDF, @NatureLProokie, @surenwuyuwuqiu, @fengjingyan, @hehuang139, @arsalankhan786777 and @MirrorUv for their contributions to this release.
+
+### 更新内容
+
+**新功能**
+
+- 内置浏览器：新增「网页」连接类型，可在应用内直接打开网页，支持为该连接配置 SSH 隧道。
+- 内置浏览器：SSH 连接可一键启动走该连接 SSH 隧道的内置浏览器，访问内网 Web 界面无需另存连接。
+- Tmux：新增当前连接主机的会话管理侧栏——列出、新建、重命名、终止 tmux 会话，一键在新终端标签中接入指定会话，内置常用快捷键速查、单击即发送。
+- AI：新增 GitHub Copilot 与 ChatGPT（Codex 套餐）订阅账号登录——在设置中经 OAuth 连接账号即可使用。(@elmenshawy90)
+- SSH：右键菜单新增「隧道网页浏览器」——经该连接打开内置浏览器访问内网 Web 界面，无需另存连接。
+- 导入：新增 NyaTerm（.nya）导入——输入导出密码，连接、分组、凭据与私钥一并带入。(@Munchkin5819)
+- 工具箱：新增中英互译工具，阅读文档或日志时无需切换外部网站即可快速翻译。(@AuroraLZDF)
+
+**改进**
+
+- AI：长推理模型不再被中途打断——可按模型配置请求超时，响应慢的服务商不再让对话长时间无响应。(@NatureLProokie)
+- AI：输入框支持 ↑ / ↓ 回溯历史输入，重复使用或修改之前发送的指令更方便。(@NatureLProokie)
+- 工具箱：JSON 格式化改为左右对照，原始内容与格式化结果无需滚动即可对比，输出树可折叠浏览。(@hshloveyy)
+- 工具箱：时间戳支持双向转换，结果可一键回填做反向转换，日期解析也更准确。(@hshloveyy)
+- 连接：搜索支持拼音与首字母匹配中文名。
+- 连接侧栏：新增全部展开 / 折叠按钮，分组显示文件夹图标。(@Munchkin5819)
+- 连接：图标焕新，各分类按主题独立着色，侧栏与开始页更容易区分不同类型的连接。
+- 连接：侧栏支持按名称一键排序，排序结果会被记住，手动拖拽顺序不受影响。
+- 连接：可设置颜色并应用到其标签页，一眼区分生产与测试环境。(@hshloveyy)
+- 界面：深蓝主题主色加深（亮度约 74% → 48%，色相不变），深色背景下实心主按钮不再刺眼。
+- 界面：标题栏面板切换布局可切换（全部靠右 / 左右分离），按喜好安排按钮位置。
+- 标签页：支持鼠标中键关闭，与浏览器及其他终端的操作习惯一致。(@Munchkin5819)
+- 备份：.utm 导出 / 导入现包含快捷命令，迁移连接时命令与分组一并带走。(@hshloveyy)
+- 文件：SFTP 默认下载目录可配置——「下载到...」直接保存，不再弹选择框。(@hshloveyy)
+- 文件：文件侧栏新增友好的空态与错误态，连接失败时显示错误详情并可一键重试。
+- 终端：中断按键可自定义——把复制改绑为 Ctrl+C 后仍能中断正在运行的命令。
+- 监控：概览卡片加载时显示加载动画，不再把上一会话的旧值当作当前数据。
+- MCP：外部 AI Agent 打开的终端不再抢占焦点——后台静默连接，切入标签页时输出已在等待。(@surenwuyuwuqiu)
+
+**问题修复**
+
+- Windows：关闭应用不再偶发残留卡死后台进程、导致再次点击启动无反应——根因是 Wails 框架的 Windows 退出逻辑存在竞态，已在框架层修复。
+- RDP：凭据缺失时先弹窗输入再认证，不再带着空密码被服务器拒绝而连接失败。
+- RDP：DPI 协商扩展到所有分辨率配置，高缩放高分屏上远端桌面不再明显小于本地应用。
+- AI：「测试连接」改为连通性探针——收到首个流事件即判定成功，不再要求模型完整回答，纯推理模型（如 Kimi For Coding）不再在端点可达时误报失败。
+- 数据库：ClickHouse 含聚合列的表可正常显示，不再因聚合状态列报解码错误。
+- 数据库：ClickHouse 浏览或编辑非默认数据库中的表不再报错，语句始终在所选数据库上执行。
+- 数据库：MongoDB 不填默认库也能连接，连接 URI 不再因缺少路径斜杠被拒绝。
+- 终端：修复启动时字体未就绪导致终端布局错乱的问题，恢复的会话首帧即正常显示。
+- 终端：行号 / 时间戳边栏宽度改为按 xterm 实测字形宽度推算而非像素测量，消除像素取整引起的 1px 抖动反馈循环，空闲会话不再在列数间跳动。(@hehuang139)
+- 终端：Linux 下重音字符（é、è、ç）输入正常，不再重复发送之前已输入的内容。(@hehuang139)
+- 终端：cmd.exe 等 shell 中应用建议不再弄乱已输入内容，建议只追加缺失部分。(@fengjingyan)
+- 终端：建议弹窗宽度随内容自适应，长命令可完整显示、不再截断。(@fengjingyan)
+- 界面：鼠标扫过窗口时停靠区高亮不再闪烁，改为指针停留后才显示。
+- 界面：下拉选择与输入框高度对齐，表单不再高低不一。
+- 监控：非英文系统磁盘列表显示正确，且统计所有磁盘而非仅系统盘。(@hshloveyy)
+- 监控：滚动列表中右对齐的数值不再被悬浮滚动条遮挡。(@hshloveyy)
+- 文件：拖拽压缩包内文件上传保留原始文件名，不再出现递增编号。(@MirrorUv)
+- 文件：拖拽 RAR 内文件不再导致应用崩溃、服务器窗口消失。(@MirrorUv)
+- 本地服务：已选择的根目录跨重启保留，无需每次启动重新设置。(@arsalankhan786777)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @elmenshawy90、@hshloveyy、@Munchkin5819、@AuroraLZDF、@NatureLProokie、@surenwuyuwuqiu、@fengjingyan、@hehuang139、@arsalankhan786777 和 @MirrorUv 对本版本发布的贡献。
+
 ## v2.0.1
 
 ### What's Changed

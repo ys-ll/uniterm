@@ -35,7 +35,7 @@
               <el-button size="small" @click="collapseAll">{{ t('tools.collapseAll') }}</el-button>
               <el-button size="small" @click="expandAll">{{ t('tools.expandAll') }}</el-button>
             </template>
-            <el-button size="small" @click="copy(jsonOutput)">{{ t('tools.copy') }}</el-button>
+            <el-button size="small" @click="copy(jsonOutput)">{{ t('common.copy') }}</el-button>
           </div>
         </div>
         <div v-if="useTreeView && parsedJson !== undefined" class="json-output json-tree">
