@@ -462,6 +462,27 @@ func (a *App) ContainerRegistryLogin(connectionID string, opts container.LoginOp
 	return p.Login(a.ctx, opts)
 }
 
+// ContainerMirrorConfig reads the host's Docker registry mirrors from
+// /etc/docker/daemon.json plus the mirrors the running daemon picked up.
+func (a *App) ContainerMirrorConfig(connectionID string) (container.MirrorConfig, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return container.MirrorConfig{}, err
+	}
+	return p.ReadMirrors(a.ctx)
+}
+
+// ContainerSaveMirrors atomically rewrites registry-mirrors (with a timestamped
+// backup) after checking the file did not change since it was read; restart is
+// explicit because it interrupts running container work.
+func (a *App) ContainerSaveMirrors(connectionID, expectedRaw string, mirrors []string, restart bool) (container.MirrorSaveResult, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return container.MirrorSaveResult{}, err
+	}
+	return p.SaveMirrors(a.ctx, expectedRaw, mirrors, restart)
+}
+
 func (a *App) ContainerStopStream(streamID string) {
 	a.containerManager.StopStream(streamID)
 }
