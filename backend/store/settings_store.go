@@ -44,6 +44,10 @@ type TerminalSettings struct {
 	// load; the frontend defaults to `true` when nil, preserving the existing
 	// behaviour (issue #671 lets users disable it for scroll-sensitive mice).
 	CtrlWheelZoom *bool `json:"ctrlWheelZoom,omitempty"`
+	// PasswordPromptOffer shows the "fill password" offer when an SSH shell
+	// prints a sudo/su/doas password prompt. Pointer + omitempty so older
+	// settings.json files still load; the frontend defaults to true when nil.
+	PasswordPromptOffer *bool `json:"passwordPromptOffer,omitempty"`
 	// SessionLogDir overrides the default directory used for session
 	// output logs (issue #227). Empty means: use the OS-appropriate
 	// default under ~/Documents/uniTerm/logs.

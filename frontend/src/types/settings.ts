@@ -80,6 +80,9 @@ export interface TerminalSettings {
   // Ctrl/Cmd + mouse wheel zooms the terminal font. Can be turned off (issue
   // #671) for scroll-sensitive mice; defaults to enabled.
   ctrlWheelZoom?: boolean
+  // Offer to type the connection password when an SSH shell shows a
+  // sudo/su/doas password prompt (always asks first). Defaults to enabled.
+  passwordPromptOffer?: boolean
   maxHistoryLines: number
   smartCompletion: boolean
   suggestionPopup: boolean

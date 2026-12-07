@@ -671,6 +671,68 @@ func (a *App) SessionSetCwdTracking(sessionID string, enabled bool) error {
 	return terminal.SetCwdTracking(enabled)
 }
 
+// SessionFillPasswordPrompt types the connection's password at the password
+// prompt the backend offered as offerID ("terminal:password-prompt" event).
+// It is the user's confirmation step: the backend refuses when that prompt is
+// no longer the one waiting for input, so a late click can never type the
+// password into the shell. The password itself never crosses to the frontend.
+func (a *App) SessionFillPasswordPrompt(sessionID, offerID string) error {
+	filler, err := a.passwordPromptFiller(sessionID)
+	if err != nil {
+		return err
+	}
+	return filler.FillPasswordPrompt(offerID)
+}
+
+// SessionFillPasswordPromptIdentity types the password of a saved identity
+// (Settings → Identities) at the offered prompt — for prompts that want some
+// other secret, e.g. `mysql -p` or `mongosh --password`. The identity is
+// resolved here; its password never crosses to the frontend.
+func (a *App) SessionFillPasswordPromptIdentity(sessionID, offerID, identityID string) error {
+	resolve, err := a.identityResolver()
+	if err != nil {
+		return err
+	}
+	id, ok := resolve(identityID)
+	if !ok {
+		return fmt.Errorf("saved credential not found")
+	}
+	if id.Password == "" {
+		return fmt.Errorf("saved credential %q has no password", id.Name)
+	}
+	filler, err := a.passwordPromptFiller(sessionID)
+	if err != nil {
+		return err
+	}
+	return filler.FillPasswordPromptWith(offerID, id.Password)
+}
+
+// SessionDismissPasswordPrompt withdraws a password offer the user declined,
+// so the same prompt is not offered again until the output moves on.
+func (a *App) SessionDismissPasswordPrompt(sessionID, offerID string) error {
+	filler, err := a.passwordPromptFiller(sessionID)
+	if err != nil {
+		return err
+	}
+	filler.DismissPasswordPrompt(offerID)
+	return nil
+}
+
+func (a *App) passwordPromptFiller(sessionID string) (session.PasswordPromptFiller, error) {
+	if a.sessionManager == nil {
+		return nil, fmt.Errorf("session manager not initialized")
+	}
+	s, ok := a.sessionManager.Get(sessionID)
+	if !ok {
+		return nil, fmt.Errorf("session not found: %s", sessionID)
+	}
+	filler, ok := s.(session.PasswordPromptFiller)
+	if !ok {
+		return nil, fmt.Errorf("session type %s does not support password prompts", s.Type())
+	}
+	return filler, nil
+}
+
 func (a *App) SessionResize(sessionID string, cols, rows int) error {
 	if a.sessionManager == nil {
 		return fmt.Errorf("session manager not initialized")
