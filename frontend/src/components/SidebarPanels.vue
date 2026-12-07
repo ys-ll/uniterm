@@ -49,49 +49,51 @@
     <div class="connection-list" :class="{ compact: settingsStore.settings.connectionsDisplayMode === 'compact' }" tabindex="0" @keydown="onListKeydown" @contextmenu.prevent="onEmptyAreaContextMenu">
       <!-- Virtual favorites group — persisted in favorites.json, rendered above all groups -->
       <template v-if="favoriteConns.length > 0">
-        <div class="group-header" @click="favoritesExpanded = !favoritesExpanded" @contextmenu.prevent>
-          <span class="group-arrow">
-            <el-icon v-if="favoritesExpanded"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
-          </span>
-          <span class="group-folder fav"><Star :size="'0.875rem'" /></span>
-          <span class="group-name">{{ t('sidebar.favorites') }}</span>
-          <span class="group-count">{{ favoriteConns.length }}</span>
-        </div>
-        <template v-if="favoritesExpanded">
-          <div
-            v-for="conn in favoriteConns"
-            :key="conn.id"
-            class="connection-item indented"
-            :data-conn-id="conn.id"
-            :class="{
-              active: selectedIds.has(conn.id),
-              'has-session': openPanelConnIds.has(conn.id),
-              'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
-              'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
-            }"
-            draggable="true"
-            @dragstart="onDragStart($event, conn)"
-            @dragend="onDragEnd"
-            @dragover.prevent="onFavDragOver($event, conn)"
-            @drop.prevent="onFavDrop($event, conn)"
-            @click="onItemClick($event, conn)"
-            @dblclick="onItemDblClick(conn)"
-            @contextmenu.prevent="onContextMenu($event, conn)"
-          >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
-            <div class="conn-details">
-              <span class="name">{{ conn.name }}</span>
-              <span class="conn-meta">
-                <span class="host">{{ getSubtitle(conn) }}</span>
-              </span>
-            </div>
-            <!-- Inside the favorites group the star is hover-only (everything
-                 here is favorited; a lit star would be redundant noise) -->
-            <button v-if="showHostRowButtons" class="conn-fav-btn lit" :title="t('sidebar.removeFromFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
-            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+        <div class="group-card">
+          <div class="group-header" @click="favoritesExpanded = !favoritesExpanded" @contextmenu.prevent>
+            <span class="group-arrow">
+              <el-icon v-if="favoritesExpanded"><ChevronDown :size="'0.875rem'" /></el-icon>
+              <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            </span>
+            <span class="group-folder fav"><Star :size="'0.875rem'" /></span>
+            <span class="group-name">{{ t('sidebar.favorites') }}</span>
+            <span class="group-count">{{ favoriteConns.length }}</span>
           </div>
-        </template>
+          <template v-if="favoritesExpanded">
+            <div
+              v-for="conn in favoriteConns"
+              :key="conn.id"
+              class="connection-item"
+              :data-conn-id="conn.id"
+              :class="{
+                active: selectedIds.has(conn.id),
+                'has-session': openPanelConnIds.has(conn.id),
+                'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
+                'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
+              }"
+              draggable="true"
+              @dragstart="onDragStart($event, conn)"
+              @dragend="onDragEnd"
+              @dragover.prevent="onFavDragOver($event, conn)"
+              @drop.prevent="onFavDrop($event, conn)"
+              @click="onItemClick($event, conn)"
+              @dblclick="onItemDblClick(conn)"
+              @contextmenu.prevent="onContextMenu($event, conn)"
+            >
+              <span class="conn-icon" :style="{ '--conn-color': rowIconColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+              <div class="conn-details">
+                <span class="name">{{ connectionDisplayName(conn) }}</span>
+                <span class="conn-meta">
+                  <span class="host">{{ connDetail(conn) }}</span>
+                </span>
+              </div>
+              <!-- Inside the favorites group the star is hover-only (everything
+                   here is favorited; a lit star would be redundant noise) -->
+              <button v-if="showHostRowButtons" class="conn-fav-btn lit" :title="t('sidebar.removeFromFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
+              <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            </div>
+          </template>
+        </div>
       </template>
 
       <!-- Nested group tree -->
@@ -104,57 +106,59 @@
 
       <!-- Virtual (No Group) group - only when real groups exist -->
       <template v-if="connectionStore.groups.length > 0 && filteredGrouped.ungrouped.length > 0">
-        <div
-          class="group-header"
-          :class="{ 'drag-over': dragOverGroupId === '__ungrouped__' }"
-          @click="toggleGroup('__ungrouped__')"
-          @contextmenu.prevent="onVirtualGroupContextMenu($event)"
-          @dragover.prevent="onGroupDragOver('__ungrouped__', $event)"
-          @dragleave="onGroupDragLeave('__ungrouped__')"
-          @drop.prevent="onGroupDrop('__ungrouped__', $event)"
-        >
-          <span class="group-arrow">
-            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
-          </span>
-          <span class="group-folder" :style="{ color: connectionTypeColorOfKind('group') }">
-            <component :is="connectionGroupIcon(expandedGroups.has('__ungrouped__'))" :size="'0.875rem'" />
-          </span>
-          <span class="group-name">{{ t('conn.noGroup') }}</span>
-          <span v-if="filteredGrouped.ungrouped.length > 0" class="group-count">{{ filteredGrouped.ungrouped.length }}</span>
-        </div>
-        <template v-if="expandedGroups.has('__ungrouped__')">
+        <div class="group-card">
           <div
-            v-for="conn in filteredGrouped.ungrouped"
-            :key="conn.id"
-            class="connection-item indented"
-            :data-conn-id="conn.id"
-            :class="{
-              active: selectedIds.has(conn.id),
-              'has-session': openPanelConnIds.has(conn.id),
-              'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
-              'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
-            }"
-            draggable="true"
-            @dragstart="onDragStart($event, conn)"
-            @dragend="onDragEnd"
-            @dragover.prevent="onConnDragOver($event, conn)"
-            @drop.prevent="onConnDrop($event, conn)"
-            @click="onItemClick($event, conn)"
-            @dblclick="onItemDblClick(conn)"
-            @contextmenu.prevent="onContextMenu($event, conn)"
+            class="group-header"
+            :class="{ 'drag-over': dragOverGroupId === '__ungrouped__' }"
+            @click="toggleGroup('__ungrouped__')"
+            @contextmenu.prevent="onVirtualGroupContextMenu($event)"
+            @dragover.prevent="onGroupDragOver('__ungrouped__', $event)"
+            @dragleave="onGroupDragLeave('__ungrouped__')"
+            @drop.prevent="onGroupDrop('__ungrouped__', $event)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
-            <div class="conn-details">
-              <span class="name">{{ conn.name }}</span>
-              <span class="conn-meta">
-                <span class="host">{{ getSubtitle(conn) }}</span>
-              </span>
-            </div>
-            <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
-            <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            <span class="group-arrow">
+              <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
+              <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            </span>
+            <span class="group-folder" :style="{ color: ungroupedAccent }">
+              <component :is="connectionGroupIcon(expandedGroups.has('__ungrouped__'))" :size="'0.875rem'" />
+            </span>
+            <span class="group-name">{{ t('conn.noGroup') }}</span>
+            <span v-if="filteredGrouped.ungrouped.length > 0" class="group-count">{{ filteredGrouped.ungrouped.length }}</span>
           </div>
-        </template>
+          <template v-if="expandedGroups.has('__ungrouped__')">
+            <div
+              v-for="conn in filteredGrouped.ungrouped"
+              :key="conn.id"
+              class="connection-item"
+              :data-conn-id="conn.id"
+              :class="{
+                active: selectedIds.has(conn.id),
+                'has-session': openPanelConnIds.has(conn.id),
+                'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
+                'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
+              }"
+              draggable="true"
+              @dragstart="onDragStart($event, conn)"
+              @dragend="onDragEnd"
+              @dragover.prevent="onConnDragOver($event, conn)"
+              @drop.prevent="onConnDrop($event, conn)"
+              @click="onItemClick($event, conn)"
+              @dblclick="onItemDblClick(conn)"
+              @contextmenu.prevent="onContextMenu($event, conn)"
+            >
+              <span class="conn-icon" :style="{ '--conn-color': rowIconColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+              <div class="conn-details">
+                <span class="name">{{ connectionDisplayName(conn) }}</span>
+                <span class="conn-meta">
+                  <span class="host">{{ connDetail(conn) }}</span>
+                </span>
+              </div>
+              <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="'0.75rem'" /></button>
+              <button v-if="showHostRowButtons" class="conn-more-btn" @click.stop="onConnMoreClick($event, conn)" :title="t('common.more')"><MoreHorizontal :size="'0.875rem'" /></button>
+            </div>
+          </template>
+        </div>
       </template>
 
       <!-- Flat ungrouped connections (only when no real groups exist) -->
@@ -179,11 +183,11 @@
           @dblclick="onItemDblClick(conn)"
           @contextmenu.prevent="onContextMenu($event, conn)"
         >
-          <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+          <span class="conn-icon" :style="{ '--conn-color': rowIconColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
           <div class="conn-details">
-            <span class="name">{{ conn.name }}</span>
+            <span class="name">{{ connectionDisplayName(conn) }}</span>
             <span class="conn-meta">
-              <span class="host">{{ getSubtitle(conn) }}</span>
+              <span class="host">{{ connDetail(conn) }}</span>
             </span>
           </div>
           <button v-if="showHostRowButtons" class="conn-fav-btn" :class="{ on: favoriteStore.isFavorite(conn.id) }" :title="favoriteStore.isFavorite(conn.id) ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites')" @click.stop="favoriteStore.toggle(conn.id)"><Star :size="12" /></button>
@@ -473,7 +477,8 @@ import MenuDivider from './MenuDivider.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import DockHost from './DockHost.vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
-import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
+import { parseQuickConnect, formatConnSubtitle, formatConnDetail, connectionDisplayName, matchTypeFilter } from '../utils/quickConnect'
+import { dominantTabColorRgb, tabColorRgb } from '../utils/tabColors'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
 import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon } from '../utils/connectionTypes'
@@ -1608,6 +1613,27 @@ function getSubtitle(conn: ConnectionConfig): string {
   return formatConnSubtitle(conn, getShellLabel)
 }
 
+// Single-line rows: the host detail without the type label (the type is
+// already the row icon) — "user@host:port" right-aligned in mono.
+function connDetail(conn: ConnectionConfig): string {
+  return formatConnDetail(conn, getShellLabel)
+}
+
+// Row icon colour: a connection's own tab colour wins over the type colour;
+// open sessions keep the accent highlight when no tab colour is set.
+function rowIconColor(conn: ConnectionConfig): string {
+  const rgb = tabColorRgb(conn.color)
+  if (rgb) return `rgb(${rgb})`
+  return openPanelConnIds.value.has(conn.id) ? 'var(--accent)' : (connectionTypeColor(conn) ?? 'var(--text-muted)')
+}
+
+// "No group" header icon colour: dominant member tab colour, same rule as
+// GroupTreeItem; falls back to the registry group colour.
+const ungroupedAccent = computed(() => {
+  const rgb = dominantTabColorRgb(filteredGrouped.value.ungrouped.map((c) => c.color))
+  return rgb ? `rgb(${rgb})` : connectionTypeColorOfKind('group')
+})
+
 function connIcon(conn: ConnectionConfig) {
   return connectionTypeIcon(conn) || SquareTerminal
 }
@@ -1701,6 +1727,7 @@ provide('groupHandlers', {
 provide('utils', {
   connIcon,
   getSubtitle,
+  connDetail,
   t,
 })
 
@@ -1777,6 +1804,17 @@ defineExpose({
      and shrink it when the "显示浮动按钮" toggle hides them — pin compact
      rows to the with-buttons height so both states keep equal heights. */
   min-height: 2rem;
+}
+
+/* ── Group card ── */
+/* Card container wrapping the group header and its children: a raised
+   surface that makes the group boundary visible at a glance. */
+.group-card {
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.1875rem;
+  margin: 0 0.125rem 0.375rem;
 }
 
 /* ── Group header ── */
@@ -1871,13 +1909,6 @@ defineExpose({
 .connection-item.drop-before::before { top: -1px; }
 .connection-item.drop-after::after { bottom: -1px; }
 
-.connection-item.indented {
-  /* Glyph column aligns with the folder-icon column one level deeper
-     (42px); the 1.25rem chip centers the 0.875rem glyph, so padding is
-     42 - 3 = 39px. */
-  padding-left: 2.4375rem;
-}
-
 .connection-item:hover {
   background: var(--bg-hover);
 }
@@ -1892,9 +1923,21 @@ defineExpose({
 
 /* Open session → the icon's chip lights up with the row's hover background;
    the glyph is set inline in the template (accent) — an inline --conn-color
-   would beat any rule here. */
+   would beat any rule here. A green dot marks the open session next to the
+   icon chip. */
 .connection-item.has-session .conn-icon {
   background: var(--bg-hover);
+  position: relative;
+}
+.connection-item.has-session .conn-icon::after {
+  content: '';
+  position: absolute;
+  top: -0.125rem;
+  right: -0.1875rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--success);
 }
 
 .conn-more-btn {
@@ -1971,11 +2014,13 @@ defineExpose({
   color: var(--conn-color, var(--text-muted));
 }
 
+/* Single-line rows: name on the left, host detail right-aligned in mono */
 .conn-details {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: baseline;
   flex: 1;
-  gap: 0.125rem;
+  gap: 0.375rem;
   min-width: 0;
   /* The icon chip centers its glyph with 3px side padding; pull the text
      back so glyph→text spacing is the plain 6px gap, same as folders. */
@@ -1983,6 +2028,8 @@ defineExpose({
 }
 
 .name {
+  flex: 1;
+  min-width: 0;
   font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: 500;
@@ -1994,13 +2041,16 @@ defineExpose({
 }
 
 .host {
-  font-family: var(--font-ui);
+  flex-shrink: 1;
+  max-width: 55%;
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.4;
+  text-align: right;
 }
 
 .conn-meta {

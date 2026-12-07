@@ -24,3 +24,27 @@ export function tabColorRgb(key?: string | null): string | null {
   if (!key) return null
   return TAB_COLOR_OPTIONS.find(o => o.key === key)?.rgb ?? null
 }
+
+/** Inline style tinting an icon with a connection's tab colour (if set). */
+export function tabColorIconStyle(color?: string | null): { color: string } | undefined {
+  const rgb = tabColorRgb(color)
+  return rgb ? { color: `rgb(${rgb})` } : undefined
+}
+
+/** Most frequent colour key among a set of connections, resolved to RGB
+ *  channels — used to tint a group card with its dominant member colour. */
+export function dominantTabColorRgb(colors: (string | undefined | null)[]): string | null {
+  const counts = new Map<string, number>()
+  let best: string | null = null
+  let bestN = 0
+  for (const c of colors) {
+    if (!c) continue
+    const n = (counts.get(c) ?? 0) + 1
+    counts.set(c, n)
+    if (n > bestN) {
+      bestN = n
+      best = c
+    }
+  }
+  return best ? tabColorRgb(best) : null
+}

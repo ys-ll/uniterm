@@ -1,47 +1,48 @@
 <template>
-  <!-- Group header -->
-  <div
-    class="group-header"
-    :class="{
-      'drag-over': dragOverId === node.group.id,
-      'drop-before': dropIndicator?.id === node.group.id && dropIndicator?.position === 'before',
-      'drop-after': dropIndicator?.id === node.group.id && dropIndicator?.position === 'after',
-    }"
-    :style="{ paddingLeft: (6 + depth * 16) + 'px' }"
-    draggable="true"
-    @click="onToggle"
-    @contextmenu.prevent="onCtxMenu"
-    @dragstart.stop="onGrpDragStart"
-    @dragover.prevent="onGrpDragOver"
-    @dragleave="onGrpDragLeave"
-    @drop.prevent="onGrpDrop"
-  >
-    <span class="group-arrow">
-      <el-icon v-if="expanded.has(node.group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
-      <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
-    </span>
-    <span class="group-folder" :style="{ color: groupColor }">
-      <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
-    </span>
-    <span class="group-name">{{ node.group.name }}</span>
-    <span v-if="totalCount > 0" class="group-count">{{ totalCount }}</span>
-  </div>
+  <div class="group-card">
+    <!-- Group header -->
+    <div
+      class="group-header"
+      :class="{
+        'drag-over': dragOverId === node.group.id,
+        'drop-before': dropIndicator?.id === node.group.id && dropIndicator?.position === 'before',
+        'drop-after': dropIndicator?.id === node.group.id && dropIndicator?.position === 'after',
+      }"
+      draggable="true"
+      @click="onToggle"
+      @contextmenu.prevent="onCtxMenu"
+      @dragstart.stop="onGrpDragStart"
+      @dragover.prevent="onGrpDragOver"
+      @dragleave="onGrpDragLeave"
+      @drop.prevent="onGrpDrop"
+    >
+      <span class="group-arrow">
+        <el-icon v-if="expanded.has(node.group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
+        <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+      </span>
+      <span class="group-folder" :style="{ color: groupColor }">
+        <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
+      </span>
+      <span class="group-name">{{ node.group.name }}</span>
+      <span v-if="totalCount > 0" class="group-count">{{ totalCount }}</span>
+    </div>
 
-  <!-- Children (when expanded): child groups first, then connections -->
-  <template v-if="expanded.has(node.group.id)">
-    <!-- Child groups (recursive) -->
-    <GroupTreeItem
-      v-for="child in node.children"
-      :key="child.group.id"
-      :node="child"
-      :depth="depth + 1"
-    />
+    <!-- Children (when expanded): child groups first, then connections -->
+    <template v-if="expanded.has(node.group.id)">
+      <div class="group-children">
+        <!-- Child groups (recursive) -->
+        <GroupTreeItem
+          v-for="child in node.children"
+          :key="child.group.id"
+          :node="child"
+          :depth="depth + 1"
+        />
 
     <!-- Connections -->
     <div
       v-for="conn in node.connections"
       :key="conn.id"
-      class="connection-item indented"
+      class="connection-item"
       :data-conn-id="conn.id"
       :class="{
         active: selected.has(conn.id),
@@ -49,7 +50,6 @@
         'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
         'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
       }"
-      :style="{ paddingLeft: (39 + depth * 16) + 'px' }"
       draggable="true"
       @dragstart="onConnDragStart($event, conn)"
       @dragend="onConnDragEnd"
@@ -59,11 +59,11 @@
       @dblclick="onItemDblClick(conn)"
       @contextmenu.prevent="onConnCtxMenu($event, conn)"
     >
-      <span class="conn-icon" :style="{ '--conn-color': openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+      <span class="conn-icon" :style="{ '--conn-color': rowIconColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
       <div class="conn-details">
-        <span class="name">{{ conn.name }}</span>
+        <span class="name">{{ connectionDisplayName(conn) }}</span>
         <span class="conn-meta">
-          <span class="host">{{ getSubtitle(conn) }}</span>
+          <span class="host">{{ connDetail(conn) }}</span>
         </span>
       </div>
       <button
@@ -79,7 +79,9 @@
         <MoreHorizontal :size="'0.875rem'" />
       </button>
     </div>
-  </template>
+      </div>
+    </template>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -90,6 +92,8 @@ import type { GroupTreeNode } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { connectionGroupIcon as groupIcon, connectionTypeColor, connectionTypeColorOfKind } from '../utils/connectionTypes'
+import { connectionDisplayName } from '../utils/quickConnect'
+import { dominantTabColorRgb, tabColorRgb } from '../utils/tabColors'
 
 const props = defineProps<{
   node: GroupTreeNode
@@ -115,12 +119,29 @@ const dropIndicator = inject<any>('dropIndicator')!
 const handlers = inject<any>('groupHandlers')!
 const utils = inject<any>('utils')!
 
-const { connIcon, getSubtitle, t } = utils
+const { connIcon, connDetail, t } = utils
 
 const favoriteStore = useFavoriteStore()
 const settingsStore = useSettingsStore()
-// Folder icon pair + color come from the connectionTypes registry ('group').
-const groupColor = connectionTypeColorOfKind('group')
+// Folder icon pair + color come from the connectionTypes registry ('group');
+// a group whose members carry tab colours takes its dominant member colour
+// instead, so e.g. a red-marked production group reads as red.
+const groupColor = computed(() => {
+  const conns: ConnectionConfig[] = []
+  ;(function walk(n: GroupTreeNode) {
+    conns.push(...n.connections)
+    n.children.forEach(walk)
+  })(props.node)
+  const rgb = dominantTabColorRgb(conns.map((c) => c.color))
+  return rgb ? `rgb(${rgb})` : connectionTypeColorOfKind('group')
+})
+// Row icon colour: a connection's own tab colour wins over the type colour;
+// open sessions keep the accent highlight when no tab colour is set.
+function rowIconColor(conn: ConnectionConfig): string {
+  const rgb = tabColorRgb(conn.color)
+  if (rgb) return `rgb(${rgb})`
+  return openConns.has(conn.id) ? 'var(--accent)' : (connectionTypeColor(conn) ?? 'var(--text-muted)')
+}
 // Mirrors Sidebar: "right-click menu" host-list mode hides the hover
 // star/⋯ buttons; the menu itself stays reachable via right-click (#934).
 const showHostRowButtons = computed(() => settingsStore.settings.hostListMenuStyle !== 'rightclick')
@@ -184,6 +205,18 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 </script>
 
 <style scoped>
+/* Card container wrapping the group header and its children: a raised
+   surface that makes the group boundary visible at a glance. */
+.group-card {
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.1875rem;
+  margin: 0 0.125rem 0.375rem;
+}
+.group-children {
+  padding-left: 0.5rem;
+}
 .group-header {
   display: flex;
   align-items: center;
@@ -287,12 +320,6 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   margin-bottom: 0.125rem;
   user-select: none;
 }
-.connection-item.indented {
-  /* Glyph column aligns with the folder-icon column one level deeper
-     (folder glyph at 26px per level → children at 42px). The 1.25rem chip
-     centers the 0.875rem glyph, so padding is 42 - 3 = 39px. */
-  padding-left: 2.4375rem;
-}
 .connection-item:hover {
   background: var(--bg-hover);
 }
@@ -305,9 +332,21 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 
 /* Open session → the icon's chip lights up with the row's hover background;
    the glyph is set inline in the template (accent) — an inline --conn-color
-   would beat any rule here. */
+   would beat any rule here. A green dot marks the open session next to the
+   icon chip. */
 .connection-item.has-session .conn-icon {
   background: var(--bg-hover);
+  position: relative;
+}
+.connection-item.has-session .conn-icon::after {
+  content: '';
+  position: absolute;
+  top: -0.125rem;
+  right: -0.1875rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--success);
 }
 
 .conn-more-btn {
@@ -379,11 +418,13 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   color: var(--conn-color, var(--text-muted));
 }
 
+/* Single-line rows: name on the left, host detail right-aligned in mono */
 .conn-details {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: baseline;
   flex: 1;
-  gap: 0.125rem;
+  gap: 0.375rem;
   min-width: 0;
   /* The icon chip centers its glyph with 3px side padding; pull the text
      back so glyph→text spacing is the plain 6px gap, same as folders. */
@@ -391,6 +432,8 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 }
 
 .name {
+  flex: 1;
+  min-width: 0;
   font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: 500;
@@ -402,13 +445,16 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 }
 
 .host {
-  font-family: var(--font-ui);
+  flex-shrink: 1;
+  max-width: 55%;
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.4;
+  text-align: right;
 }
 
 .conn-meta {

@@ -98,31 +98,48 @@ function getDefaultPort(type: string, dbType?: string): number | undefined {
   return defaultPortFor(type, dbType)
 }
 
+/** The host/detail part of a connection ("user@host:port", a shell path, …)
+ *  without the type label — the sidebar's single-line rows show the type as
+ *  the row icon and put this text on the row's right edge. */
+export function formatConnDetail(config: ConnectionConfig, getShellLabel?: (path: string) => string): string {
+  if (config.type === 's3') {
+    return config.host
+  }
+  if (config.type === 'web') {
+    return config.host || ''
+  }
+  if (config.type === 'local') {
+    return getShellLabel ? getShellLabel(config.shellPath || '') : 'Local'
+  }
+  const defaultPort = getDefaultPort(config.type, config.dbType)
+  const showPort = defaultPort !== config.port && defaultPort !== undefined
+  const portStr = showPort ? `:${config.port}` : ''
+  // Identity connections keep config.user empty by design (the username lives
+  // in the referenced identity and is materialized at connect time), so the
+  // display name is resolved from the identity store here.
+  let user = config.user
+  if (!user && config.authType === 'identity' && config.identityId) {
+    user = useIdentityStore().identities.find((i) => i.id === config.identityId)?.username || ''
+  }
+  return user ? `${user}@${config.host}${portStr}` : `${config.host}${portStr}`
+}
+
 export function formatConnSubtitle(config: ConnectionConfig, getShellLabel?: (path: string) => string): string {
   let typeLabel = config.type
   if (config.type === 'database') typeLabel = config.dbType || config.type
   else if (config.type === 'container') typeLabel = config.containerRuntime || config.type
-  let detail: string
-  if (config.type === 's3') {
-    detail = config.host
-  } else if (config.type === 'web') {
-    detail = config.host || ''
-  } else if (config.type === 'local') {
-    detail = getShellLabel ? getShellLabel(config.shellPath || '') : 'Local'
-  } else {
-    const defaultPort = getDefaultPort(config.type, config.dbType)
-    const showPort = defaultPort !== config.port && defaultPort !== undefined
-    const portStr = showPort ? `:${config.port}` : ''
-    // Identity connections keep config.user empty by design (the username lives
-    // in the referenced identity and is materialized at connect time), so the
-    // display name is resolved from the identity store here.
-    let user = config.user
-    if (!user && config.authType === 'identity' && config.identityId) {
-      user = useIdentityStore().identities.find((i) => i.id === config.identityId)?.username || ''
-    }
-    detail = user ? `${user}@${config.host}${portStr}` : `${config.host}${portStr}`
+  return `${typeLabel} ${formatConnDetail(config, getShellLabel)}`
+}
+
+/** Row title for single-line sidebar rows: users commonly suffix the name
+ *  with "(host)" for disambiguation, which duplicates the host now shown on
+ *  the row's right edge — strip that exact suffix for display only. */
+export function connectionDisplayName(config: ConnectionConfig): string {
+  const host = config.host
+  if (host && config.name.endsWith(`(${host})`)) {
+    return config.name.slice(0, config.name.length - host.length - 3).trim()
   }
-  return `${typeLabel} ${detail}`
+  return config.name
 }
 
 // Does a connection match a type-filter key (`all` / `database:<dbType>` /
