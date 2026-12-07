@@ -649,6 +649,16 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.passwordPromptOffer') }}</div>
+              <div class="setting-desc">{{ t('settings.passwordPromptOfferDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.passwordPromptOffer ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.passwordPromptOffer = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.smartCompletion') }}</div>
               <div class="setting-desc">{{ t('settings.smartCompletionDesc') }}</div>
             </div>

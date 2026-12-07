@@ -106,6 +106,13 @@ type SSHSession struct {
 	// applied). MCP file tools use its protocol and concurrency preferences
 	// when opening companion channels on this session's authenticated client.
 	connConfig ConnectionConfig
+
+	// pwPrompt watches shell output for sudo/su/doas password prompts and
+	// offers (never auto-sends) the connection password. See password_prompt.go.
+	pwPrompt *passwordPromptWatcher
+	// passwordTypedAtLogin marks that config.Password came from the
+	// interactive login prompt rather than the saved connection.
+	passwordTypedAtLogin bool
 }
 
 // ConnectionConfig returns the materialized config this session connected
@@ -378,6 +385,7 @@ func (s *SSHSession) Connect(config ConnectionConfig) error {
 		}
 		s.emitData([]byte("\r\n"))
 		config.Password = answer
+		s.passwordTypedAtLogin = answer != ""
 	}
 
 	// Auto-answer keyboard-interactive challenges with the saved password on
@@ -557,6 +565,7 @@ func (s *SSHSession) attach(client *ssh.Client, config ConnectionConfig) error {
 	s.stdin = stdinPipe
 	s.stdout = stdoutPipe
 	s.stderr = stderrPipe
+	s.pwPrompt = s.buildPasswordPromptWatcher(config)
 	s.mu.Unlock()
 	s.setStatus(StatusConnected)
 
@@ -668,7 +677,9 @@ func (s *SSHSession) readLoop() {
 				s.baseSession.SetZmodemMode(true)
 				s.emitBinary(data)
 			} else {
-				s.emitData(s.decodeOutput(cleaned))
+				decoded := s.decodeOutput(cleaned)
+				s.feedPasswordPrompt(decoded)
+				s.emitData(decoded)
 			}
 			s.outputRouteMu.Unlock()
 		}
@@ -845,6 +856,10 @@ func (s *SSHSession) Disconnect() error {
 	s.quitOnce.Do(func() {
 		s.SetZmodemMode(false)
 		close(s.quit)
+		s.mu.RLock()
+		pw := s.pwPrompt
+		s.mu.RUnlock()
+		pw.Close()
 		if s.x11Forwarder != nil {
 			s.x11Forwarder.stop()
 			s.x11Forwarder = nil

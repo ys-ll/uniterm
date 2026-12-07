@@ -266,6 +266,13 @@ func NewApp(webviewDataPath string) *App {
 		a.emit("terminal:cwd", map[string]any{"sessionId": sid, "cwd": cwd})
 	}
 
+	// Password prompt offers (sudo/su/doas). The event carries the prompt
+	// text and trust signals only — never the password; the frontend answers
+	// through SessionFillPasswordPrompt with the offer ID.
+	session.PasswordPromptSink = func(sid string, ev session.PasswordPromptEvent) {
+		a.emit("terminal:password-prompt", map[string]any{"sessionId": sid, "event": ev})
+	}
+
 	return a
 }
 

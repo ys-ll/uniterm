@@ -142,6 +142,19 @@
       @remove="(id: string) => suggestions.removeHistoryCommandById(id)"
     />
 
+    <!-- sudo/su password prompt offer (password stays in the backend) -->
+    <PasswordPromptOffer
+      :offer="passwordOffer.offer.value"
+      :assessment="passwordOffer.assessment.value"
+      :shortcut-label="passwordOffer.shortcutLabel.value"
+      :busy="passwordOffer.busy.value"
+      :saved-credentials="passwordOffer.savedCredentials.value"
+      :can-fill-connection="passwordOffer.canFillConnection.value"
+      :shortcut-target="passwordOffer.shortcutTarget.value"
+      @fill="(id?: string) => { passwordOffer.fill(id); terminal?.focus() }"
+      @dismiss="passwordOffer.dismiss(); terminal?.focus()"
+    />
+
     <!-- Zmodem transfer panel -->
     <ZmodemTransfer :session-id="props.sessionId || ''" @cancel="onZmodemCancel" />
 
@@ -228,6 +241,9 @@ import { useZmodemStore } from '../stores/zmodemStore'
 import ZmodemTransfer from './ZmodemTransfer.vue'
 import TerminalScreenPreview from './TerminalScreenPreview.vue'
 import RecordList from './RecordList.vue'
+import PasswordPromptOffer from './PasswordPromptOffer.vue'
+import { usePasswordPromptOffer } from '../composables/usePasswordPromptOffer'
+import { commandFromScreenLine } from '../services/passwordPrompt'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { Events } from '@wailsio/runtime'
 import type { ISearchOptions } from '@xterm/addon-search'
@@ -245,6 +261,13 @@ const props = defineProps<{
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 
 const settingsStore = useSettingsStore()
+
+// sudo/su/doas password offer: the backend spots the prompt, the user decides.
+const passwordOffer = usePasswordPromptOffer({
+  sessionId: () => props.sessionId ?? undefined,
+  enabled: () => props.mode === 'ssh' && settingsStore.settings.terminal.passwordPromptOffer !== false,
+  isMac,
+})
 
 // Human-readable keybinding for a shortcut action ('' when unset), used to show
 // the current shortcut hint in the terminal right-click context menu. Reactive
@@ -1149,6 +1172,10 @@ function writeTerminalInput(data: string, inAlternateScreen: boolean) {
 }
 
 function handleTerminalKey(e: KeyboardEvent): boolean {
+  // Password offer first: its fill shortcut / Esc must not reach global
+  // shortcuts or the remote while a password prompt is waiting.
+  if (passwordOffer.handleKey(e) === false) return false
+
   // Check global shortcuts first (Ctrl+Shift+/Alt+ combos)
   if (e.type === 'keydown' && !onTerminalKey(e)) return false
 
@@ -1470,6 +1497,7 @@ onMounted(() => {
       enableHistory: true,  // was: smartOn
       onHistoryExtract: (command: string) => {
         suggestions.addHistoryCommand(command)
+        passwordOffer.recordCommand(command)
       },
       onResetSuppress: () => {
         suggestions.resetSuppress()
@@ -1597,6 +1625,39 @@ onMounted(() => {
         // column). Must happen before handleInput clears the line buffer.
         if (props.sessionId) stampCommandLine(props.sessionId, Date.now())
         const line = terminalInput.lineBuffer.value.trim()
+        // Remember what was run, for the password offer's "did you ask for
+        // this?" check. The screen row is preferred: it is what the shell
+        // actually echoed (history recall, tab completion) and never holds an
+        // echo-off password. When the echo has not arrived yet (slow link),
+        // fall back to the typed line, unless this looks like a password entry.
+        if (terminal) {
+          const buf = terminal.buffer.active
+          const row = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? ''
+          // Answering a password prompt (echo off): what was typed is a
+          // password, never a command — record nothing.
+          const atPasswordPrompt =
+            /(pass(word|wort)|passphrase|密码|密碼|口令|パスワード|비밀번호|пароль|contraseña|senha|mot de passe)[^:：]*[:：]\s*$/i.test(row)
+          if (atPasswordPrompt) {
+            // nothing: a password, not a command
+          } else if (!terminalInput.isPasswordMode()) {
+            const fromScreen = commandFromScreenLine(row)
+            passwordOffer.recordCommand(fromScreen.length >= line.length ? fromScreen : line)
+          } else if (line) {
+            // "Echo off" may only mean the echo is still in flight (fast
+            // typing over a slow link). Re-read this row once it has had time
+            // to arrive and record it only if the WHOLE typed line is on
+            // screen — a password at an echo-off prompt never is.
+            const absRow = buf.baseY + buf.cursorY
+            const term = terminal
+            const tryLate = (attempt: number) => {
+              const later = term.buffer.active.getLine(absRow)?.translateToString(true) ?? ''
+              const fromScreen = commandFromScreenLine(later)
+              if (fromScreen.startsWith(line)) passwordOffer.recordCommand(fromScreen, { late: true })
+              else if (attempt < 3) setTimeout(() => tryLate(attempt + 1), 250 * (attempt + 1))
+            }
+            setTimeout(() => tryLate(1), 150)
+          }
+        }
         if (/^(?:sudo\s+)?rz\b/.test(line)) {
           zmodemDirection = 'upload'
           // Recreate the zmodem service so on_detect sees the new direction.
@@ -2247,6 +2308,7 @@ watch(() => props.sessionId, (newId, oldId) => {
         enableHistory: true,  // was: smartOn
         onHistoryExtract: (command: string) => {
           suggestions.addHistoryCommand(command)
+          passwordOffer.recordCommand(command)
         },
         onResetSuppress: () => {
           suggestions.resetSuppress()
