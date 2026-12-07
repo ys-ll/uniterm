@@ -10,9 +10,9 @@ package session
 //     WASM client. The probe reports the security protocol the server
 //     selected instead.
 //   - vnc:  full RFB handshake (3.3 / 3.7 / 3.8) including VNC password
-//     authentication (DES challenge-response, stdlib only). Servers that
-//     only offer unsupported security types (VeNCrypt, Tight, ...) degrade
-//     to a banner check.
+//     authentication (DES challenge-response, stdlib only). Apple account
+//     authentication (type 30) is handled by the viewer; the probe reports
+//     reachability and directs the user to Connect to verify sign-in.
 //   - spice: SpiceLinkMess/Reply link handshake on the plaintext port plus
 //     the SPICE ticket (password) authentication round-trip. SASL-only
 //     servers degrade to the link handshake result.
@@ -28,6 +28,7 @@ import (
 	"net"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -100,12 +101,12 @@ func rdpNegProtocols(config ConnectionConfig) uint32 {
 // [len 8][protocols u32 LE] = 19 bytes.
 func buildX224ConnectionRequest(protocols uint32) []byte {
 	pdu := make([]byte, 19)
-	pdu[0] = 3     // TPKT version
+	pdu[0] = 3                              // TPKT version
 	binary.BigEndian.PutUint16(pdu[2:], 19) // TPKT length: the whole frame
-	pdu[4] = 14    // X.224 length indicator
-	pdu[5] = 0xE0  // Connection Request
-	pdu[11] = 0x01 // NEG_REQ
-	pdu[13] = 8    // negative length
+	pdu[4] = 14                             // X.224 length indicator
+	pdu[5] = 0xE0                           // Connection Request
+	pdu[11] = 0x01                          // NEG_REQ
+	pdu[13] = 8                             // negative length
 	binary.LittleEndian.PutUint32(pdu[15:], protocols)
 	return pdu
 }
@@ -250,9 +251,9 @@ func probeVNC(config ConnectionConfig) (string, error) {
 	}
 
 	switch {
-	case major > 3 || ourMinor == 8:
-		// 3.8: server lists security types, client picks, server answers
-		// with a u32 SecurityResult for every type.
+	case ourMinor >= 7:
+		// 3.7 and 3.8 advertise a list of security types. Only 3.8
+		// sends a SecurityResult for None.
 		n, err := readU8(conn)
 		if err != nil {
 			return "", fmt.Errorf("vnc: %w", err)
@@ -263,6 +264,10 @@ func probeVNC(config ConnectionConfig) (string, error) {
 		}
 		secType := pickVNCSecurityType(types, config.Password)
 		if secType == 0 {
+			const appleRemoteDesktopAuth = 30
+			if slices.Contains(types, appleRemoteDesktopAuth) {
+				return fmt.Sprintf("vnc: %s is reachable and offers macOS account authentication; use Connect with your macOS username and password to verify sign-in", addr), nil
+			}
 			return "", fmt.Errorf("vnc: %s offers no supported security type (%v)", addr, types)
 		}
 		if _, err := conn.Write([]byte{secType}); err != nil {
@@ -272,42 +277,16 @@ func probeVNC(config ConnectionConfig) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		result, err := readU32(conn)
-		if err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		if result != 0 {
-			return "", fmt.Errorf("vnc: %s rejected the security handshake (result %d%s)", addr, result, vncResultHint(result))
-		}
-	case ourMinor == 7:
-		// 3.7: same as 3.8 but no SecurityResult for None; the result only
-		// follows the VNC challenge-response.
-		n, err := readU8(conn)
-		if err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		types := make([]byte, n)
-		if _, err := readFull(conn, types); err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		secType := pickVNCSecurityType(types, config.Password)
-		if secType == 0 {
-			return "", fmt.Errorf("vnc: %s offers no supported security type (%v)", addr, types)
-		}
-		if _, err := conn.Write([]byte{secType}); err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		if secType == 2 {
-			authenticated, err = needAuth(2)
-			if err != nil {
-				return "", err
-			}
+		if ourMinor == 8 || authenticated {
 			result, err := readU32(conn)
 			if err != nil {
 				return "", fmt.Errorf("vnc: %w", err)
 			}
 			if result != 0 {
-				return "", fmt.Errorf("vnc: authentication failed on %s (wrong password?)", addr)
+				if ourMinor == 7 {
+					return "", fmt.Errorf("vnc: authentication failed on %s (wrong password?)", addr)
+				}
+				return "", fmt.Errorf("vnc: %s rejected the security handshake (result %d%s)", addr, result, vncResultHint(result))
 			}
 		}
 	default:

@@ -153,6 +153,7 @@
   "conn.port": "Port",
   "conn.user": "User",
   "conn.userPlaceholder": "e.g. root",
+  "conn.vncUserPlaceholder": "macOS username (optional)",
   "conn.authType": "Auth Type",
   "conn.totpEnabled": "Automatic TOTP",
   "conn.totpSecret": "TOTP secret",
