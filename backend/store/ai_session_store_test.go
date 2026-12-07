@@ -71,7 +71,7 @@ func TestAISessionStore_SaveLoadRoundTrip(t *testing.T) {
 func TestAISessionStore_ContextCheckpointRoundTrip(t *testing.T) {
 	s := newAISessionStoreAt(t, t.TempDir())
 	want := sampleAISessions()
-	want.Sessions[0].ContextSummary = &AIContextSummary{Version: 1, Content: "Goal: fix terminal", ThroughMessageID: "m1", CreatedAt: 123}
+	want.Sessions[0].ContextSummary = &AIContextSummary{Version: 1, Source: "manual", Content: "Goal: fix terminal", ThroughMessageID: "m1", CreatedAt: 123}
 	want.Sessions[0].Messages[0].ContextHeader = "PowerShell; C:/work"
 	if err := s.Save(want); err != nil {
 		t.Fatal(err)

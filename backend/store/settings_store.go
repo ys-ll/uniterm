@@ -175,10 +175,12 @@ type AIModelConfig struct {
 }
 
 type AISettings struct {
-	MaxTurns           *int   `json:"maxTurns"`
-	AutoCompact        *bool  `json:"autoCompact,omitempty"`
-	ContextTokenBudget int    `json:"contextTokenBudget,omitempty"`
-	SummaryModelID     string `json:"summaryModelId,omitempty"`
+	RetryCount           *int   `json:"retryCount,omitempty"`
+	RetryIntervalSeconds *int   `json:"retryIntervalSeconds,omitempty"`
+	MaxTurns             *int   `json:"maxTurns"`
+	AutoCompact          *bool  `json:"autoCompact,omitempty"`
+	ContextTokenBudget   int    `json:"contextTokenBudget,omitempty"`
+	SummaryModelID       string `json:"summaryModelId,omitempty"`
 	// UserMessageStyle controls how user messages render in the AI panel:
 	// "" (plain, default) keeps the shared left-aligned full-width layout,
 	// "bubble" right-aligns a content-sized chat bubble (issue #1478).
@@ -404,6 +406,8 @@ func (s *SettingsStore) save(settings AppSettings, force bool) error {
 	copy(models, settings.AI.Models)
 
 	settings.AI.Models = models
+	settings.AI.RetryCount = normalizeAIRetryValue(settings.AI.RetryCount, defaultAIRetryCount, 10)
+	settings.AI.RetryIntervalSeconds = normalizeAIRetryValue(settings.AI.RetryIntervalSeconds, defaultAIRetryInterval, 3600)
 	// Shared Save envelope (filestore.go): hash-skip, encrypt, atomic write.
 	skip := s.lastSavedHash
 	if force {
@@ -435,6 +439,14 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 		return AppSettings{}, err
 	}
 	needsSave := res.Plaintext > 0 // legacy plaintext — re-save will encrypt
+	if retryCount := normalizeAIRetryValue(settings.AI.RetryCount, defaultAIRetryCount, 10); settings.AI.RetryCount != retryCount {
+		settings.AI.RetryCount = retryCount
+		needsSave = true
+	}
+	if interval := normalizeAIRetryValue(settings.AI.RetryIntervalSeconds, defaultAIRetryInterval, 3600); settings.AI.RetryIntervalSeconds != interval {
+		settings.AI.RetryIntervalSeconds = interval
+		needsSave = true
+	}
 	// Default autoCheckUpdate to true if not present
 	if settings.AutoCheckUpdate == nil {
 		settings.AutoCheckUpdate = boolPtr(true)
@@ -514,13 +526,26 @@ func defaultUiFontSize() int {
 	return 12
 }
 
-const defaultMaxTurns = 20
+const (
+	defaultMaxTurns        = 20
+	defaultAIRetryCount    = 5
+	defaultAIRetryInterval = 2
+)
+
+func normalizeAIRetryValue(value *int, fallback, maximum int) *int {
+	if value == nil || *value < 0 || *value > maximum {
+		return intPtr(fallback)
+	}
+	return value
+}
 
 // defaultAISettings is the seed AI block for a fresh settings.json. Shared
 // with AIConfigStore so the settings and ai.json defaults can never drift.
 func defaultAISettings() AISettings {
 	return AISettings{
-		MaxTurns: intPtr(defaultMaxTurns),
+		RetryCount:           intPtr(defaultAIRetryCount),
+		RetryIntervalSeconds: intPtr(defaultAIRetryInterval),
+		MaxTurns:             intPtr(defaultMaxTurns),
 		Models: []AIModelConfig{
 			{
 				ID:       "model-default",
@@ -537,7 +562,8 @@ func defaultAISettings() AISettings {
 // defaultAIConfig mirrors defaultAISettings for the standalone ai.json file.
 func defaultAIConfig() AIStoreData {
 	ai := defaultAISettings()
-	return AIStoreData{MaxTurns: ai.MaxTurns, Models: ai.Models}
+	return AIStoreData{MaxTurns: ai.MaxTurns, Models: ai.Models,
+		RetryCount: ai.RetryCount, RetryIntervalSeconds: ai.RetryIntervalSeconds}
 }
 
 func defaultKeyboard() map[string]KeyBinding {

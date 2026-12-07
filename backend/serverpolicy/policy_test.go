@@ -26,6 +26,7 @@ func TestDefaultsAllowOnlySafeGroups(t *testing.T) {
 		"K8sConnect",         // K8s
 		"K8sRequest",         // K8s
 		"ChatCompletion",     // AI
+		"CancelAIRequest",    // request-scoped AI cancellation
 		"SyncNow",            // sync
 		"TranslateText",      // remote translator call
 		"LoadSettings",       // settings store

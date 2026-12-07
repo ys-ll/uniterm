@@ -36,30 +36,43 @@ func (m *Manager) resolveModel(ctx context.Context, accountID, modelID string) (
 // are captured and returned for uniTerm's existing tool runner, which retains
 // execution and permission control. The gateway cannot execute uniTerm tools.
 // The inference client is separate from the manager's auth/model-list client.
-func (m *Manager) Complete(ctx context.Context, accountID, modelID, system string, messages, definitions []any, onToken func(string), client *http.Client) (string, error) {
+func (m *Manager) Complete(ctx context.Context, accountID, modelID, system string, messages, definitions []any, onToken func(string), client *http.Client, observers ...func(string)) (string, error) {
+	request, err := m.PrepareCompletion(ctx, accountID, modelID, system, messages, definitions)
+	if err != nil {
+		return "", err
+	}
+	return request.Complete(ctx, onToken, client, observers...)
+}
+
+// CompletionRequest freezes authentication, model resolution and payload before inference retries.
+type CompletionRequest struct {
+	request *http.Request
+}
+
+func (m *Manager) PrepareCompletion(ctx context.Context, accountID, modelID, system string, messages, definitions []any) (*CompletionRequest, error) {
 	if strings.TrimSpace(accountID) == "" {
-		return "", errors.New("Copilot account ID is required")
+		return nil, errors.New("Copilot account ID is required")
 	}
 	token, err := m.copilotTokenFor(ctx, accountID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	// The gateway's /chat/completions rejects the virtual "auto" model and
 	// empty names; resolve them to a concrete enabled model as a fallback.
 	modelID, err = m.resolveModel(ctx, accountID, modelID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	converted, err := convertMessages(messages, system)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	tools, err := convertTools(definitions)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(converted) == 0 {
-		return "", errors.New("Copilot request has no conversation messages")
+		return nil, errors.New("Copilot request has no conversation messages")
 	}
 	body := map[string]any{
 		"model":    modelID,
@@ -71,12 +84,12 @@ func (m *Manager) Complete(ctx context.Context, accountID, modelID, system strin
 	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
-		return "", fmt.Errorf("encode Copilot completion request: %w", err)
+		return nil, fmt.Errorf("encode Copilot completion request: %w", err)
 	}
 	url := token.apiBase() + chatCompletionsPath
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(encoded)))
 	if err != nil {
-		return "", fmt.Errorf("build Copilot completion request: %w", err)
+		return nil, fmt.Errorf("build Copilot completion request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token.Token)
 	req.Header.Set("Content-Type", "application/json")
@@ -84,7 +97,16 @@ func (m *Manager) Complete(ctx context.Context, accountID, modelID, system strin
 	req.Header.Set("Editor-Version", editorVersion)
 	req.Header.Set("Editor-Plugin-Version", editorPluginVer)
 	req.Header.Set("Copilot-Integration-Id", integrationID)
+	return &CompletionRequest{request: req}, nil
+}
 
+func (r *CompletionRequest) Complete(ctx context.Context, onToken func(string), client *http.Client, observers ...func(string)) (string, error) {
+	req := r.request.Clone(ctx)
+	body, err := r.request.GetBody()
+	if err != nil {
+		return "", err
+	}
+	req.Body = body
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -92,20 +114,26 @@ func (m *Manager) Complete(ctx context.Context, accountID, modelID, system strin
 		}
 		return "", fmt.Errorf("Copilot completion failed: %w", err)
 	}
-	defer func() {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-	}()
+	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return "", completionHTTPError(resp.StatusCode, raw)
+		return "", &completionStatusError{status: resp.StatusCode, err: completionHTTPError(resp.StatusCode, raw)}
 	}
-	text, calls, messageID, err := consumeStream(resp.Body, onToken)
+	text, calls, messageID, err := consumeStream(resp.Body, onToken, observers...)
 	if err != nil {
 		return "", err
 	}
 	return BuildAnthropicResponse(messageID, text, calls)
 }
+
+type completionStatusError struct {
+	status int
+	err    error
+}
+
+func (e *completionStatusError) Error() string   { return e.err.Error() }
+func (e *completionStatusError) Unwrap() error   { return e.err }
+func (e *completionStatusError) HTTPStatus() int { return e.status }
 
 // completionHTTPError maps a non-2xx completion response to a descriptive error.
 func completionHTTPError(status int, raw []byte) error {
@@ -136,7 +164,8 @@ type streamCall struct {
 // consumeStream reads the SSE body, streams text deltas to onToken, and
 // assembles tool calls. Returns the final text, captured calls, and the
 // response ID for uniTerm's Anthropic-shaped response contract.
-func consumeStream(body io.Reader, onToken func(string)) (string, []ToolCall, string, error) {
+func consumeStream(body io.Reader, onToken func(string), observers ...func(string)) (string, []ToolCall, string, error) {
+	complete := false
 	var text strings.Builder
 	var calls map[int]*streamCall
 	var callOrder []int
@@ -150,7 +179,11 @@ func consumeStream(body io.Reader, onToken func(string)) (string, []ToolCall, st
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
+			complete = true
 			break
+		}
+		for _, observe := range observers {
+			observe(payload)
 		}
 		var chunk struct {
 			ID      string `json:"id"`
@@ -174,12 +207,12 @@ func consumeStream(body io.Reader, onToken func(string)) (string, []ToolCall, st
 			}
 		}
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
-			continue
+			return "", nil, "", fmt.Errorf("decode Copilot stream: %w", err)
 		}
 		if messageID == "" && chunk.ID != "" {
 			messageID = chunk.ID
 		}
-		if chunk.Error != nil && chunk.Error.Message != "" {
+		if chunk.Error != nil {
 			return "", nil, "", fmt.Errorf("Copilot completion failed: %s", chunk.Error.Message)
 		}
 		for _, choice := range chunk.Choices {
@@ -207,10 +240,22 @@ func consumeStream(body io.Reader, onToken func(string)) (string, []ToolCall, st
 				}
 				call.arguments.WriteString(delta.Function.Arguments)
 			}
+			if reason, ok := choice.FinishReason.(string); ok && reason != "" {
+				if len(calls) > 0 && reason != "tool_calls" && reason != "stop" {
+					return "", nil, "", errors.New("Copilot tool call was truncated")
+				}
+				complete = true
+			}
+		}
+		if complete {
+			break
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return "", nil, "", fmt.Errorf("Copilot stream read failed: %w", scanner.Err())
+	}
+	if !complete {
+		return "", nil, "", fmt.Errorf("Copilot stream ended without completion: %w", io.ErrUnexpectedEOF)
 	}
 	var final []ToolCall
 	for _, index := range callOrder {

@@ -17,6 +17,7 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
 import { LoadSettings, SaveSettings, LoadLocalState, SaveLocalState, LoadAIModels, SaveAIModels, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from './settingsStore'
 import { useLocalStateStore } from './localStateStore'
+import { useAIConfigStore } from './aiConfigStore'
 
 const models = ['a', 'b'].map(id => ({ id, name: id, model: id, baseURL: 'https://example.com', apiKey: '', protocol: 'responses' }))
 beforeEach(() => {
@@ -65,6 +66,73 @@ describe('active AI model migration', () => {
     expect(SaveLocalState).not.toHaveBeenCalled()
     await store.reload()
     expect(store.activeModelId).toBe('b')
+  })
+})
+
+describe('AI retry preferences', () => {
+  it('defaults legacy settings to five retries and a two-second interval', async () => {
+    const store = useSettingsStore()
+    await store.init()
+    expect(store.ai).toMatchObject({ retryCount: 5, retryIntervalSeconds: 2 })
+    expect(useAIConfigStore()).toMatchObject({ retryCount: 5, retryIntervalSeconds: 2 })
+  })
+
+  it.each([[0, 0], [3, 15], [10, 3600]])('round-trips retries %i / interval %i through both stores', async (retryCount, retryIntervalSeconds) => {
+    const store = useSettingsStore()
+    await store.init()
+    const preferences = { retryCount, retryIntervalSeconds }
+    Object.assign(store.settings.ai, preferences)
+    await store.save()
+    const savedAI = JSON.parse(JSON.stringify(vi.mocked(SaveAIModels).mock.calls.slice(-1)[0][0]))
+    const savedSettings = JSON.parse(JSON.stringify(vi.mocked(SaveSettings).mock.calls.slice(-1)[0][0]))
+    expect(savedAI).toMatchObject(preferences)
+    expect(savedSettings.ai).toMatchObject(preferences)
+    vi.mocked(LoadAIModels).mockResolvedValue(savedAI)
+    vi.mocked(LoadSettings).mockResolvedValue(savedSettings)
+    setActivePinia(createPinia())
+    const restarted = useSettingsStore()
+    await restarted.init()
+    expect(restarted.ai).toMatchObject(preferences)
+    await restarted.reload()
+    expect(restarted.ai).toMatchObject(preferences)
+  })
+
+  it.each([
+    [undefined, undefined], [null, null], [-1, -1], [11, 3601], [1.5, 0.5], [NaN, Infinity],
+  ])('normalizes invalid or missing retries %s / interval %s on load and save', async (retryCount, retryIntervalSeconds) => {
+    vi.mocked(LoadAIModels).mockResolvedValue({ models, retryCount, retryIntervalSeconds } as any)
+    const store = useSettingsStore()
+    await store.init()
+    expect(store.ai).toMatchObject({ retryCount: 5, retryIntervalSeconds: 2 })
+    Object.assign(store.settings.ai, { retryCount, retryIntervalSeconds })
+    await store.save()
+    expect(vi.mocked(SaveSettings).mock.calls.slice(-1)[0][0].ai).toMatchObject({ retryCount: 5, retryIntervalSeconds: 2 })
+    expect(vi.mocked(SaveAIModels).mock.calls.slice(-1)[0][0]).toMatchObject({ retryCount: 5, retryIntervalSeconds: 2 })
+    const config = useAIConfigStore()
+    Object.assign(config, { retryCount, retryIntervalSeconds })
+    await config.save()
+    expect(vi.mocked(SaveAIModels).mock.calls.slice(-1)[0][0]).toMatchObject({ retryCount: 5, retryIntervalSeconds: 2 })
+  })
+
+  it.each([
+    [{ retryCount: 0, retryIntervalSeconds: 0 }, { retryCount: 0, retryIntervalSeconds: 0 }],
+    [{ retryCount: 7, retryIntervalSeconds: 20 }, { retryCount: 7, retryIntervalSeconds: 20 }],
+    [{}, { retryCount: 5, retryIntervalSeconds: 2 }],
+    [{ retryCount: 99, retryIntervalSeconds: -1 }, { retryCount: 5, retryIntervalSeconds: 2 }],
+  ])('preserves and normalizes retries received through both sync events: %j', async (preferences, expected) => {
+    const store = useSettingsStore()
+    await store.init()
+    vi.mocked(SaveSettings).mockClear()
+    vi.mocked(SaveAIModels).mockClear()
+    const settingsListener = vi.mocked(Events.On).mock.calls.find(call => call[0] === 'store:settings:changed')![1]
+    settingsListener({ data: { ai: { models, ...preferences } } } as any)
+    expect(store.ai).toMatchObject(expected)
+    const aiListener = vi.mocked(Events.On).mock.calls.find(call => call[0] === 'store:ai:changed')![1]
+    aiListener({ data: { models, ...preferences } } as any)
+    expect(store.ai).toMatchObject(expected)
+    expect(useAIConfigStore()).toMatchObject(expected)
+    expect(SaveSettings).not.toHaveBeenCalled()
+    expect(SaveAIModels).not.toHaveBeenCalled()
   })
 })
 

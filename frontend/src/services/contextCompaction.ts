@@ -97,7 +97,7 @@ function stubOversizedToolResults(
   return out
 }
 
-export async function prepareAgentContext(system: string, tools: unknown[], skipCompaction = false, isCurrent = () => true, modelSnapshot?: AIModelConfig): Promise<{
+export async function prepareAgentContext(system: string, tools: unknown[], skipCompaction = false, isCurrent = () => true, modelSnapshot?: AIModelConfig, force = false): Promise<{
   messages: Array<Record<string, unknown>>
   failed: boolean
 }> {
@@ -107,13 +107,14 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
   const sessionId = store.currentSessionId
   const revision = store.contextRevision
   const started = performance.now()
-  if (preferences?.autoCompact === false) {
+  if (!force && preferences?.autoCompact === false) {
     checkCurrent()
-    store.contextRecord = null
+    // Explicit manual checkpoints remain active; old automatic ones retain
+    // the existing opt-out behavior of restoring the full request history.
+    const manual = store.contextSummary?.source === 'manual' ? store.contextSummary : undefined
+    if (!manual) store.contextRecord = null
     store.contextStats = null
-    // Full history remains available even if this session has an earlier
-    // checkpoint. Disabling compaction must not silently omit that history.
-    return { messages: store.buildConversation(store.messages), failed: false }
+    return { messages: store.buildConversation(activeHistory(store.messages, manual), manual), failed: false }
   }
   const configuredBudget = preferences?.contextTokenBudget
   const triggerTokens = typeof configuredBudget === 'number' && Number.isFinite(configuredBudget)
@@ -135,7 +136,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
   checkCurrent()
   const original = store.buildConversation(history, prior)
   const inputTokens = estimateRequestTokens(system, original, tools)
-  if (inputTokens < triggerTokens) return { messages: original, failed: false }
+  if (!force && inputTokens < triggerTokens) return { messages: original, failed: false }
 
   // Compaction can only remove older groups: the newest meaningful group is
   // always retained, and system prompt + tool definitions are fixed cost.
@@ -143,7 +144,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
   // input in particular is never silently dropped or shortened.
   const overhead = estimateRequestTokens(system, [], tools)
   const recentBudget = Math.max(1024, targetTokens - overhead - SUMMARY_MAX_TOKENS)
-  const cut = compactionCut(history, recentBudget)
+  const cut = compactionCut(history, force ? 0 : recentBudget)
   if (cut === 0) {
     return { messages: finalize(original), failed: false }
   }
@@ -208,7 +209,8 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
         if (!content.trim() || estimateTokens(content) > SUMMARY_MAX_TOKENS) throw new Error('Invalid summary size')
       }
       if (!content.trim()) throw new Error('Empty history summary')
-      summary = { version: 1, content, throughMessageId: history[cut - 1].id, createdAt: Date.now() }
+      summary = { version: 1, content, throughMessageId: history[cut - 1].id, createdAt: Date.now(),
+        source: force ? 'manual' : prior?.source }
       checkCurrent()
       // Commit the checkpoint even when the retained latest exchange alone
       // keeps the request over budget: the checkpoint permanently shrinks
@@ -223,6 +225,10 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
       failed = true
       summary = undefined
       failureReason = error instanceof Error && error.message ? error.message : String(error)
+      if (force) {
+        store.contextRecord = { text: `${t('ai.manualCompactionFailed')} (${failureReason})`, afterId: history[cut - 1].id, failed: true }
+        return { messages: original, failed: true }
+      }
     } finally {
       if (store.compactionRequestId === requestId) {
         store.compactionRequestId = ''

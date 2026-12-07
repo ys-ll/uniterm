@@ -40,6 +40,45 @@ describe('incremental context compaction', () => {
     vi.mocked(SummarizeAIContext).mockResolvedValue('Goal: pending fix. Completed: inspected logs. Next: apply fix.')
   })
 
+  it('manually compacts below threshold, retains tool pairs and uses the checkpoint with auto compaction off', async () => {
+    const store = useAIStore()
+    store.createSession()
+    preferences.autoCompact = false
+    store.addMessage({ id: 'old', role: 'user', content: 'Earlier goal' })
+    store.addMessage({ id: 'call', role: 'assistant', content: '', _rawApiMsg: { role: 'assistant', content: [{ type: 'tool_use', id: 'tool', name: 'read', input: {} }] } })
+    store.addMessage({ id: 'result', role: 'tool', tool_call_id: 'tool', content: 'Observed result' })
+    const original = JSON.stringify(store.messages)
+    const result = await prepareAgentContext('rules', [], false, () => true, undefined, true)
+    expect(result.failed).toBe(false)
+    expect(store.contextSummary).toMatchObject({ source: 'manual', throughMessageId: 'old' })
+    expect(JSON.stringify(store.messages)).toBe(original)
+    expect(JSON.stringify(result.messages)).toContain('Observed result')
+    expect(JSON.stringify((await prepareAgentContext('rules', [])).messages)).not.toContain('Earlier goal')
+    vi.mocked(SummarizeAIContext).mockClear()
+    await prepareAgentContext('rules', [], false, () => true, undefined, true)
+    expect(SummarizeAIContext).not.toHaveBeenCalled()
+  })
+
+  it.each(['failure', 'cancel', 'stale'])('does not replace the checkpoint after manual %s', async (mode) => {
+    const store = longSession()
+    await prepareAgentContext('rules', [])
+    const prior = store.contextSummary
+    store.addMessage({ id: 'new', role: 'user', content: 'Next question' })
+    const original = JSON.stringify(store.messages)
+    let current = true
+    vi.mocked(SummarizeAIContext).mockImplementation(async () => {
+      if (mode === 'failure') throw new Error('offline')
+      if (mode === 'cancel') store.stop()
+      if (mode === 'stale') current = false
+      return 'New summary'
+    })
+    const pending = prepareAgentContext('rules', [], false, () => current, undefined, true)
+    if (mode === 'failure') expect((await pending).failed).toBe(true)
+    else await expect(pending).rejects.toBeInstanceOf(ChatCancelledError)
+    expect(store.contextSummary).toEqual(prior)
+    expect(JSON.stringify(store.messages)).toBe(original)
+  })
+
   it('does not request summaries for short conversations', async () => {
     const store = useAIStore()
     store.createSession()

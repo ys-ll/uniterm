@@ -194,7 +194,17 @@ export const USER_AGENT_PRESETS: { label: string; value: string }[] = [
   { label: 'ChatGPT Desktop', value: 'ChatGPT-Desktop/1.0' },
 ]
 
+export function normalizeAIRetryCount(value?: number | null): number {
+  return Number.isInteger(value) && value! >= 0 && value! <= 10 ? value! : 5
+}
+
+export function normalizeAIRetryInterval(value?: number | null): number {
+  return Number.isInteger(value) && value! >= 0 && value! <= 3600 ? value! : 2
+}
+
 export interface AISettings {
+  retryCount?: number
+  retryIntervalSeconds?: number
   maxTurns: number
   autoCompact?: boolean
   contextTokenBudget?: number

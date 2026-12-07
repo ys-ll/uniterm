@@ -1,10 +1,10 @@
 package store
 
 import (
-"fmt"
-"os"
-"path/filepath"
-"strings"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -65,7 +65,6 @@ func TestMCPFocusNewTabSettingRoundTrip(t *testing.T) {
 		}
 	}
 }
-
 
 // Smoke test for F-108 + F-109: Save/Load round-trip via the public API.
 func TestSettingsStore_SaveLoadRoundTrip(t *testing.T) {
@@ -308,6 +307,8 @@ func TestSettingsStoreSyncRoundTrip(t *testing.T) {
 	seed := defaultSettings()
 	seed.Theme = "light"
 	seed.Language = "zh-CN"
+	seed.AI.RetryCount = intPtr(0)
+	seed.AI.RetryIntervalSeconds = intPtr(3600)
 	seed.AI.Models = []AIModelConfig{
 		{ID: "m1", Name: "model", APIKey: "sk-set"},
 		{ID: "m2", Name: "ChatGPT plan", Protocol: "chatgpt", ChatGPTAccountID: "account-ref"},
@@ -330,6 +331,9 @@ func TestSettingsStoreSyncRoundTrip(t *testing.T) {
 	got, err := b.Load()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
+	}
+	if got.AI.RetryCount == nil || *got.AI.RetryCount != 0 || got.AI.RetryIntervalSeconds == nil || *got.AI.RetryIntervalSeconds != 3600 {
+		t.Fatalf("retry settings lost: %+v", got.AI)
 	}
 	if got.Theme != "light" || got.Language != "zh-CN" {
 		t.Fatalf("settings lost: %+v", got)

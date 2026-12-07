@@ -1,6 +1,6 @@
 export type ExecutionMode = 'confirm_all' | 'confirm_write' | 'confirm_dangerous' | 'bypass'
 
-export type AIAgentStatus = 'thinking' | 'outputting' | 'executing' | 'confirming' | 'compacting'
+export type AIAgentStatus = 'thinking' | 'outputting' | 'executing' | 'confirming' | 'compacting' | 'retrying'
 
 export type AIReasoningEffort = 'default' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -88,6 +88,7 @@ export interface AISession {
 }
 
 export interface AIContextSummary {
+  source?: 'manual'
   version: 1
   content: string
   throughMessageId: string

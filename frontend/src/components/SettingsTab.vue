@@ -1348,6 +1348,27 @@
           </div>
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.aiRetryCount') }}</div>
+              <div class="setting-desc">{{ t('settings.aiRetryDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input-number v-model="settingsStore.settings.ai.retryCount"
+                :aria-label="t('settings.aiRetryCount')" :min="0" :max="10" :precision="0" :value-on-clear="5"
+                controls-position="right" @change="settingsStore.save()" />
+            </div>
+          </div>
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.aiRetryInterval') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input-number v-model="settingsStore.settings.ai.retryIntervalSeconds"
+                :aria-label="t('settings.aiRetryInterval')" :min="0" :max="3600" :precision="0" :value-on-clear="2"
+                controls-position="right" @change="settingsStore.save()" />
+            </div>
+          </div>
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.maxTurns') }}</div>
               <div class="setting-desc">{{ t('settings.maxTurnsDesc') }}</div>
             </div>
