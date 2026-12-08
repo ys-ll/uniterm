@@ -144,7 +144,7 @@ import { installVncCursor } from '../utils/vncCursor'
 import { captureVncPreview, installVncDisplays, type DesktopDisplayState, type DesktopPreview, type DesktopRegion, type DesktopView } from '../utils/vncDisplays'
 import { deleteDesktopRegion, saveDesktopRegion, suggestedDesktopRegion } from '../utils/desktopRegions'
 import { msg } from '../services/message'
-import { VncNativeKeyboard } from '../utils/vncKeyboard'
+import { VncModifierSync, VncNativeKeyboard } from '../utils/vncKeyboard'
 import { queueRemoteKeyboardChange } from '../utils/remoteKeyboard'
 import { charToKeysym, CODE_KEYSYMS } from '../utils/remoteCharInput'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
@@ -240,6 +240,7 @@ let keyboardHeartbeat: ReturnType<typeof setInterval> | null = null
 let clipboardPoll: ReturnType<typeof setInterval> | null = null
 let clipboardSync: RdpClipboardSync | null = null
 let nativeKeyboard: VncNativeKeyboard | null = null
+let modifierSync: VncModifierSync | null = null
 let restoreDesktopInput: (() => void) | null = null
 let unsubKeyboard: (() => void) | null = null
 const inputKeys = new Set<string>()
@@ -410,7 +411,24 @@ function ownsRemoteKeyboard(): boolean {
 }
 
 function onLocalKey(event: KeyboardEvent) {
-  if (event.code === 'F12') event.stopPropagation()
+  if (event.code === 'F12') {
+    event.stopPropagation()
+    return
+  }
+  if (!ownsRemoteKeyboard() || !modifierSync) return
+  if (event.type === 'keydown') {
+    modifierSync.beforeKeyDown(event)
+  } else if (event.type === 'keyup') {
+    if (modifierSync.isModifierCode(event.code)) {
+      modifierSync.afterKeyUp(event)
+    } else {
+      const snapshot = { code: event.code, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey }
+      const sync = modifierSync
+      queueMicrotask(() => {
+        if (modifierSync === sync) sync.afterKeyUp(snapshot)
+      })
+    }
+  }
 }
 
 function syncLocalClipboard(text?: string): Promise<void> {
@@ -451,6 +469,10 @@ function setupDesktopInput() {
   nativeKeyboard = new VncNativeKeyboard((keysym, code, down) => {
     queueVncKey(keysym, code, down, () => target.sendKey(keysym, code, down))
   })
+  modifierSync = new VncModifierSync(
+    code => inputKeys.has(code),
+    (keysym, code, down) => queueVncKey(keysym, code, down, () => target.sendKey(keysym, code, down)),
+  )
   const keyboard = target._keyboard
   const original = keyboard.onkeyevent
   const handler = (keysym: number, code: string, down: boolean, numlock: boolean, capslock: boolean) => {
@@ -472,6 +494,8 @@ function setupDesktopInput() {
     if (keyboard.onkeyevent === handler) keyboard.onkeyevent = original
     inputQueue.clear()
     nativeKeyboard = null
+    modifierSync?.reset()
+    modifierSync = null
     clipboardSync = null
     inputKeys.clear()
     sentKeys.clear()
@@ -518,6 +542,7 @@ function onFocusOut() {
   }
   inputQueue.clear()
   nativeKeyboard?.release()
+  modifierSync?.reset()
   for (const [code, keysym] of Array.from(sentKeys).reverse()) rfb?.sendKey(keysym, code, false)
   sentKeys.clear()
   inputKeys.clear()

@@ -51,3 +51,70 @@ export class VncNativeKeyboard {
     this.pressed.clear()
   }
 }
+
+type ModifierSpec = {
+  flag: 'shiftKey' | 'ctrlKey'
+  left: string
+  right: string
+  keysym: number
+}
+
+const SYNC_MODIFIERS: readonly ModifierSpec[] = [
+  { flag: 'shiftKey', left: 'ShiftLeft', right: 'ShiftRight', keysym: 0xffe1 },
+  { flag: 'ctrlKey', left: 'ControlLeft', right: 'ControlRight', keysym: 0xffe3 },
+]
+
+const SYNC_MODIFIER_CODES = new Set(SYNC_MODIFIERS.flatMap(m => [m.left, m.right]))
+
+export type VncModifierKeyEvent = Pick<KeyboardEvent, 'code' | 'shiftKey' | 'ctrlKey'>
+
+/**
+ * Keeps remote Shift/Control state in sync with DOM KeyboardEvent modifier flags
+ * when a standalone modifier keydown was missed (e.g. held before focus or dropped
+ * by macOS/IME). Without this, QEMU/KVM servers using QEMUExtendedKeyEvent ignore
+ * keysyms and interpret bare scancodes, turning Shift+2 into '2' and Ctrl+C into 'c'.
+ */
+export class VncModifierSync {
+  private synthesized = new Set<string>()
+
+  constructor(
+    private readonly isHeld: (code: string) => boolean,
+    private readonly send: (keysym: number, code: string, down: boolean) => void,
+  ) {}
+
+  beforeKeyDown(event: VncModifierKeyEvent) {
+    if (SYNC_MODIFIER_CODES.has(event.code)) {
+      this.synthesized.delete(event.code)
+      return
+    }
+    for (const mod of SYNC_MODIFIERS) {
+      const want = event[mod.flag]
+      const held = this.isHeld(mod.left) || this.isHeld(mod.right)
+      if (want && !held) {
+        this.synthesized.add(mod.left)
+        this.send(mod.keysym, mod.left, true)
+      } else if (!want && this.synthesized.has(mod.left)) {
+        this.synthesized.delete(mod.left)
+        this.send(mod.keysym, mod.left, false)
+      }
+    }
+  }
+
+  afterKeyUp(event: VncModifierKeyEvent) {
+    for (const mod of SYNC_MODIFIERS) {
+      if (!this.synthesized.has(mod.left)) continue
+      if (event.code === mod.left || event.code === mod.right || !event[mod.flag]) {
+        this.synthesized.delete(mod.left)
+        this.send(mod.keysym, mod.left, false)
+      }
+    }
+  }
+
+  isModifierCode(code: string): boolean {
+    return SYNC_MODIFIER_CODES.has(code)
+  }
+
+  reset() {
+    this.synthesized.clear()
+  }
+}
