@@ -14,7 +14,7 @@
           class="filter-icon-btn"
           :title="collapsed ? t('sftp.transferPanel.show') : t('sftp.transferPanel.hide')"
           @click.stop="emit('update:collapsed', !collapsed)"
-        ><el-icon><ChevronDown v-if="!collapsed" :size="'0.875rem'" /><ChevronUp v-else :size="'0.875rem'" /></el-icon></button>
+        ><el-icon size="0.875rem"><ChevronDown v-if="!collapsed" /><ChevronUp v-else /></el-icon></button>
         <span v-if="title" class="transfer-panel-title">{{ title }}</span>
       </div>
       <div class="transfer-panel-actions">
@@ -24,7 +24,7 @@
           :disabled="!hasFinished"
           :title="t('companion.clearTransfers')"
           @click.stop="emit('clearCompleted')"
-        ><el-icon><BrushCleaning :size="'0.875rem'" /></el-icon></button>
+        ><el-icon size="0.875rem"><BrushCleaning /></el-icon></button>
         <slot name="actions-end" />
       </div>
     </div>

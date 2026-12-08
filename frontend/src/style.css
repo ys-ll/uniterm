@@ -365,21 +365,8 @@ button {
   font-weight: inherit;
 }
 
-/* Lucide icons inside el-icon render at their DECLARED size, app-wide.
-   Element Plus hard-codes `.el-icon svg { width: 1em; height: 1em }`, which
-   beats the width/height attributes lucide generates from its `size` prop —
-   so every el-icon-wrapped lucide icon silently rendered at 1em of the
-   inherited font-size, drifting with each container (dock tabs vs panel
-   headers vs table rows). `width/height: auto` on the root svg falls back to
-   its attribute value (replaced-element intrinsic size), restoring what the
-   markup declares. The [width="24"] guard keeps icons with NO declared size
-   on the 1em behavior — lucide's default is 24, so any explicit size is a
-   different attribute value. el-icon's own :size prop (font-size based) and
-   el-icon-wrapped Element Plus icons are unaffected. */
-.el-icon svg.lucide:not([width="24"]) {
-  width: auto;
-  height: auto;
-}
+/* Use the el-icon size prop for wrapped SVGs. Element Plus sizes the SVG
+   at 1em; forcing width/height to auto can collapse flex icons in WebKit. */
 
 /* Global monospace baseline: pre/code/kbd/samp would otherwise render in the
    browser's default mono stack, bypassing JetBrains Mono. Components with

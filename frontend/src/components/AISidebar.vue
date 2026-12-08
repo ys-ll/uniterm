@@ -24,10 +24,10 @@
       >
       <div class="ai-actions">
         <button class="ai-action-btn" @click="onNewSession" :title="t('ai.newSession')">
-          <el-icon><MessageSquarePlus :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><MessageSquarePlus /></el-icon>
         </button>
         <button v-if="aiStore.sessions.length > 0" class="ai-action-btn" :title="t('ai.recentSessions')" @click.stop="sessionMenuRef?.toggle($event.currentTarget)" >
-          <el-icon><History :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><History /></el-icon>
         </button>
         <Menu ref="sessionMenuRef" v-model:visible="sessionMenuVisible">
           <MenuItem
@@ -39,13 +39,13 @@
             <span class="session-item-name">{{ s.name }}</span>
             <span class="session-time">{{ formatRelativeTime(s.updatedAt) }}</span>
             <template #trailing>
-              <el-icon class="session-delete" :title="t('ai.renameSession')" @click.stop="onSessionRename(s.id)"><Pencil :size="'0.875rem'" /></el-icon>
-              <el-icon class="session-delete" :title="t('common.delete')" @click.stop="aiStore.deleteSession(s.id)"><Trash2 :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="session-delete" :title="t('ai.renameSession')" @click.stop="onSessionRename(s.id)"><Pencil /></el-icon>
+              <el-icon size="0.875rem" class="session-delete" :title="t('common.delete')" @click.stop="aiStore.deleteSession(s.id)"><Trash2 /></el-icon>
             </template>
           </MenuItem>
         </Menu>
         <button class="ai-action-btn" @click="searchVisible = !searchVisible" :title="t('ai.search')">
-          <el-icon><Search :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><Search /></el-icon>
         </button>
       </div>
     </div>
@@ -69,7 +69,7 @@
         <ChevronDown :size="'0.875rem'" />
       </button>
       <button class="search-btn" @click="closeSearch" :title="t('common.close')">
-        <el-icon><X :size="'0.75rem'" /></el-icon>
+        <el-icon size="0.75rem"><X /></el-icon>
       </button>
     </div>
 

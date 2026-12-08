@@ -91,7 +91,7 @@
             class="filter-icon-btn"
             :title="t('companion.clearTransfers')"
             @click="clearFinishedTasks"
-          ><el-icon><BrushCleaning :size="'0.875rem'" /></el-icon></button>
+          ><el-icon size="0.875rem"><BrushCleaning /></el-icon></button>
         </div>
         <div class="task-list">
           <div v-for="tk in tasks" :key="tk.id" class="task-row">

@@ -30,7 +30,7 @@
           :title="catRowCollapsed ? t('notes.expandCategories') : t('notes.collapseCategories')"
           @click="setCatRowCollapsed(!catRowCollapsed)"
         >
-          <el-icon><component :is="catRowCollapsed ? ChevronRight : ChevronDown" :size="'0.75rem'" /></el-icon>
+          <el-icon size="0.75rem"><component :is="catRowCollapsed ? ChevronRight : ChevronDown" /></el-icon>
         </button>
         <!-- Category chip context menu: rename / delete (delete keeps the
              notes, they become uncategorized) -->
