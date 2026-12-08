@@ -357,10 +357,14 @@ func (s *MonitorSession) pollLoop() {
 					s.collectProcesses()
 				}
 			case "overview":
-				// Compact sidebar: gauges/network + process list in one poll tick.
+				// Compact sidebar only renders the perf gauges (CPU/memory/
+				// network/disk) and the system info card. It never consumes
+				// the "processes" payload — collecting it here opened a
+				// second SSH channel every 3s to run a full `ps -eo` whose
+				// output was discarded by the frontend. Performance alone
+				// covers every card the sidebar actually shows.
 				if !paused {
 					s.collectPerformance()
-					s.collectProcesses()
 				}
 			}
 

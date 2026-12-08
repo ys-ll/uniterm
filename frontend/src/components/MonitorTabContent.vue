@@ -1619,7 +1619,12 @@ onMounted(() => {
           processList.value = payload.processes
         }
       }
-      nextTick(drawChart)
+      // Chart redraw is driven by the history watches below: pushHistory()
+      // mutates the arrays that `currentPerf.history` / `history2` read, so
+      // those deep watches fire on each perf frame. Calling drawChart here
+      // added an extra pass every frame (and redrew for system/processes
+      // payloads that never touch chart data). The selectedPerf watch covers
+      // manual switching.
     } catch {
       // ignore parse errors
     }
