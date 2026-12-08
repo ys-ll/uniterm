@@ -823,10 +823,16 @@ function onRemoteClipboard(clipboardData: any) {
 }
 
 function onPaste(e: ClipboardEvent) {
-  const text = e.clipboardData?.getData('text')
-  if (!text || !session || !wasmModule) return
+  if (!session || !wasmModule) return
+  const text = e.clipboardData?.getData('text') || ''
+  const hasFiles = (e.clipboardData?.files?.length ?? 0) > 0
+  if (!text && !hasFiles) return
   e.preventDefault()
-  inputQueue.enqueue(() => syncLocalClipboardNow(text))
+  inputQueue.enqueue(async () => {
+    // Prefer copied files over Finder/Explorer's fallback filename text.
+    const files = await ClipboardGetFiles()
+    await syncLocalClipboardNow(files.length ? undefined : text)
+  })
   // A native/menu paste has no forwarded key event of its own.
   inputQueue.enqueue(() => {
     const tx = new wasmModule.InputTransaction()
