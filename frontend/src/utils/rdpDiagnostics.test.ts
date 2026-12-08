@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { observeRdpCanvas } from './rdpDiagnostics'
+import { observeRdpCanvas, observeRdpEngineLogs } from './rdpDiagnostics'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -125,5 +125,55 @@ describe('RDP canvas diagnostics', () => {
     expect(secondLog.mock.calls.some(([message]) => message.startsWith('no frame submitted'))).toBe(false)
     expect(secondLog.mock.calls.filter(([message]) => message.startsWith('first draw submitted'))).toHaveLength(1)
     second.dispose()
+  })
+})
+
+describe('RDP engine log diagnostics', () => {
+  it('forwards IronRDP/WASM warnings, panics, and strips tracing %c styles without breaking console', () => {
+    const originalWarn = console.warn
+    const originalError = console.error
+    const warnSpy = vi.fn()
+    const errorSpy = vi.fn()
+    console.warn = warnSpy
+    console.error = errorSpy
+    try {
+      const log = vi.fn()
+      const observer = observeRdpEngineLogs(log)
+
+      console.warn('%cWARN%c ironrdp_egfx::client: drop_update progressive REGION clipping work limit exceeded', 'color: orange', '')
+      console.error('panicked at crates/ironrdp-web/src/session.rs:123: unreachable')
+      console.warn('unrelated UI warning')
+
+      expect(warnSpy).toHaveBeenCalledTimes(2)
+      expect(errorSpy).toHaveBeenCalledTimes(1)
+      expect(log).toHaveBeenCalledWith('engine warn: WARN ironrdp_egfx::client: drop_update progressive REGION clipping work limit exceeded')
+      expect(log).toHaveBeenCalledWith('engine error: panicked at crates/ironrdp-web/src/session.rs:123: unreachable')
+      expect(log).toHaveBeenCalledTimes(2)
+
+      observer.dispose()
+      expect(console.warn).toBe(warnSpy)
+      expect(console.error).toBe(errorSpy)
+
+      console.error('panicked after dispose')
+      expect(log).toHaveBeenCalledTimes(2)
+    } finally {
+      console.warn = originalWarn
+      console.error = originalError
+    }
+  })
+
+  it('caps forwarded engine logs so a noisy stream cannot flood the log file', () => {
+    const originalWarn = console.warn
+    console.warn = vi.fn()
+    try {
+      const log = vi.fn()
+      const observer = observeRdpEngineLogs(log)
+      for (let i = 0; i < 60; i++) console.warn(`ironrdp egfx frame dropped #${i}`)
+      expect(log).toHaveBeenCalledTimes(40)
+      expect(log.mock.calls[39][0]).toContain('(engine log limit reached)')
+      observer.dispose()
+    } finally {
+      console.warn = originalWarn
+    }
   })
 })
