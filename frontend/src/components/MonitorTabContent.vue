@@ -19,16 +19,18 @@
           v-for="item in perfItems"
           :key="item.key"
           class="perf-nav-item"
-          :class="{ active: selectedPerf === item.key }"
+          :class="[{ active: selectedPerf === item.key }, item.alertClass]"
           @click="selectedPerf = item.key"
         >
           <div class="perf-nav-name">{{ item.label }}</div>
           <div class="perf-nav-value" :style="{ color: item.color }">{{ item.value }}</div>
           <div class="perf-nav-bar"><div class="perf-nav-bar-inner" :style="{ width: item.percent + '%', background: item.color }" /></div>
+          <div v-if="item.alertText" class="alert-hint" :class="item.alertClass">{{ item.alertText }}</div>
         </div>
       </div>
       <div class="perf-main">
         <div class="perf-big-value" :style="{ color: currentPerf.color }">{{ currentPerf.bigValue }}</div>
+        <div v-if="activeAlertText" class="alert-hint" :class="activeAlertClass">{{ activeAlertText }}</div>
         <canvas ref="chartCanvas" class="perf-chart" />
         <div class="perf-details">
           <div v-for="d in currentPerf.details" :key="d.label" class="perf-detail-item">
@@ -47,8 +49,8 @@
             <div v-if="showCores" class="perf-sub-list">
               <div v-for="c in cpus" :key="c.core" class="perf-sub-row">
                 <span class="sub-name">CPU {{ c.core }}</span>
-                <div class="sub-bar"><div class="sub-fill" :style="{ width: fmtWidth(c.usage) }" /></div>
-                <span class="sub-val">{{ c.usage }}%</span>
+                <div class="sub-bar"><div class="sub-fill" :class="alerts.rawClass('cpu', c.usage)" :style="{ width: fmtWidth(c.usage) }" /></div>
+                <span class="sub-val" :class="alerts.rawClass('cpu', c.usage)">{{ c.usage }}%</span>
               </div>
             </div>
           </template>
@@ -76,8 +78,8 @@
               <div v-if="diskLoading" class="perf-sub-empty">{{ t('monitor.loading') }}</div>
               <div v-for="d in mountedDisks" v-else :key="d.name + d.mountPoint" class="perf-sub-row disk">
                 <span class="sub-name" :title="d.mountPoint || d.name">{{ d.mountPoint || d.name }}</span>
-                <div class="sub-bar"><div class="sub-fill" :style="{ width: fmtWidth(d.usage) }" /></div>
-                <span class="sub-val">{{ d.used }} / {{ d.total }}</span>
+                <div class="sub-bar"><div class="sub-fill" :class="alerts.rawClass('disk', d.usage)" :style="{ width: fmtWidth(d.usage) }" /></div>
+                <span class="sub-val" :class="alerts.rawClass('disk', d.usage)">{{ d.used }} / {{ d.total }}</span>
               </div>
             </div>
           </template>
@@ -571,6 +573,7 @@ import { useI18n } from '../i18n'
 import { useSettingsStore } from '../stores/settingsStore'
 import { monitorSectionEnabled } from '../types/settings'
 import { uiPx } from '../utils/uiScale'
+import { useMonitorAlerts, useAlertView } from '../composables/useMonitorAlerts'
 
 import Menu from './Menu.vue'
 import { Events } from '@wailsio/runtime'
@@ -581,6 +584,13 @@ const props = defineProps<{
 }>()
 
 defineOptions({ name: 'MonitorTabContent' })
+
+// Fed only by live perf frames; cached snapshots are never fed into the
+// consecutive-frame detector. Physical memory only (swap is excluded).
+const alerts = useMonitorAlerts()
+const cpuAlert = useAlertView(alerts, 'cpu', () => currentCpu.value.usage.toFixed(1) + '%')
+const memAlert = useAlertView(alerts, 'memory', () => currentMem.value.usage.toFixed(1) + '%')
+const diskAlert = useAlertView(alerts, 'disk', () => currentDisk.value.usage.toFixed(1) + '%')
 
 const { t } = useI18n()
 const settingsStore = useSettingsStore()
@@ -753,34 +763,46 @@ function pushHistory(arr: number[], val: number) {
   if (arr.length > 60) arr.shift()
 }
 
+function alertColor(cssClass: string): string {
+  return cssClass === 'is-danger' ? 'var(--error)' : 'var(--warning)'
+}
+
 const perfItems = computed(() => ([
   {
     key: 'cpu',
     label: t('monitor.cpu'),
     value: currentCpu.value.usage + '%',
     percent: Math.min(currentCpu.value.usage, 100),
-    color: 'var(--chart-1)'
+    color: cpuAlert.cssClass.value ? alertColor(cpuAlert.cssClass.value) : 'var(--chart-1)',
+    alertClass: cpuAlert.cssClass.value,
+    alertText: cpuAlert.text.value
   },
   {
     key: 'memory',
     label: t('monitor.memory'),
     value: currentMem.value.usage + '%',
     percent: Math.min(currentMem.value.usage, 100),
-    color: 'var(--chart-2)'
+    color: memAlert.cssClass.value ? alertColor(memAlert.cssClass.value) : 'var(--chart-2)',
+    alertClass: memAlert.cssClass.value,
+    alertText: memAlert.text.value
   },
   {
     key: 'disk',
     label: t('monitor.disk'),
     value: currentDisk.value.usage + '%',
     percent: Math.min(currentDisk.value.usage, 100),
-    color: 'var(--chart-3)'
+    color: diskAlert.cssClass.value ? alertColor(diskAlert.cssClass.value) : 'var(--chart-3)',
+    alertClass: diskAlert.cssClass.value,
+    alertText: diskAlert.text.value
   },
   {
     key: 'network',
     label: t('monitor.network'),
     value: formatBytes(currentNet.value.rx + currentNet.value.tx) + '/s',
     percent: Math.min((currentNet.value.rx + currentNet.value.tx) / 1048576 * 100, 100),
-    color: 'var(--chart-4)'
+    color: 'var(--chart-4)',
+    alertClass: '',
+    alertText: ''
   }
 ] as const).filter(item => sec(item.key)))
 
@@ -797,7 +819,7 @@ const currentPerf = computed(() => {
     case 'cpu':
       return {
         bigValue: currentCpu.value.usage + '%',
-        color: 'var(--chart-1)',
+        color: cpuAlert.cssClass.value ? alertColor(cpuAlert.cssClass.value) : 'var(--chart-1)',
         history: cpuHistory.value,
         yMin: 0,
         yMax: 100,
@@ -817,7 +839,7 @@ const currentPerf = computed(() => {
     case 'memory':
       return {
         bigValue: currentMem.value.usage + '%',
-        color: 'var(--chart-2)',
+        color: memAlert.cssClass.value ? alertColor(memAlert.cssClass.value) : 'var(--chart-2)',
         history: memHistory.value,
         yMin: 0,
         yMax: 100,
@@ -835,7 +857,7 @@ const currentPerf = computed(() => {
     case 'disk':
       return {
         bigValue: currentDisk.value.usage + '%',
-        color: 'var(--chart-3)',
+        color: diskAlert.cssClass.value ? alertColor(diskAlert.cssClass.value) : 'var(--chart-3)',
         history: diskHistory.value,
         yMin: 0,
         yMax: 100,
@@ -861,6 +883,17 @@ const currentPerf = computed(() => {
       return { bigValue: '', color: 'var(--text-primary)', history: [] as number[], details: [] }
   }
 })
+
+// Only cpu/memory/disk have alerts; network has no usage threshold.
+const activeAlertView = computed(() => {
+  const metric = alerts.selectionMetric(selectedPerf.value)
+  if (metric === 'cpu') return cpuAlert
+  if (metric === 'memory') return memAlert
+  if (metric === 'disk') return diskAlert
+  return null
+})
+const activeAlertText = computed(() => activeAlertView.value?.text.value ?? '')
+const activeAlertClass = computed(() => activeAlertView.value?.cssClass.value ?? '')
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B'
@@ -1602,6 +1635,11 @@ onMounted(() => {
           if (Array.isArray(payload.nets)) nets.value = payload.nets
         }
         if (Array.isArray(payload.cpus)) cpus.value = payload.cpus
+        alerts.feed({
+          ...(payload.cpu ? { cpu: payload.cpu.usage } : {}),
+          ...(payload.memory ? { memory: payload.memory.usage } : {}),
+          ...(payload.disk ? { disk: payload.disk.usage } : {}),
+        })
       }
       if (payload.type === 'processes' && payload.processes) {
         if (payload.summary) {
@@ -1628,6 +1666,8 @@ onMounted(() => {
   // Notify backend of initial active tab
   SetMonitorActiveTab(props.sessionId, activeTab.value).catch(() => {})
 })
+
+watch(() => props.sessionId, () => alerts.reset())
 
 onActivated(() => {
   monitorActive.value = true
@@ -2456,4 +2496,23 @@ watch(activeTab, (tab) => {
 .svc-log-viewer.logs-hide-ts .log-ts {
   display: none;
 }
+
+/* Usage alerts: warn without relying on colour alone — every tinted value
+   is accompanied by a plain-text hint. Network has no threshold. */
+.perf-nav-item.is-warning { box-shadow: inset 0 0 0 1px var(--warning); }
+.perf-nav-item.is-danger { box-shadow: inset 0 0 0 1px var(--error); }
+.sub-val.is-warning, .perf-nav-value.is-warning { color: var(--warning); }
+.sub-val.is-danger, .perf-nav-value.is-danger { color: var(--error); }
+.sub-fill.is-warning { background: var(--warning); }
+.sub-fill.is-danger { background: var(--error); }
+.alert-hint {
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  margin-top: 0.375rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: var(--radius-sm);
+}
+.perf-big-value + .alert-hint { margin: -0.25rem 0 0.75rem; }
+.alert-hint.is-warning { color: var(--warning); background: var(--warning-subtle); }
+.alert-hint.is-danger { color: var(--error); background: var(--error-subtle); }
 </style>
