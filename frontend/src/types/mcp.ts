@@ -5,6 +5,10 @@ export interface MCPApprovalRequest {
   client: string
   connection?: string
   command?: string
+  // Agent-supplied context; informational only, never a safety signal.
+  purpose?: string
+  // Computed locally by uniTerm from the command, not from purpose.
+  risk?: 'read' | 'write' | 'dangerous'
   createdAt?: number
 }
 

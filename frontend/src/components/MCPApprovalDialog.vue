@@ -3,7 +3,7 @@
     :model-value="visible"
     @update:model-value="(v: boolean) => !v && onDeny()"
     :title="t('mcp.approvalTitle')"
-    width="32rem"
+    width="min(44rem, 92vw)"
     :close-on-click-modal="false"
     :show-close="false"
   >
@@ -11,11 +11,21 @@
       <p class="mcp-approval-client">
         {{ t('mcp.approvalClient') }}:
         <el-tag size="small" type="warning">{{ request?.client }}</el-tag>
+        <template v-if="request?.risk">
+          <span class="mcp-approval-risk-sep">·</span>
+          <span class="mcp-approval-risk-label">{{ t('mcp.approvalRisk') }}:</span>
+          <el-tag size="small" :type="riskTagType">{{ riskText }}</el-tag>
+        </template>
       </p>
       <p v-if="request?.connection" class="mcp-approval-conn">
         {{ t('mcp.approvalConnection') }}:
         <el-tag size="small">{{ request.connection }}</el-tag>
       </p>
+      <div v-if="request?.purpose" class="mcp-approval-purpose">
+        <label class="mcp-approval-label">{{ t('mcp.approvalPurpose') }}</label>
+        <p class="mcp-approval-purpose-text">{{ request.purpose }}</p>
+        <p class="mcp-approval-purpose-hint">{{ t('mcp.approvalPurposeHint') }}</p>
+      </div>
       <div v-if="request?.command" class="mcp-approval-command">
         <label class="mcp-approval-label">{{ t('mcp.approvalCommand') }}</label>
         <pre>{{ request.command }}</pre>
@@ -37,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from '../i18n'
 import type { MCPApprovalRequest } from '../types/mcp'
 
@@ -47,6 +57,23 @@ const props = defineProps<{
   visible: boolean
   request: MCPApprovalRequest | null
 }>()
+
+// Risk is computed by uniTerm from the command. Purpose is agent-supplied and
+// only shown for context — it must never influence the allow/deny decision.
+const riskText = computed(() => {
+  const risk = props.request?.risk
+  return risk ? t(`mcp.approvalRisk.${risk}`) : ''
+})
+const riskTagType = computed(() => {
+  switch (props.request?.risk) {
+    case 'dangerous':
+      return 'danger'
+    case 'write':
+      return 'warning'
+    default:
+      return 'info'
+  }
+})
 
 const emit = defineEmits<{
   (e: 'resolve', approved: boolean, reason: string): void
@@ -105,6 +132,34 @@ function onDeny() {
 }
 .mcp-approval-conn {
   margin: 0 0 0.5rem;
+}
+.mcp-approval-risk-sep {
+  margin: 0 0.35rem;
+  opacity: 0.5;
+}
+.mcp-approval-risk-label {
+  margin-right: 0.25rem;
+}
+.mcp-approval-purpose {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-subtle);
+  border-radius: var(--radius-sm);
+}
+.mcp-approval-purpose-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 6rem;
+  overflow: auto;
+}
+.mcp-approval-purpose-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.7rem;
+  opacity: 0.65;
 }
 .mcp-approval-label {
   display: block;

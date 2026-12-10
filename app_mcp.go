@@ -797,6 +797,8 @@ func (a *App) mcpApprove(req mcp.ApprovalRequest) error {
 		"client":     req.Client,
 		"connection": a.mcpConnectionLabel(req.Connection),
 		"command":    req.Command,
+		"purpose":    req.Purpose,
+		"risk":       req.Risk,
 		"createdAt":  req.CreatedAt,
 	})
 
