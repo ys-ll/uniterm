@@ -164,6 +164,38 @@ func TestFindMainWindowReusesCallback(t *testing.T) {
 	}
 }
 
+// SHOpenWithDialog returns an HRESULT, not a Win32 BOOL. On S_OK the syscall
+// wrapper supplies Errno(0), whose text is "The operation completed
+// successfully"; wrapping that into an error produced the bogus RuntimeError
+// users saw after successfully opening a file with the system dialog.
+func TestOpenWithDialogResult(t *testing.T) {
+	cases := []struct {
+		name string
+		hr   uintptr
+		want string
+	}{
+		{"S_OK", 0, ""},
+		{"S_FALSE", 1, ""},
+		{"cancel", 0x800704C7, ""},
+		{"E_FAIL", 0x80004005, "open-with dialog failed: HRESULT 0x80004005"},
+		{"E_INVALIDARG", 0x80070057, "open-with dialog failed: HRESULT 0x80070057"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := openWithDialogResult(tc.hr)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("HRESULT 0x%08X: got error %v, want nil", uint32(tc.hr), err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("HRESULT 0x%08X: got %v, want %q", uint32(tc.hr), err, tc.want)
+			}
+		})
+	}
+}
+
 // ensureMainWindowHwnd must hand back an already-resolved HWND without
 // enumerating again: callers (remote-desktop keyboard capture, clipboard,
 // open-with dialog) rely on repeated calls being stable and cheap.
