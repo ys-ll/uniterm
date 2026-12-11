@@ -252,7 +252,7 @@
           <el-input v-model="newColName" :placeholder="t('mongodb.collection')" />
         </el-form-item>
         <el-form-item :label="t('db.databases')">
-          <el-select v-model="ctxNewColDb" style="width:100%">
+          <el-select v-model="ctxNewColDb" filterable style="width:100%">
             <el-option v-for="db in databases" :key="db" :label="db" :value="db" />
           </el-select>
         </el-form-item>

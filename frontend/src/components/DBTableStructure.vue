@@ -183,7 +183,7 @@
           </el-form-item>
           <el-form-item :label="t('db.idxColumns')">
             <el-select
-              v-model="addIdxColumns"
+              v-model="addIdxColumns" filterable
               multiple
               style="width:100%"
               :placeholder="t('db.idxColumns')"

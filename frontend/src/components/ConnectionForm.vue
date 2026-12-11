@@ -98,7 +98,7 @@
               <div class="name-group-row">
                 <el-input v-model="form.name" :placeholder="t('conn.namePlaceholder')" class="name-input" />
                 <el-tree-select
-                  v-model="selectedGroupId"
+                  v-model="selectedGroupId" filterable
                   :data="groupTreeData"
                   :render-after-expand="false"
                   check-strictly
@@ -885,7 +885,7 @@
       </el-form-item>
       <el-form-item :label="t('conn.parentGroup')">
         <el-tree-select
-          v-model="newGroupParentId"
+          v-model="newGroupParentId" filterable
           :data="groupTreeData"
           :render-after-expand="false"
           check-strictly

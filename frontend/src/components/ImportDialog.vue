@@ -7,7 +7,7 @@
   >
     <el-form label-width="6.25rem">
       <el-form-item :label="t('importExport.importType')">
-        <el-select v-model="format" style="width:100%">
+        <el-select filterable v-model="format" style="width:100%">
           <el-option label="uniTerm (.utm)" value="uniterm" />
           <el-option label="DBeaver (workspace)" value="dbeaver" />
           <el-option label="FinalShell (conn)" value="finalshell" />

@@ -260,11 +260,27 @@ type AppSettings struct {
 	// omitempty so settings.json written by older builds still loads; nil
 	// means "use the platform default" (14 on macOS, 12 elsewhere). Stored
 	// per device on purpose — settings.json is not synced.
-	UiFontSize      *int                  `json:"uiFontSize,omitempty"`
-	Terminal        TerminalSettings      `json:"terminal"`
-	AI              AISettings            `json:"ai"`
-	Keyboard        map[string]KeyBinding `json:"keyboard"`
-	AutoCheckUpdate *bool                 `json:"autoCheckUpdate"`
+	UiFontSize *int `json:"uiFontSize,omitempty"`
+	// UiFontFamily is the primary font family shown across the app interface
+	// (a single family name picked from GetAllFonts, applied as the --font-ui
+	// CSS variable). Pointer + omitempty so settings.json written by older
+	// builds still loads; nil/empty means "use the built-in default stack".
+	// Stored per device on purpose — settings.json is not synced.
+	UiFontFamily *string `json:"uiFontFamily,omitempty"`
+	// UiFallbackFont fills in glyphs the UI font lacks (typically CJK).
+	// Same semantics as UiFontFamily; nil/empty means none.
+	UiFallbackFont *string `json:"uiFallbackFont,omitempty"`
+	// UiMonoFontFamily is the monospace font shown in UI code blocks, log
+	// output, host addresses and other --font-mono surfaces (a single family
+	// name picked from GetAllFonts). Pointer + omitempty so settings.json
+	// written by older builds still loads; nil/empty means "use the built-in
+	// default" (JetBrains Mono Variable). Stored per device on purpose —
+	// settings.json is not synced.
+	UiMonoFontFamily *string               `json:"uiMonoFontFamily,omitempty"`
+	Terminal         TerminalSettings      `json:"terminal"`
+	AI               AISettings            `json:"ai"`
+	Keyboard         map[string]KeyBinding `json:"keyboard"`
+	AutoCheckUpdate  *bool                 `json:"autoCheckUpdate"`
 	// UpdateSource selects where update checks and downloads come from:
 	// "auto" (default, picks by UI language with fallback), "github" or
 	// "gitee" (domestic mirror). Pointer + omitempty so settings.json written
