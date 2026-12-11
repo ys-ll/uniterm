@@ -1,7 +1,6 @@
 package database
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
@@ -43,43 +42,25 @@ func (p *clickHouseProvider) DSN(host string, port int, user, password, dbName s
 	return u.String()
 }
 
+func (p *clickHouseProvider) Dialect() Dialect {
+	return clickHouseDialectInstance
+}
+
 func (p *clickHouseProvider) DriverName() string {
 	return "clickhouse"
 }
 
-func (p *clickHouseProvider) Quote(name string) string {
-	q, _ := SafePgIdent(name)
-	return q
-}
 
 // QualifyTable quotes a table identifier that may arrive database-qualified.
-func (p *clickHouseProvider) QualifyTable(name string) string {
-	schema, table := splitQualifiedName(name)
-	if schema == "" {
-		return p.Quote(table)
-	}
-	return p.Quote(schema) + "." + p.Quote(table)
-}
 
 // PrepareExec points the session at dbName before each execution. ClickHouse
 // resolves bare table/view names against the connection's default database,
 // so browsing an object from any other database without this produces
 // "Unknown table expression identifier" (code 60). Same approach as MySQL.
 func (p *clickHouseProvider) PrepareExec(db execer, dbName string) error {
-	if dbName == "" {
-		return nil
-	}
-	q, err := SafePgIdent(dbName)
-	if err != nil {
-		return err
-	}
-	_, err = db.ExecContext(context.Background(), "USE "+q)
-	return err
+	return clickHouseDialectInstance.PrepareConn(db, dbName)
 }
 
-func (p *clickHouseProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	return p.DefaultTableQueryWithList(dbName, tableName, "", limit, offset)
-}
 
 // DefaultTableQueryWithList is DefaultTableQuery with an explicit SELECT
 // list; an empty list keeps SELECT *.
@@ -89,14 +70,11 @@ func (p *clickHouseProvider) DefaultTableQueryWithList(dbName, tableName, select
 		columns = selectList
 	}
 	if offset > 0 {
-		return fmt.Sprintf("SELECT %s FROM %s LIMIT %d OFFSET %d", columns, p.QualifyTable(tableName), limit, offset)
+		return fmt.Sprintf("SELECT %s FROM %s LIMIT %d OFFSET %d", columns, p.Dialect().QualifyTable(tableName), limit, offset)
 	}
-	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d", columns, p.QualifyTable(tableName), limit)
+	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d", columns, p.Dialect().QualifyTable(tableName), limit)
 }
 
-func (p *clickHouseProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return p.PagedTableQueryWithList(dbName, tableName, "", limit, offset)
-}
 
 // PagedTableQueryWithList is PagedTableQuery with an explicit SELECT list;
 // an empty list keeps SELECT *.
@@ -105,7 +83,7 @@ func (p *clickHouseProvider) PagedTableQueryWithList(dbName, tableName, selectLi
 	if selectList != "" {
 		columns = selectList
 	}
-	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d OFFSET %d", columns, p.QualifyTable(tableName), limit, offset)
+	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d OFFSET %d", columns, p.Dialect().QualifyTable(tableName), limit, offset)
 }
 
 // BrowseSelectList returns an explicit SELECT list for browsing tableName.
@@ -130,7 +108,7 @@ func (p *clickHouseProvider) BrowseSelectList(db *sql.DB, dbName, tableName stri
 	hasAgg := false
 	parts := make([]string, 0, len(rows))
 	for _, row := range rows {
-		quoted := p.Quote(row["name"])
+		quoted := p.Dialect().Quote(row["name"])
 		if strings.HasPrefix(row["type"], "AggregateFunction(") {
 			hasAgg = true
 			parts = append(parts, "finalizeAggregation("+quoted+") AS "+quoted)
@@ -142,21 +120,6 @@ func (p *clickHouseProvider) BrowseSelectList(db *sql.DB, dbName, tableName stri
 		return ""
 	}
 	return strings.Join(parts, ", ")
-}
-
-func (p *clickHouseProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsAutoIncrement": false,
-		"supportsOnUpdate":      false,
-		"supportsCollation":     false,
-		"supportsComment":       true,
-		"supportsPrimaryKey":    false,
-		"supportsModifyColumn":  true,
-		"supportsSchemas":       false,
-		"supportsCreateDatabase": true,
-		"columnTypes":           clickHouseTypes,
-		"intTypes":              clickHouseIntTypes,
-	}
 }
 
 // ── Schema discovery ──
@@ -331,58 +294,20 @@ func (p *clickHouseProvider) GetTableSchema(db *sql.DB, dbName, tableName string
 // ── Row-level CRUD ──
 
 // InsertRow runs a plain single-row INSERT — ClickHouse's native write path.
-func (p *clickHouseProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = "?"
-		args = append(args, values[c])
-	}
-	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.QualifyTable(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, q, args)
-}
-
 // UpdateRow runs an ALTER TABLE ... UPDATE mutation. The mutation is applied
 // asynchronously by the server on older setups; errors surface as-is.
-func (p *clickHouseProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	var args []any
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, p.Quote(c)+" = NULL")
-		} else {
-			setParts = append(setParts, p.Quote(c)+" = ?")
-			args = append(args, set[c])
-		}
-	}
-	whereParts, whereArgs := p.whereClause(where)
-	args = append(args, whereArgs...)
-	q := fmt.Sprintf("ALTER TABLE %s UPDATE %s WHERE %s",
-		p.QualifyTable(tableName), strings.Join(setParts, ", "), strings.Join(whereParts, " AND "))
-	return execPrepared(p, db, dbName, q, args)
-}
 
 // DeleteRow uses the lightweight DELETE FROM syntax (servers since 23.3);
 // older servers report it as unsupported and mutations-style deletion would
 // need ALTER TABLE ... DELETE, applied asynchronously.
-func (p *clickHouseProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	whereParts, args := p.whereClause(where)
-	q := fmt.Sprintf("DELETE FROM %s WHERE %s", p.QualifyTable(tableName), strings.Join(whereParts, " AND "))
-	return execPrepared(p, db, dbName, q, args)
-}
-
 func (p *clickHouseProvider) whereClause(where map[string]any) ([]string, []any) {
 	var parts []string
 	var args []any
 	for _, c := range sortedKeys(where) {
 		if where[c] == nil {
-			parts = append(parts, p.Quote(c)+" IS NULL")
+			parts = append(parts, p.Dialect().Quote(c)+" IS NULL")
 		} else {
-			parts = append(parts, p.Quote(c)+" = ?")
+			parts = append(parts, p.Dialect().Quote(c)+" = ?")
 			args = append(args, where[c])
 		}
 	}
@@ -395,41 +320,41 @@ func (p *clickHouseProvider) whereClause(where map[string]any) ([]string, []any)
 // ── DDL ──
 
 func (p *clickHouseProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s", p.Quote(dbName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s", p.Dialect().Quote(dbName)))
 	return err
 }
 
 func (p *clickHouseProvider) DropDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Quote(dbName)))
+	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Dialect().Quote(dbName)))
 	return err
 }
 
 // CreateTable creates a minimal MergeTree table; ClickHouse requires an
 // engine, and a tuple() sort key keeps the stub neutral.
 func (p *clickHouseProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id UInt32) ENGINE = MergeTree ORDER BY tuple()", p.QualifyTable(tableName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id UInt32) ENGINE = MergeTree ORDER BY tuple()", p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
 func (p *clickHouseProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.QualifyTable(tableName)))
+	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
 func (p *clickHouseProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.QualifyTable(viewName)))
+	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Dialect().QualifyTable(viewName)))
 	return err
 }
 
 func (p *clickHouseProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.QualifyTable(tableName)))
+	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
 func (p *clickHouseProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
 	_, err := db.Exec(fmt.Sprintf(
 		"CREATE TABLE %s ENGINE = MergeTree ORDER BY tuple() AS SELECT * FROM %s",
-		p.QualifyTable(newTableName), p.QualifyTable(tableName)))
+		p.Dialect().QualifyTable(newTableName), p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
@@ -437,7 +362,7 @@ func (p *clickHouseProvider) CopyTable(db *sql.DB, dbName, tableName, newTableNa
 // (Nullable(T)), so the nullable flag only suppresses NOT NULL.
 func (p *clickHouseProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
 	var parts []string
-	parts = append(parts, p.Quote(col.Name), col.Type)
+	parts = append(parts, p.Dialect().Quote(col.Name), col.Type)
 	if !col.Nullable {
 		parts = append(parts, "NOT NULL")
 	}
@@ -448,12 +373,12 @@ func (p *clickHouseProvider) AddColumn(db *sql.DB, dbName, tableName string, col
 		}
 		parts = append(parts, "DEFAULT "+def)
 	}
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", p.QualifyTable(tableName), strings.Join(parts, " ")))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", p.Dialect().QualifyTable(tableName), strings.Join(parts, " ")))
 	return err
 }
 
 func (p *clickHouseProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	q := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s", p.QualifyTable(tableName), p.Quote(col.Name), col.Type)
+	q := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s", p.Dialect().QualifyTable(tableName), p.Dialect().Quote(col.Name), col.Type)
 	if col.DefaultType == "value" {
 		def, err := SafeDefaultLiteral(col.DefaultVal)
 		if err != nil {
@@ -466,7 +391,7 @@ func (p *clickHouseProvider) ModifyColumn(db *sql.DB, dbName, tableName string, 
 }
 
 func (p *clickHouseProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.QualifyTable(tableName), p.Quote(colName)))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().QualifyTable(tableName), p.Dialect().Quote(colName)))
 	return err
 }
 

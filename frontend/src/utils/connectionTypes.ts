@@ -210,7 +210,7 @@ export const SQL_DB_TYPES = CONNECTION_TYPES
   .map(t => t.dbType!)
 
 export function isSqlDbType(dbType?: string): boolean {
-  return !!dbType && SQL_DB_TYPES.includes(dbType)
+  return !!dbType && (SQL_DB_TYPES.includes(dbType) || dbType.startsWith('jdbc_'))
 }
 
 export function defaultPortFor(type: string, dbType?: string): number | undefined {

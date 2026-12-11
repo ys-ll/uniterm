@@ -17,6 +17,7 @@ import (
 	"github.com/ys-ll/uniterm/backend/ai/siwc"
 	"github.com/ys-ll/uniterm/backend/container"
 	"github.com/ys-ll/uniterm/backend/credentials"
+	"github.com/ys-ll/uniterm/backend/database"
 	"github.com/ys-ll/uniterm/backend/firewall"
 	"github.com/ys-ll/uniterm/backend/importer"
 	"github.com/ys-ll/uniterm/backend/k8s"
@@ -74,6 +75,7 @@ type App struct {
 	deepLinkReady        bool
 	pendingDeepLink      *DeepLinkAction
 	connectionStore      *store.ConnectionStore
+	jdbcPluginStore      *store.JDBCPluginStore
 	aiSessionStore       *store.AISessionStore
 	settingsStore        *store.SettingsStore
 	aiConfigStore        *store.AIConfigStore
@@ -432,6 +434,19 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	// Point clink:// local shells at the app data dir (they drop a tuned
 	// clink profile next to the stores; see backend/session/local_clink.go).
 	session.SetClinkProfileDir(filepath.Join(dataDir, "clink"))
+
+	// Extract the JDBC bridge jar and prepare jdbc/drivers/ under the data
+	// dir (no-op cost when the user never connects to a JDBC-only database).
+	database.SetupJDBC(dataDir)
+
+	// Load the JDBC plugin registry and register every ENABLED plugin as a
+	// database type (plugins/ under the exe dir holds the driver jars).
+	if jps, err := store.NewJDBCPluginStore(dataDir); err != nil {
+		log.Writef("Failed to init jdbc plugin store: %v", err)
+	} else {
+		a.jdbcPluginStore = jps
+		a.registerJDBCPlugins()
+	}
 
 	cs, err := store.NewConnectionStore(dataDir)
 	if err != nil {
@@ -1047,6 +1062,7 @@ func (a *App) shutdown() {
 	if a.mcpClient != nil {
 		a.mcpClient.CloseAll()
 	}
+	database.JDBCShutdown()
 	if a.copilotManager != nil {
 		if err := a.copilotManager.Close(); err != nil {
 			log.Writef("Copilot runtime shutdown failed: %v", err)

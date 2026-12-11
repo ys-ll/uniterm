@@ -10,13 +10,15 @@ import (
 	"sync"
 	"time"
 
-	mssql "github.com/microsoft/go-mssqldb"
-	"github.com/microsoft/go-mssqldb/msdsn"
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-sql-driver/mysql"
 	pgx "github.com/jackc/pgx/v5"
 	pgxstdlib "github.com/jackc/pgx/v5/stdlib"
+	mssql "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 	go_ora "github.com/sijms/go-ora/v2"
+
+	"github.com/ys-ll/uniterm/backend/database/jdbcbridge"
 )
 
 // schemaTimeout caps each schema / dictionary query (object tree, table
@@ -83,6 +85,18 @@ var (
 // drivers without an injection point (rqlite, sqlite — local or no hook)
 // ignore it and dial as usual.
 func NewDBWithDial(dbType, dsn string, dialFunc DialContextFunc) (*sql.DB, error) {
+	if IsJDBCPluginType(dbType) {
+		// JDBC plugin types route through the bridge child process; the dial
+		// hook (SOCKS5/HTTP proxy) becomes the local forward listener inside
+		// the connector. SSH tunnels need no hook (they rewrite Host/Port
+		// before the DSN is built).
+		db, err := openJDBCWithDial(dbType, dsn, dialFunc)
+		if err != nil {
+			return nil, err
+		}
+		configureDBPool(db, dbDriverName(dbType))
+		return db, nil
+	}
 	if dialFunc == nil {
 		return openDB(dbType, dsn)
 	}
@@ -191,6 +205,20 @@ func openOracleWithDial(dsn string, dialFunc DialContextFunc) (*sql.DB, error) {
 	}
 	oc.Dialer(dialFunc)
 	return sql.OpenDB(conn), nil
+}
+
+// openJDBCWithDial opens a JDBC-bridge connection. The dial hook (SOCKS5/
+// HTTP proxy, no SSH tunnel: tunnels rewrite Host/Port before the DSN is
+// built) routes the JVM's TCP connections through a local forward listener;
+// the driver ignores the hook when nil.
+func openJDBCWithDial(dbType, dsn string, dialFunc DialContextFunc) (*sql.DB, error) {
+	conn, err := jdbcbridge.NewConnector(dsn, jdbcbridge.DialFunc(dialFunc))
+	if err != nil {
+		return nil, err
+	}
+	db := sql.OpenDB(conn)
+	registerJDBCDialect(dbType, db, conn.Config().Dialect, conn.Config(), jdbcbridge.DialFunc(dialFunc))
+	return db, nil
 }
 
 func openClickHouseWithDial(dsn string, dialFunc DialContextFunc) (*sql.DB, error) {
@@ -416,9 +444,3 @@ func toAnySlice(items []string) []any {
 }
 
 // buildPlaceholders returns "?,?,?" for the given count.
-func buildPlaceholders(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	return strings.Repeat("?,", n-1) + "?"
-}

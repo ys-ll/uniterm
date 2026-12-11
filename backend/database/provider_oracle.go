@@ -39,119 +39,12 @@ func (p *oracleProvider) DSN(host string, port int, user, password, dbName strin
 	return u.String()
 }
 
+func (p *oracleProvider) Dialect() Dialect {
+	return oracleDialectInstance
+}
+
 func (p *oracleProvider) DriverName() string {
 	return "oracle"
-}
-
-func (p *oracleProvider) Quote(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
-}
-
-func (p *oracleProvider) PrepareExec(db execer, dbName string) error {
-	if dbName == "" {
-		return nil
-	}
-	// dbName holds the connection's service name (e.g. FREEPDB1), which is
-	// not necessarily a schema. Only switch CURRENT_SCHEMA when the name
-	// really exists as a user; otherwise keep the session on the login
-	// user's default schema instead of failing every query with ORA-01435.
-	if rows, err := db.QueryContext(context.Background(),
-		"SELECT COUNT(*) FROM all_users WHERE username = :1", strings.ToUpper(dbName)); err == nil {
-		var n int
-		if rows.Next() {
-			_ = rows.Scan(&n)
-		}
-		rows.Close()
-		if n == 0 {
-			return nil
-		}
-	}
-	_, err := db.ExecContext(context.Background(), fmt.Sprintf("ALTER SESSION SET CURRENT_SCHEMA = %s", p.Quote(dbName)))
-	return err
-}
-
-func (p *oracleProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	// ROWNUM wrapping instead of OFFSET ... FETCH NEXT: the latter is 12c+
-	// syntax and fails with ORA-00933 on 11g.
-	return oraclePagingWrap(fmt.Sprintf("SELECT * FROM %s", p.Quote(tableName)), offset, limit)
-}
-
-func (p *oracleProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	last := offset + limit
-	return fmt.Sprintf("SELECT * FROM (SELECT t.*, ROWNUM rn FROM %s t WHERE ROWNUM <= %d) WHERE rn > %d", p.Quote(tableName), last, offset)
-}
-
-func (p *oracleProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	values = p.rawArgs(db, dbName, tableName, values)
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = fmt.Sprintf(":%d", i+1)
-		args = append(args, values[c])
-	}
-	sql := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.Quote(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *oracleProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	raw := p.rawColumns(db, dbName, tableName)
-	set, where = applyRaw(raw, set), applyRaw(raw, where)
-	args := make([]any, 0, len(set)+len(where))
-	phIdx := 1
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = :%d", p.Quote(c), phIdx))
-			args = append(args, set[c])
-			phIdx++
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = :%d", p.Quote(c), phIdx))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("UPDATE %s SET %s", p.Quote(tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *oracleProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	where = p.rawArgs(db, dbName, tableName, where)
-	args := make([]any, 0, len(where))
-	phIdx := 1
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = :%d", p.Quote(c), phIdx))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("DELETE FROM %s", p.Quote(tableName))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
 }
 
 // rawColumns returns the table's RAW columns mapped to "is RAW(16)". The grid
@@ -175,10 +68,6 @@ func (p *oracleProvider) rawColumns(db *sql.DB, dbName, tableName string) map[st
 	return out
 }
 
-func (p *oracleProvider) rawArgs(db *sql.DB, dbName, tableName string, values map[string]any) map[string]any {
-	return applyRaw(p.rawColumns(db, dbName, tableName), values)
-}
-
 func applyRaw(raw map[string]bool, values map[string]any) map[string]any {
 	if len(raw) == 0 || len(values) == 0 {
 		return values
@@ -191,18 +80,6 @@ func applyRaw(raw map[string]bool, values map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
-}
-
-func (p *oracleProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsAutoIncrement":      false,
-		"supportsOnUpdate":           false,
-		"supportsCollation":          false,
-		"supportsCreateDatabase":     false,
-		"autoIncrementForcesNotNull": false,
-		"columnTypes":                oracleTypes,
-		"intTypes":                   oracleIntTypes,
-	}
 }
 
 // ── Schema discovery ──
@@ -479,7 +356,7 @@ func (p *oracleProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName s
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Quote(newTableName), p.qualifiedTable(owner, tableName)))
+	_, err = db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Dialect().Quote(newTableName), p.qualifiedTable(owner, tableName)))
 	return err
 }
 
@@ -511,7 +388,7 @@ func (p *oracleProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col 
 }
 
 func (p *oracleProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.qualifiedTable(dbName, tableName), p.Quote(colName)))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.qualifiedTable(dbName, tableName), p.Dialect().Quote(colName)))
 	return err
 }
 
@@ -520,7 +397,7 @@ func (p *oracleProvider) DropColumn(db *sql.DB, dbName, tableName, colName strin
 func (p *oracleProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
 	cols := make([]string, len(idx.Columns))
 	for i, c := range idx.Columns {
-		cols[i] = p.Quote(c)
+		cols[i] = p.Dialect().Quote(c)
 	}
 	if idx.IsPrimary {
 		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s)", p.qualifiedTable(dbName, tableName), strings.Join(cols, ", ")))
@@ -530,7 +407,7 @@ func (p *oracleProvider) AddIndex(db *sql.DB, dbName, tableName string, idx Inde
 	if idx.Unique {
 		uniqueStr = "UNIQUE "
 	}
-	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, p.Quote(idx.Name), p.qualifiedTable(dbName, tableName), strings.Join(cols, ", ")))
+	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, p.Dialect().Quote(idx.Name), p.qualifiedTable(dbName, tableName), strings.Join(cols, ", ")))
 	return err
 }
 
@@ -547,10 +424,10 @@ func (p *oracleProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string
 
 func (p *oracleProvider) buildColumnSQL(action, tableName string, col ColumnDef) string {
 	if !strings.Contains(tableName, `"`) {
-		tableName = p.Quote(tableName)
+		tableName = p.Dialect().Quote(tableName)
 	}
 	var parts []string
-	parts = append(parts, p.Quote(col.Name), col.Type)
+	parts = append(parts, p.Dialect().Quote(col.Name), col.Type)
 
 	if col.Nullable {
 		parts = append(parts, "NULL")
@@ -569,7 +446,7 @@ func (p *oracleProvider) buildColumnSQL(action, tableName string, col ColumnDef)
 }
 
 func (p *oracleProvider) createTableSQL(dbName, tableName string) string {
-	return fmt.Sprintf("CREATE TABLE %s (%s NUMBER PRIMARY KEY)", p.qualifiedTable(dbName, tableName), p.Quote("ID"))
+	return fmt.Sprintf("CREATE TABLE %s (%s NUMBER PRIMARY KEY)", p.qualifiedTable(dbName, tableName), p.Dialect().Quote("ID"))
 }
 
 func (p *oracleProvider) dictionaryTableName(tableName string) string {
@@ -578,21 +455,21 @@ func (p *oracleProvider) dictionaryTableName(tableName string) string {
 
 func (p *oracleProvider) commentOnColumnSQL(dbName, tableName, colName, comment string) string {
 	return fmt.Sprintf("COMMENT ON COLUMN %s.%s IS '%s'",
-		p.qualifiedTable(dbName, tableName), p.Quote(colName), strings.ReplaceAll(comment, "'", "''"))
+		p.qualifiedTable(dbName, tableName), p.Dialect().Quote(colName), strings.ReplaceAll(comment, "'", "''"))
 }
 
 func (p *oracleProvider) qualifiedTable(dbName, tableName string) string {
 	if dbName == "" {
-		return p.Quote(tableName)
+		return p.Dialect().Quote(tableName)
 	}
-	return p.Quote(dbName) + "." + p.Quote(tableName)
+	return p.Dialect().Quote(dbName) + "." + p.Dialect().Quote(tableName)
 }
 
 func (p *oracleProvider) qualifiedIndex(dbName, indexName string) string {
 	if dbName == "" {
-		return p.Quote(indexName)
+		return p.Dialect().Quote(indexName)
 	}
-	return p.Quote(dbName) + "." + p.Quote(indexName)
+	return p.Dialect().Quote(dbName) + "." + p.Dialect().Quote(indexName)
 }
 
 func (p *oracleProvider) resolveSchema(db *sql.DB, dbName string) (string, error) {
@@ -729,7 +606,7 @@ func (p *oracleProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Du
 	}
 	defer conn.Close()
 
-	if err := p.PrepareExec(conn, dbName); err != nil {
+	if err := p.Dialect().PrepareConn(conn, dbName); err != nil {
 		return "", err
 	}
 	// DBMS_METADATA.GET_DDL returns a CLOB; raise LONG so the full text is
@@ -742,14 +619,17 @@ func (p *oracleProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Du
 	}
 
 	var b strings.Builder
-	quotedTable := p.Quote(tableName)
+	quotedTable := p.Dialect().Quote(tableName)
 
 	if opts.Structure {
 		kind := oracleTableKind(conn, owner, tableName)
 		var createSQL string
+		// DBMS_METADATA rejects binds directly after "(" in some parsers
+		// (ORA-00911) — the identifiers come from our own metadata, so inline
+		// them as quoted literals
 		err := conn.QueryRowContext(ctx,
-			"SELECT DBMS_METADATA.GET_DDL(?, ?, ?) FROM DUAL",
-			strings.ToUpper(kind), strings.ToUpper(tableName), strings.ToUpper(owner)).Scan(&createSQL)
+			fmt.Sprintf("SELECT DBMS_METADATA.GET_DDL('%s', '%s', '%s') FROM DUAL",
+				strings.ToUpper(kind), strings.ToUpper(tableName), strings.ToUpper(owner))).Scan(&createSQL)
 		if err != nil {
 			return "", err
 		}
@@ -771,7 +651,7 @@ func (p *oracleProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Du
 			b.WriteString("\n--\n")
 			colList := make([]string, len(cols))
 			for i, c := range cols {
-				colList[i] = p.Quote(c)
+				colList[i] = p.Dialect().Quote(c)
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 
@@ -814,7 +694,7 @@ func (p *oracleProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Du
 func oracleTableKind(conn *sql.Conn, owner, tableName string) string {
 	var t string
 	err := conn.QueryRowContext(context.Background(),
-		"SELECT object_type FROM all_objects WHERE owner = ? AND object_name = ? AND object_type IN ('TABLE','VIEW')",
+		"SELECT object_type FROM all_objects WHERE owner = :1 AND object_name = :2 AND object_type IN ('TABLE','VIEW')",
 		strings.ToUpper(owner), strings.ToUpper(tableName)).Scan(&t)
 	if err == nil && t == "VIEW" {
 		return "VIEW"
@@ -826,7 +706,7 @@ func oracleTableKind(conn *sql.Conn, owner, tableName string) string {
 func oracleTableColumns(conn *sql.Conn, owner, tableName string) ([]string, []string, error) {
 	rows, err := conn.QueryContext(context.Background(),
 		`SELECT column_name, data_type || DECODE(data_length, 0, '', '(' || data_length || ')')
-		 FROM all_tab_columns WHERE owner = ? AND table_name = ? ORDER BY column_id`,
+		 FROM all_tab_columns WHERE owner = :1 AND table_name = :2 ORDER BY column_id`,
 		strings.ToUpper(owner), strings.ToUpper(tableName))
 	if err != nil {
 		return nil, nil, err
@@ -869,10 +749,6 @@ func dumpOracleValue(v any, typeToken string) string {
 
 // QualifyTable matches Quote: tables never arrive schema-qualified in this
 // dialect (the schema-grouped tree encoding is SQL Server-specific).
-
-func (p *oracleProvider) QualifyTable(tableName string) string {
-	return p.Quote(tableName)
-}
 
 // GetSchemas: this dialect has no inner-schema concept (or, for Oracle,
 // the tree node itself is the schema), so the tree stays single-level.

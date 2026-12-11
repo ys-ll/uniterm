@@ -79,8 +79,8 @@
                   v-for="st in sqlMoreSubTypes"
                   :key="'more-' + st.type + (st.dbType || '') + (st.containerRuntime || '')"
                   class="subtype-btn"
-                  :class="{ active: isSubTypeActive(st) }"
-                  @click="selectType(st)"
+                  :class="{ active: st.type !== 'add-database' && isSubTypeActive(st) }"
+                  @click="onSubTypeClick(st)"
                 >
                   <component :is="st.icon" :size="'1.125rem'" />
                   <span>{{ st.label }}</span>
@@ -912,6 +912,8 @@
 <script setup lang="ts">
 import { reactive, computed, watch, ref, nextTick, onMounted } from 'vue'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useTabStore } from '../stores/tabStore'
+import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useProxyStore } from '../stores/proxyStore'
@@ -920,7 +922,7 @@ import type { ConnectionConfig, PostLoginExpectStep, SSHAlgoConfig } from '../ty
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check } from '@lucide/vue'
+import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, DatabasePlus } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -938,6 +940,7 @@ import {
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
 import { TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
+import { JdbcGetPlugins } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
 import { isMobilePlatform, supportsLocalTerminal } from '../utils/platform'
@@ -947,6 +950,8 @@ import type { Proxy } from '../types/proxy'
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
 const settingsStore = useSettingsStore()
+const tabStore = useTabStore()
+const panelStore = usePanelStore()
 const identityStore = useIdentityStore()
 const proxyStore = useProxyStore()
 
@@ -997,6 +1002,26 @@ const categories = computed(() => CATEGORY_ORDER.map(key => ({
   icon: CATEGORY_META[key].icon,
 })))
 
+// Enabled JDBC plugins register database types at runtime (dbType
+// "jdbc_<id>"); the form appends them to the SQL "more" grid.
+const jdbcPlugins = ref<{ dbType: string; name: string; defaultPort?: number; enabled: boolean }[]>([])
+
+// Enabled JDBC plugins are re-fetched every time this dialog opens: the
+// form component stays mounted for the app lifetime, so an onMounted-only
+// fetch would never see plugins configured after launch.
+async function reloadJdbcPlugins() {
+  try {
+    type JdbcPluginInfo = { dbType: string; name: string; defaultPort?: number; enabled: boolean }
+    const plugins = ((await JdbcGetPlugins()) || []) as JdbcPluginInfo[]
+    jdbcPlugins.value = plugins.filter(p => p.enabled)
+  } catch (e) {
+    // Web/server deployments or older backends without the binding: skip.
+    console.error('load jdbc plugins:', e)
+  }
+}
+
+onMounted(reloadJdbcPlugins)
+
 const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
   const groups: Record<string, SubTypeInfo[]> = {}
   for (const cat of CATEGORY_ORDER) groups[cat] = []
@@ -1017,6 +1042,18 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
       label: connectionTypeFormLabel(info, t),
       icon: info.icon,
       pinned: !!info.formPinned,
+    })
+  }
+  // Enabled JDBC plugins appear as extra SQL subtypes (Database icon, SQL
+  // category) once configured in settings.
+  for (const pl of jdbcPlugins.value) {
+    if (!pl.enabled) continue
+    groups.sql.push({
+      type: 'database',
+      dbType: pl.dbType,
+      label: pl.name,
+      icon: DatabasePlus,
+      pinned: false,
     })
   }
   return groups
@@ -1095,10 +1132,19 @@ const sqlMoreSubTypes = computed(() => {
   if (category.value !== 'sql' || !sqlTypesExpanded.value) return []
   const shown = new Set(sqlPinnedRow.value.map(st => st.dbType))
   const q = sqlTypeFilter.value.trim().toLowerCase()
-  return currentSubTypes.value
+  const list = currentSubTypes.value
     .filter(st => !shown.has(st.dbType))
     .filter(st => q === '' || st.label.toLowerCase().includes(q) || (st.dbType || '').toLowerCase().includes(q))
     .sort((a, b) => a.label.localeCompare(b.label))
+  // Sentinel action entry (not a selectable type): opens the database plugin
+  // settings so JDBC-driver-only databases can be added from here.
+  list.push({
+    type: 'add-database',
+    label: t('db.addDatabase'),
+    icon: Plus,
+    pinned: false,
+  })
+  return list
 })
 
 function isSubTypeActive(st: SubTypeInfo): boolean {
@@ -1109,6 +1155,31 @@ function isSubTypeActive(st: SubTypeInfo): boolean {
     return form.type === 'container' && form.containerRuntime === st.containerRuntime
   }
   return form.type === st.type
+}
+
+function onSubTypeClick(st: SubTypeInfo) {
+  if (st.type === 'add-database') {
+    // Jump to the plugin settings and close this dialog: the user is leaving
+    // to configure a plugin, not picking a type to fill in.
+    openDatabasePluginSettings()
+    visible.value = false
+    return
+  }
+  selectType(st)
+}
+
+// Jump to settings → 数据库插件 (same tab-reuse logic as App.openSettings).
+function openDatabasePluginSettings() {
+  const existingTab = tabStore.tabs.find(t => t.type === 'settings')
+  if (existingTab) {
+    tabStore.setActiveTab(existingTab.id)
+  } else {
+    const panel = panelStore.createPanel(null, 'settings')
+    panelStore.updateTitle(panel.id, t('settings.title'))
+    const tab = tabStore.createTab('settings', t('settings.title'), panel.id)
+    panelStore.movePanelToTab(panel.id, tab.id)
+  }
+  settingsStore.activeCategory = 'jdbc-plugins'
 }
 
 function selectType(st: SubTypeInfo) {
@@ -1229,6 +1300,13 @@ const emit = defineEmits<{
 const visible = computed({
   get: () => props.modelValue,
   set: (v) => emit('update:modelValue', v)
+})
+
+// Re-fetch enabled JDBC plugins on every dialog open: the form component
+// stays mounted for the app lifetime, so an onMounted-only fetch would never
+// see plugins configured after launch.
+watch(visible, (v) => {
+  if (v) reloadJdbcPlugins()
 })
 
 // Dismissal bookkeeping: close routed through save/connect/connectOnly is
@@ -1814,7 +1892,8 @@ watch(() => form.type, (newType) => {
 watch(() => form.dbType, (newType) => {
   if (isEdit.value) return
   const port = defaultPortFor('database', newType)
-  if (port !== undefined) form.port = port
+    ?? jdbcPlugins.value.find(p => p.dbType === newType)?.defaultPort
+  if (port) form.port = port
   // SQLite is file-backed and carries no port or tunnel.
   if (newType === 'sqlite') {
     form.port = 0

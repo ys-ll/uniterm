@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -123,7 +124,7 @@ func likeLiteral(s, esc string) string {
 	return strings.ReplaceAll(s, "_", esc+"_")
 }
 
-func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts BrowseOptions, selectList string) (string, []any, error) {
+func buildBrowseSQL(p Provider, dbName, tableName string, cols map[string]bool, opts BrowseOptions, selectList string) (string, []any, error) {
 	if opts.Limit <= 0 || opts.Limit > 1000 || opts.Offset < 0 || len(opts.Filters) > 20 || len(opts.Sorts) > 10 {
 		return "", nil, errors.New("invalid browse options")
 	}
@@ -133,7 +134,7 @@ func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts Bro
 		if err := requireColumn(cols, f.Column); err != nil {
 			return "", nil, err
 		}
-		col := p.Quote(f.Column)
+		col := p.Dialect().Quote(f.Column)
 		switch f.Op {
 		case "isNull":
 			predicates = append(predicates, col+" IS NULL")
@@ -141,9 +142,9 @@ func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts Bro
 			predicates = append(predicates, col+" IS NOT NULL")
 		case "equals":
 			args = append(args, f.Value)
-			predicates = append(predicates, col+" = "+placeholder(p.DriverName(), len(args)))
+			predicates = append(predicates, col+" = "+p.Dialect().Placeholder(len(args)))
 		case "contains", "startsWith":
-			esc := likeEscapeChar(p.DriverName())
+			esc := likeEscapeChar(p.Dialect().Name())
 			value := likeLiteral(f.Value, esc)
 			if f.Op == "contains" {
 				value = "%" + value + "%"
@@ -152,10 +153,10 @@ func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts Bro
 			}
 			args = append(args, value)
 			escape := ""
-			if hasEscapeClause(p.DriverName()) {
+			if hasEscapeClause(p.Dialect().Name()) {
 				escape = " ESCAPE '!'"
 			}
-			predicates = append(predicates, "LOWER("+textCast(p.DriverName(), col)+") LIKE LOWER("+placeholder(p.DriverName(), len(args))+")"+escape)
+			predicates = append(predicates, "LOWER("+textCast(p.Dialect().Name(), col)+") LIKE LOWER("+p.Dialect().Placeholder(len(args))+")"+escape)
 		default:
 			return "", nil, fmt.Errorf("unsupported filter operator %q", f.Op)
 		}
@@ -174,25 +175,25 @@ func buildBrowseSQL(p Provider, tableName string, cols map[string]bool, opts Bro
 		if s.Desc {
 			direction = " DESC"
 		}
-		order = append(order, p.Quote(s.Column)+direction)
+		order = append(order, p.Dialect().Quote(s.Column)+direction)
 	}
 	columns := "*"
 	if selectList != "" {
 		columns = selectList
 	}
-	query := "SELECT " + columns + " FROM " + p.QualifyTable(tableName)
+	query := "SELECT " + columns + " FROM " + p.Dialect().QualifiedTable(dbName, tableName)
 	if len(predicates) > 0 {
 		query += " WHERE " + strings.Join(predicates, " AND ")
 	}
 	// The SQL Server branch must not carry a top-level ORDER BY: T-SQL
 	// rejects ORDER BY inside a derived table unless TOP/OFFSET is present,
 	// so the row number's OVER clause carries the ordering instead.
-	if len(order) > 0 && p.DriverName() != "sqlserver" {
+	if len(order) > 0 && p.Dialect().Name() != "sqlserver" {
 		query += " ORDER BY " + strings.Join(order, ", ")
 	}
 	// Fetch one extra row to determine whether a next page exists.
 	limit := opts.Limit + 1
-	switch p.DriverName() {
+	switch p.Dialect().Name() {
 	case "sqlserver":
 		// ROW_NUMBER wrap instead of OFFSET/FETCH: the latter is SQL Server
 		// 2012+ syntax and a SQL Server 2008 server rejects it outright, so
@@ -280,7 +281,7 @@ func BrowseTable(p Provider, db *sql.DB, dbName, tableName string, opts BrowseOp
 	if rw, ok := p.(AggregateStateRewriter); ok {
 		selectList = rw.BrowseSelectList(db, dbName, tableName)
 	}
-	query, args, err := buildBrowseSQL(p, tableName, cols, opts, selectList)
+	query, args, err := buildBrowseSQL(p, dbName, tableName, cols, opts, selectList)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +289,7 @@ func BrowseTable(p Provider, db *sql.DB, dbName, tableName string, opts BrowseOp
 	if err != nil {
 		return nil, err
 	}
-	if p.DriverName() == "oracle" || p.DriverName() == "sqlserver" {
+	if p.Dialect().Name() == "oracle" || p.Dialect().Name() == "sqlserver" {
 		stripRowNumberPagingColumn(result)
 	}
 	result.HasMore = len(result.Rows) > opts.Limit
@@ -298,7 +299,7 @@ func BrowseTable(p Provider, db *sql.DB, dbName, tableName string, opts BrowseOp
 	return result, nil
 }
 
-func buildUpdateSQL(p Provider, tableName string, cols map[string]bool, update RowUpdate) (string, []any, error) {
+func buildUpdateSQL(d Dialect, dbName, tableName string, cols map[string]bool, update RowUpdate) (string, []any, error) {
 	if len(update.Set) == 0 || len(update.Where) == 0 {
 		return "", nil, errors.New("update requires values and a primary key")
 	}
@@ -309,20 +310,20 @@ func buildUpdateSQL(p Provider, tableName string, cols map[string]bool, update R
 			return "", nil, err
 		}
 		args = append(args, update.Set[col])
-		assignments = append(assignments, p.Quote(col)+" = "+placeholder(p.DriverName(), len(args)))
+		assignments = append(assignments, d.Quote(col)+" = "+d.Placeholder(len(args)))
 	}
 	for _, col := range sortedKeys(update.Where) {
 		if err := requireColumn(cols, col); err != nil {
 			return "", nil, err
 		}
 		if update.Where[col] == nil {
-			predicates = append(predicates, p.Quote(col)+" IS NULL")
+			predicates = append(predicates, d.Quote(col)+" IS NULL")
 		} else {
 			args = append(args, update.Where[col])
-			predicates = append(predicates, p.Quote(col)+" = "+placeholder(p.DriverName(), len(args)))
+			predicates = append(predicates, d.Quote(col)+" = "+d.Placeholder(len(args)))
 		}
 	}
-	return "UPDATE " + p.QualifyTable(tableName) + " SET " + strings.Join(assignments, ", ") + " WHERE " + strings.Join(predicates, " AND "), args, nil
+	return "UPDATE " + d.QualifiedTable(dbName, tableName) + " SET " + strings.Join(assignments, ", ") + " WHERE " + strings.Join(predicates, " AND "), args, nil
 }
 
 func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates []RowUpdate) error {
@@ -338,7 +339,8 @@ func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates 
 	// could never be atomic. Refuse multi-row batches up front instead of
 	// applying part of the batch and reporting partial success afterwards;
 	// a single row update goes through the dialect path.
-	if p.DriverName() == "clickhouse" {
+	d := p.Dialect()
+	if p.Dialect().Name() == "clickhouse" {
 		if len(updates) > 1 {
 			return errors.New("clickhouse: multi-row update is not supported because mutations cannot be rolled back; save rows one at a time")
 		}
@@ -346,7 +348,11 @@ func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates 
 		if len(update.Set) == 0 || len(update.Where) == 0 {
 			return errors.New("update requires values and a primary key")
 		}
-		return p.UpdateRow(db, dbName, tableName, update.Set, update.Where)
+		sql, args, err := d.BuildUpdate(db, dbName, tableName, update.Set, update.Where)
+		if err != nil {
+			return err
+		}
+		return ExecViaDialect(db, dbName, d, sql, args)
 	}
 	cols, err := browseTableColumns(p, db, dbName, tableName)
 	if err != nil {
@@ -359,7 +365,7 @@ func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates 
 		return err
 	}
 	defer conn.Close()
-	if err := p.PrepareExec(conn, dbName); err != nil {
+	if err := d.PrepareConn(conn, dbName); err != nil {
 		return err
 	}
 	tx, err := conn.BeginTx(ctx, nil)
@@ -368,7 +374,7 @@ func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates 
 	}
 	defer tx.Rollback()
 	for i, update := range updates {
-		query, args, err := buildUpdateSQL(p, tableName, cols, update)
+		query, args, err := buildUpdateSQL(d, dbName, tableName, cols, update)
 		if err != nil {
 			return fmt.Errorf("row %d: %w", i+1, err)
 		}
@@ -376,8 +382,14 @@ func UpdateRowsAtomic(p Provider, db *sql.DB, dbName, tableName string, updates 
 		if err != nil {
 			return fmt.Errorf("row %d: %w", i+1, err)
 		}
-		if affected, err := result.RowsAffected(); err == nil && affected != 1 {
-			return fmt.Errorf("row %d: expected one matching row, got %d", i+1, affected)
+		// JDBC-bridge drivers cannot be held to the rows-affected contract:
+		// some report getUpdateCount() = 0 for every UPDATE, so a legit
+		// single-row update would look like a missed WHERE. The transaction
+		// still guards atomicity; only the precision check goes.
+		if p.DriverName() != "jdbcbridge" {
+			if affected, err := result.RowsAffected(); err == nil && affected != 1 {
+				return fmt.Errorf("row %d: expected one matching row, got %d", i+1, affected)
+			}
 		}
 	}
 	return tx.Commit()
@@ -421,6 +433,21 @@ func ImportCSV(p Provider, db *sql.DB, dbName, tableName, path string, mapping [
 	if err != nil {
 		return 0, err
 	}
+	// Numeric-typed targets bind parsed numbers: JDBC drivers send strings as
+	// VARCHAR and strict-typed servers (pg/oracle/ch) reject the implicit
+	// text→number coercion. Schema types decide; parse failures stay strings.
+	numTypes := map[string]bool{}
+	if schema, serr := p.GetTableSchema(db, dbName, tableName); serr == nil {
+		for _, c := range schema.Columns {
+			t := strings.ToLower(c.Type)
+			if strings.Contains(t, "int") || strings.Contains(t, "decimal") ||
+				strings.Contains(t, "numeric") || strings.Contains(t, "number") ||
+				strings.Contains(t, "double") || strings.Contains(t, "float") ||
+				strings.Contains(t, "real") || strings.Contains(t, "money") {
+				numTypes[strings.ToLower(c.Name)] = true
+			}
+		}
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return 0, err
@@ -449,10 +476,10 @@ func ImportCSV(p Provider, db *sql.DB, dbName, tableName, path string, mapping [
 	quoted := make([]string, len(mapping))
 	placeholders := make([]string, len(mapping))
 	for i, m := range mapping {
-		quoted[i] = p.Quote(m.Target)
-		placeholders[i] = placeholder(p.DriverName(), i+1)
+		quoted[i] = p.Dialect().Quote(m.Target)
+		placeholders[i] = p.Dialect().Placeholder(i + 1)
 	}
-	query := "INSERT INTO " + p.QualifyTable(tableName) + " (" + strings.Join(quoted, ", ") + ") VALUES (" + strings.Join(placeholders, ", ") + ")"
+	query := "INSERT INTO " + p.Dialect().QualifiedTable(dbName, tableName) + " (" + strings.Join(quoted, ", ") + ") VALUES (" + strings.Join(placeholders, ", ") + ")"
 	ctx, cancel := dbCtx(db, 10*time.Minute)
 	defer cancel()
 	conn, err := db.Conn(ctx)
@@ -460,7 +487,7 @@ func ImportCSV(p Provider, db *sql.DB, dbName, tableName, path string, mapping [
 		return 0, err
 	}
 	defer conn.Close()
-	if err := p.PrepareExec(conn, dbName); err != nil {
+	if err := p.Dialect().PrepareConn(conn, dbName); err != nil {
 		return 0, err
 	}
 	tx, err := conn.BeginTx(ctx, nil)
@@ -484,7 +511,16 @@ func ImportCSV(p Provider, db *sql.DB, dbName, tableName, path string, mapping [
 		}
 		args := make([]any, len(mapping))
 		for i, m := range mapping {
-			args[i] = row[m.SourceIndex]
+			var bind any = row[m.SourceIndex]
+			// numeric-typed targets bind parsed numbers: JDBC drivers send
+			// strings as VARCHAR and strict-typed servers reject the implicit
+			// text→number coercion
+			if numTypes[strings.ToLower(m.Target)] && p.Dialect().Name() != "clickhouse" {
+				if f, perr := strconv.ParseFloat(strings.TrimSpace(row[m.SourceIndex]), 64); perr == nil {
+					bind = f
+				}
+			}
+			args[i] = bind
 		}
 		if _, err := stmt.ExecContext(ctx, args...); err != nil {
 			return 0, fmt.Errorf("CSV row %d: %w", count+2, err)
