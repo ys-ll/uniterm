@@ -211,7 +211,12 @@ func (s *SSHSession) keyboardInteractiveChallenge(config ConnectionConfig, autoA
 			return nil, fmt.Errorf("invalid SSH authentication challenge")
 		}
 		var passwordPrompt string
-		if len(questions) == 1 && !echos[0] && isPasswordPrompt(questions[0]) {
+		if len(questions) == 1 && !echos[0] && !otpPrompt.MatchString(questions[0]) {
+			// Any single hidden prompt counts for retry feedback: hosts that
+			// disable the "password" method phrase the prompt however their
+			// PAM stack pleases, and a rejected answer re-asks the same
+			// question. OTP-shaped prompts are excluded — they expect a code,
+			// not the password.
 			passwordPrompt = questions[0]
 		}
 		retryingPassword := passwordPrompt != "" && passwordPrompt == previousPasswordPrompt
@@ -676,13 +681,15 @@ func (s *SSHSession) attach(client *ssh.Client, config ConnectionConfig) error {
 	return nil
 }
 
-// isSavedPasswordChallenge limits automatic answers to an unambiguous
-// password-only prompt. Key passphrases and password+OTP challenges remain
+// isSavedPasswordChallenge limits automatic answers to a single hidden
+// prompt. A password login asks exactly one non-echoed question whatever the
+// server's PAM stack calls it; OTP-shaped prompts are excluded — they expect
+// a code, not the password. Key passphrases and password+OTP challenges remain
 // interactive so credentials are never sent to the wrong question.
 func isSavedPasswordChallenge(config ConnectionConfig, questions []string, echos []bool) bool {
 	return (config.AuthType == "" || config.AuthType == "password") &&
 		config.Password != "" && !credentials.IsEncrypted(config.Password) &&
-		len(questions) == 1 && len(echos) == 1 && !echos[0] && isPasswordPrompt(questions[0])
+		len(questions) == 1 && len(echos) == 1 && !echos[0] && !otpPrompt.MatchString(questions[0])
 }
 
 func (s *SSHSession) readStderr() {
