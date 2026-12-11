@@ -30,7 +30,7 @@
     </div>
     <div v-if="!collapsed && !tasks.length" class="transfer-empty">{{ t('companion.noTransfers') }}</div>
     <div v-else-if="!collapsed" class="transfer-progress-bar">
-      <div v-for="task in tasks" :key="task.id" class="transfer-task-wrap">
+      <div v-for="task in orderedTasks" :key="task.id" class="transfer-task-wrap">
         <div class="transfer-task">
           <span class="task-type"><ArrowUp v-if="task.type === 'upload'" :size="'0.75rem'" /><ArrowDown v-else :size="'0.75rem'" /></span>
           <span
@@ -83,7 +83,7 @@
           :title="t('sftp.fileProgress')"
         >
           <div
-            v-for="f in task.files.slice(-200)"
+            v-for="f in recentFiles(task)"
             :key="f.path"
             class="task-file"
             :class="'f-' + f.status"
@@ -148,6 +148,16 @@ function toggleExpand(task: TransferTaskUI) {
 const hasFinished = computed(() =>
   props.tasks.some(t => t.status === 'done' || t.status === 'error' || t.status === 'cancelled')
 )
+
+// Tasks are appended in arrival order; render newest first so a just-started
+// transfer is visible without scrolling to the bottom of the panel.
+const orderedTasks = computed(() => [...props.tasks].reverse())
+
+// Same for expanded per-file detail: keep the newest 200 files, but show them
+// newest-first. The store keeps insertion order for event bookkeeping.
+function recentFiles(task: TransferTaskUI) {
+  return [...task.files].slice(-200).reverse()
+}
 
 function onResizeStart(e: MouseEvent) {
   // Block the mousedown default action so the drag cannot promote into a text
