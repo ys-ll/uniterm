@@ -33,8 +33,8 @@
           @drop.prevent="onGroupDrop(group.id, $event)"
         >
           <span class="qc-group-arrow">
-            <el-icon v-if="expandedGroups.has(group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="expandedGroups.has(group.id)"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="qc-group-name">{{ group.name }}</span>
 
@@ -125,8 +125,8 @@
           @drop.prevent="onGroupDrop('__ungrouped__', $event)"
         >
           <span class="qc-group-arrow">
-            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="expandedGroups.has('__ungrouped__')"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="qc-group-name">{{ t('quickCommands.noGroup') }}</span>
         </div>

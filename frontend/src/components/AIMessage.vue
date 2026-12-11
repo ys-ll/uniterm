@@ -77,7 +77,7 @@
               <span class="tool-box-label">{{ t('ai.in') }}</span>
               <span class="tool-box-name">{{ formatToolName(tc) }}</span>
               <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-in'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
+              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-in'" /><Copy v-else /></el-icon></button>
               <span class="toggle-icon">{{ inExpanded ? '▼' : '▶' }}</span>
             </div>
             <div v-show="inExpanded" class="tool-box-body">
@@ -90,7 +90,7 @@
             <div class="tool-box-header" @click="outExpanded = !outExpanded">
               <span class="tool-box-label">{{ t('ai.out') }}</span>
               <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('common.copy')"><el-icon><Check v-if="copiedTool === tc.id + '-out'" :size="'0.875rem'" /><Copy v-else :size="'0.875rem'" /></el-icon></button>
+              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-out'" /><Copy v-else /></el-icon></button>
               <span class="toggle-icon">{{ outExpanded ? '▼' : '▶' }}</span>
             </div>
             <div v-show="outExpanded" class="tool-box-body">
@@ -127,7 +127,7 @@
             @click="toggleOption(i, !pendingQ.multiSelect)"
           >
             <span v-if="pendingQ.multiSelect" class="option-check">
-              <el-icon v-if="selectedOptions.includes(i)"><Check :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" v-if="selectedOptions.includes(i)"><Check /></el-icon>
               <span v-else class="option-check-empty"></span>
             </span>
             <span v-else class="option-radio" :class="{ on: selectedOptions.includes(i) }"></span>
@@ -142,7 +142,7 @@
             @click="toggleOther"
           >
             <span v-if="pendingQ.multiSelect" class="option-check">
-              <el-icon v-if="otherSelected"><Check :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" v-if="otherSelected"><Check /></el-icon>
               <span v-else class="option-check-empty"></span>
             </span>
             <span v-else class="option-radio" :class="{ on: otherSelected }"></span>
@@ -183,7 +183,7 @@
             :class="{ selected: aq.answer.selectedLabels.includes(opt.label) }"
           >
             <span v-if="aq.args.multiSelect" class="option-check">
-              <el-icon v-if="aq.answer.selectedLabels.includes(opt.label)"><Check :size="14" /></el-icon>
+              <el-icon :size="14" v-if="aq.answer.selectedLabels.includes(opt.label)"><Check /></el-icon>
               <span v-else class="option-check-empty"></span>
             </span>
             <span v-else class="option-radio" :class="{ on: aq.answer.selectedLabels.includes(opt.label) }"></span>
@@ -194,7 +194,7 @@
           </label>
           <label class="question-option" :class="{ selected: aq.answer.customText !== undefined }">
             <span v-if="aq.args.multiSelect" class="option-check">
-              <el-icon v-if="aq.answer.customText !== undefined"><Check :size="14" /></el-icon>
+              <el-icon :size="14" v-if="aq.answer.customText !== undefined"><Check /></el-icon>
               <span v-else class="option-check-empty"></span>
             </span>
             <span v-else class="option-radio" :class="{ on: aq.answer.customText !== undefined }"></span>
@@ -230,14 +230,14 @@
             @click="onReplyCopy"
             :title="t('ai.copyMarkdown')"
           >
-            <el-icon><Check v-if="replyCopied" :size="'0.8125rem'" /><Copy v-else :size="'0.8125rem'" /></el-icon>
+            <el-icon size="0.8125rem"><Check v-if="replyCopied" /><Copy v-else /></el-icon>
           </button>
           <template v-if="message.role === 'user'">
             <button class="msg-action-btn" :class="{ active: userCopied }" @click="onUserCopy" :title="t('common.copy')">
-              <el-icon><Check v-if="userCopied" :size="'0.8125rem'" /><Copy v-else :size="'0.8125rem'" /></el-icon>
+              <el-icon size="0.8125rem"><Check v-if="userCopied" /><Copy v-else /></el-icon>
             </button>
             <button class="msg-action-btn danger" @click="onUserDelete" :title="t('common.delete')">
-              <el-icon><Trash2 :size="'0.8125rem'" /></el-icon>
+              <el-icon size="0.8125rem"><Trash2 /></el-icon>
             </button>
           </template>
         </div>

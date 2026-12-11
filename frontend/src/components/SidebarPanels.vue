@@ -21,7 +21,7 @@
         >
           <template #suffix>
             <span class="filter-trigger" :class="{ active: selectedTypeFilter !== 'all' }" @click.stop="filterMenuRef?.toggle($event.currentTarget)">
-              <el-icon><Filter :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem"><Filter /></el-icon>
             </span>
             <TypeFilterMenu ref="filterMenuRef" align="end" v-model="selectedTypeFilter" />
           </template>
@@ -51,8 +51,8 @@
       <template v-if="favoriteConns.length > 0">
         <div class="group-header" @click="favoritesExpanded = !favoritesExpanded" @contextmenu.prevent>
           <span class="group-arrow">
-            <el-icon v-if="favoritesExpanded"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="favoritesExpanded"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="group-folder fav"><Star :size="'0.875rem'" /></span>
           <span class="group-name">{{ t('sidebar.favorites') }}</span>
@@ -114,8 +114,8 @@
           @drop.prevent="onGroupDrop('__ungrouped__', $event)"
         >
           <span class="group-arrow">
-            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="expandedGroups.has('__ungrouped__')"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="group-folder" :style="{ color: connectionTypeColorOfKind('group') }">
             <component :is="connectionGroupIcon(expandedGroups.has('__ungrouped__'))" :size="'0.875rem'" />

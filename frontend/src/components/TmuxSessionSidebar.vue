@@ -10,7 +10,7 @@
           :title="t('common.refresh')"
           @click="refresh"
         >
-          <el-icon><RefreshCw :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><RefreshCw /></el-icon>
         </button>
         <button
           class="icon-btn"
@@ -18,7 +18,7 @@
           :title="t('tmux.newSession')"
           @click="openNewDialog"
         >
-          <el-icon><Plus :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><Plus /></el-icon>
         </button>
       </div>
     </div>
@@ -56,10 +56,10 @@
         <div class="tmux-row-actions">
           <button class="tmux-attach-btn" @click="attach(s)">{{ t('tmux.attach') }}</button>
           <button class="icon-btn" :title="t('tmux.rename')" @click="startRename(s)">
-            <el-icon><Pencil :size="'0.8125rem'" /></el-icon>
+            <el-icon size="0.8125rem"><Pencil /></el-icon>
           </button>
           <button class="icon-btn tmux-kill" :title="t('tmux.kill')" @click="confirmKill(s)">
-            <el-icon><Trash2 :size="'0.8125rem'" /></el-icon>
+            <el-icon size="0.8125rem"><Trash2 /></el-icon>
           </button>
         </div>
       </div>
@@ -78,7 +78,7 @@
           <span>{{ t('tmux.keysTitle') }}</span>
         </button>
         <button class="icon-btn tmux-keys-refresh" :title="t('common.refresh')" @click="loadKeys">
-          <el-icon><RefreshCw :size="'0.75rem'" /></el-icon>
+          <el-icon size="0.75rem"><RefreshCw /></el-icon>
         </button>
       </div>
       <div v-if="keysExpanded" class="tmux-keys-list">
@@ -108,7 +108,7 @@
             :title="t('tmux.sendKey')"
             @click.stop="sendKey(k)"
           >
-            <el-icon><Check v-if="sentKeys.has(k.key)" /><Send v-else :size="'0.75rem'" /></el-icon>
+            <el-icon size="0.75rem"><Check v-if="sentKeys.has(k.key)" /><Send v-else /></el-icon>
           </button>
         </div>
       </div>

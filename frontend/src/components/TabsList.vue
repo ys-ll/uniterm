@@ -45,7 +45,7 @@
   </div>
   <div class="tab-more" v-if="showMore">
     <span class="tab-more-btn" :title="t('tab.more')" @click.stop="tabMoreRef?.toggle($event.currentTarget)">
-      <el-icon class="tab-more-icon"><MoreHorizontal :size="'0.875rem'" /></el-icon>
+      <el-icon size="0.875rem" class="tab-more-icon"><MoreHorizontal /></el-icon>
     </span>
     <Menu ref="tabMoreRef" v-model:visible="tabMoreVisible" align="end">
       <MenuItem

@@ -115,7 +115,7 @@
             :disabled="!followSupported"
             :title="t('sftp.followPathHint')"
             @click="toggleFollow"
-          ><el-icon><FolderSync :size="'0.875rem'" /></el-icon></button>
+          ><el-icon size="0.875rem"><FolderSync /></el-icon></button>
         </template>
         <template #actions-end>
           <button
@@ -123,7 +123,7 @@
             :disabled="!sessionId"
             :title="t('companion.openSftpTab')"
             @click="openStandaloneSftp"
-          ><el-icon><ExternalLink :size="'0.875rem'" /></el-icon></button>
+          ><el-icon size="0.875rem"><ExternalLink /></el-icon></button>
         </template>
       </TransferPanel>
     </template>

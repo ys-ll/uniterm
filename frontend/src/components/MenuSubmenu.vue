@@ -1,7 +1,7 @@
 <template>
   <MenuItem iconic class="submenu-wrap" :class="{ disabled }" :aria-disabled="disabled || undefined" @mouseenter="onEnter" @click="onTap">
     {{ label }}
-    <el-icon class="menu-icon-trailing"><ChevronRight :size="'0.8125rem'" /></el-icon>
+    <el-icon size="0.8125rem" class="menu-icon-trailing"><ChevronRight /></el-icon>
     <!-- Teleported to <body>: a fixed-positioned flyout can never be clipped by
          the parent menu (e.g. its overflow scrollbar container), on any platform. -->
     <Teleport to="body">

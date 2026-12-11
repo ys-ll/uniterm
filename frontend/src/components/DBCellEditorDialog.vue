@@ -13,32 +13,32 @@
     <div class="editor-toolbar">
       <!-- Clipboard ops: cut/paste need an editable buffer; copy always works. -->
       <button v-if="!readOnly" class="toolbar-icon-btn" :title="t('common.cut')" @click="editorRef?.cut()">
-        <el-icon><Scissors :size="14" /></el-icon>
+        <el-icon :size="14"><Scissors /></el-icon>
       </button>
       <button class="toolbar-icon-btn" :title="t('common.copy')" @click="editorRef?.copy()">
-        <el-icon><Copy :size="14" /></el-icon>
+        <el-icon :size="14"><Copy /></el-icon>
       </button>
       <button v-if="!readOnly" class="toolbar-icon-btn" :title="t('common.paste')" @click="editorRef?.paste()">
-        <el-icon><ClipboardPaste :size="14" /></el-icon>
+        <el-icon :size="14"><ClipboardPaste /></el-icon>
       </button>
       <template v-if="!readOnly">
         <span class="toolbar-divider" />
         <!-- Edit ops: undo/redo wired to CodeMirror history. -->
         <button class="toolbar-icon-btn" @click="editorRef?.undo()" :title="t('common.undo')">
-          <el-icon><Undo2 :size="14" /></el-icon>
+          <el-icon :size="14"><Undo2 /></el-icon>
         </button>
         <button class="toolbar-icon-btn" @click="editorRef?.redo()" :title="t('common.redo')">
-          <el-icon><Redo2 :size="14" /></el-icon>
+          <el-icon :size="14"><Redo2 /></el-icon>
         </button>
       </template>
       <span class="toolbar-divider" />
       <!-- View: font size. -->
       <button class="toolbar-icon-btn" @click="fontSizeDown" :title="t('db.cellEditor.fontSize')">
-        <el-icon><ZoomOut :size="14" /></el-icon>
+        <el-icon :size="14"><ZoomOut /></el-icon>
       </button>
       <span class="font-size-label">{{ fontSize }}px</span>
       <button class="toolbar-icon-btn" @click="fontSizeUp" :title="t('db.cellEditor.fontSize')">
-        <el-icon><ZoomIn :size="14" /></el-icon>
+        <el-icon :size="14"><ZoomIn /></el-icon>
       </button>
       <span class="toolbar-divider" />
       <!-- Search toggle (the editor owns the search bar; Ctrl+F also opens it). -->
@@ -48,7 +48,7 @@
         :title="t('db.cellEditor.search')"
         @click="searchOpen = editorRef?.toggleSearch() ?? false"
       >
-        <el-icon><Search :size="14" /></el-icon>
+        <el-icon :size="14"><Search /></el-icon>
       </button>
       <!-- View: wrap toggle — the whole point for long/multi-line cell values. -->
       <button
@@ -57,7 +57,7 @@
         :title="t('db.cellEditor.wrap')"
         @click="wrapEnabled = !wrapEnabled"
       >
-        <el-icon><WrapText :size="14" /></el-icon>
+        <el-icon :size="14"><WrapText /></el-icon>
       </button>
     </div>
     <div class="editor-host">

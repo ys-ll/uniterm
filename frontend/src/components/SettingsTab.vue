@@ -800,7 +800,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickZmodemDownloadDir">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon size="1rem"><FolderOpen /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -824,7 +824,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickSftpDownloadDir">
-                      <el-icon><FolderOpen :size="16" /></el-icon>
+                      <el-icon :size="16"><FolderOpen /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -861,7 +861,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickLogDir">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon size="1rem"><FolderOpen /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -1451,13 +1451,13 @@
             </div>
             <div class="model-actions">
               <el-button link :title="t('common.copy')" @click="duplicateModel(model)">
-                <el-icon><Copy :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Copy /></el-icon>
               </el-button>
               <el-button link @click="editModel(model)">
-                <el-icon><Pencil :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Pencil /></el-icon>
               </el-button>
               <el-button link type="danger" @click="removeModelConfirm(model)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1593,12 +1593,12 @@
             class="model-card"
           >
             <div class="model-main mcp-token-main">
-              <el-icon class="mcp-token-icon"><Key :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="mcp-token-icon"><Key /></el-icon>
               <span class="model-name">{{ name }}</span>
             </div>
             <div class="model-actions">
               <el-button link type="danger" @click="revokeToken(name)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1639,10 +1639,10 @@
             <div class="model-actions mcp-client-actions">
               <el-switch v-model="c.enabled" @change="saveMcpClient(c)" />
               <el-button link :title="t('common.edit')" :aria-label="t('common.edit')" @click="openMcpClientForm(c)">
-                <el-icon><Pencil :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Pencil /></el-icon>
               </el-button>
               <el-button link type="danger" :title="t('settings.mcpClientRemove')" :aria-label="t('settings.mcpClientRemove')" @click="removeMcpClient(c.name)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
           </div>

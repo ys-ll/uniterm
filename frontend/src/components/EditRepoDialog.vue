@@ -10,7 +10,7 @@
       <el-form-item :label="t('addRepo.backend')">
         <div class="locked-field">
           <span class="locked-value">{{ backendLabel }}</span>
-          <el-icon class="lock-icon"><Lock :size="14" /></el-icon>
+          <el-icon :size="14" class="lock-icon"><Lock /></el-icon>
         </div>
         <div class="form-hint">{{ t('addRepo.backendSwitchHint') }}</div>
       </el-form-item>
@@ -19,7 +19,7 @@
         <el-form-item :label="t('editRepo.url')">
           <div class="locked-field">
             <span class="locked-value">{{ syncStore.config.repoUrl }}</span>
-            <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
           </div>
           <div class="form-hint">{{ t('editRepo.urlLocked') }}</div>
         </el-form-item>
@@ -27,7 +27,7 @@
         <el-form-item :label="t('editRepo.username')">
           <div class="locked-field">
             <span class="locked-value">{{ syncStore.config.username }}</span>
-            <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
           </div>
         </el-form-item>
 
@@ -46,7 +46,7 @@
         <el-form-item :label="t('addRepo.serverUrl')">
           <div class="locked-field">
             <span class="locked-value">{{ syncStore.config.remote?.server }}</span>
-            <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
           </div>
           <div class="form-hint">{{ t('editRepo.webdavTargetLocked') }}</div>
         </el-form-item>
@@ -54,14 +54,14 @@
         <el-form-item :label="t('addRepo.basePath')">
           <div class="locked-field">
             <span class="locked-value">{{ syncStore.config.remote?.path }}</span>
-            <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
           </div>
         </el-form-item>
 
         <el-form-item :label="isS3 ? 'Access Key' : t('addRepo.username')">
           <div class="locked-field">
             <span class="locked-value">{{ syncStore.config.remote?.user }}</span>
-            <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
           </div>
         </el-form-item>
 
@@ -69,21 +69,21 @@
           <el-form-item :label="t('conn.s3Bucket')">
             <div class="locked-field">
               <span class="locked-value">{{ syncStore.config.remote?.bucket }}</span>
-              <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
             </div>
           </el-form-item>
 
           <el-form-item :label="t('conn.s3Region')">
             <div class="locked-field">
               <span class="locked-value">{{ syncStore.config.remote?.region }}</span>
-              <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
             </div>
           </el-form-item>
 
           <el-form-item :label="t('conn.s3UrlStyle')">
             <div class="locked-field">
               <span class="locked-value">{{ urlStyleLabel }}</span>
-              <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
             </div>
           </el-form-item>
         </template>
@@ -92,14 +92,14 @@
           <el-form-item :label="t('conn.smbShare')">
             <div class="locked-field">
               <span class="locked-value">{{ syncStore.config.remote?.share }}</span>
-              <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
             </div>
           </el-form-item>
 
           <el-form-item :label="t('conn.smbDomain')">
             <div class="locked-field">
               <span class="locked-value">{{ syncStore.config.remote?.domain }}</span>
-              <el-icon class="lock-icon"><Lock :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="lock-icon"><Lock /></el-icon>
             </div>
           </el-form-item>
         </template>
