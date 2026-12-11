@@ -53,6 +53,15 @@ tasks:
     cmds:
       - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
+  bridge:jar:
+    summary: Rebuilds the embedded JDBC bridge jar (requires JDK 8+)
+    dir: backend/database/jdbcbridge
+    cmds:
+      - mkdir -p build/classes
+      - javac -encoding UTF-8 -d build/classes java/JDBCBridge.java
+      - jar cfe bridge.jar JDBCBridge -C build/classes .
+      - rm -rf build
+
   android:compile:check:
     summary: Cross-compiles all Go packages for android (no SDK needed; CGO off)
     cmds:

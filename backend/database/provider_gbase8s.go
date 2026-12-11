@@ -69,12 +69,12 @@ func (p *gbase8sProvider) DSN(host string, port int, user, password, dbName stri
 	return u.String()
 }
 
-func (p *gbase8sProvider) DriverName() string {
-	return "gbase8s"
+func (p *gbase8sProvider) Dialect() Dialect {
+	return gbase8sDialectInstance
 }
 
-func (p *gbase8sProvider) Quote(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+func (p *gbase8sProvider) DriverName() string {
+	return "gbase8s"
 }
 
 // qualifyDb prefixes an object reference with its database. Informix-family
@@ -82,111 +82,17 @@ func (p *gbase8sProvider) Quote(name string) string {
 // databases mid-connection, so every statement aimed at a tree node's
 // database (including its catalog tables) needs db:object qualification.
 func (p *gbase8sProvider) qualifyDb(dbName, object string) string {
-	if dbName == "" {
-		return p.Quote(object)
-	}
-	return p.Quote(dbName) + ":" + p.Quote(object)
+	return gbase8sDialectInstance.QualifyDb(dbName, object)
 }
 
 // PrepareExec is a no-op: the tree's database level maps to the DSN database,
 // and Informix sessions cannot switch databases mid-connection.
-func (p *gbase8sProvider) PrepareExec(db execer, dbName string) error {
-	return nil
-}
-
-func (p *gbase8sProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	return p.PagedTableQuery(dbName, tableName, limit, offset)
-}
 
 // PagedTableQuery uses Informix SKIP/FIRST (LIMIT/OFFSET is not universal
 // across GBase 8s server builds).
-func (p *gbase8sProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	q := p.qualifyDb(dbName, tableName)
-	if offset > 0 {
-		return fmt.Sprintf("SELECT SKIP %d FIRST %d * FROM %s", offset, limit, q)
-	}
-	return fmt.Sprintf("SELECT FIRST %d * FROM %s", limit, q)
-}
-
 // ── Row-level CRUD ──
 
-func (p *gbase8sProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = "?"
-		args = append(args, values[c])
-	}
-	stmt := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.qualifyDb(dbName, tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, stmt, args)
-}
-
-func (p *gbase8sProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	args := make([]any, 0, len(set)+len(where))
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, set[c])
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-		}
-	}
-
-	stmt := fmt.Sprintf("UPDATE %s SET %s", p.qualifyDb(dbName, tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		stmt += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, stmt, args)
-}
-
-func (p *gbase8sProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	args := make([]any, 0, len(where))
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-		}
-	}
-
-	stmt := fmt.Sprintf("DELETE FROM %s", p.qualifyDb(dbName, tableName))
-	if len(whereParts) > 0 {
-		stmt += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, stmt, args)
-}
-
 // ── Capabilities ──
-
-func (p *gbase8sProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsAutoIncrement":      true,
-		"supportsOnUpdate":           false,
-		"supportsCollation":          false,
-		"supportsCreateDatabase":     true,
-		"autoIncrementForcesNotNull": true,
-		"columnTypes":                gbase8sColumnTypes,
-		"intTypes":                   gbase8sIntTypes,
-	}
-}
 
 // ── Schema discovery ──
 
@@ -522,58 +428,58 @@ func gbase8sIndexes(db *sql.DB, dbName, tableName string) ([]IndexInfo, error) {
 // ── DDL: Database ──
 
 func (p *gbase8sProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s WITH LOG", p.Quote(dbName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s WITH LOG", p.Dialect().Quote(dbName)))
 	return err
 }
 
 func (p *gbase8sProvider) DropDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Quote(dbName)))
+	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Dialect().Quote(dbName)))
 	return err
 }
 
 // ── DDL: Table ──
 
 func (p *gbase8sProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY)", p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY)", p.Dialect().Quote(tableName)))
 	return err
 }
 
 func (p *gbase8sProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Dialect().Quote(tableName)))
 	return err
 }
 
 func (p *gbase8sProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Quote(viewName)))
+	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Dialect().Quote(viewName)))
 	return err
 }
 
 func (p *gbase8sProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Dialect().Quote(tableName)))
 	return err
 }
 
 // CopyTable clones structure and data via CREATE TABLE AS SELECT (no
 // constraints/indexes, like the other providers' quick copies).
 func (p *gbase8sProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Quote(newTableName), p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Dialect().Quote(newTableName), p.Dialect().Quote(tableName)))
 	return err
 }
 
 // ── DDL: Column ──
 
 func (p *gbase8sProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD (%s)", p.Quote(tableName), p.columnDefSQL(col)))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD (%s)", p.Dialect().Quote(tableName), p.columnDefSQL(col)))
 	return err
 }
 
 func (p *gbase8sProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s MODIFY (%s)", p.Quote(tableName), p.columnDefSQL(col)))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s MODIFY (%s)", p.Dialect().Quote(tableName), p.columnDefSQL(col)))
 	return err
 }
 
 func (p *gbase8sProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP (%s)", p.Quote(tableName), p.Quote(colName)))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP (%s)", p.Dialect().Quote(tableName), p.Dialect().Quote(colName)))
 	return err
 }
 
@@ -581,7 +487,7 @@ func (p *gbase8sProvider) DropColumn(db *sql.DB, dbName, tableName, colName stri
 // Informix takes defaults inside the parenthesized column list.
 func (p *gbase8sProvider) columnDefSQL(col ColumnDef) string {
 	var parts []string
-	parts = append(parts, p.Quote(col.Name), col.Type)
+	parts = append(parts, p.Dialect().Quote(col.Name), col.Type)
 
 	if col.Nullable {
 		parts = append(parts, "NULL")
@@ -604,11 +510,11 @@ func (p *gbase8sProvider) columnDefSQL(col ColumnDef) string {
 func (p *gbase8sProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
 	cols := make([]string, len(idx.Columns))
 	for i, c := range idx.Columns {
-		cols[i] = p.Quote(c)
+		cols[i] = p.Dialect().Quote(c)
 	}
 	if idx.IsPrimary {
 		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT PRIMARY KEY (%s)",
-			p.Quote(tableName), strings.Join(cols, ", ")))
+			p.Dialect().Quote(tableName), strings.Join(cols, ", ")))
 		return err
 	}
 	uniqueStr := ""
@@ -616,7 +522,7 @@ func (p *gbase8sProvider) AddIndex(db *sql.DB, dbName, tableName string, idx Ind
 		uniqueStr = "UNIQUE "
 	}
 	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)",
-		uniqueStr, p.Quote(idx.Name), p.Quote(tableName), strings.Join(cols, ", ")))
+		uniqueStr, p.Dialect().Quote(idx.Name), p.Dialect().Quote(tableName), strings.Join(cols, ", ")))
 	return err
 }
 
@@ -624,15 +530,11 @@ func (p *gbase8sProvider) DropIndex(db *sql.DB, dbName, tableName, idxName strin
 	if isPrimary {
 		// Informix drops PKs by constraint name; the grid passes the
 		// constraint/index name shown in the tree.
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.Quote(tableName), p.Quote(idxName)))
+		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.Dialect().Quote(tableName), p.Dialect().Quote(idxName)))
 		return err
 	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Quote(idxName)))
+	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Dialect().Quote(idxName)))
 	return err
-}
-
-func (p *gbase8sProvider) QualifyTable(tableName string) string {
-	return p.Quote(tableName)
 }
 
 // ── SQL builders ──
@@ -666,7 +568,7 @@ func (p *gbase8sProvider) DumpTable(db *sql.DB, dbName, tableName string, opts D
 	ctx := context.Background()
 
 	var b strings.Builder
-	quotedTable := p.Quote(tableName)
+	quotedTable := p.Dialect().Quote(tableName)
 
 	if opts.Structure {
 		createSQL, err := gbase8sCreateTableSQL(db, p, dbName, tableName)
@@ -695,7 +597,7 @@ func (p *gbase8sProvider) DumpTable(db *sql.DB, dbName, tableName string, opts D
 			b.WriteString("\n--\n")
 			colList := make([]string, len(colRows))
 			for i, r := range colRows {
-				colList[i] = p.Quote(r["COLNAME"])
+				colList[i] = p.Dialect().Quote(r["COLNAME"])
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 
@@ -793,7 +695,7 @@ func gbase8sCreateTableSQL(db *sql.DB, p *gbase8sProvider, dbName, tableName str
 		if !known {
 			tname = fmt.Sprintf("LVARCHAR")
 		}
-		line := p.Quote(row["COLNAME"]) + " " + tname
+		line := p.Dialect().Quote(row["COLNAME"]) + " " + tname
 		if !nullable {
 			line += " NOT NULL"
 		}
@@ -808,12 +710,12 @@ func gbase8sCreateTableSQL(db *sql.DB, p *gbase8sProvider, dbName, tableName str
 	if len(pkCols) > 0 {
 		quoted := make([]string, len(pkCols))
 		for i, c := range pkCols {
-			quoted[i] = p.Quote(c)
+			quoted[i] = p.Dialect().Quote(c)
 		}
 		lines = append(lines, "PRIMARY KEY ("+strings.Join(quoted, ", ")+")")
 	}
 
-	return fmt.Sprintf("CREATE TABLE %s (\n  %s\n)", p.Quote(tableName), strings.Join(lines, ",\n  ")), nil
+	return fmt.Sprintf("CREATE TABLE %s (\n  %s\n)", p.Dialect().Quote(tableName), strings.Join(lines, ",\n  ")), nil
 }
 
 // dumpGbase8sValue renders one scanned value as a SQL literal.

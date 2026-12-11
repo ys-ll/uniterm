@@ -40,112 +40,12 @@ func (p *mysqlProvider) DSN(host string, port int, user, password, dbName string
 	return cfg.FormatDSN()
 }
 
+func (p *mysqlProvider) Dialect() Dialect {
+	return mysqlDialectInstance
+}
+
 func (p *mysqlProvider) DriverName() string {
 	return "mysql"
-}
-
-func (p *mysqlProvider) Quote(name string) string {
-	q, _ := SafeMyIdent(name)
-	return q
-}
-
-func (p *mysqlProvider) PrepareExec(db execer, dbName string) error {
-	if dbName == "" {
-		return nil
-	}
-	q, err := SafeMyIdent(dbName)
-	if err != nil {
-		return err
-	}
-	_, err = db.ExecContext(context.Background(), "USE "+q)
-	return err
-}
-
-func (p *mysqlProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	if offset > 0 {
-		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.Quote(tableName), limit, offset)
-	}
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d", p.Quote(tableName), limit)
-}
-
-func (p *mysqlProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.Quote(tableName), limit, offset)
-}
-
-func (p *mysqlProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = "?"
-		args = append(args, values[c])
-	}
-	sql := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.Quote(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *mysqlProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	args := make([]any, 0, len(set)+len(where))
-	phIdx := 1
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, set[c])
-			phIdx++
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("UPDATE %s SET %s", p.Quote(tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *mysqlProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	args := make([]any, 0, len(where))
-	phIdx := 1
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("DELETE FROM %s", p.Quote(tableName))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *mysqlProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"columnTypes": mysqlTypes,
-		"intTypes":    mysqlIntTypes,
-	}
 }
 
 // ── Schema discovery ──
@@ -463,7 +363,7 @@ func (p *mysqlProvider) DropColumn(db *sql.DB, dbName, tableName, colName string
 		return err
 	}
 	defer conn.Close()
-	_, err = conn.ExecContext(context.Background(), fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Quote(tableName), p.Quote(colName)))
+	_, err = conn.ExecContext(context.Background(), fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().Quote(tableName), p.Dialect().Quote(colName)))
 	return err
 }
 
@@ -476,7 +376,7 @@ func (p *mysqlProvider) AddIndex(db *sql.DB, dbName, tableName string, idx Index
 	}
 	defer conn.Close()
 
-	q := p.Quote
+	q := p.Dialect().Quote
 	var sql string
 	if idx.IsPrimary {
 		cols := make([]string, len(idx.Columns))
@@ -505,7 +405,7 @@ func (p *mysqlProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string,
 		return err
 	}
 	defer conn.Close()
-	q := p.Quote
+	q := p.Dialect().Quote
 	if isPrimary {
 		sql, err := p.buildDropPK(conn, tableName, autoIncCols)
 		if err != nil {
@@ -521,7 +421,7 @@ func (p *mysqlProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string,
 // ── SQL builders ──
 
 func (p *mysqlProvider) buildColumnSQL(action, tableName string, col ColumnDef) string {
-	q := p.Quote
+	q := p.Dialect().Quote
 	var parts []string
 	parts = append(parts, q(col.Name), col.Type)
 
@@ -561,7 +461,7 @@ func (p *mysqlProvider) buildColumnSQL(action, tableName string, col ColumnDef) 
 
 // buildDropPK handles AUTO_INCREMENT columns that must be modified before dropping PK.
 func (p *mysqlProvider) buildDropPK(conn *sql.Conn, tableName string, autoIncCols []string) (string, error) {
-	q := p.Quote
+	q := p.Dialect().Quote
 	if len(autoIncCols) > 0 {
 		rows, err := conn.QueryContext(context.Background(), fmt.Sprintf("SHOW FULL COLUMNS FROM %s", q(tableName)))
 		if err != nil {
@@ -644,12 +544,12 @@ func (p *mysqlProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Dum
 	}
 	defer conn.Close()
 
-	if err := p.PrepareExec(conn, dbName); err != nil {
+	if err := p.Dialect().PrepareConn(conn, dbName); err != nil {
 		return "", err
 	}
 
 	var b strings.Builder
-	quotedTable := p.Quote(tableName)
+	quotedTable := p.Dialect().Quote(tableName)
 
 	if opts.Structure {
 		createStmt, kind, derr := showCreateStatement(conn, dbName, tableName, quotedTable)
@@ -674,7 +574,7 @@ func (p *mysqlProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Dum
 			b.WriteString("\n--\n")
 			colList := make([]string, len(cols))
 			for i, c := range cols {
-				colList[i] = p.Quote(c)
+				colList[i] = p.Dialect().Quote(c)
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 
@@ -785,10 +685,6 @@ func dumpMysqlValue(v any, typeToken string) string {
 
 // QualifyTable matches Quote: tables never arrive schema-qualified in this
 // dialect (the schema-grouped tree encoding is SQL Server-specific).
-
-func (p *mysqlProvider) QualifyTable(tableName string) string {
-	return p.Quote(tableName)
-}
 
 // GetSchemas: this dialect has no inner-schema concept (or, for Oracle,
 // the tree node itself is the schema), so the tree stays single-level.

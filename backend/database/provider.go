@@ -43,13 +43,13 @@ type Provider interface {
 	// DriverName returns the Go SQL driver name to use for sql.Open.
 	DriverName() string
 
-	// Quote returns an identifier quoted for this database.
-	Quote(name string) string
+	// Dialect returns the SQL-assembly family this provider belongs to.
+	// Several dbTypes share one dialect (rqlite and tidb ride the sqlite and
+	// mysql families respectively); JDBC plugin presets resolve through it.
+	Dialect() Dialect
 
-	// QualifyTable quotes a table identifier that may arrive
-	// schema-qualified ("schema.table", the schema-grouped
-	// tree). Dialects without schema-qualified tree names return Quote(name).
-	QualifyTable(tableName string) string
+	// Identifier quoting and table browsing SELECTs live on the Dialect
+	// (see Dialect()); providers keep connection, browsing and execution.
 
 	// Schema discovery
 	GetDatabases(db *sql.DB) ([]string, error)
@@ -67,21 +67,9 @@ type Provider interface {
 	GetTablePage(db *sql.DB, dbName string, query string, offset, limit int) ([]TableInfo, int, error)
 	GetTableSchema(db *sql.DB, dbName, tableName string) (*SchemaResult, error)
 
-	// DefaultTableQuery returns the default SELECT used when browsing a table.
-	// offset is 0-based; limit is the page size.
-	DefaultTableQuery(dbName, tableName string, limit, offset int) string
-
-	// PagedTableQuery returns a SELECT with LIMIT/OFFSET for paginated browsing.
-	PagedTableQuery(dbName, tableName string, limit, offset int) string
-
 	// DumpTable produces SQL text for a table: its CREATE statement and/or
 	// INSERT statements for all rows. Used for the "export as .sql" feature.
 	DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error)
-
-	// Row-level CRUD helpers for the result-grid inline actions.
-	InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error
-	UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error
-	DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error
 
 	// DDL: Database
 	CreateDatabase(db *sql.DB, dbName string) error
@@ -106,12 +94,6 @@ type Provider interface {
 	// DDL: Index
 	AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error
 	DropIndex(db *sql.DB, dbName, tableName string, idxName string, isPrimary bool, autoIncCols []string) error
-
-	// Capabilities
-	GetCapabilities() DBCapabilities
-
-	// PrepareExec executes any per-database setup before running user SQL.
-	PrepareExec(db execer, dbName string) error
 }
 
 // AggregateStateRewriter is an optional capability for providers whose driver
@@ -132,7 +114,7 @@ type AggregateStateRewriter interface {
 }
 
 // execPrepared executes a parameterized statement on a dedicated connection
-// after running the provider's per-database setup (PrepareExec).
+// after running the dialect's per-connection setup (Dialect.PrepareConn).
 func execPrepared(p Provider, db *sql.DB, dbName, sql string, args []any) error {
 	ctx := context.Background()
 	conn, err := db.Conn(ctx)
@@ -141,7 +123,7 @@ func execPrepared(p Provider, db *sql.DB, dbName, sql string, args []any) error 
 	}
 	defer conn.Close()
 
-	if err := p.PrepareExec(conn, dbName); err != nil {
+	if err := p.Dialect().PrepareConn(conn, dbName); err != nil {
 		return err
 	}
 

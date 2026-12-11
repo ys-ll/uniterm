@@ -52,12 +52,12 @@ func (p *sqlserverProvider) DSN(host string, port int, user, password, dbName st
 	return u.String()
 }
 
-func (p *sqlserverProvider) DriverName() string {
-	return "sqlserver"
+func (p *sqlserverProvider) Dialect() Dialect {
+	return sqlserverDialectInstance
 }
 
-func (p *sqlserverProvider) Quote(name string) string {
-	return "[" + strings.ReplaceAll(name, "]", "]]") + "]"
+func (p *sqlserverProvider) DriverName() string {
+	return "sqlserver"
 }
 
 // splitQualifiedName splits a possibly schema-qualified identifier on its
@@ -65,7 +65,7 @@ func (p *sqlserverProvider) Quote(name string) string {
 // ("", "employees"). The last-dot rule keeps database names that legally
 // contain a dot intact ("my.db.sales" → ("my.db", "sales")). Identifiers
 // whose base part contains a dot are out of scope for the tree encoding
-//.
+// .
 func splitQualifiedName(name string) (qualifier, base string) {
 	if i := strings.LastIndexByte(name, '.'); i >= 0 {
 		return name[:i], name[i+1:]
@@ -90,13 +90,6 @@ func splitDbNode(dbName string) (db, schema string) {
 // ("sales.employees" from the schema-grouped tree) or bare ("employees" from
 // the degraded flat listing). Dialects whose tables are never qualified keep
 // the Provider-interface default of plain Quote.
-func (p *sqlserverProvider) QualifyTable(name string) string {
-	schema, table := splitQualifiedName(name)
-	if schema == "" {
-		return p.Quote(table)
-	}
-	return p.Quote(schema) + "." + p.Quote(table)
-}
 
 // qualifyWithNodeSchema qualifies a bare table name with the schema carried
 // by a composite "db.schema" node name. CREATE-like operations (CreateTable,
@@ -114,14 +107,7 @@ func (p *sqlserverProvider) qualifyWithNodeSchema(dbName, tableName string) stri
 }
 
 func (p *sqlserverProvider) PrepareExec(db execer, dbName string) error {
-	if dbName == "" {
-		return nil
-	}
-	// Composite "db.schema" node names carry a schema qualifier that a USE
-	// statement cannot express; switch the database part only.
-	useDb, _ := splitDbNode(dbName)
-	_, err := db.ExecContext(context.Background(), fmt.Sprintf("USE %s", p.Quote(useDb)))
-	return err
+	return sqlserverDialectInstance.PrepareConn(db, dbName)
 }
 
 // DefaultTableQuery and PagedTableQuery page arbitrary table rows with a
@@ -140,16 +126,8 @@ func (p *sqlserverProvider) pagedSelect(table string, limit, offset int) string 
 	)
 }
 
-func (p *sqlserverProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	return p.pagedSelect(p.qualifiedTable(tableName), limit, offset)
-}
-
-func (p *sqlserverProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return p.pagedSelect(p.qualifiedTable(tableName), limit, offset)
-}
-
 func (p *sqlserverProvider) qualifiedTable(tableName string) string {
-	return p.QualifyTable(tableName)
+	return p.Dialect().QualifyTable(tableName)
 }
 
 // ── CRUD ──
@@ -164,93 +142,7 @@ func (p *sqlserverProvider) qualifiedTable(tableName string) string {
 // withUse is intentionally not prepended here — execPrepared already calls
 // PrepareExec, which issues USE [dbName] on the pinned connection.
 
-func (p *sqlserverProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = fmt.Sprintf("@p%d", i+1)
-		args = append(args, values[c])
-	}
-	sql := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.qualifiedTable(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *sqlserverProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	args := make([]any, 0, len(set)+len(where))
-	phIdx := 1
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = @p%d", p.Quote(c), phIdx))
-			args = append(args, set[c])
-			phIdx++
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = @p%d", p.Quote(c), phIdx))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("UPDATE %s SET %s", p.qualifiedTable(tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *sqlserverProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	args := make([]any, 0, len(where))
-	phIdx := 1
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = @p%d", p.Quote(c), phIdx))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("DELETE FROM %s", p.qualifiedTable(tableName))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
 // ── Capabilities ──
-
-func (p *sqlserverProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsOnUpdate":           false,
-		"supportsCollation":          true,
-		"supportsComment":            false,
-		"autoIncrementForcesNotNull": true,
-		"columnTypes":                sqlserverTypes,
-		"intTypes":                   sqlserverIntTypes,
-		// inner-schema dialect flags consumed by the frontend
-		// (no dbType checks there). undroppableSchemas drives hiding the
-		// schema-delete menu item for schemas the server refuses to drop.
-		"supportsSchemas":    true,
-		"defaultSchema":      "dbo",
-		"undroppableSchemas": []string{"dbo"},
-	}
-}
 
 // ── Schema discovery ──
 
@@ -286,7 +178,7 @@ func (p *sqlserverProvider) GetSchemas(db *sql.DB, dbName string) ([]string, err
 		WHERE s.name NOT IN ('sys', 'guest', 'INFORMATION_SCHEMA')
 		  AND s.name NOT LIKE 'db[_]%'
 		ORDER BY s.name`
-	results, err := queryStrings(db, fmt.Sprintf("USE %s;\n%s", p.Quote(dbName), schemaSQL))
+	results, err := queryStrings(db, fmt.Sprintf("USE %s;\n%s", p.Dialect().Quote(dbName), schemaSQL))
 	if err != nil {
 		return nil, err
 	}
@@ -425,7 +317,7 @@ func (p *sqlserverProvider) GetTableSchema(db *sql.DB, dbName, tableName string)
 		SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT,
 		       CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE
 		FROM INFORMATION_SCHEMA.COLUMNS
-		` + colWhere + `
+		`+colWhere+`
 		ORDER BY ORDINAL_POSITION`), colArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("get columns: %w", err)
@@ -487,7 +379,7 @@ func (p *sqlserverProvider) GetTableSchema(db *sql.DB, dbName, tableName string)
 		JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id
 		JOIN sys.tables t ON i.object_id = t.object_id
 		JOIN sys.schemas s ON s.schema_id = t.schema_id
-		` + idxWhere + `
+		`+idxWhere+`
 		ORDER BY i.name, ic.key_ordinal`), idxArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("get indexes: %w", err)
@@ -535,7 +427,7 @@ func (p *sqlserverProvider) CreateDatabase(db *sql.DB, dbName string) error {
 		return err
 	}
 	if dbCount == 0 {
-		if _, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s", p.Quote(useDb))); err != nil {
+		if _, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s", p.Dialect().Quote(useDb))); err != nil {
 			return err
 		}
 	} else if schema == "" {
@@ -557,7 +449,7 @@ func (p *sqlserverProvider) CreateDatabase(db *sql.DB, dbName string) error {
 	// CREATE SCHEMA must be the only statement in its batch and must run
 	// inside the database — execPrepared pins USE + CREATE SCHEMA to one
 	// pooled connection so the schema cannot land in master.
-	return execPrepared(p, db, useDb, fmt.Sprintf("CREATE SCHEMA %s", p.Quote(schema)), nil)
+	return execPrepared(p, db, useDb, fmt.Sprintf("CREATE SCHEMA %s", p.Dialect().Quote(schema)), nil)
 }
 
 // DropSchema drops the schema part of a composite "db.schema" node name.
@@ -568,15 +460,15 @@ func (p *sqlserverProvider) DropSchema(db *sql.DB, dbName string) error {
 	if schema == "" {
 		return fmt.Errorf("node %q carries no schema qualifier", dbName)
 	}
-	return execPrepared(p, db, useDb, fmt.Sprintf("DROP SCHEMA %s", p.Quote(schema)), nil)
+	return execPrepared(p, db, useDb, fmt.Sprintf("DROP SCHEMA %s", p.Dialect().Quote(schema)), nil)
 }
 
 func (p *sqlserverProvider) DropDatabase(db *sql.DB, dbName string) error {
 	// The tree hands out composite "db.schema" node names; a database can
 	// only be dropped by its bare name.
 	useDb, _ := splitDbNode(dbName)
-	_, _ = db.Exec(fmt.Sprintf("ALTER DATABASE %s SET SINGLE_USER WITH ROLLBACK IMMEDIATE", p.Quote(useDb)))
-	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Quote(useDb)))
+	_, _ = db.Exec(fmt.Sprintf("ALTER DATABASE %s SET SINGLE_USER WITH ROLLBACK IMMEDIATE", p.Dialect().Quote(useDb)))
+	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Dialect().Quote(useDb)))
 	return err
 }
 
@@ -586,7 +478,7 @@ func (p *sqlserverProvider) CreateTable(db *sql.DB, dbName, tableName string) er
 	// A new table created inside a "db.schema" node must land in that
 	// schema, not the login's default schema.
 	name := p.qualifyWithNodeSchema(dbName, tableName)
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("CREATE TABLE %s (id INT IDENTITY(1,1) PRIMARY KEY)", p.QualifyTable(name))))
+	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("CREATE TABLE %s (id INT IDENTITY(1,1) PRIMARY KEY)", p.Dialect().QualifyTable(name))))
 	return err
 }
 
@@ -609,7 +501,7 @@ func (p *sqlserverProvider) TruncateTable(db *sql.DB, dbName, tableName string) 
 // The clone lands in the same schema node the source lives in.
 func (p *sqlserverProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
 	target := p.qualifyWithNodeSchema(dbName, newTableName)
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("SELECT * INTO %s FROM %s", p.QualifyTable(target), p.QualifyTable(tableName))))
+	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("SELECT * INTO %s FROM %s", p.Dialect().QualifyTable(target), p.Dialect().QualifyTable(tableName))))
 	return err
 }
 
@@ -625,14 +517,14 @@ func (p *sqlserverProvider) ModifyColumn(db *sql.DB, dbName, tableName string, c
 	stmts := []string{}
 
 	stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s %s",
-		q(tableName), p.Quote(col.Name), col.Type))
+		q(tableName), p.Dialect().Quote(col.Name), col.Type))
 
 	if col.Nullable {
 		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s %s NULL",
-			q(tableName), p.Quote(col.Name), col.Type))
+			q(tableName), p.Dialect().Quote(col.Name), col.Type))
 	} else {
 		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s %s NOT NULL",
-			q(tableName), p.Quote(col.Name), col.Type))
+			q(tableName), p.Dialect().Quote(col.Name), col.Type))
 	}
 
 	for _, s := range stmts {
@@ -670,19 +562,19 @@ func (p *sqlserverProvider) DropColumn(db *sql.DB, dbName, tableName, colName st
 
 	qt := p.qualifiedTable(tableName)
 	for _, name := range constraints {
-		if _, err := db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", qt, p.Quote(name)))); err != nil {
+		if _, err := db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", qt, p.Dialect().Quote(name)))); err != nil {
 			return fmt.Errorf("drop default constraint %s: %w", name, err)
 		}
 	}
 
-	_, err = db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", qt, p.Quote(colName))))
+	_, err = db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", qt, p.Dialect().Quote(colName))))
 	return err
 }
 
 // ── DDL: Index ──
 
 func (p *sqlserverProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	q := p.Quote
+	q := p.Dialect().Quote
 	qt := p.qualifiedTable
 	if idx.IsPrimary {
 		cols := make([]string, len(idx.Columns))
@@ -705,7 +597,7 @@ func (p *sqlserverProvider) AddIndex(db *sql.DB, dbName, tableName string, idx I
 }
 
 func (p *sqlserverProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	q := p.Quote
+	q := p.Dialect().Quote
 	qt := p.qualifiedTable
 	if isPrimary {
 		_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", qt(tableName), q(idxName))))
@@ -730,11 +622,11 @@ func (p *sqlserverProvider) withUse(dbName, query string) string {
 	// Composite "db.schema" node names carry a schema
 	// qualifier a USE statement cannot express — switch the database part only.
 	useDb, _ := splitDbNode(dbName)
-	return fmt.Sprintf("USE %s;\n%s", p.Quote(useDb), query)
+	return fmt.Sprintf("USE %s;\n%s", p.Dialect().Quote(useDb), query)
 }
 
 func (p *sqlserverProvider) buildColumnSQL(action, tableName string, col ColumnDef) string {
-	q := p.Quote
+	q := p.Dialect().Quote
 	parts := []string{q(col.Name), col.Type}
 
 	if col.Nullable {
@@ -805,7 +697,7 @@ func (p *sqlserverProvider) DumpTable(db *sql.DB, dbName, tableName string, opts
 	}
 
 	var b strings.Builder
-	quotedTable := p.QualifyTable(tableName)
+	quotedTable := p.Dialect().QualifyTable(tableName)
 	// INFORMATION_SCHEMA.TABLE_SCHEMA is the schema, not the database. The
 	// old code passed dbName here, which never matched and silently produced
 	// An empty CREATE TABLE / zero-column INSERT dump.
@@ -839,7 +731,7 @@ func (p *sqlserverProvider) DumpTable(db *sql.DB, dbName, tableName string, opts
 			b.WriteString("\n--\n")
 			colList := make([]string, len(cols))
 			for i, c := range cols {
-				colList[i] = p.Quote(c)
+				colList[i] = p.Dialect().Quote(c)
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 
@@ -881,16 +773,17 @@ func (p *sqlserverProvider) DumpTable(db *sql.DB, dbName, tableName string, opts
 // sqlserverCreateTableSQL builds a CREATE TABLE statement from INFORMATION_SCHEMA.
 // schema is the TABLE_SCHEMA filter ("" = no filter, legacy flat listing).
 func sqlserverCreateTableSQL(conn *sql.Conn, schema, tableName, quotedTable string) (string, error) {
-	colWhere, colArgs := "WHERE TABLE_NAME = ?", []any{tableName}
+	// go-mssqldb does not translate "?": placeholders must be @pN
+	colWhere, colArgs := "WHERE TABLE_NAME = @p1", []any{tableName}
 	if schema != "" {
-		colWhere += " AND TABLE_SCHEMA = ?"
+		colWhere += " AND TABLE_SCHEMA = @p2"
 		colArgs = append(colArgs, schema)
 	}
 	rows, err := conn.QueryContext(context.Background(), `
 		SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT,
 		       CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE
 		FROM INFORMATION_SCHEMA.COLUMNS
-		` + colWhere + `
+		`+colWhere+`
 		ORDER BY ORDINAL_POSITION`, colArgs...)
 	if err != nil {
 		return "", err
@@ -936,15 +829,16 @@ func sqlserverCreateTableSQL(conn *sql.Conn, schema, tableName, quotedTable stri
 
 // sqlserverTableColumns returns column names and raw type tokens.
 func sqlserverTableColumns(conn *sql.Conn, schema, tableName string) ([]string, []string, error) {
-	colWhere, colArgs := "WHERE TABLE_NAME = ?", []any{tableName}
+	// go-mssqldb does not translate "?": placeholders must be @pN
+	colWhere, colArgs := "WHERE TABLE_NAME = @p1", []any{tableName}
 	if schema != "" {
-		colWhere += " AND TABLE_SCHEMA = ?"
+		colWhere += " AND TABLE_SCHEMA = @p2"
 		colArgs = append(colArgs, schema)
 	}
 	rows, err := conn.QueryContext(context.Background(), `
 		SELECT COLUMN_NAME, DATA_TYPE
 		FROM INFORMATION_SCHEMA.COLUMNS
-		` + colWhere + `
+		`+colWhere+`
 		ORDER BY ORDINAL_POSITION`, colArgs...)
 	if err != nil {
 		return nil, nil, err

@@ -98,3 +98,11 @@ build/android/local.properties
 uniterm-data/
 
 # Docker deploy dir runtime data (data root when running compose from deploy/docker)
+testdata/
+backend/database/sqlite_family_probe_test.go
+backend/database/pg_probe_test.go
+backend/database/sqlserver_oracle_probe_test.go
+backend/database/oradsn_tmp_test.go
+backend/database/ch_probe_test.go
+backend/database/jdbc_functional_test.go
+backend/database/jdbcbridge/build/
