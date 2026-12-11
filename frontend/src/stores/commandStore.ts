@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { ListCommands, GetCommandBody, SetCommandEnabled, SetCommandLocked, DeleteCommand, CreateCommand, SaveCommand, OpenPathInExplorer } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { CommandMeta } from '../types/command'
+import { warmPinyinCache } from '../utils/pinyinSearch'
 
 // Module-level un-subscriber for the sync-pull store:commands:changed
 // listener, so re-imports under HMR can detach the previous one (FE-03).
@@ -11,6 +12,15 @@ let unsubCommandsChanged: (() => void) | null = null
 export const useCommandStore = defineStore('commands', () => {
   const commands = ref<CommandMeta[]>([])
   const loaded = ref(false)
+
+  // Pre-convert pinyin search forms whenever the command list changes, so
+  // pinyin search never converts while the user is typing (same pattern as
+  // connectionStore).
+  watch(
+    () => commands.value.map(c => [c.name, c.description]),
+    list => warmPinyinCache(list.flat()),
+    { immediate: true }
+  )
 
   async function load() {
     if (loaded.value) return

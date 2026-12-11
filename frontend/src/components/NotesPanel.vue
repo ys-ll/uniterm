@@ -164,6 +164,7 @@ import { ElMessageBox } from 'element-plus'
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, Pencil, Plus, Trash2 } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useNotesStore, type Note } from '../stores/notesStore'
+import { matchesSearchText } from '../utils/pinyinSearch'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { sanitizeRenderedHtml, renderMarkdownHtml, codeCopyTarget, COPY_ICON, CHECK_ICON } from '../utils/markdown'
@@ -192,11 +193,13 @@ const viewMode = ref<'list' | 'editor'>('list')
 const categories = computed(() => notesStore.categories)
 
 const filteredNotes = computed(() => {
-  const q = search.value.trim().toLowerCase()
+  const q = search.value.trim()
   return notesStore.sortedNotes.filter(n => {
     if (categoryFilter.value !== 'all' && (n.category || '') !== categoryFilter.value) return false
     if (!q) return true
-    return (n.title || '').toLowerCase().includes(q) || n.content.toLowerCase().includes(q)
+    // Title goes through pinyin matching; the body may be large, so it
+    // keeps the plain substring match to avoid converting whole paragraphs.
+    return matchesSearchText(n.title || '', q) || n.content.toLowerCase().includes(q.toLowerCase())
   })
 })
 

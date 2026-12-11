@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { ListSkills, GetSkillBody, SetSkillEnabled, SetSkillLocked, DeleteSkill, CreateSkill, SaveSkill, OpenPathInExplorer } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { SkillMeta } from '../types/skill'
+import { warmPinyinCache } from '../utils/pinyinSearch'
 
 // Module-level un-subscriber for the sync-pull store:skills:changed listener,
 // tracked at module scope so re-imports under HMR detach the previous one.
@@ -11,6 +12,15 @@ let unsubSkillsChanged: (() => void) | null = null
 export const useSkillStore = defineStore('skills', () => {
   const skills = ref<SkillMeta[]>([])
   const loaded = ref(false)
+
+  // Pre-convert pinyin search forms whenever the skill list changes, so
+  // pinyin search never converts while the user is typing (same pattern as
+  // connectionStore).
+  watch(
+    () => skills.value.map(s => [s.name, s.description]),
+    list => warmPinyinCache(list.flat()),
+    { immediate: true }
+  )
 
   async function load() {
     if (loaded.value) return

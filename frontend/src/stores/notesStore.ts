@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { SaveNotes, LoadNotes } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
+import { warmPinyinCache } from '../utils/pinyinSearch'
 
 export interface Note {
   id: string
@@ -29,6 +30,15 @@ let unsubNotesChanged: (() => void) | null = null
 export const useNotesStore = defineStore('notes', () => {
   const notes = ref<Note[]>([])
   const loaded = ref(false)
+
+  // Pre-convert pinyin search forms for note titles only — the search
+  // matches titles by pinyin but keeps plain substring matching for bodies,
+  // which may be large (same pattern as connectionStore).
+  watch(
+    () => notes.value.map(n => n.title || ''),
+    titles => warmPinyinCache(titles),
+    { immediate: true }
+  )
 
   async function load() {
     if (loaded.value) return
