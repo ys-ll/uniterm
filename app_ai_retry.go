@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -53,7 +54,7 @@ func (a *App) newAIRequest(body map[string]interface{}) (*aiRequestState, func()
 	state := &aiRequestState{
 		requestID:  id,
 		timeout:    aiRequestTimeout(body),
-		maxRetries: aiRetryInteger(body, "retry_count", 0, 10),
+		maxRetries: aiRetryInteger(body, "retry_count", 2, 10),
 		interval:   time.Duration(aiRetryInteger(body, "retry_interval_seconds", 2, 3600)) * time.Second,
 	}
 	parent := a.ctx
@@ -122,8 +123,15 @@ func aiRetryable(err error) bool {
 	var unknown x509.UnknownAuthorityError
 	var invalid x509.CertificateInvalidError
 	var hostname x509.HostnameError
-	if errors.As(err, &cert) || errors.As(err, &record) || errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &hostname) {
+	if errors.As(err, &cert) || errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &hostname) {
 		return false
+	}
+	if errors.As(err, &record) {
+		// A proxied connection that has gone stale can answer the TLS
+		// handshake with a plaintext HTTP response ("server gave HTTP
+		// response to HTTPS client"). Retry on a fresh connection instead
+		// of leaving the chat stuck until the app is restarted.
+		return strings.Contains(record.Msg, "server gave HTTP response to HTTPS client")
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
