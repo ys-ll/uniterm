@@ -101,8 +101,8 @@ Connection management, split panes, cloud sync, themes & i18n — your terminal,
 | Remote Desktop | VNC | Linux server remote control |
 | Remote Desktop | SPICE | KVM/QEMU VM management |
 | Remote Desktop | X11 | X Window forwarding |
-| Database | MySQL | MySQL protocol: MySQL, MariaDB, TiDB, and more |
-| Database | PostgreSQL | PostgreSQL protocol: PostgreSQL, CockroachDB, and more |
+| Database | MySQL | MySQL protocol: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
+| Database | PostgreSQL | PostgreSQL protocol: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
 | Database | Oracle Database | Oracle Database connections through a pure Go driver |
 | Database | SQL Server | SQL Server connections through a pure Go driver |
 | Database | SQLite | Embedded local database, connect by opening the database file |

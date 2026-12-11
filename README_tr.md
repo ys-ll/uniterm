@@ -101,8 +101,8 @@ Bağlantı yönetimi, bölünmüş bölmeler, bulut eşitleme, temalar ve çoklu
 | Uzak Masaüstü | VNC | Linux sunucu uzaktan kontrolü |
 | Uzak Masaüstü | SPICE | KVM/QEMU sanal makine yönetimi |
 | Uzak Masaüstü | X11 | X Window yönlendirme |
-| Veritabanı | MySQL | MySQL protokolü: MySQL, MariaDB, TiDB ve daha fazlası |
-| Veritabanı | PostgreSQL | PostgreSQL protokolü: PostgreSQL, CockroachDB ve daha fazlası |
+| Veritabanı | MySQL | MySQL protokolü: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
+| Veritabanı | PostgreSQL | PostgreSQL protokolü: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
 | Veritabanı | Oracle Database | Saf Go sürücüsü üzerinden Oracle Database bağlantıları |
 | Veritabanı | SQL Server | Saf Go sürücüsü üzerinden SQL Server bağlantıları |
 | Veritabanı | SQLite | Gömülü yerel veritabanı, veritabanı dosyasını açarak bağlanın |

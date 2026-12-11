@@ -101,8 +101,8 @@
 | リモートデスクトップ | VNC | Linux サーバーのリモート操作 |
 | リモートデスクトップ | SPICE | KVM/QEMU の仮想マシンの管理 |
 | リモートデスクトップ | X11 | X Window のフォワーディング |
-| データベース | MySQL | MySQL プロトコル：MySQL、MariaDB、TiDB など |
-| データベース | PostgreSQL | PostgreSQL プロトコル：PostgreSQL、CockroachDB など |
+| データベース | MySQL | MySQL プロトコル：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、GBase 8a、GreatSQL、GoldenDB |
+| データベース | PostgreSQL | PostgreSQL プロトコル：PostgreSQL、CockroachDB、KingbaseES、openGauss、Greenplum、GBase 8c、Vastbase、HighGo、Cloudberry、YugabyteDB |
 | データベース | Oracle Database | 純粋な Go のドライバーによる Oracle Database への接続 |
 | データベース | SQL Server | 純粋な Go のドライバーによる SQL Server への接続 |
 | データベース | SQLite | 組み込みのローカルデータベース。データベースのファイルを開いて接続します |
