@@ -343,6 +343,7 @@
   "ai.send": "Enviar",
   "ai.stop": "Parar",
   "ai.queue": "Fila",
+  "ai.pendingSend": "Na fila",
   "ai.queueRemove": "Remover",
   "ai.interrupted": "Interrompido pelo usuário",
   "ai.timeout": "A resposta da IA excedeu o tempo limite (mais de 10 minutos). Tente novamente ou divida a tarefa em etapas menores.",

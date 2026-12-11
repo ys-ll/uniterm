@@ -343,6 +343,7 @@
   "ai.send": "送信",
   "ai.stop": "停止",
   "ai.queue": "キューに追加",
+  "ai.pendingSend": "送信待ち",
   "ai.queueRemove": "キューから削除",
   "ai.interrupted": "手動で停止しました",
   "ai.timeout": "AI の応答がタイムアウトしました（10 分以上）。再試行するか、タスクを小さく分割してください。",

@@ -343,6 +343,7 @@
   "ai.send": "Envoyer",
   "ai.stop": "Arrêter",
   "ai.queue": "File d'attente",
+  "ai.pendingSend": "En attente",
   "ai.queueRemove": "Retirer de la file",
   "ai.interrupted": "Interrompu par l'utilisateur",
   "ai.timeout": "La réponse de l'IA a expiré (plus de 10 minutes). Veuillez réessayer ou diviser la tâche en étapes plus petites.",

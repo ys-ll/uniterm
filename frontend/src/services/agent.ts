@@ -712,32 +712,15 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       return
     }
 
-    // Drain queued user messages at the turn boundary. Injected messages become
-    // real user turns; reset turnCount so the new instruction regains its full
-    // autonomous-turn budget.
+    // Drain queued user messages at the turn boundary. They were already
+    // rendered as user bubbles when submitted (pendingSend); promote them to
+    // real turns by applying their stored skill/command headers. Reset
+    // turnCount so the new instruction regains its full autonomous-turn budget.
     if (!resume && store.queuedMessages.length > 0) {
       // Each drained message is a real user turn, so it starts a new
       // provenance window just like a fresh runAgent call.
       resetObservedOutput()
-      const drained = store.queuedMessages.splice(0)
-      drained.forEach((q, i) => {
-        let header = ''
-        if (q.skillName && q.skillBody) {
-          header = `[Skill: ${q.skillName}]\n${q.skillBody}`
-          store.addSkillCard(q.skillName, 'explicit')
-        }
-        if (q.commandBody) {
-          const cmdCtx = `[Command]\n${q.commandBody}`
-          header = header ? `${cmdCtx}\n\n${header}` : cmdCtx
-        }
-        store.addMessage({
-          id: `msg-${Date.now()}-${i}`,
-          role: 'user',
-          content: q.content || (q.skillName ? `请执行 skill「${q.skillName}」。` : `请执行命令。`),
-          _contextHeader: header || undefined,
-          attachments: q.attachments?.length ? q.attachments : undefined,
-        })
-      })
+      store.finalizePendingSend()
       turnCount = 0
     }
 

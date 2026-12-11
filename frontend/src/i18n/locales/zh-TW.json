@@ -361,6 +361,7 @@
   "ai.send": "傳送",
   "ai.stop": "停止",
   "ai.queue": "排隊發送",
+  "ai.pendingSend": "待傳送",
   "ai.queueRemove": "移除",
   "ai.interrupted": "已手動停止",
   "ai.timeout": "AI 回應逾時（超過 10 分鐘），請重試或將任務拆分得更小",

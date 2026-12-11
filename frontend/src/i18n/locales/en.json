@@ -361,6 +361,7 @@
   "ai.send": "Send",
   "ai.stop": "Stop",
   "ai.queue": "Queue",
+  "ai.pendingSend": "Queued",
   "ai.queueRemove": "Remove",
   "ai.interrupted": "Interrupted by user",
   "ai.timeout": "AI response timed out (over 10 minutes). Please retry or break the task into smaller steps.",
