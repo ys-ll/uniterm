@@ -116,12 +116,16 @@ func runPostLoginExpectAutomation(ctx context.Context, config postLoginExpectAut
 		}
 
 		payload := expandPostLoginVariables(step.Send, config.Variables)
-		if step.Enter {
-			payload += "\r"
-		}
 		sendBoundarySeq := config.Output.LatestSeq()
+		// Send the text and Enter as two writes, like separate keystrokes:
+		// character-mode menus reject text and "\r" arriving as one chunk.
 		if payload != "" {
 			if err := config.Send([]byte(payload)); err != nil {
+				return fmt.Errorf("post-login expect step %d send: %w", idx+1, err)
+			}
+		}
+		if step.Enter {
+			if err := config.Send([]byte("\r")); err != nil {
 				return fmt.Errorf("post-login expect step %d send: %w", idx+1, err)
 			}
 		}
