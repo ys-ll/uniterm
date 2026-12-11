@@ -158,8 +158,13 @@ func (sm *SessionManager) Close(sessionID string) error {
 	delete(sm.sessions, sessionID)
 	sm.mu.Unlock()
 
+	// Closing is idempotent: a session can already be gone here — a
+	// concurrent close from a status callback or a reconnect flow, or an
+	// eviction between two UI-triggered closes. Surfacing "session not
+	// found" only turns an already-done job into a runtime error the user
+	// sees as a popup.
 	if !ok {
-		return fmt.Errorf("session not found: %s", sessionID)
+		return nil
 	}
 	return sess.Disconnect()
 }

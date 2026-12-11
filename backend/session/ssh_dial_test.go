@@ -338,3 +338,145 @@ func TestDialSSHWithCipherFallbackRebuildsClientConfig(t *testing.T) {
 		t.Fatalf("attempt cleanup called %d times, want 2", cleanupCalls)
 	}
 }
+
+// Server that asks TWO hidden prompts in one challenge (some PAM stacks send
+// username/password pairs). Unattended auto-answer must fail closed here
+// rather than guess.
+func newMultiPromptKeyboardInteractiveServer() *ssh.ServerConfig {
+	return &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(conn ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			_, err := challenge("", "", []string{"User: ", "Password: "}, []bool{false, false})
+			return nil, err
+		},
+	}
+}
+
+// dialSSHProbe against a keyboard-interactive-only server: the saved password
+// is submitted through the challenge round-trip in the first handshake, so
+// hosts that never advertise the "password" method pass the test button.
+func TestProbeSSHKeyboardInteractiveOnlyServer(t *testing.T) {
+	addr := startAuthTestServer(t, newKeyboardInteractiveOnlyServer("right"))
+	host, portStr, _ := net.SplitHostPort(addr)
+	port, _ := strconv.Atoi(portStr)
+
+	client, err := dialSSHProbe(ConnectionConfig{AuthType: "password", Password: "right", Host: host, Port: port})
+	if err != nil {
+		t.Fatalf("probe on keyboard-interactive-only server: %v", err)
+	}
+	client.Close()
+}
+
+// Wrong password on a keyboard-interactive-only server must surface a plain
+// auth failure, not a "cannot be answered" protocol message.
+func TestProbeSSHKeyboardInteractiveOnlyServerWrongPassword(t *testing.T) {
+	// Same server shape but the prompt answer is actually checked, so a wrong
+	// saved password is rejected with USERAUTH_FAILURE.
+	srv := &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(conn ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			answers, err := challenge("", "", []string{"Password: "}, []bool{false})
+			if err != nil {
+				return nil, err
+			}
+			if len(answers) != 1 || answers[0] != "right" {
+				return nil, errors.New("wrong answer")
+			}
+			return &ssh.Permissions{}, nil
+		},
+	}
+	addr := startAuthTestServer(t, srv)
+	host, portStr, _ := net.SplitHostPort(addr)
+	port, _ := strconv.Atoi(portStr)
+
+	_, err := dialSSHProbe(ConnectionConfig{AuthType: "password", Password: "wrong", Host: host, Port: port})
+	if err == nil {
+		t.Fatal("expected auth failure")
+	}
+	if !strings.Contains(err.Error(), authExhaustedMarker) {
+		t.Fatalf("error is not a plain auth failure: %v", err)
+	}
+}
+
+// Real OpenSSH servers deliver the post-authentication PAM account notice as
+// a zero-question keyboard-interactive round before USERAUTH_SUCCESS. The
+// saved-password challenge must answer it with empty answers and keep the
+// handshake alive — failing closed here aborts every successful login.
+func TestBuildAuthMethodsKeyboardInteractiveCompletionRound(t *testing.T) {
+	srv := &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(conn ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			answers, err := challenge("", "", []string{"Password: "}, []bool{false})
+			if err != nil {
+				return nil, err
+			}
+			if len(answers) != 1 || answers[0] != "right" {
+				return nil, errors.New("wrong answer")
+			}
+			if _, err := challenge("", "Account notice", nil, nil); err != nil {
+				return nil, err
+			}
+			return &ssh.Permissions{}, nil
+		},
+	}
+	addr := startAuthTestServer(t, srv)
+	host, portStr, _ := net.SplitHostPort(addr)
+	port, _ := strconv.Atoi(portStr)
+
+	client, err := dialSSHProbe(ConnectionConfig{AuthType: "password", Password: "right", Host: host, Port: port})
+	if err != nil {
+		t.Fatalf("probe must tolerate the zero-question completion round: %v", err)
+	}
+	client.Close()
+}
+
+// Unattended auth methods (SFTP / monitor / container runners) must
+// authenticate on keyboard-interactive-only servers too.
+func TestBuildAuthMethodsKeyboardInteractiveOnlyServer(t *testing.T) {
+	addr := startAuthTestServer(t, newKeyboardInteractiveOnlyServer("right"))
+
+	methods, cleanup, err := buildAuthMethodsWithCleanup(ConnectionConfig{AuthType: "password", Password: "right"})
+	if err != nil {
+		t.Fatalf("buildAuthMethodsWithCleanup: %v", err)
+	}
+	defer cleanup()
+	raw, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	conn, chans, reqs, err := ssh.NewClientConn(raw, addr, &ssh.ClientConfig{
+		User:            "tester",
+		Auth:            methods,
+		Timeout:         5 * time.Second,
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+	})
+	if err != nil {
+		t.Fatalf("keyboard-interactive-only server must authenticate unattended: %v", err)
+	}
+	ssh.NewClient(conn, chans, reqs).Close()
+}
+
+// Challenges the auto-answer cannot fill (multiple prompts) fail closed
+// instead of blocking or guessing.
+func TestBuildAuthMethodsMultiPromptChallengeFailsClosed(t *testing.T) {
+	addr := startAuthTestServer(t, newMultiPromptKeyboardInteractiveServer())
+
+	methods, cleanup, err := buildAuthMethodsWithCleanup(ConnectionConfig{AuthType: "password", Password: "pw"})
+	if err != nil {
+		t.Fatalf("buildAuthMethodsWithCleanup: %v", err)
+	}
+	defer cleanup()
+	raw, dialErr := net.DialTimeout("tcp", addr, 5*time.Second)
+	if dialErr != nil {
+		t.Fatalf("dial: %v", dialErr)
+	}
+	_, _, _, err = ssh.NewClientConn(raw, addr, &ssh.ClientConfig{
+		User:            "tester",
+		Auth:            methods,
+		Timeout:         5 * time.Second,
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+	})
+	if err == nil {
+		t.Fatal("multi-prompt challenge must fail closed, want auth error")
+	}
+	if !strings.Contains(err.Error(), "cannot be answered automatically") {
+		t.Fatalf("want fail-closed message, got %v", err)
+	}
+}
