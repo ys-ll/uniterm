@@ -1045,6 +1045,56 @@
         <ProxyEditDialog v-model:visible="proxyDialogVisible" :proxy="editingProxy" @saved="proxyStore.load()" />
       </div>
 
+      <!-- 数据库插件 -->
+      <div v-if="settingsStore.activeCategory === 'jdbc-plugins'" class="settings-section">
+        <h2 class="section-title">{{ t('settings.jdbcPlugins') }}</h2>
+        <p class="section-desc">{{ t('settings.jdbcPluginsDesc') }}</p>
+        <div class="settings-group">
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.jdbcJavaRuntime') }}</div>
+              <div class="setting-desc">
+                {{ jdbcEnv.found
+                  ? t('settings.jdbcJavaFound', { version: jdbcEnv.version || '', path: jdbcEnv.path || '' })
+                  : t('settings.jdbcJavaMissing') }}
+              </div>
+            </div>
+            <div class="setting-control action-control">
+              <el-button size="small" @click="openJdbcPluginDir">{{ t('settings.jdbcOpenDir') }}</el-button>
+              <el-button size="small" @click="loadJdbcPage">{{ t('settings.jdbcReload') }}</el-button>
+            </div>
+          </div>
+        </div>
+        <el-button type="primary" style="margin-top: 0.75rem" @click="openJdbcDialog()">{{ t('settings.jdbcAddPlugin') }}</el-button>
+        <el-table :data="jdbcPlugins" size="small" style="margin-top: 0.75rem">
+          <el-table-column prop="name" :label="t('settings.jdbcPluginName')" :min-width="120" />
+          <el-table-column prop="dialect" :label="t('settings.jdbcDialect')" :width="uiPx(110)">
+            <template #default="{ row }">{{ row.dialect }}</template>
+          </el-table-column>
+          <el-table-column :label="t('settings.jdbcJar')" :min-width="140">
+            <template #default="{ row }">{{ jarNameOf(row.jar) }}</template>
+          </el-table-column>
+          <el-table-column :label="t('settings.jdbcEnabled')" :width="uiPx(90)">
+            <template #default="{ row }">
+              <el-switch :model-value="row.enabled" size="small" @change="(v: boolean) => toggleJdbcPlugin(row, v)" />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.actions')" :width="uiPx(150)">
+            <template #default="{ row }">
+              <el-button size="small" @click="openJdbcDialog(row)">{{ t('common.edit') }}</el-button>
+              <el-button size="small" type="danger" @click="removeJdbcPlugin(row)">{{ t('common.delete') }}</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <JdbcPluginEditDialog
+          v-model:visible="jdbcDialogVisible"
+          :plugin="editingJdbcPlugin"
+          :jars="jdbcJars"
+          :existing-db-types="jdbcPlugins.map(p => p.dbType)"
+          @saved="loadJdbcPage"
+        />
+      </div>
+
       <!-- 隧道 -->
       <div v-if="settingsStore.activeCategory === 'tunnels'" class="settings-section">
         <h2 class="section-title">{{ t('settings.tunnels') }}</h2>
@@ -1983,7 +2033,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive } from '@lucide/vue'
+import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -2026,6 +2076,10 @@ import CustomThemeEditor from './CustomThemeEditor.vue'
 import DataDirDialog from './DataDirDialog.vue'
 import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
+import JdbcPluginEditDialog from './JdbcPluginEditDialog.vue'
+import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcSavePlugin, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
+// Local shape of the backend DriverJar scan result (bindings models are JS-only).
+interface JdbcDriverJar { file: string; path: string; size: number; classes: string[]; error?: string }
 import TunnelEditDialog from './TunnelEditDialog.vue'
 import { useCredentialStore } from '../stores/credentialStore'
 import { useFeaturesStore } from '../stores/featuresStore'
@@ -3144,6 +3198,79 @@ function onRebindBlur() {
   stopRebind()
 }
 
+// ── JDBC database plugins (settings) ──
+const jdbcEnv = ref<{ found: boolean; version?: string; path?: string }>({ found: false })
+const jdbcJars = ref<JdbcDriverJar[]>([])
+const jdbcPlugins = ref<any[]>([])
+const jdbcDialogVisible = ref(false)
+const editingJdbcPlugin = ref<any>(null)
+
+function jarNameOf(jarPath: string): string {
+  const i = jarPath.lastIndexOf('/')
+  const j = jarPath.lastIndexOf(String.fromCharCode(92))
+  return jarPath.slice(Math.max(i, j) + 1)
+}
+
+async function loadJdbcPage() {
+  try {
+    const env = await JdbcGetEnv()
+    if (env && env.java) {
+      jdbcEnv.value = { found: env.java.found, version: env.java.version, path: env.java.path }
+    }
+    jdbcJars.value = (await JdbcListJars()) || []
+    jdbcPlugins.value = (await JdbcGetPlugins()) || []
+  } catch (e) {
+    console.error('load jdbc page:', e)
+  }
+}
+
+async function openJdbcDialog(pl?: any) {
+  // Rescan the plugins directory on every open so a jar dropped while the
+  // settings page sat open still shows up in the picker. loadJdbcPage
+  // refreshes env + jars + plugin list before the dialog shows.
+  await loadJdbcPage()
+  editingJdbcPlugin.value = pl ? { ...pl } : null
+  jdbcDialogVisible.value = true
+}
+
+async function toggleJdbcPlugin(row: any, v: boolean) {
+  const next = { ...row, enabled: v }
+  try {
+    // Enabling runs the backend completeness validation; a failed check keeps
+    // the previous state.
+    await JdbcSavePlugin(next)
+    row.enabled = v
+  } catch (e: any) {
+    ElMessage.error(String(e?.message || e))
+  }
+}
+
+async function removeJdbcPlugin(row: any) {
+  try {
+    await ElMessageBox.confirm(t('settings.jdbcDeleteConfirm', { name: row.name }), t('common.delete'), { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await JdbcDeletePlugin(row.dbType)
+    await loadJdbcPage()
+  } catch (e: any) {
+    ElMessage.error(String(e?.message || e))
+  }
+}
+
+async function openJdbcPluginDir() {
+  try {
+    await JdbcOpenPluginDir()
+  } catch (e: any) {
+    ElMessage.error(String(e?.message || e))
+  }
+}
+
+watch(() => settingsStore.activeCategory, (cat) => {
+  if (cat === 'jdbc-plugins') loadJdbcPage()
+}, { immediate: true })
+
 const categories = computed(() => {
   // Explicitly read language to ensure reactivity tracking
   void settingsStore.settings.language
@@ -3168,6 +3295,9 @@ const categories = computed(() => {
     { key: 'proxies', label: t('settings.proxies'), icon: Network, group: 'net' },
     // Tunnels bind their forward ports on the worker host — desktop-only.
     ...(!webServerMode.value ? [{ key: 'tunnels', label: t('settings.tunnels'), icon: ArrowRightLeft, group: 'net' }] : []),
+    // JDBC database plugins (databases that only ship a JDBC driver): the
+    // bridge child JVM makes no sense on mobile, so desktop-only.
+    ...(!isMobile ? [{ key: 'jdbc-plugins', label: t('settings.jdbcPlugins'), icon: DatabaseCheck, group: 'net' }] : []),
     // Local data (data dir / encryption / master password) and cloud sync both
     // manage where configuration lives, so they share a group. The local-data
     // tab is desktop-only: on mobile the data dir is OS-managed and keychain

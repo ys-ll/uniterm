@@ -13,10 +13,10 @@ import (
 // default database applies).
 func TestClickHouseTableQueryBareName(t *testing.T) {
 	p := &clickHouseProvider{}
-	if got, want := p.DefaultTableQuery("", "t", 10, 0), `SELECT * FROM "t" LIMIT 10`; got != want {
+	if got, want := p.Dialect().DefaultTableQuery("", "t", 10, 0), `SELECT * FROM "t" LIMIT 10`; got != want {
 		t.Errorf("DefaultTableQuery = %q, want %q", got, want)
 	}
-	if got, want := p.PagedTableQuery("", "t", 10, 20), `SELECT * FROM "t" LIMIT 10 OFFSET 20`; got != want {
+	if got, want := p.Dialect().PagedTableQuery("", "t", 10, 20), `SELECT * FROM "t" LIMIT 10 OFFSET 20`; got != want {
 		t.Errorf("PagedTableQuery = %q, want %q", got, want)
 	}
 }
@@ -83,10 +83,10 @@ func TestClickHouseLive(t *testing.T) {
 		t.Fatalf("conn: %v", err)
 	}
 	defer conn.Close()
-	if err := p.PrepareExec(conn, "chlivedb"); err != nil {
+	if err := p.Dialect().PrepareConn(conn, "chlivedb"); err != nil {
 		t.Fatalf("PrepareExec: %v", err)
 	}
-	rows, err := conn.QueryContext(ctx, p.DefaultTableQuery("chlivedb", "my_view", 100, 0))
+	rows, err := conn.QueryContext(ctx, p.Dialect().DefaultTableQuery("chlivedb", "my_view", 100, 0))
 	if err != nil {
 		t.Fatalf("bare view query after PrepareExec USE: %v", err)
 	}

@@ -44,133 +44,21 @@ func (p *dmProvider) DSN(host string, port int, user, password, dbName string, e
 	return u.String()
 }
 
-func (p *dmProvider) DriverName() string {
-	return "dm"
+func (p *dmProvider) Dialect() Dialect {
+	return dmDialectInstance
 }
 
-func (p *dmProvider) Quote(name string) string {
-	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+func (p *dmProvider) DriverName() string {
+	return "dm"
 }
 
 // PrepareExec switches the session schema so unqualified table names in user
 // SQL resolve against the selected tree node. DM stores one database per
 // instance (Oracle-like); the tree's database level is the schema/user.
-func (p *dmProvider) PrepareExec(db execer, dbName string) error {
-	if dbName == "" {
-		return nil
-	}
-	// Only switch when the name really exists as a schema; otherwise keep the
-	// session on the login user's default schema instead of failing every
-	// query on a non-existent schema (same guard as the Oracle provider).
-	rows, err := db.QueryContext(context.Background(),
-		"SELECT COUNT(*) FROM SYS.SYSOBJECTS WHERE TYPE$ = 'SCH' AND NAME = ?", strings.ToUpper(dbName))
-	if err != nil {
-		// The catalog probe itself should never block user SQL; on failure
-		// just try the switch and let it fail there if the schema is bogus.
-	} else {
-		var n int
-		if rows.Next() {
-			_ = rows.Scan(&n)
-		}
-		rows.Close()
-		if n == 0 {
-			return nil
-		}
-	}
-	_, err = db.ExecContext(context.Background(), fmt.Sprintf("SET SCHEMA %s", p.Quote(strings.ToUpper(dbName))))
-	return err
-}
-
-func (p *dmProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	if offset > 0 {
-		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.Quote(tableName), limit, offset)
-	}
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d", p.Quote(tableName), limit)
-}
-
-func (p *dmProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.Quote(tableName), limit, offset)
-}
 
 // ── Row-level CRUD ──
 
-func (p *dmProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = "?"
-		args = append(args, values[c])
-	}
-	stmt := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.Quote(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, stmt, args)
-}
-
-func (p *dmProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	args := make([]any, 0, len(set)+len(where))
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, set[c])
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-		}
-	}
-
-	stmt := fmt.Sprintf("UPDATE %s SET %s", p.Quote(tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		stmt += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, stmt, args)
-}
-
-func (p *dmProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	args := make([]any, 0, len(where))
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-		}
-	}
-
-	stmt := fmt.Sprintf("DELETE FROM %s", p.Quote(tableName))
-	if len(whereParts) > 0 {
-		stmt += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, stmt, args)
-}
-
 // ── Capabilities ──
-
-func (p *dmProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsAutoIncrement":      true,
-		"supportsOnUpdate":           false,
-		"supportsCollation":          false,
-		"supportsCreateDatabase":     false,
-		"autoIncrementForcesNotNull": true,
-		"columnTypes":                dmColumnTypes,
-		"intTypes":                   dmIntTypes,
-	}
-}
 
 // ── Schema discovery ──
 
@@ -449,29 +337,29 @@ func (p *dmProvider) DropDatabase(db *sql.DB, dbName string) error {
 // ── DDL: Table ──
 
 func (p *dmProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id INT IDENTITY(1,1) PRIMARY KEY)", p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id INT IDENTITY(1,1) PRIMARY KEY)", p.Dialect().Quote(tableName)))
 	return err
 }
 
 func (p *dmProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Dialect().Quote(tableName)))
 	return err
 }
 
 func (p *dmProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Quote(viewName)))
+	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Dialect().Quote(viewName)))
 	return err
 }
 
 func (p *dmProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Dialect().Quote(tableName)))
 	return err
 }
 
 // CopyTable clones structure and data via CREATE TABLE AS SELECT (no
 // constraints/indexes, like the other providers' quick copies).
 func (p *dmProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Quote(newTableName), p.Quote(tableName)))
+	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Dialect().Quote(newTableName), p.Dialect().Quote(tableName)))
 	return err
 }
 
@@ -502,7 +390,7 @@ func (p *dmProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col Colu
 }
 
 func (p *dmProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Quote(tableName), p.Quote(colName)))
+	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().Quote(tableName), p.Dialect().Quote(colName)))
 	return err
 }
 
@@ -511,26 +399,26 @@ func (p *dmProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) e
 func (p *dmProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
 	cols := make([]string, len(idx.Columns))
 	for i, c := range idx.Columns {
-		cols[i] = p.Quote(c)
+		cols[i] = p.Dialect().Quote(c)
 	}
 	if idx.IsPrimary {
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s)", p.Quote(tableName), strings.Join(cols, ", ")))
+		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s)", p.Dialect().Quote(tableName), strings.Join(cols, ", ")))
 		return err
 	}
 	uniqueStr := ""
 	if idx.Unique {
 		uniqueStr = "UNIQUE "
 	}
-	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, p.Quote(idx.Name), p.Quote(tableName), strings.Join(cols, ", ")))
+	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, p.Dialect().Quote(idx.Name), p.Dialect().Quote(tableName), strings.Join(cols, ", ")))
 	return err
 }
 
 func (p *dmProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
 	if isPrimary {
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP PRIMARY KEY", p.Quote(tableName)))
+		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP PRIMARY KEY", p.Dialect().Quote(tableName)))
 		return err
 	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Quote(idxName)))
+	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Dialect().Quote(idxName)))
 	return err
 }
 
@@ -538,10 +426,10 @@ func (p *dmProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, is
 
 func (p *dmProvider) buildColumnSQL(action, tableName string, col ColumnDef) string {
 	if !strings.Contains(tableName, `"`) {
-		tableName = p.Quote(tableName)
+		tableName = p.Dialect().Quote(tableName)
 	}
 	var parts []string
-	parts = append(parts, p.Quote(col.Name), col.Type)
+	parts = append(parts, p.Dialect().Quote(col.Name), col.Type)
 
 	if col.Nullable {
 		parts = append(parts, "NULL")
@@ -561,11 +449,7 @@ func (p *dmProvider) buildColumnSQL(action, tableName string, col ColumnDef) str
 
 func (p *dmProvider) commentOnColumnSQL(dbName, tableName, colName, comment string) string {
 	return fmt.Sprintf("COMMENT ON COLUMN %s.%s IS '%s'",
-		p.Quote(tableName), p.Quote(colName), strings.ReplaceAll(comment, "'", "''"))
-}
-
-func (p *dmProvider) QualifyTable(tableName string) string {
-	return p.Quote(tableName)
+		p.Dialect().Quote(tableName), p.Dialect().Quote(colName), strings.ReplaceAll(comment, "'", "''"))
 }
 
 // dmClobText reads a driver-returned *dm.DmClob into a plain string; ok is
@@ -604,7 +488,7 @@ func (p *dmProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOp
 	}
 	defer conn.Close()
 
-	if err := p.PrepareExec(conn, dbName); err != nil {
+	if err := p.Dialect().PrepareConn(conn, dbName); err != nil {
 		return "", err
 	}
 
@@ -616,7 +500,7 @@ func (p *dmProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOp
 	table := strings.ToUpper(tableName)
 
 	var b strings.Builder
-	quotedTable := p.Quote(tableName)
+	quotedTable := p.Dialect().Quote(tableName)
 
 	if opts.Structure {
 		kind := oracleTableKind(conn, owner, tableName)
@@ -659,7 +543,7 @@ func (p *dmProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOp
 			b.WriteString("\n--\n")
 			colList := make([]string, len(cols))
 			for i, c := range cols {
-				colList[i] = p.Quote(c)
+				colList[i] = p.Dialect().Quote(c)
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 

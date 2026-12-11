@@ -58,7 +58,9 @@ func TestSQLiteSchemaAndCRUD(t *testing.T) {
 	if err := p.AddColumn(db, "main", "items", ColumnDef{Name: "name", Type: "TEXT", Nullable: true}); err != nil {
 		t.Fatalf("AddColumn: %v", err)
 	}
-	if err := p.InsertRow(db, "main", "items", map[string]any{"id": int64(1), "name": "a"}); err != nil {
+	if err := execCRUD(t, db, "main", p, func(d Dialect) (string, []any, error) {
+		return d.BuildInsert(db, "main", "items", map[string]any{"id": int64(1), "name": "a"})
+	}); err != nil {
 		t.Fatalf("InsertRow: %v", err)
 	}
 
@@ -86,10 +88,12 @@ func TestSQLiteSchemaAndCRUD(t *testing.T) {
 
 	// The result grid sends all changed fields for a row in one UPDATE,
 	// using the original primary key to locate it.
-	if err := p.UpdateRow(db, "main", "items", map[string]any{"id": int64(2), "name": "b"}, map[string]any{"id": int64(1)}); err != nil {
+	if err := execCRUD(t, db, "main", p, func(d Dialect) (string, []any, error) {
+		return d.BuildUpdate(db, "main", "items", map[string]any{"id": int64(2), "name": "b"}, map[string]any{"id": int64(1)})
+	}); err != nil {
 		t.Fatalf("UpdateRow: %v", err)
 	}
-	rows, err := queryStrings(db, p.DefaultTableQuery("main", "items", 50, 0))
+	rows, err := queryStrings(db, p.Dialect().DefaultTableQuery("main", "items", 50, 0))
 	if err != nil {
 		t.Fatalf("DefaultTableQuery: %v", err)
 	}
@@ -97,10 +101,12 @@ func TestSQLiteSchemaAndCRUD(t *testing.T) {
 		t.Fatalf("unexpected rows: %v", rows)
 	}
 
-	if err := p.DeleteRow(db, "main", "items", map[string]any{"id": int64(2)}); err != nil {
+	if err := execCRUD(t, db, "main", p, func(d Dialect) (string, []any, error) {
+		return d.BuildDelete(db, "main", "items", map[string]any{"id": int64(2)})
+	}); err != nil {
 		t.Fatalf("DeleteRow: %v", err)
 	}
-	rows, err = queryStrings(db, p.PagedTableQuery("main", "items", 50, 0))
+	rows, err = queryStrings(db, p.Dialect().PagedTableQuery("main", "items", 50, 0))
 	if err != nil {
 		t.Fatalf("PagedTableQuery: %v", err)
 	}

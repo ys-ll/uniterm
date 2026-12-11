@@ -168,7 +168,7 @@ func TestSqlserverQualifyTable(t *testing.T) {
 	}
 	p := &sqlserverProvider{}
 	for _, tc := range cases {
-		if got := p.QualifyTable(tc.in); got != tc.want {
+		if got := p.Dialect().QualifyTable(tc.in); got != tc.want {
 			t.Errorf("QualifyTable(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
@@ -178,7 +178,7 @@ func TestSqlserverQualifyTableIsDefaultForOtherProviders(t *testing.T) {
 	// Other dialects never receive qualified table names, so QualifyTable
 	// must behave exactly like Quote there (zero behavior change).
 	sp := &sqliteProvider{}
-	if got, want := sp.QualifyTable("weird.name"), sp.Quote("weird.name"); got != want {
+	if got, want := sp.Dialect().QualifyTable("weird.name"), sp.Dialect().Quote("weird.name"); got != want {
 		t.Errorf("sqlite QualifyTable = %q, want same as Quote %q", got, want)
 	}
 }
@@ -288,7 +288,7 @@ func TestSqlserverRowNumberPaging(t *testing.T) {
 	// bounds cover offset+1 .. offset+limit (limit includes the extra
 	// has-more row the caller fetches).
 	sorts := BrowseOptions{Sorts: []TableSort{{Column: "id", Desc: true}}, Limit: 20, Offset: 40}
-	query, _, err := buildBrowseSQL(p, "items", map[string]bool{"id": true}, sorts, "")
+	query, _, err := buildBrowseSQL(p, "", "items", map[string]bool{"id": true}, sorts, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,9 +301,9 @@ func TestSqlserverRowNumberPaging(t *testing.T) {
 	}
 
 	// DefaultTableQuery / PagedTableQuery emit the wrap unsorted.
-	assertNoOffsetFetch("DefaultTableQuery", p.DefaultTableQuery("", "items", 20, 5))
-	if !strings.Contains(p.DefaultTableQuery("", "items", 20, 5), "__RN__ > 5 AND __RN__ <= 25") {
-		t.Errorf("DefaultTableQuery bounds wrong (limit=20,offset=5): %s", p.DefaultTableQuery("", "items", 20, 5))
+	assertNoOffsetFetch("DefaultTableQuery", p.Dialect().DefaultTableQuery("", "items", 20, 5))
+	if !strings.Contains(p.Dialect().DefaultTableQuery("", "items", 20, 5), "__RN__ > 5 AND __RN__ <= 25") {
+		t.Errorf("DefaultTableQuery bounds wrong (limit=20,offset=5): %s", p.Dialect().DefaultTableQuery("", "items", 20, 5))
 	}
-	assertNoOffsetFetch("PagedTableQuery", p.PagedTableQuery("", "items", 20, 5))
+	assertNoOffsetFetch("PagedTableQuery", p.Dialect().PagedTableQuery("", "items", 20, 5))
 }

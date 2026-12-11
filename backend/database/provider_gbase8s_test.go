@@ -42,21 +42,21 @@ func TestGbase8sDSN(t *testing.T) {
 
 func TestGbase8sQuote(t *testing.T) {
 	p := &gbase8sProvider{}
-	if got, want := p.Quote(`na"me`), `"na""me"`; got != want {
+	if got, want := p.Dialect().Quote(`na"me`), `"na""me"`; got != want {
 		t.Errorf("Quote = %q, want %q", got, want)
 	}
 }
 
 func TestGbase8sPaging(t *testing.T) {
 	p := &gbase8sProvider{}
-	if got, want := p.DefaultTableQuery("db", "t", 10, 0), `SELECT FIRST 10 * FROM "db":"t"`; got != want {
+	if got, want := p.Dialect().DefaultTableQuery("db", "t", 10, 0), `SELECT FIRST 10 * FROM "db":"t"`; got != want {
 		t.Errorf("DefaultTableQuery = %q, want %q", got, want)
 	}
-	if got, want := p.PagedTableQuery("db", "t", 10, 20), `SELECT SKIP 20 FIRST 10 * FROM "db":"t"`; got != want {
+	if got, want := p.Dialect().PagedTableQuery("db", "t", 10, 20), `SELECT SKIP 20 FIRST 10 * FROM "db":"t"`; got != want {
 		t.Errorf("PagedTableQuery = %q, want %q", got, want)
 	}
 	// Empty dbName falls back to the bare quoted table.
-	if got, want := p.PagedTableQuery("", "t", 10, 0), `SELECT FIRST 10 * FROM "t"`; got != want {
+	if got, want := p.Dialect().PagedTableQuery("", "t", 10, 0), `SELECT FIRST 10 * FROM "t"`; got != want {
 		t.Errorf("PagedTableQuery no-db = %q, want %q", got, want)
 	}
 }
@@ -114,7 +114,7 @@ func TestGbase8sLive(t *testing.T) {
 	t.Logf("tables: %d", len(tables))
 
 	const tbl = "uterm_smoke"
-	_, _ = db.Exec("DROP TABLE " + p.Quote(tbl))
+	_, _ = db.Exec("DROP TABLE " + p.Dialect().Quote(tbl))
 	if _, err := db.Exec(`CREATE TABLE uterm_smoke (
 		id SERIAL PRIMARY KEY,
 		name VARCHAR(64) NOT NULL,
@@ -134,11 +134,13 @@ func TestGbase8sLive(t *testing.T) {
 		t.Logf("col %-8s type=%-14s null=%v pk=%v", c.Name, c.Type, c.Nullable, c.IsPrimary)
 	}
 
-	if err := p.InsertRow(db, "testdb", tbl, map[string]any{"name": "alice"}); err != nil {
+	if err := execCRUD(t, db, "testdb", p, func(d Dialect) (string, []any, error) {
+		return d.BuildInsert(db, "testdb", tbl, map[string]any{"name": "alice"})
+	}); err != nil {
 		t.Fatalf("InsertRow: %v", err)
 	}
 
-	rows, err := db.Query(p.PagedTableQuery("testdb", tbl, 10, 0))
+	rows, err := db.Query(p.Dialect().PagedTableQuery("testdb", tbl, 10, 0))
 	if err != nil {
 		t.Fatalf("paged query: %v", err)
 	}
