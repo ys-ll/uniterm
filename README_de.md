@@ -380,6 +380,9 @@ Dank an die folgenden Personen für Code-Beiträge und Verbesserungen sowie an a
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+  </tr>
 </table>
 
 ## Lizenz

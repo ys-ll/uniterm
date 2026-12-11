@@ -380,6 +380,9 @@ uniTerm이 도움이 되었다면 ⭐ Star를 눌러 주세요 — 프로젝트�
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+  </tr>
 </table>
 
 ## 라이선스
