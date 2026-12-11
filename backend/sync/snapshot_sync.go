@@ -60,7 +60,7 @@ func (s *SyncService) syncSnapshot(b SnapshotBackend) (*SyncResult, error) {
 
 	if last != "" && localHash == last && remoteHash == last {
 		s.updateLastSyncResult("success", "")
-		return &SyncResult{Message: "已是最新"}, nil
+		return &SyncResult{Code: SyncResultUpToDate, Message: "已是最新"}, nil
 	}
 	if last == "" && localHash == remoteHash {
 		// Merge base lost (re-configure, migration) but both sides carry
@@ -68,7 +68,7 @@ func (s *SyncService) syncSnapshot(b SnapshotBackend) (*SyncResult, error) {
 		// spurious conflict (mirrors git mode's no-common-ancestor heal).
 		s.setLastSyncedHash(remoteHash, files)
 		s.updateLastSyncResult("success", "")
-		return &SyncResult{Message: "已是最新"}, nil
+		return &SyncResult{Code: SyncResultUpToDate, Message: "已是最新"}, nil
 	}
 
 	// Something to reconcile — fetch the remote snapshot ONCE into a
@@ -152,7 +152,7 @@ func (s *SyncService) pullSnapshot(files []string, stagingDir string, encKey []b
 	}
 	s.setLastSyncedHash(remoteHash, files)
 	s.updateLastSyncResult("success", "")
-	return &SyncResult{Direction: SyncPull, Message: "配置已下载"}, nil
+	return &SyncResult{Direction: SyncPull, Code: SyncResultPulled, Message: "配置已下载"}, nil
 }
 
 // pushSnapshot encrypts the scoped local config into the staging dir and
@@ -283,7 +283,7 @@ func (s *SyncService) pushSnapshot(b SnapshotBackend, files []string, encKey []b
 
 	s.setLastSyncedHash(agg, files)
 	s.updateLastSyncResult("success", "")
-	return &SyncResult{Direction: SyncPush, Message: "配置已上传"}, nil
+	return &SyncResult{Direction: SyncPush, Code: SyncResultPushed, Message: "配置已上传"}, nil
 }
 
 // randomHex returns n crypto/rand bytes hex-encoded, used to make snapshot
