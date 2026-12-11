@@ -17,6 +17,19 @@ vi.mock('@wailsio/runtime', () => ({
     }),
     Off: vi.fn(),
   },
+  // panelStore/connectionStore (imported for detected-OS persistence) pull in
+  // the Wails bindings, which import Create at module load — including the
+  // $Create.* type helpers used by the generated models.
+  Create: Object.assign(vi.fn(() => Promise.resolve({})), {
+    Array: vi.fn(() => ({})),
+    Map: vi.fn(() => ({})),
+    Any: vi.fn(() => ({})),
+    Nullable: vi.fn(() => ({})),
+    Result: vi.fn(() => ({})),
+    String: vi.fn(() => ({})),
+    Number: vi.fn(() => ({})),
+    Bool: vi.fn(() => ({})),
+  }),
 }))
 
 import { useSessionStore } from './sessionStore'

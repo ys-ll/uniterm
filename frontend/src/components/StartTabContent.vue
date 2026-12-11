@@ -97,7 +97,7 @@
           >
             <div class="start-card-top">
               <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
-                <el-icon size="1.75rem"><component :is="connTypeIcon(config) || Server" /></el-icon>
+                <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
                 <div class="start-card-name">{{ config.name }}</div>
@@ -129,7 +129,7 @@
           >
             <div class="start-card-top">
               <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
-                <el-icon size="1.75rem"><component :is="connTypeIcon(config) || Server" /></el-icon>
+                <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
                 <div class="start-card-name">{{ config.name }}</div>
@@ -201,7 +201,7 @@
           >
             <div class="start-card-top">
               <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
-                <el-icon size="1.75rem"><component :is="connTypeIcon(config) || Server" /></el-icon>
+                <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
                 <div class="start-card-name">{{ config.name }}</div>
@@ -256,7 +256,7 @@
         >
           <div class="start-card-top">
             <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
-              <el-icon size="1.75rem"><component :is="connTypeIcon(config) || Server" /></el-icon>
+              <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
             </div>
             <div>
               <div class="start-card-name">{{ config.name }}</div>
@@ -371,7 +371,7 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'

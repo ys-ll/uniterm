@@ -347,6 +347,12 @@ type ConnectionConfig struct {
 	// a session. It has no effect on later reconnects — a manually
 	// stopped log stays stopped for the life of the panel.
 	LogOnConnect bool `json:"logOnConnect,omitempty"`
+	// DetectedOS is the distro/vendor classification id the frontend writes
+	// back after the first successful connect ("windows", "ubuntu", "cisco",
+	// ...). Display-only: drives the per-OS brand icon in the sidebar tree and
+	// start page. Never set by the user; a stale value self-corrects on the
+	// next connect.
+	DetectedOS string `json:"detectedOS,omitempty"`
 	// X11Desktop fields. Used when Type == "x11-desktop".
 	// This type carries its own SSH credentials (Host, Port, User,
 	// AuthType, Password, KeyPath) and connects directly — it no
