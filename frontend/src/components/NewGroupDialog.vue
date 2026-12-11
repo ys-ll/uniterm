@@ -11,7 +11,7 @@
       </el-form-item>
       <el-form-item :label="t('conn.parentGroup')">
         <el-tree-select
-          v-model="parentId"
+          v-model="parentId" filterable
           :data="groupTreeData"
           :render-after-expand="false"
           check-strictly

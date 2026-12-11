@@ -276,7 +276,7 @@
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.colorScheme') }}</div>
           <div class="theme-select-row">
-            <el-select v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
+            <el-select filterable v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
               <el-option :label="t('settings.followAppTheme')" :value="FOLLOW_APP_THEME" />
               <el-option-group v-for="group in terminalThemeGroups" :key="group.label" :label="group.label">
                 <el-option v-for="th in group.options" :key="th.value" :label="th.label" :value="th.value" />
@@ -297,7 +297,7 @@
         </div>
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.fontPrimary') }}</div>
-          <el-select v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
+          <el-select filterable v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
             <template #header>
               <div style="padding:0.25rem 0.75rem">
                 <el-checkbox v-model="fontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
@@ -314,7 +314,7 @@
         </div>
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.fontFallback') }}</div>
-          <el-select v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
+          <el-select filterable v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
             <template #header>
               <div style="padding:0.25rem 0.75rem">
                 <el-checkbox v-model="fallbackFontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
@@ -419,7 +419,7 @@
     <!-- Move to dialog -->
     <el-dialog append-to-body v-model="showChangeGroupDialog" :title="t('conn.group')" width="25rem">
       <el-tree-select
-        v-model="changeGroupTargetId"
+        v-model="changeGroupTargetId" filterable
         :data="groupTreeData"
         :render-after-expand="false"
         check-strictly

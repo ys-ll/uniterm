@@ -176,7 +176,7 @@
           <el-input v-model="newSchemaName" :placeholder="defaultSchema" />
         </el-form-item>
         <el-form-item :label="t('db.databases')">
-          <el-select v-model="newSchemaTargetDb" style="width:100%">
+          <el-select v-model="newSchemaTargetDb" filterable style="width:100%">
             <el-option v-for="t in newSchemaTargets" :key="t" :label="t" :value="t" />
           </el-select>
         </el-form-item>
@@ -196,7 +196,7 @@
           <el-input v-model="newTableName" />
         </el-form-item>
         <el-form-item :label="t('db.databases')">
-          <el-select v-model="newTableDb" style="width:100%">
+          <el-select v-model="newTableDb" filterable style="width:100%">
             <el-option v-for="t in newTableTargets" :key="t" :label="t" :value="t" />
           </el-select>
         </el-form-item>

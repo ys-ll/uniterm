@@ -19,7 +19,7 @@
       </el-form-item>
       <el-form-item :label="t('conn.group')">
         <el-tree-select
-          v-model="groupValue"
+          v-model="groupValue" filterable
           :data="groupTreeData"
           :render-after-expand="false"
           check-strictly
