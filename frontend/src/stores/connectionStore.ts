@@ -110,6 +110,16 @@ export const useConnectionStore = defineStore('connection', () => {
     return false
   }
 
+  // Persist the distro id the backend detected for this connection's first
+  // session (SSH banner classification + os-release probe). No-op when the
+  // record is unknown (quick-connect) or the value is unchanged, so a probe
+  // re-firing on reconnect never rewrites the store.
+  function applyDetectedOS(id: string, os: string) {
+    const c = connections.value.find(c => c.id === id)
+    if (!c || c.detectedOS === os) return
+    update(id, { detectedOS: os })
+  }
+
   async function remove(id: string) {
     connections.value = connections.value.filter(c => c.id !== id)
     await save()
@@ -436,6 +446,7 @@ export const useConnectionStore = defineStore('connection', () => {
     save,
     add,
     update,
+    applyDetectedOS,
     remove,
     removeMany,
     addGroup,

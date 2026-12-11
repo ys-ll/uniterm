@@ -79,7 +79,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
               <span class="name">{{ conn.name }}</span>
               <span class="conn-meta">
@@ -144,7 +144,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
               <span class="name">{{ conn.name }}</span>
               <span class="conn-meta">
@@ -179,7 +179,7 @@
           @dblclick="onItemDblClick(conn)"
           @contextmenu.prevent="onContextMenu($event, conn)"
         >
-          <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+          <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
           <div class="conn-details">
             <span class="name">{{ conn.name }}</span>
             <span class="conn-meta">
@@ -476,7 +476,7 @@ import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
-import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
@@ -1609,7 +1609,9 @@ function getSubtitle(conn: ConnectionConfig): string {
 }
 
 function connIcon(conn: ConnectionConfig) {
-  return connectionTypeIcon(conn) || SquareTerminal
+  // Resolves the brand glyph off the registry's icon field; SSH additionally
+  // swaps in the detected remote-OS mark.
+  return connectionDisplayIcon(conn) || connectionTypeIcon(conn) || SquareTerminal
 }
 
 

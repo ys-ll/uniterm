@@ -84,9 +84,18 @@ type SSHSession struct {
 	lastSent atomic.Value // []byte: most recent input sent to server (diagnostics)
 
 	// remoteOS records the detected remote operating system ("windows-openssh"
-	// for Microsoft's OpenSSH for Windows, "" otherwise). Set once during
-	// Connect from the server identification string.
+	// for Microsoft's OpenSSH from the server identification string, ""
+	// otherwise). Set once during Connect.
 	remoteOS string
+
+	// remoteDistro is the icon-oriented classification id ("windows", "macos",
+	// "ubuntu", vendor ids like "cisco", ...). Set from the server
+	// identification string during Connect; refined by the async
+	// /etc/os-release probe in detectRemoteDistro for generic banners.
+	remoteDistro string
+	// onDistroDetected fires when remoteDistro becomes known after Connected
+	// (os-release probe result). Single slot owned by the App layer.
+	onDistroDetected func(string)
 
 	// detectedShell is read from the bound terminal process in procfs.
 	detectedShell string
@@ -270,6 +279,7 @@ func NewSSHChannelSession(id string, source *SSHSession) *SSHSession {
 	source.mu.RLock()
 	ref := source.clientRef
 	remoteOS := source.remoteOS
+	remoteDistro := source.remoteDistro
 	detectedShell := source.detectedShell
 	source.mu.RUnlock()
 	clone := NewSSHSession(id)
@@ -278,6 +288,7 @@ func NewSSHChannelSession(id string, source *SSHSession) *SSHSession {
 		clone.clientRef = ref
 	}
 	clone.remoteOS = remoteOS
+	clone.remoteDistro = remoteDistro
 	// Seed shell detection from the source; cwd discovery refreshes this
 	// from the clone's own process after its shell starts.
 	clone.detectedShell = detectedShell
@@ -296,6 +307,54 @@ func (s *SSHSession) IsChannelClone() bool {
 // (undetermined). Read-only and set once during Connect.
 func (s *SSHSession) RemoteOS() string {
 	return s.remoteOS
+}
+
+// RemoteDistro returns the icon-oriented distro/vendor classification id
+// ("windows", "macos", "ubuntu", "cisco", ... or "" when undetermined).
+func (s *SSHSession) RemoteDistro() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.remoteDistro
+}
+
+// SetOnDistroDetected registers the callback fired when the async
+// /etc/os-release probe resolves the distro after Connected. Single slot,
+// owned by the App layer.
+func (s *SSHSession) SetOnDistroDetected(cb func(string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onDistroDetected = cb
+}
+
+// detectRemoteDistro refines the banner-based classification with an
+// /etc/os-release probe on the existing connection's exec channel — no new
+// handshake, never touches the interactive terminal. Runs async after attach;
+// the result reaches the frontend via onDistroDetected.
+func (s *SSHSession) detectRemoteDistro() {
+	s.mu.RLock()
+	ref, distro := s.clientRef, s.remoteDistro
+	s.mu.RUnlock()
+	if distro != "" || ref == nil {
+		return
+	}
+	select {
+	case <-s.quit:
+		return
+	default:
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), distroProbeTimeout)
+	defer cancel()
+	distro = probeRemoteDistro(ctx, ref.client)
+	if distro == "" {
+		return
+	}
+	s.mu.Lock()
+	s.remoteDistro = distro
+	cb := s.onDistroDetected
+	s.mu.Unlock()
+	if cb != nil {
+		cb(distro)
+	}
 }
 
 // ForegroundShell reports the detected login shell for command completion detection.
@@ -443,6 +502,14 @@ func (s *SSHSession) Connect(config ConnectionConfig) error {
 	if strings.Contains(string(client.ServerVersion()), windowsOpenSSHMarker) {
 		s.remoteOS = remoteOSWindowsOpenSSH
 	}
+	// Distro/vendor classification from the same identification string — free
+	// and reliable for Windows and most network-device vendors. Generic
+	// banners stay empty here and get the async /etc/os-release probe below.
+	if s.remoteOS == remoteOSWindowsOpenSSH {
+		s.remoteDistro = "windows"
+	} else {
+		s.remoteDistro = classifySSHVendor(sshSoftwareVersion(client.ServerVersion()))
+	}
 
 	s.mu.Lock()
 	s.clientRef = newSSHClientRef(client)
@@ -456,6 +523,7 @@ func (s *SSHSession) Connect(config ConnectionConfig) error {
 		client.Close()
 		return err
 	}
+	go s.detectRemoteDistro()
 	return nil
 }
 
@@ -1021,4 +1089,163 @@ func encodingByName(name string) encoding.Encoding {
 	default: // "", "utf-8"
 		return nil
 	}
+}
+
+// Remote-distro identification for SSH sessions: the frontend renders a
+// per-OS/distro/vendor brand icon from this id (see frontend
+// connectionTypes.ts OS_BRAND_ICONS). Two signals, both cheap:
+//
+//  1. The server identification string exchanged at handshake
+//     ("SSH-2.0-<software>") classifies Windows OpenSSH and most
+//     network-device vendors with zero extra round-trips.
+//  2. Everything else falls back to a one-shot /etc/os-release probe on the
+//     existing connection's exec channel (runCwdExec) — no new handshake,
+//     never touches the interactive terminal. Vendor banner matches skip the
+//     probe entirely: it would fail and devices with AAA logging would emit
+//     one log entry per connect.
+//
+// Vendor banner rules follow the patterns catalogued by Nmap's
+// service-probe database and ssh-audit. Unknown OpenSSH/Dropbear banners
+// intentionally fall through to the os-release probe.
+
+const distroProbeTimeout = 8 * time.Second
+
+// sshSoftwareVersion strips the protocol prefix from the server
+// identification string, leaving the software comment portion.
+func sshSoftwareVersion(serverVersion []byte) string {
+	s := strings.TrimSpace(string(serverVersion))
+	s = strings.TrimPrefix(s, "SSH-2.0-")
+	s = strings.TrimPrefix(s, "SSH-1.99-")
+	return s
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
+// classifySSHVendor maps the SSH server identification string to a
+// network-device vendor id, or "" when the banner belongs to a general-purpose
+// SSH server (OpenSSH, Dropbear, JUNOS, NX-OS, EOS — all present as plain
+// OpenSSH and go through the os-release probe instead).
+func classifySSHVendor(software string) string {
+	switch {
+	case software == "":
+		return ""
+	case hasPrefixFold(software, "cisco"): // Cisco IOS / IOS XA / WLC ("CiscoIOS_", "CISCO_WLC")
+		return "cisco"
+	case strings.HasPrefix(software, "NetScreen"): // Juniper NetScreen (JUNOS itself uses OpenSSH)
+		return "juniper"
+	case software == "-", hasPrefixFold(software, "huawei"), strings.HasPrefix(software, "VRP-"):
+		// Huawei VRP sends an empty software field ("SSH-2.0--").
+		return "huawei"
+	case hasPrefixFold(software, "h3c"), hasPrefixFold(software, "comware"), strings.HasPrefix(software, "3Com "):
+		return "h3c"
+	case strings.HasPrefix(software, "mpSSH_"): // HPE iLO
+		return "hpe"
+	case strings.HasPrefix(software, "ROSSSH"), strings.HasPrefix(software, "ROSSSSH"): // MikroTik RouterOS (both spellings seen in the wild)
+		return "mikrotik"
+	case hasPrefixFold(software, "fortissh_"): // Fortinet FortiOS
+		return "fortinet"
+	case hasPrefixFold(software, "paloaltonetworks_"): // PAN-OS
+		return "paloalto"
+	case hasPrefixFold(software, "zyxel"): // ZyXEL ZyWALL
+		return "zyxel"
+	case hasPrefixFold(software, "rgos_ssh"): // Ruijie RGOS
+		return "ruijie"
+	}
+	return ""
+}
+
+// normalizeDistroID maps an /etc/os-release ID or a uname -s output to one of
+// the distro ids the frontend's OS_BRAND_ICONS registry knows, or "" when
+// nothing matched (no icon). IDs without a dedicated logo that are still
+// Linux map to the generic "linux" id.
+func normalizeDistroID(value string) string {
+	v := strings.ToLower(strings.TrimSpace(value))
+	switch {
+	case v == "":
+		return ""
+	case v == "darwin", v == "macos", v == "mac os", strings.Contains(v, "darwin"):
+		return "macos"
+	case v == "windows", v == "win32", hasPrefixFold(v, "openssh_for_windows"):
+		return "windows"
+	case v == "freebsd" || strings.Contains(v, "freebsd"):
+		return "freebsd"
+	case v == "ubuntu" || strings.Contains(v, "ubuntu"):
+		return "ubuntu"
+	case v == "debian" || strings.Contains(v, "debian"):
+		return "debian"
+	case v == "centos" || strings.Contains(v, "centos"):
+		return "centos"
+	case v == "rocky" || v == "rockylinux" || strings.Contains(v, "rocky"):
+		return "rocky"
+	case v == "fedora" || strings.Contains(v, "fedora"):
+		return "fedora"
+	case v == "arch" || strings.Contains(v, "arch") || strings.Contains(v, "manjaro"):
+		return "arch"
+	case v == "alpine" || strings.Contains(v, "alpine"):
+		return "alpine"
+	case strings.Contains(v, "amzn") || strings.Contains(v, "amazon") || strings.Contains(v, "aws"):
+		return "amazon"
+	case strings.Contains(v, "opensuse") || strings.Contains(v, "suse") || strings.Contains(v, "sles"):
+		return "opensuse"
+	case strings.Contains(v, "red hat") || strings.Contains(v, "redhat") || strings.Contains(v, "rhel"):
+		return "redhat"
+	case strings.Contains(v, "almalinux"):
+		return "almalinux"
+	case v == "ol" || strings.Contains(v, "oracle"):
+		// Oracle Linux announces itself as ID="ol" in /etc/os-release.
+		return "oracle"
+	case strings.Contains(v, "kali"):
+		return "kali"
+	case strings.Contains(v, "openeuler"):
+		return "openeuler"
+	case strings.Contains(v, "alinux") || strings.Contains(v, "aliyun") || strings.Contains(v, "alibaba cloud"):
+		// Alibaba Cloud Linux: os-release ID is "alinux" (older branding
+		// "aliyun"). Must precede the generic "linux" fallback —
+		// "alinux" contains "linux".
+		return "alinux"
+	case strings.Contains(v, "uniontech") || strings.Contains(v, "uos"):
+		// UnionTech OS announces ID="uos" — its own brand mark, distinct
+		// from the Deepin family it forked from.
+		return "uos"
+	case strings.Contains(v, "deepin"):
+		return "deepin"
+	case strings.Contains(v, "neokylin"):
+		// NeoKylin ships its own os-release ID and brand mark — map it before
+		// the generic Kylin family rule below.
+		return "neokylin"
+	case strings.Contains(v, "kylin"):
+		// KylinOS / openKylin carry "kylin" in their os-release IDs — one
+		// brand mark covers the family.
+		return "kylin"
+	case strings.Contains(v, "anolis"):
+		return "anolis"
+	case strings.Contains(v, "nfsdesktop") || strings.Contains(v, "nfschina"):
+		// NFS China 方德 desktop/server OS announces ID="nfsdesktop"
+		// (Debian-based, ID_LIKE=debian).
+		return "nfsdesktop"
+	// Network-device vendor ids may arrive here from banner detection — keep them.
+	case v == "cisco", v == "juniper", v == "huawei", v == "h3c", v == "hpe",
+		v == "mikrotik", v == "fortinet", v == "paloalto", v == "zyxel", v == "ruijie":
+		return v
+	case v == "linux" || strings.Contains(v, "linux"):
+		return "linux"
+	}
+	return ""
+}
+
+// probeRemoteDistro runs the /etc/os-release probe on the connection's exec
+// channel and returns the normalized distro id ("" when undetermined). The
+// probe runs through runCwdExec: marker-wrapped, output-bounded, timeout-safe,
+// and it never touches the interactive terminal's shell or history.
+func probeRemoteDistro(ctx context.Context, client *ssh.Client) string {
+	// os-release covers Linux distributions; everything non-Linux answers via
+	// uname -s (Darwin → macOS, FreeBSD → FreeBSD).
+	out, err := runCwdExec(ctx, client,
+		`. /etc/os-release 2>/dev/null && printf 'ID=%s\n' "$ID" || uname -s`)
+	if err != nil {
+		return ""
+	}
+	return normalizeDistroID(string(out))
 }

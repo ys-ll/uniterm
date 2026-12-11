@@ -29,7 +29,7 @@
             :class="{ active: isSubTypeActive(st) }"
             @click="selectType(st)"
           >
-            <component :is="st.icon" :size="'1.125rem'" />
+            <el-icon size="1.125rem"><component :is="st.icon" /></el-icon>
             <span>{{ st.label }}</span>
           </button>
         </div>
@@ -46,7 +46,7 @@
                 :class="{ active: isSubTypeActive(st) }"
                 @click="selectType(st)"
               >
-                <component :is="st.icon" :size="'1.125rem'" />
+                <el-icon size="1.125rem"><component :is="st.icon" /></el-icon>
                 <span>{{ st.label }}</span>
               </button>
               <button
@@ -82,7 +82,7 @@
                   :class="{ active: isSubTypeActive(st) }"
                   @click="selectType(st)"
                 >
-                  <component :is="st.icon" :size="'1.125rem'" />
+                  <el-icon size="1.125rem"><component :is="st.icon" /></el-icon>
                   <span>{{ st.label }}</span>
                 </button>
               </div>

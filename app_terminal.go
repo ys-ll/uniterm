@@ -209,6 +209,19 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 				if remoteOS := sshSess.RemoteOS(); remoteOS != "" {
 					payload["remoteOS"] = remoteOS
 				}
+				if distro := sshSess.RemoteDistro(); distro != "" {
+					payload["remoteDistro"] = distro
+				}
+				// The async os-release probe resolves after Connected — forward
+				// its result as its own status event so the frontend updates
+				// icons live and persists it on the connection record.
+				sshSess.SetOnDistroDetected(func(distro string) {
+					a.emit("session:status", map[string]interface{}{
+						"id":           s.ID(),
+						"remoteDistro": distro,
+						"status":       status,
+					})
+				})
 			}
 		}
 
@@ -480,6 +493,9 @@ func (a *App) DuplicateSSHChannel(sourceSessionID string, config session.Connect
 		if status == session.StatusConnected {
 			if remoteOS := s.RemoteOS(); remoteOS != "" {
 				payload["remoteOS"] = remoteOS
+			}
+			if distro := s.RemoteDistro(); distro != "" {
+				payload["remoteDistro"] = distro
 			}
 		}
 		a.emit("session:status", payload)

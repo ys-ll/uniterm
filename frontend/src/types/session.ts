@@ -211,6 +211,10 @@ export interface ConnectionConfig {
   // Enable session output log automatically on first connect. Applies
   // to terminal-stream types (ssh/telnet/serial/mosh/local).
   logOnConnect?: boolean
+  // Distro/vendor classification written back by the frontend after the
+  // first successful connect ("windows", "ubuntu", "cisco", ...). Drives the
+  // per-OS brand icon; display-only, self-corrects on the next connect.
+  detectedOS?: string
   // Kubernetes-specific
   k8sConfigPath?: string
   k8sConfigInline?: string
