@@ -9,9 +9,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
+	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/ys-ll/uniterm/backend/log"
 )
@@ -241,22 +244,131 @@ func trayIconPNG() []byte {
 	return appIconTrayPNG
 }
 
-// Non-Windows stubs: reading the local clipboard's file list (CF_HDROP) has
-// no portable implementation, so the IronRDP engine's local→remote file paste
-// stays Windows-only; text clipboard is unaffected.
+// macOS NSPasteboard file clipboard support for IronRDP bidirectional file
+// copy/paste (macOS Finder <-> remote Windows Explorer).
 
-func (a *App) ClipboardGetFiles() []ClipboardFileInfo {
-	return []ClipboardFileInfo{}
+var (
+	darwinAppKitOnce sync.Once
+	darwinAppKitErr  error
+)
+
+func ensureDarwinAppKit() error {
+	darwinAppKitOnce.Do(func() {
+		_, darwinAppKitErr = purego.Dlopen(
+			"/System/Library/Frameworks/AppKit.framework/AppKit",
+			purego.RTLD_NOW|purego.RTLD_GLOBAL,
+		)
+	})
+	return darwinAppKitErr
 }
 
-func (a *App) ClipboardReadFileChunk(index int, offset int64, size int) (string, error) {
-	return "", fmt.Errorf("clipboard file transfer is only supported on Windows")
+func darwinNSString(s string) objc.ID {
+	b := append([]byte(s), 0)
+	return objc.ID(objc.GetClass("NSString")).Send(objc.RegisterName("stringWithUTF8String:"), &b[0])
 }
 
+func darwinGoString(nsStr objc.ID) string {
+	if nsStr == 0 {
+		return ""
+	}
+	ptr := objc.Send[*byte](nsStr, objc.RegisterName("UTF8String"))
+	if ptr == nil {
+		return ""
+	}
+	var n int
+	for *(*byte)(unsafe.Add(unsafe.Pointer(ptr), n)) != 0 {
+		n++
+	}
+	if n == 0 {
+		return ""
+	}
+	return string(unsafe.Slice(ptr, n))
+}
+
+// readClipboardFiles reads local file paths currently on macOS's general
+// NSPasteboard (public.file-url). Finder often stores file-reference URLs
+// (file:///.file/id=...), so each NSURL is resolved through -filePathURL.
+func readClipboardFiles() ([]string, error) {
+	if err := ensureDarwinAppKit(); err != nil {
+		return nil, err
+	}
+	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
+	defer pool.Send(objc.RegisterName("drain"))
+
+	pb := objc.ID(objc.GetClass("NSPasteboard")).Send(objc.RegisterName("generalPasteboard"))
+	if pb == 0 {
+		return nil, fmt.Errorf("NSPasteboard.generalPasteboard unavailable")
+	}
+	items := pb.Send(objc.RegisterName("pasteboardItems"))
+	if items == 0 {
+		return nil, nil
+	}
+
+	fileURLType := darwinNSString("public.file-url")
+	nsURLClass := objc.ID(objc.GetClass("NSURL"))
+	selCount := objc.RegisterName("count")
+	selObjectAtIndex := objc.RegisterName("objectAtIndex:")
+	selStringForType := objc.RegisterName("stringForType:")
+	selURLWithString := objc.RegisterName("URLWithString:")
+	selIsFileURL := objc.RegisterName("isFileURL")
+	selFilePathURL := objc.RegisterName("filePathURL")
+	selPath := objc.RegisterName("path")
+
+	count := uintptr(items.Send(selCount))
+	var paths []string
+	for i := uintptr(0); i < count; i++ {
+		item := items.Send(selObjectAtIndex, i)
+		if item == 0 {
+			continue
+		}
+		urlStr := item.Send(selStringForType, fileURLType)
+		if urlStr == 0 {
+			continue
+		}
+		url := nsURLClass.Send(selURLWithString, urlStr)
+		if url == 0 || !objc.Send[bool](url, selIsFileURL) {
+			continue
+		}
+		if resolved := url.Send(selFilePathURL); resolved != 0 {
+			url = resolved
+		}
+		if p := darwinGoString(url.Send(selPath)); p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths, nil
+}
+
+// setClipboardFiles publishes completed remote downloads as NSURL file URLs on
+// NSPasteboard.generalPasteboard so Finder can paste them with Cmd+V.
 func (a *App) setClipboardFiles(paths []string) error {
-	return fmt.Errorf("clipboard file transfer is only supported on Windows")
-}
+	if len(paths) == 0 {
+		return fmt.Errorf("no clipboard files to publish")
+	}
+	if err := ensureDarwinAppKit(); err != nil {
+		return err
+	}
+	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
+	defer pool.Send(objc.RegisterName("drain"))
 
-func (a *App) ClipboardReadFileChunkByID(id string, offset int64, size int) (string, error) {
-	return "", fmt.Errorf("clipboard file transfer is only supported on Windows")
+	pb := objc.ID(objc.GetClass("NSPasteboard")).Send(objc.RegisterName("generalPasteboard"))
+	if pb == 0 {
+		return fmt.Errorf("NSPasteboard.generalPasteboard unavailable")
+	}
+	arr := objc.ID(objc.GetClass("NSMutableArray")).Send(objc.RegisterName("arrayWithCapacity:"), uintptr(len(paths)))
+	nsURLClass := objc.ID(objc.GetClass("NSURL"))
+	selFileURLWithPath := objc.RegisterName("fileURLWithPath:")
+	selAddObject := objc.RegisterName("addObject:")
+	for _, p := range paths {
+		url := nsURLClass.Send(selFileURLWithPath, darwinNSString(p))
+		if url == 0 {
+			return fmt.Errorf("invalid clipboard file path %q", p)
+		}
+		arr.Send(selAddObject, url)
+	}
+	pb.Send(objc.RegisterName("clearContents"))
+	if !objc.Send[bool](pb, objc.RegisterName("writeObjects:"), arr) {
+		return fmt.Errorf("NSPasteboard.writeObjects failed")
+	}
+	return nil
 }
