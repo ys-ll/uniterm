@@ -11,9 +11,11 @@ interface VncCursorTarget {
   }
 }
 
-// WebView2 can lose custom OS cursors during fullscreen transitions. noVNC's
-// software cursor also lives under body, outside the fullscreen top layer.
-// Paint the current noVNC cursor inside the fullscreen element in both cases.
+// WebView2 does not reliably render noVNC's data-URI OS cursor (and can drop
+// custom cursors entirely during fullscreen). We therefore force the software
+// cursor path ourselves: a fixed, pointer-events-none canvas that mirrors
+// whatever noVNC paints into its `_cursor._canvas`, shown both in and out of
+// fullscreen and always following the pointer.
 export function installVncCursor(rfb: VncCursorTarget, fullscreenRoot: HTMLElement): () => void {
   const target = rfb._canvas
   const cursor = rfb._cursor
@@ -25,39 +27,40 @@ export function installVncCursor(rfb: VncCursorTarget, fullscreenRoot: HTMLEleme
   })
   fullscreenRoot.appendChild(overlay)
 
-  let active = false
-  let nativeCursor = target.style.cursor
   let position: { x: number; y: number } | null = null
+  // noVNC always clears the cursor (image size 0) when standing still over
+  // the desktop; but then there is nothing to paint personale the OS cursor
+  // would be hidden. We keep the last known position so a freshly-painted
+  // image is shown immediately, while a cursor image drawn by the server on
+  // pointer move is mirrored as-is.
+  let hasImage = false
 
   function sync() {
-    const fullscreen = document.fullscreenElement === fullscreenRoot && cursor._target === target
-    if (!fullscreen) {
-      if (active) target.style.cursor = nativeCursor
-      active = false
-      overlay.style.visibility = 'hidden'
-      return
-    }
-    if (!active) nativeCursor = target.style.cursor
-    active = true
-    target.style.cursor = 'none'
-    // The overlay must paint whenever the pointer is over the remote screen,
-    // regardless of window focus: mousemove keeps flowing when the window is
-    // unfocused (multi-monitor, alt-tab), and hiding the overlay while the
-    // native cursor is suppressed leaves no visible cursor at all.
-    const visible = position && overlay.width > 0 && overlay.height > 0 &&
-      document.elementFromPoint(position.x, position.y) === target
-    overlay.style.visibility = visible ? 'visible' : 'hidden'
-    if (position) {
-      overlay.style.left = `${position.x - cursor._hotSpot.x}px`
-      overlay.style.top = `${position.y - cursor._hotSpot.y}px`
+    // Show the mirror whenever the pointer is inside the window AND a remote
+    // cursor shape has been drawn; the native cursor on `target` is then
+    // suppressed so the mirror is the only cursor. When no shape has been
+    // delivered (some servers never send one), fall back to the system
+    // default arrow on `target` so the pointer is still visible.
+    const showMirror = !!position && hasImage
+    overlay.style.visibility = showMirror ? 'visible' : 'hidden'
+    // Setting a non-'' cursor keeps Chrome/WebView2 from resetting it to
+    // 'auto' and re-showing the broken data-URI cursor.
+    target.style.cursor = showMirror ? 'none' : 'default'
+    if (showMirror) {
+      overlay.style.left = `${position!.x - cursor._hotSpot.x}px`
+      overlay.style.top = `${position!.y - cursor._hotSpot.y}px`
     }
   }
 
   function updateImage() {
-    nativeCursor = target.style.cursor
-    overlay.width = cursor._canvas.width
-    overlay.height = cursor._canvas.height
-    if (overlay.width && overlay.height) overlay.getContext('2d')?.drawImage(cursor._canvas, 0, 0)
+    const w = cursor._canvas.width
+    const h = cursor._canvas.height
+    hasImage = w > 0 && h > 0
+    if (hasImage) {
+      overlay.width = w
+      overlay.height = h
+      overlay.getContext('2d')?.drawImage(cursor._canvas, 0, 0)
+    }
     sync()
   }
 
@@ -97,11 +100,11 @@ export function installVncCursor(rfb: VncCursorTarget, fullscreenRoot: HTMLEleme
       sync()
     }
   }
+  // The remote cursor image has to be drawn on the mirror, so the native
+  // (broken on WebView2) data-URI cursor must not fight over the canvas.
+  target.style.cursor = 'none'
   document.addEventListener('fullscreenchange', sync)
   document.addEventListener('scroll', sync, true)
-  // Capture phase: noVNC's canvas mouse handlers stopPropagation, which
-  // cancels bubble-phase window listeners exactly while the pointer is over
-  // the remote screen — the one place the overlay must keep tracking.
   window.addEventListener('mousemove', onMove, { passive: true, capture: true })
   window.addEventListener('mouseout', onLeave, { passive: true, capture: true })
   updateImage()
@@ -115,7 +118,7 @@ export function installVncCursor(rfb: VncCursorTarget, fullscreenRoot: HTMLEleme
     if (cursor.clear === clear) cursor.clear = originalClear
     if (cursor.detach === detach) cursor.detach = originalDetach
     if (cursor.move === move) cursor.move = originalMove
-    if (active) target.style.cursor = nativeCursor
+    target.style.cursor = ''
     overlay.remove()
   }
 }
