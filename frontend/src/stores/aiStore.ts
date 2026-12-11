@@ -194,7 +194,11 @@ export const useAIStore = defineStore('ai', () => {
     multiSelect: boolean
   } | null>(null)
   const lastPanelContext = ref<{ panelId: string; shellPath: string } | null>(null)
-  const queuedMessages = ref<{ id: string; content: string; skillName?: string; skillBody?: string; commandBody?: string; attachments?: AIAttachment[] }[]>([])
+  // Queued user input while the agent is busy: stored as real user messages
+  // flagged pendingSend so they show up in the conversation immediately and
+  // are promoted to proper turns at the next turn boundary.
+  const queuedMessages = computed<AIMessage[]>(() => messages.value.filter(m => m.pendingSend))
+  let enqueueSeq = 0
 
   function setLastPanelContext(panelId: string, shellPath: string) {
     lastPanelContext.value = { panelId, shellPath }
@@ -204,22 +208,42 @@ export const useAIStore = defineStore('ai', () => {
     const trimmed = content.trim()
     const hasAttachments = !!attachments?.length
     if (!trimmed && !commandBody && !skillName && !hasAttachments) return
-    queuedMessages.value.push({
-      id: `q-${Date.now()}-${queuedMessages.value.length}`,
-      content: trimmed,
-      skillName,
-      skillBody,
-      commandBody,
+    // Match the drain-time fallback: a bare skill/command submission needs an
+    // explicit instruction as content so the request never carries an empty
+    // user text block.
+    const fallback = skillName ? `请执行 skill「${skillName}」。` : `请执行命令。`
+    addMessage({
+      id: `msg-${Date.now()}-q${++enqueueSeq}`,
+      role: 'user',
+      content: trimmed || ((skillName || commandBody) ? fallback : ''),
+      pendingSend: true,
+      pendingMeta: (skillName || skillBody || commandBody) ? { skillName, skillBody, commandBody } : undefined,
       attachments: hasAttachments ? attachments : undefined,
     })
   }
 
-  function removeQueuedMessage(id: string) {
-    queuedMessages.value = queuedMessages.value.filter(q => q.id !== id)
-  }
-
-  function clearQueue() {
-    queuedMessages.value = []
+  // Promote pending-send user bubbles into real turns: apply the stored
+  // skill/command context headers and clear the pending flag. Called at the
+  // turn boundary by the agent loop.
+  function finalizePendingSend() {
+    let changed = false
+    for (const m of messages.value) {
+      if (!m.pendingSend) continue
+      const meta = m.pendingMeta
+      let header = ''
+      if (meta?.skillName && meta.skillBody) {
+        header = `[Skill: ${meta.skillName}]\n${meta.skillBody}`
+      }
+      if (meta?.commandBody) {
+        const cmdCtx = `[Command]\n${meta.commandBody}`
+        header = header ? `${cmdCtx}\n\n${header}` : cmdCtx
+      }
+      if (header) m._contextHeader = header
+      delete m.pendingMeta
+      m.pendingSend = false
+      changed = true
+    }
+    if (changed) doSave()
   }
 
   function setDebugInfo(request: unknown, error: string) {
@@ -263,13 +287,29 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function addMessage(msg: AIMessage): AIMessage {
-    if (msg.role === 'user') clearFailedRequest()
+    // A pendingSend message is queued input, not a new user turn yet: keep
+    // any failed-request retry alive until the real turn is submitted.
+    if (msg.role === 'user' && !msg.pendingSend) clearFailedRequest()
     const r = reactive({ createdAt: Date.now(), ...msg }) as AIMessage
-    messages.value.push(r)
+    // A tool result must stay adjacent to its tool_use for the API. When the
+    // user queued messages while a command was running, their pending bubbles
+    // (plus the skill/command cards in front of them) sit at the tail — insert
+    // the result before that block so the tool pairing is preserved and the
+    // queued bubbles stay visually below the running command.
+    let insertAt = messages.value.length
+    if (msg.role === 'tool') {
+      while (insertAt > 0) {
+        const tail = messages.value[insertAt - 1]
+        const isUiCard = tail.role === 'user' && !tail.content && (!!tail.skillName || !!tail.commandName)
+        if (tail.pendingSend || isUiCard) { insertAt--; continue }
+        break
+      }
+    }
+    messages.value.splice(insertAt, 0, r)
     if (currentSessionId.value) {
       const s = sessions.value.find(s => s.id === currentSessionId.value)
       if (s) {
-        s.messages.push(r)
+        s.messages.splice(insertAt, 0, r)
         s.updatedAt = Date.now()
         // Move to top on new activity
         const idx = sessions.value.indexOf(s)
@@ -469,7 +509,6 @@ export const useAIStore = defineStore('ai', () => {
     if (sessions.value.length > 15) {
       sessions.value = sessions.value.slice(0, 15)
     }
-    clearQueue()
     // The terminal binding is per-conversation: starting a new session drops
     // the lock so the next conversation re-locks onto the active terminal.
     useTabStore().clearAILockedPanels()
@@ -488,7 +527,6 @@ export const useAIStore = defineStore('ai', () => {
     thinkingText.value = ''
     thinkingExpanded.value = false
     thinkingStartedAt.value = 0
-    clearQueue()
     // Viewing another session drops the lock so the next conversation
     // re-locks onto the terminal active at that moment.
     useTabStore().clearAILockedPanels()
@@ -612,7 +650,8 @@ export const useAIStore = defineStore('ai', () => {
     stopRevision.value++
     stopRequested.value = true
     isRunning.value = false
-    clearQueue()
+    // Queued (pendingSend) messages intentionally stay in the conversation:
+    // they were already shown as user bubbles and are sent with the next run.
   }
 
   function resetStop() {
@@ -857,8 +896,7 @@ export const useAIStore = defineStore('ai', () => {
     setLastPanelContext,
     queuedMessages,
     enqueueMessage,
-    removeQueuedMessage,
-    clearQueue,
+    finalizePendingSend,
     doSave
   }
 })

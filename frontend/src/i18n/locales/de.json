@@ -343,6 +343,7 @@
   "ai.send": "Senden",
   "ai.stop": "Stopp",
   "ai.queue": "In Warteschlange",
+  "ai.pendingSend": "In Warteschlange",
   "ai.queueRemove": "Aus Warteschlange entfernen",
   "ai.interrupted": "Vom Benutzer unterbrochen",
   "ai.timeout": "Zeitüberschreitung der KI-Antwort (über 10 Minuten). Bitte erneut versuchen oder die Aufgabe in kleinere Schritte aufteilen.",

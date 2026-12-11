@@ -214,6 +214,7 @@
            timestamp first, then hover-revealed actions to its right — copy the
            reply for assistant messages, copy/delete the turn for user ones. -->
       <div v-if="message.role !== 'tool'" class="msg-meta-row">
+        <span v-if="message.pendingSend" class="pending-send-badge">{{ t('ai.pendingSend') }}</span>
         <el-tooltip
           v-if="messageTimeLabel"
           :content="createdAtFullLabel"
@@ -236,6 +237,9 @@
             <button class="msg-action-btn" :class="{ active: userCopied }" @click="onUserCopy" :title="t('common.copy')">
               <el-icon size="0.8125rem"><Check v-if="userCopied" /><Copy v-else /></el-icon>
             </button>
+            <button v-if="message.pendingSend" class="msg-action-btn danger" @click="onPendingWithdraw" :title="t('ai.queueRemove')">
+              <el-icon size="0.8125rem"><X /></el-icon>
+            </button>
             <button class="msg-action-btn danger" @click="onUserDelete" :title="t('common.delete')">
               <el-icon size="0.8125rem"><Trash2 /></el-icon>
             </button>
@@ -250,7 +254,7 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { writeClipboard } from '../composables/useClipboardWrite'
-import { Copy, Check, BookOpen, Terminal, FileText, Trash2 } from '@lucide/vue'
+import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X } from '@lucide/vue'
 import { useAIStore } from '../stores/aiStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
@@ -535,6 +539,12 @@ async function onUserDelete() {
     return // cancelled
   }
   aiStore.deleteMessageWithReply(props.message.id)
+}
+
+// Withdraw a not-yet-sent queued message: remove just this bubble, no
+// confirmation needed since it never reached the model.
+function onPendingWithdraw() {
+  aiStore.deleteMessage(props.message.id)
 }
 
 const copiedTool = ref('')
@@ -1073,6 +1083,17 @@ function escapeHtml(text: string): string {
 }
 .msg-meta-row .msg-meta {
   margin-top: 0;
+}
+/* Queued-while-busy marker: the message is shown but not yet sent to the
+   model; it goes out with the next turn. */
+.pending-send-badge {
+  font-size: 0.625rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  user-select: none;
+  white-space: nowrap;
 }
 .thinking-content {
   margin: 0.25rem 0 0 0;

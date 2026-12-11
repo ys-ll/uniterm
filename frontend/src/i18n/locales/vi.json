@@ -343,6 +343,7 @@
   "ai.send": "Gửi",
   "ai.stop": "Dừng",
   "ai.queue": "Hàng đợi",
+  "ai.pendingSend": "Đang chờ gửi",
   "ai.queueRemove": "Xóa",
   "ai.interrupted": "Bị người dùng gián đoạn",
   "ai.timeout": "AI phản hồi quá thời gian (hơn 10 phút). Vui lòng thử lại hoặc chia nhỏ nhiệm vụ thành các bước nhỏ hơn.",
