@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { Events } from '@wailsio/runtime'
 import {
   LoadTunnels, SaveTunnels, StartTunnel, StopTunnel, ListTunnelStates,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../services/message'
 import { t } from '../i18n'
+import { warmPinyinCache } from '../utils/pinyinSearch'
 // Module-level un-subscribers for tunnel:state / store:tunnels:changed listeners.
 // Tracked at module scope so re-imports under HMR can detach the previous
 // listener before re-subscribing (FE-03).
@@ -67,6 +68,15 @@ export const useTunnelStore = defineStore('tunnels', () => {
   const requests = new Map<string, symbol>()
   let loading: Promise<void> | undefined
   let loadGeneration = 0
+
+  // Pre-convert pinyin search forms whenever the tunnel list changes, so
+  // pinyin search never converts while the user is typing (same pattern as
+  // connectionStore).
+  watch(
+    () => tunnels.value.map(tn => tn.name),
+    names => warmPinyinCache(names),
+    { immediate: true }
+  )
 
   function load(): Promise<void> {
     if (loaded.value) return Promise.resolve()

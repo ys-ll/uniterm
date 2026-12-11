@@ -244,6 +244,7 @@ import {
   expandedFromCollapsed, collapsedFromExpanded
 } from '../stores/quickCommandStore'
 import { useLocalStateStore } from '../stores/localStateStore'
+import { matchesSearchText } from '../utils/pinyinSearch'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { queuedSessionWrite } from '../services/sessionWriter'
@@ -338,11 +339,9 @@ function toggleGroup(id: string) {
 }
 
 function matchesSearch(cmd: QuickCommand): boolean {
-  if (!searchQuery.value.trim()) return true
-  const q = searchQuery.value.toLowerCase()
-  if (cmd.name && cmd.name.toLowerCase().includes(q)) return true
-  if (cmd.command.toLowerCase().includes(q)) return true
-  return false
+  const q = searchQuery.value.trim()
+  if (!q) return true
+  return matchesSearchText(cmd.name || '', q) || matchesSearchText(cmd.command, q)
 }
 
 function getAllVisibleIds(): string[] {
