@@ -2131,7 +2131,7 @@
   "mcp.approvalCommand": "명령어",
   "mcp.approvalPurpose": "실행 목적",
   "mcp.approvalPurposeHint": "에이전트가 참고용으로 제공한 설명입니다. 허용하기 전에 아래 명령을 확인하세요.",
-  "mcp.approvalRisk": "위험",
+  "mcp.approvalRisk": "위험 등급",
   "mcp.approvalRisk.read": "읽기 전용",
   "mcp.approvalRisk.write": "쓰기",
   "mcp.approvalRisk.dangerous": "위험",

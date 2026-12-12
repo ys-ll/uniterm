@@ -649,6 +649,9 @@ func TestNormalizePurpose(t *testing.T) {
 		{"  \n ", ""},
 		{"  check disk usage  ", "check disk usage"},
 		{"first\nsecond\rthird\tfourth", "first second third fourth"},
+		// Bidi overrides, zero-widths, and ESC must not reach the dialog.
+		{"a‮b‏c​d[e", "abcd[e"},
+		{"dir‮⁦evil⁩", "direvil"},
 		{strings.Repeat("x", maxPurposeRunes+10), strings.Repeat("x", maxPurposeRunes) + "…"},
 		{strings.Repeat("中", maxPurposeRunes+1), strings.Repeat("中", maxPurposeRunes) + "…"},
 	}

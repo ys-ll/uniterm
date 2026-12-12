@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -365,20 +366,26 @@ func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, 
 const maxPurposeRunes = 200
 
 // normalizePurpose bounds untrusted agent text before it reaches the UI.
-// Control characters are flattened to spaces so a crafted purpose cannot
-// reshape the dialog. It is rendered as plain text and is never used as a
-// safety signal — the risk class is always computed locally from the command.
+// Whitespace controls (\n \r \t) are flattened to spaces, and every other
+// control or format rune is dropped — the Cf set (U+200B-200F zero-widths,
+// U+202A-202E bidi overrides, U+2060-206F, …) can reshape or visually
+// reorder the dialog. The result is rendered as plain text and is never used
+// as a safety signal — the risk class is always computed locally from the
+// command.
 func normalizePurpose(p string) string {
-	p = strings.TrimSpace(p)
-	if p == "" {
-		return ""
-	}
 	p = strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\r' || r == '\t' {
 			return ' '
 		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
 		return r
 	}, p)
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
 	runes := []rune(p)
 	if len(runes) > maxPurposeRunes {
 		return string(runes[:maxPurposeRunes]) + "…"
@@ -408,13 +415,12 @@ func (s *Server) clientLabel(ctx context.Context, req *mcp.CallToolRequest) stri
 	if name, _ := ctx.Value(tokenNameContextKey{}).(string); name != "" {
 		return name
 	}
-	if sess := req.Session; sess != nil {
-		if init := sess.InitializeParams(); init != nil && init.ClientInfo != nil {
-			return init.ClientInfo.Name
+	if req != nil {
+		if sess := req.Session; sess != nil {
+			if init := sess.InitializeParams(); init != nil && init.ClientInfo != nil {
+				return init.ClientInfo.Name
+			}
 		}
-	}
-	if req == nil {
-		return "unknown"
 	}
 	return "unknown"
 }

@@ -43,7 +43,7 @@ func TestForegroundToolSchemaUsesUnifiedParameters(t *testing.T) {
 	}
 	expected := map[string][]string{
 		"connect":                {"connection_id", "type", "shell_path"},
-		"uniterm_exec":           {"session_id", "command", "timeout_ms", "head_lines", "tail_lines"},
+		"uniterm_exec":           {"session_id", "command", "purpose", "timeout_ms", "head_lines", "tail_lines"},
 		"uniterm_collect_output": {"session_id", "timeout_ms", "head_lines", "tail_lines"},
 		"uniterm_capture":        {"session_id", "tail_lines"},
 		"uniterm_send_key":       {"session_id", "input", "control", "send_enter"},
