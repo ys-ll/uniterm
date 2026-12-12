@@ -98,6 +98,11 @@ func (sm *SessionManager) Create(sessionType string, config ConnectionConfig) (S
 	case "opensearch":
 		s = NewElasticsearchSession(config.ID)
 
+	// Valkey speaks the RESP protocol; the same session implementation
+	// serves both.
+	case "valkey":
+		s = NewRedisSession(config.ID)
+
 	case "x11-desktop":
 		s = NewX11DesktopSession(config.ID)
 

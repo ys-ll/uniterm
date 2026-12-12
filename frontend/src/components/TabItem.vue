@@ -452,7 +452,7 @@ const supportsOutputLog = computed(() => {
 // web (embedded browser — a fresh panel/tab re-launches the proxy).
 const canDuplicate = computed(() => {
   const type = props.tab.type
-  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s' || type === 'web'
+  return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'valkey' || type === 'k8s' || type === 'web'
 })
 
 // Channel clone (issue #983): SSH terminal tabs with a live session — the
@@ -472,7 +472,7 @@ const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'serial', 'mosh
 const canReconnect = computed(() => {
   const type = props.tab.type
   if (type === 'rdp' || type === 'vnc' || type === 'spice' || type === 'x11-desktop') return true
-  if (type === 'database' || type === 'redis' || type === 'mongodb' || type === 'elasticsearch' || type === 'opensearch' || type === 'sftp' || type === 'monitor') {
+  if (type === 'database' || type === 'redis' || type === 'mongodb' || type === 'elasticsearch' || type === 'opensearch' || type === 'valkey' || type === 'sftp' || type === 'monitor') {
     return 'panelId' in props.tab && !!panelStore.getPanel(props.tab.panelId)
   }
   if (type === 'k8s' || type === 'container') {

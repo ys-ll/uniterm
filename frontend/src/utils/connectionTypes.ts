@@ -108,6 +108,7 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'database', dbType: 'clickhouse', label: 'ClickHouse', icon: BrandClickhouse, category: 'sql', defaultPort: 9000, connectMenuKey: 'db.connectDB', formPinned: true },
   // NoSQL: standalone connection types
   { type: 'redis', label: 'Redis', icon: BrandRedis, category: 'nosql', defaultPort: 6379, connectMenuKey: 'sidebar.connectRedis' },
+  { type: 'valkey', label: 'Valkey', icon: BrandValkey, category: 'nosql', defaultPort: 6379, connectMenuKey: 'sidebar.connectRedis' },
   { type: 'mongodb', label: 'MongoDB', icon: BrandMongodb, category: 'nosql', defaultPort: 27017, connectMenuKey: 'sidebar.connectMongodb' },
   { type: 'elasticsearch', label: 'Elasticsearch', icon: BrandElasticsearch, category: 'nosql', defaultPort: 9200, connectMenuKey: 'sidebar.connectElasticsearch' },
   { type: 'opensearch', label: 'OpenSearch', icon: BrandOpensearch, category: 'nosql', defaultPort: 9200, connectMenuKey: 'sidebar.connectElasticsearch' },
@@ -301,6 +302,7 @@ import BrandStarrocks from '../components/icons/brand/BrandStarrocks.vue'
 import BrandTidb from '../components/icons/brand/BrandTidb.vue'
 import BrandUbuntu from '../components/icons/brand/BrandUbuntu.vue'
 import BrandUos from '../components/icons/brand/BrandUos.vue'
+import BrandValkey from '../components/icons/brand/BrandValkey.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'

@@ -124,7 +124,7 @@
                 </el-select>
               </el-form-item>
             </template>
-            <el-form-item v-if="form.type === 'redis'" :label="t('conn.redisMode')">
+            <el-form-item v-if="form.type === 'redis' || form.type === 'valkey'" :label="t('conn.redisMode')">
               <el-radio-group v-model="form.redisMode">
                 <el-radio-button value="standalone">{{ t('conn.redisModeStandalone') }}</el-radio-button>
                 <el-radio-button value="sentinel">{{ t('conn.redisModeSentinel') }}</el-radio-button>
@@ -616,7 +616,7 @@
                 <el-form-item v-if="form.type === 'database' || form.type === 'mongodb'" :label="t('db.params')">
                   <el-input v-model="form.dbParams" :placeholder="defaultParamsHint" style="width:100%" />
                 </el-form-item>
-                <el-form-item v-if="form.type === 'redis'" :label="t('conn.redisKeySeparator')">
+                <el-form-item v-if="form.type === 'redis' || form.type === 'valkey'" :label="t('conn.redisKeySeparator')">
                   <el-input v-model="form.redisKeySeparator" style="width: 100%" />
                 </el-form-item>
                 <el-form-item v-if="isElasticsearch" :label="t('conn.esPathPrefix')">
@@ -1172,7 +1172,7 @@ const showAdvanced = ref(false)
 
 // Connection types that support the "test connection" button (issue #377).
 // local/serial/mosh/vnc/rdp/spice/x11-desktop don't have a non-interactive probe.
-const TESTABLE_TYPES = ['ssh', 'telnet', 'ftp', 'sftp', 'scp', 's3', 'webdav', 'smb', 'database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'k8s', 'container', 'tcp', 'rdp', 'vnc', 'spice', 'x11-desktop']
+const TESTABLE_TYPES = ['ssh', 'telnet', 'ftp', 'sftp', 'scp', 's3', 'webdav', 'smb', 'database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'k8s', 'container', 'tcp', 'rdp', 'vnc', 'spice', 'x11-desktop']
 // Test-connection result state: 'checking' shows a spinner; 'success'/'error'
 // keep a colored status icon on the button until the next test or a reopen.
 const testStatus = ref<'idle' | 'checking' | 'success' | 'error'>('idle')
@@ -1333,7 +1333,7 @@ const showAdvancedToggle = computed(() =>
 )
 
 const isRedisSentinel = computed(() =>
-  form.type === 'redis' && form.redisMode === 'sentinel'
+  (form.type === 'redis' || form.type === 'valkey') && form.redisMode === 'sentinel'
 )
 const isElasticsearch = computed(() =>
   form.type === 'elasticsearch' || form.type === 'opensearch'
@@ -1474,7 +1474,7 @@ const hasFileStartPaths = computed(() =>
 // carry no credentials at all. Key-type identities only make sense for the
 // SSH family — the identity select filters to password entries elsewhere.
 const IDENTITY_USERLESS_TYPES = ['spice']
-const IDENTITY_EXTRA_TYPES = ['rdp', 'telnet', 'ftp', 'smb', 'webdav', 's3', 'vnc', 'spice', 'redis', 'mongodb', 'elasticsearch', 'opensearch']
+const IDENTITY_EXTRA_TYPES = ['rdp', 'telnet', 'ftp', 'smb', 'webdav', 's3', 'vnc', 'spice', 'redis', 'mongodb', 'elasticsearch', 'opensearch', 'valkey']
 const supportsIdentityAuth = computed(() => {
   if (isSSHAlgoType.value) return true
   if (form.type === 'database') return form.dbType !== 'sqlite' && form.dbType !== 'rqlite'
@@ -1499,7 +1499,7 @@ const advGroupNetwork = computed(() =>
   showProxy.value || showTunnel.value
 )
 const advGroupProtocol = computed(() =>
-  ['database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'ftp', 'vnc', 'telnet', 'mosh', 'rdp', 'local', 'wsl',
+  ['database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'ftp', 'vnc', 'telnet', 'mosh', 'rdp', 'local', 'wsl',
    's3', 'smb', 'webdav', 'container', 'local-file', 'wsl-file'].includes(form.type) ||
   isSSHAlgoType.value
 )
@@ -2229,7 +2229,7 @@ function normalizeForm(): ConnectionConfig {
   if (normalized.type !== 'web') {
     normalized.webInsecureTls = false
   }
-  const redisSentinel = normalized.type === 'redis' && normalized.redisMode === 'sentinel'
+  const redisSentinel = (normalized.type === 'redis' || normalized.type === 'valkey') && normalized.redisMode === 'sentinel'
   if (redisSentinel) {
     if (!normalized.redisSentinels?.trim()) throw new Error(t('conn.redisSentinelsRequired'))
     if (!normalized.redisMasterName?.trim()) throw new Error(t('conn.redisMasterNameRequired'))

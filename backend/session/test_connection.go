@@ -64,12 +64,17 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 	case "opensearch":
 		// OpenSearch shares the Elasticsearch REST API surface.
 		return probeElasticsearch(config)
+	case "valkey":
+		// Valkey shares the Redis RESP protocol surface.
+		return probeRedis(config)
 	case "database":
 		// redis/mongodb/elasticsearch are stored as type "database" with a
 		// dbType discriminator (mirroring the SQL family). Route them to their
 		// dedicated probes; the rest go through the SQL provider registry.
 		switch config.DBType {
 		case "redis":
+			return probeRedis(config)
+		case "valkey":
 			return probeRedis(config)
 		case "mongodb":
 			return probeMongo(config)

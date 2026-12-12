@@ -40,6 +40,7 @@ import BrandSqlserver from '../components/icons/brand/BrandSqlserver.vue'
 import BrandStarrocks from '../components/icons/brand/BrandStarrocks.vue'
 import BrandUos from '../components/icons/brand/BrandUos.vue'
 import BrandUbuntu from '../components/icons/brand/BrandUbuntu.vue'
+import BrandValkey from '../components/icons/brand/BrandValkey.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
@@ -57,6 +58,9 @@ describe('connectionTypes registry', () => {
 
   it('resolves icons from config objects and bare type strings', () => {
     expect(connectionTypeIcon({ type: 'ssh' })).toBeTruthy()
+    // standalone nosql types expose their brand mark directly
+    expect(connectionTypeInfo('valkey')!.icon).toBe(BrandValkey)
+    expect(connectionTypeInfo('redis')!.icon).toBeTruthy()
     expect(connectionTypeIcon(null)).toBeUndefined()
     // the object helper must not silently resolve for a bare string
     expect(connectionTypeIcon('ssh' as never)).toBeUndefined()

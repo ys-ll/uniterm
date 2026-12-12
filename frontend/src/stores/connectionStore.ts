@@ -29,7 +29,7 @@ export interface GroupedConnections {
 // Applied on load and on add so imports/synced stores are covered too.
 export function migrateLegacyDatabaseTypes(connections: ConnectionConfig[]): ConnectionConfig[] {
   for (const c of connections) {
-    if (c.type === 'database' && (c.dbType === 'redis' || c.dbType === 'mongodb' || c.dbType === 'elasticsearch' || c.dbType === 'opensearch')) {
+    if (c.type === 'database' && (c.dbType === 'redis' || c.dbType === 'mongodb' || c.dbType === 'elasticsearch' || c.dbType === 'opensearch' || c.dbType === 'valkey')) {
       c.type = c.dbType
       delete c.dbType
     }

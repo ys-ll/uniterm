@@ -91,7 +91,7 @@
               :db-type="getPanelConfig(activeTab.panelId)?.dbType || ''"
             />
             <RedisTabContent
-              v-else-if="activeTab.type === 'redis'"
+              v-else-if="activeTab.type === 'redis' || activeTab.type === 'valkey'"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
               :key-separator="getPanelConfig(activeTab.panelId)?.redisKeySeparator ?? ''"
@@ -370,7 +370,7 @@ const webBrowserTabs = computed(() => tabStore.tabs.filter(t => t.type === 'web'
 /* Tabs whose content draws its own island panels (left tree + right pane,
    or a multi-panel workspace grid): the tab-area frame would be a second
    ring around them, so it hides. */
-const FRAMELESS_TAB_TYPES = new Set(['database', 'elasticsearch', 'opensearch', 'mongodb', 'redis', 'k8s', 'container', 'sftp'])
+const FRAMELESS_TAB_TYPES = new Set(['database', 'elasticsearch', 'opensearch', 'mongodb', 'redis', 'valkey', 'k8s', 'container', 'sftp'])
 const tabAreaFrameless = computed(() => {
   const tab = activeTab.value
   if (!tab) return false
@@ -1617,6 +1617,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
     currentTab.type === 'mongodb' ||
     currentTab.type === 'elasticsearch' ||
     currentTab.type === 'opensearch' ||
+    currentTab.type === 'valkey' ||
     currentTab.type === 'monitor' ||
     currentTab.type === 'terminal' ||
     currentTab.type === 'x11-desktop'
@@ -1964,7 +1965,7 @@ async function reconnectDatabasePanel(panel: { id: string; sessionId: string | n
   if (!cfg) return
   // Standalone NoSQL types carry their session type in config.type; the SQL
   // family stays on the generic 'database' session.
-  const sessionType = cfg.type === 'redis' || cfg.type === 'mongodb' || cfg.type === 'elasticsearch' || cfg.type === 'opensearch'
+  const sessionType = cfg.type === 'redis' || cfg.type === 'mongodb' || cfg.type === 'elasticsearch' || cfg.type === 'opensearch' || cfg.type === 'valkey'
     ? cfg.type
     : 'database'
   try {
@@ -2011,7 +2012,7 @@ async function reconnectSftpPanel(panel: { id: string; sessionId: string | null;
 
 // Panel kinds whose sessions are created in connectionLauncher's database
 // family spec (shared 'database' panel type + own session kind).
-const DB_FAMILY_PANEL_TYPES = ['database', 'redis', 'mongodb', 'elasticsearch', 'opensearch']
+const DB_FAMILY_PANEL_TYPES = ['database', 'redis', 'mongodb', 'elasticsearch', 'opensearch', 'valkey']
 
 function onPanelReconnectEvent(e: Event) {
   const panelId = (e as CustomEvent)?.detail?.panelId
