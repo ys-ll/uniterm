@@ -1868,7 +1868,7 @@ watch(activeTab, (tab) => {
 
 .perf-big-value {
   font-size: 3rem;
-  font-weight: 700;
+  font-weight: 600;
   font-family: var(--font-mono);
   margin-bottom: 0.75rem;
 }
@@ -2422,11 +2422,6 @@ watch(activeTab, (tab) => {
   z-index: 101;
   background: transparent;
   transition: background 0.15s ease;
-}
-
-.svc-resizer:hover,
-.svc-resizer.hint {
-  background: var(--accent, #4096ff);
 }
 
 .svc-drawer-tabs {

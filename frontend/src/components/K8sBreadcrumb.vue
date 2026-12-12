@@ -78,7 +78,6 @@ const crumbs = computed<Crumb[]>(() => {
   display: flex;
   align-items: center;
   padding: 0.25rem 0.75rem;
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--text-secondary);
   background: var(--bg-elevated);

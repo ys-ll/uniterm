@@ -201,10 +201,7 @@ function onResizeStart(e: MouseEvent) {
   cursor: ns-resize;
   flex-shrink: 0;
   background: transparent;
-}
-.transfer-panel-resize:hover {
-  background: var(--accent);
-  opacity: 0.5;
+  position: relative;
 }
 .transfer-panel-head {
   display: flex;

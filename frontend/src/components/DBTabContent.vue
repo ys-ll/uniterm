@@ -718,17 +718,6 @@ function onResizeEnd() {
   flex-shrink: 0;
   transition: background 0.15s ease;
 }
-.db-resizer:hover::after,
-.db-resizer.hint::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--accent);
-  box-shadow: 0 0 0.375rem var(--accent-glow);
-}
 .db-right {
   background: var(--bg-base);
 
@@ -856,7 +845,6 @@ function onResizeEnd() {
   justify-content: space-between;
 }
 .db-subtabs-label {
-  font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--text-secondary);
   padding: 0 0.5rem;

@@ -4395,7 +4395,6 @@ async function onToggleSystemTitleBar(v: boolean) {
 /* MCP settings */
 .mcp-running {
   color: var(--el-color-success);
-  font-family: var(--font-mono);
 }
 .mcp-running.mcp-error {
   color: var(--el-color-danger);
@@ -4423,7 +4422,7 @@ async function onToggleSystemTitleBar(v: boolean) {
 }
 .about-appname {
   font-size: 1.75rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 0.75rem;
 }

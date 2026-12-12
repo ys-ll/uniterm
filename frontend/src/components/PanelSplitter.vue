@@ -57,14 +57,10 @@ function startDrag(e: MouseEvent) {
 <style scoped>
 .panel-splitter {
   flex-shrink: 0;
+  position: relative;
   /* The gutter between island panels shows the floor; only a hover lights it */
   background: transparent;
   transition: background 0.15s;
-}
-.panel-splitter:hover,
-.panel-splitter.hint,
-.panel-splitter.dragging {
-  background: var(--accent);
 }
 .panel-splitter.horizontal {
   width: 0.25rem;

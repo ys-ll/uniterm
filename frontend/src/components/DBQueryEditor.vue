@@ -1475,18 +1475,6 @@ function onEditRowCancel() {
   background: transparent;
   flex-shrink: 0;
 }
-.editor-resizer:hover::after,
-.editor-resizer.hint::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-
-  background: var(--accent);
-  box-shadow: 0 0 0.375rem var(--accent-glow);
-}
 .editor-bottom {
   flex: 1;
   padding: 0 0.5rem 0.5rem;

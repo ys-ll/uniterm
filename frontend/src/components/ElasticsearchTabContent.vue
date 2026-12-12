@@ -927,17 +927,6 @@ function onResizeStart(e: MouseEvent) {
   background: var(--bg-titlebar);
   flex-shrink: 0;
 }
-.es-resizer:hover::after,
-.es-resizer.hint::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: var(--accent);
-  box-shadow: 0 0 0.375rem var(--accent-glow);
-}
 
 .es-right {
   background: var(--bg-base);

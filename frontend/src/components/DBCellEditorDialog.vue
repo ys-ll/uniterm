@@ -299,7 +299,7 @@ defineExpose({ open })
   background: transparent;
   color: var(--text-muted);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 600;
   font-style: italic;
   transition: all 0.12s ease;
 }
