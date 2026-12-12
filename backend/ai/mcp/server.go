@@ -210,6 +210,11 @@ type ApprovalRequest struct {
 	Connection string `json:"connection"`
 	Command    string `json:"command"`
 	Cwd        string `json:"cwd,omitempty"`
+	// Purpose is the agent's own explanation of why it wants to run this.
+	// It is informational only — the risk class below is always computed
+	// locally from the command, never from this text.
+	Purpose    string `json:"purpose,omitempty"`
+	Risk       string `json:"risk,omitempty"` // read | write | dangerous; empty for connect
 	Timeout    int    `json:"timeout"`
 	CreatedAt  int64  `json:"createdAt"`
 }

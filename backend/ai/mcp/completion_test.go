@@ -86,8 +86,15 @@ func TestCompletionCommandGBKFilter(t *testing.T) {
 	if err != nil {
 		t.Skip("bash unavailable")
 	}
+	if _, err := exec.LookPath("perl"); err != nil {
+		t.Skip("perl unavailable: filter degrades to passthrough")
+	}
 	const token = "fg-test-gbk"
-	command := "printf 'GBK中文测试\n' | iconv -f utf-8 -t gbk; echo 中文直出"
+	// Emit raw GBK bytes via printf \xHH escapes (\xB2\xE2\xCA\xD4 is GBK for
+	// "测试") instead of shelling out to iconv, which is not shipped with Git
+	// Bash and broke the test on Windows. The filter must re-encode the invalid
+	// UTF-8 line from cp936, while the UTF-8 echo passes through untouched.
+	command := `printf '\xB2\xE2\xCA\xD4\n'; echo 中文直出`
 	wrapped, _, ok := CompletionCommand(command, "bash", "cp936", token, "\n")
 	if !ok {
 		t.Fatal("supported shell rejected")
@@ -101,7 +108,7 @@ func TestCompletionCommandGBKFilter(t *testing.T) {
 	if !done || code != 0 {
 		t.Fatalf("missing completion: %q", cleaned)
 	}
-	if !strings.Contains(string(cleaned), "GBK中文测试") || !strings.Contains(string(cleaned), "中文直出") {
+	if !strings.Contains(string(cleaned), "测试") || !strings.Contains(string(cleaned), "中文直出") {
 		t.Fatalf("filter output wrong: %q", cleaned)
 	}
 }

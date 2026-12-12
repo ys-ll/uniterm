@@ -5,6 +5,12 @@ export interface MCPApprovalRequest {
   client: string
   connection?: string
   command?: string
+  // Agent-supplied context; informational only, never a safety signal.
+  purpose?: string
+  // Computed locally by uniTerm from the command, not from purpose.
+  // Empty string = connect-style request with no computed risk (backend
+  // always sends the key); the UI omits the badge when it is falsy.
+  risk?: '' | 'read' | 'write' | 'dangerous'
   createdAt?: number
 }
 

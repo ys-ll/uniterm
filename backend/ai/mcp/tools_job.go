@@ -61,6 +61,7 @@ type bgExecIn struct {
 	Command     string `json:"command" jsonschema:"command to execute"`
 	TimeoutMs   int    `json:"timeoutMs,omitempty" jsonschema:"sync wait budget before returning an async commandId (default 20000)"`
 	HardLimitMs int    `json:"hardLimitMs,omitempty" jsonschema:"hard runtime cap in ms (default 300000)"`
+	Purpose     string `json:"purpose,omitempty" jsonschema:"short reason this command is being run; shown in the approval dialog as informational text only"`
 }
 
 // fgExecIn is the foreground-mode uniterm_exec input. Timeout semantics mirror
@@ -73,6 +74,7 @@ type fgExecIn struct {
 	TimeoutMs int    `json:"timeout_ms,omitempty" jsonschema:"maximum output collection time in milliseconds (default 60000); does not terminate the command"`
 	HeadLines *int   `json:"head_lines,omitempty" jsonschema:"head lines to keep when truncating output (default 50; zero allowed)"`
 	TailLines *int   `json:"tail_lines,omitempty" jsonschema:"tail lines to keep when truncating output (default 300; zero allowed)"`
+	Purpose   string `json:"purpose,omitempty" jsonschema:"short reason this command is being run; shown in the approval dialog as informational text only"`
 }
 
 // DefaultFgTimeout mirrors the built-in AI panel's execute_command default
@@ -203,7 +205,8 @@ func (s *Server) registerJobTools(srv *mcp.Server) {
 				"Completion requires a shell completion signal with exit code. Silence never means completion; unsupported shells wait for timeout. " +
 				"Set timeout_ms from the expected duration (see its schema). Returns a job_id; poll with uniterm_exec_result(job_id), stop with uniterm_interrupt(job_id). " +
 				"A new command on the same session automatically stops a timed-out or long-running previous one (state killed) instead of failing busy. " +
-				"Check the screen with uniterm_capture first when the command may hit an interactive prompt, and answer prompts with uniterm_send_key.",
+				"Check the screen with uniterm_capture first when the command may hit an interactive prompt, and answer prompts with uniterm_send_key. " +
+				"Set purpose to a short reason for the command; it is shown in the approval dialog for context only and does not affect approval.",
 		}, s.toolUnitermExecFg)
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "uniterm_exec_result",
@@ -235,7 +238,8 @@ func (s *Server) registerJobTools(srv *mcp.Server) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "uniterm_exec",
 		Description: "Run a command on a connected SSH session over a separate non-PTY exec channel: real exit code, separate stdout/stderr, the user's terminal is untouched. " +
-			"SSH sessions only. Waits up to timeoutMs, then returns an async job_id to poll. Poll with uniterm_exec_result(job_id), stop with uniterm_interrupt(job_id).",
+			"SSH sessions only. Waits up to timeoutMs, then returns an async job_id to poll. Poll with uniterm_exec_result(job_id), stop with uniterm_interrupt(job_id). " +
+			"Set purpose to a short reason for the command; it is shown in the approval dialog for context only and does not affect approval.",
 	}, s.toolUnitermExecBg)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "uniterm_exec_result",
@@ -266,7 +270,7 @@ func (s *Server) toolUnitermExecBg(ctx context.Context, req *mcp.CallToolRequest
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
-	if err := s.gateExec(ctx, req, in.SessionID, in.Command, risk); err != nil {
+	if err := s.gateExecWithPurpose(ctx, req, in.SessionID, in.Command, risk, in.Purpose); err != nil {
 		return nil, unitermExecOut{}, err
 	}
 	return s.execBackground(ctx, req, in.SessionID, in.Command, in.TimeoutMs, in.HardLimitMs)
@@ -280,7 +284,7 @@ func (s *Server) toolUnitermExecFg(ctx context.Context, req *mcp.CallToolRequest
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
-	if err := s.gateExec(ctx, req, in.SessionID, in.Command, risk); err != nil {
+	if err := s.gateExecWithPurpose(ctx, req, in.SessionID, in.Command, risk, in.Purpose); err != nil {
 		return nil, unitermExecOut{}, err
 	}
 	if err := validateLineLimits(in.HeadLines, in.TailLines); err != nil {

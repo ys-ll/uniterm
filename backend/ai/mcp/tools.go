@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -49,7 +50,7 @@ func (s *Server) registerTools(srv *mcp.Server) {
 			Name: "exec_command",
 			Description: "Run a shell command on a remote host over an existing connected uniTerm SSH session (non-interactive; separate stdout/stderr; real exit code). " +
 				"Prefer this over writing into the user's terminal. Long-running commands (longer than ~20s) return a commandId you can poll with get_command_output. " +
-				"Each command may require user approval in the uniTerm window.",
+				"Each command may require user approval in the uniTerm window. Set purpose to a short reason for the command; it is shown in the dialog for context only and does not affect approval.",
 		}, s.toolExecCommand)
 
 		mcp.AddTool(srv, &mcp.Tool{
@@ -141,6 +142,7 @@ type execIn struct {
 	Command     string `json:"command" jsonschema:"shell command to execute"`
 	TimeoutMs   int    `json:"timeoutMs,omitempty" jsonschema:"sync wait budget in ms before going async (default 20000)"`
 	HardLimitMs int    `json:"hardLimitMs,omitempty" jsonschema:"hard runtime cap in ms (default 300000)"`
+	Purpose     string `json:"purpose,omitempty" jsonschema:"short reason this command is being run; shown in the approval dialog as informational text only"`
 }
 type execOut struct {
 	CommandID string `json:"commandId,omitempty"`
@@ -239,7 +241,7 @@ func (s *Server) toolExecCommand(ctx context.Context, req *mcp.CallToolRequest, 
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
-	if err := s.gateExec(ctx, req, in.SessionID, in.Command, risk); err != nil {
+	if err := s.gateExecWithPurpose(ctx, req, in.SessionID, in.Command, risk, in.Purpose); err != nil {
 		return nil, execOut{}, err
 	}
 
@@ -301,7 +303,16 @@ func (s *Server) toolInterruptCommand(ctx context.Context, req *mcp.CallToolRequ
 // ── Approval gating ──────────────────────────────────────────────
 
 // gateExec applies the policy matrix and, when needed, asks the user.
+// Callers without an agent-supplied purpose use this wrapper; the purpose
+// never affects the policy decision.
 func (s *Server) gateExec(ctx context.Context, req *mcp.CallToolRequest, sessionID, command string, risk RiskClass) error {
+	return s.gateExecWithPurpose(ctx, req, sessionID, command, risk, "")
+}
+
+// gateExecWithPurpose is the same gate with the optional purpose text carried
+// into the dialog. Only exec tools carry a purpose; capture/send-key/file
+// tools keep their descriptive command strings and no purpose.
+func (s *Server) gateExecWithPurpose(ctx context.Context, req *mcp.CallToolRequest, sessionID, command string, risk RiskClass, purpose string) error {
 	policy := s.env.Policy()
 	needsDialog := false
 	switch policy {
@@ -320,7 +331,7 @@ func (s *Server) gateExec(ctx context.Context, req *mcp.CallToolRequest, session
 	if !needsDialog {
 		return nil
 	}
-	return s.requestApproval(ctx, req, sessionID, command)
+	return s.requestApproval(ctx, req, sessionID, command, purpose, riskLabel(risk))
 }
 
 func (s *Server) gateConnect(ctx context.Context, req *mcp.CallToolRequest, connectionID string) error {
@@ -329,16 +340,18 @@ func (s *Server) gateConnect(ctx context.Context, req *mcp.CallToolRequest, conn
 	if s.env.Policy() == PolicyBypass {
 		return nil
 	}
-	return s.requestApproval(ctx, req, connectionID, "")
+	return s.requestApproval(ctx, req, connectionID, "", "", "")
 }
 
-func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, target, command string) error {
+func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, target, command, purpose, risk string) error {
 	id := uuid.New().String()
 	areq := ApprovalRequest{
 		ID:         id,
 		Client:     s.clientLabel(ctx, req),
 		Connection: target,
 		Command:    command,
+		Purpose:    normalizePurpose(purpose),
+		Risk:       risk,
 		CreatedAt:  time.Now().UnixMilli(),
 	}
 	err := s.env.Approve(areq)
@@ -350,19 +363,64 @@ func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, 
 	return nil
 }
 
+const maxPurposeRunes = 200
+
+// normalizePurpose bounds untrusted agent text before it reaches the UI.
+// Whitespace controls (\n \r \t) are flattened to spaces, and every other
+// control or format rune is dropped — the Cf set (U+200B-200F zero-widths,
+// U+202A-202E bidi overrides, U+2060-206F, …) can reshape or visually
+// reorder the dialog. The result is rendered as plain text and is never used
+// as a safety signal — the risk class is always computed locally from the
+// command.
+func normalizePurpose(p string) string {
+	p = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, p)
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	runes := []rune(p)
+	if len(runes) > maxPurposeRunes {
+		return string(runes[:maxPurposeRunes]) + "…"
+	}
+	return p
+}
+
+// riskLabel exposes the local classification to the frontend in stable,
+// lowercase values. Empty means the request has no locally computed risk
+// (connect dialogs), so the UI omits the badge.
+func riskLabel(risk RiskClass) string {
+	switch risk {
+	case RiskRead:
+		return "read"
+	case RiskWrite:
+		return "write"
+	case RiskDangerous:
+		return "dangerous"
+	default:
+		return ""
+	}
+}
+
 // clientLabel names the calling agent for dialogs: the token name injected by
 // the auth middleware, or the MCP clientInfo as fallback.
 func (s *Server) clientLabel(ctx context.Context, req *mcp.CallToolRequest) string {
 	if name, _ := ctx.Value(tokenNameContextKey{}).(string); name != "" {
 		return name
 	}
-	if sess := req.Session; sess != nil {
-		if init := sess.InitializeParams(); init != nil && init.ClientInfo != nil {
-			return init.ClientInfo.Name
+	if req != nil {
+		if sess := req.Session; sess != nil {
+			if init := sess.InitializeParams(); init != nil && init.ClientInfo != nil {
+				return init.ClientInfo.Name
+			}
 		}
-	}
-	if req == nil {
-		return "unknown"
 	}
 	return "unknown"
 }

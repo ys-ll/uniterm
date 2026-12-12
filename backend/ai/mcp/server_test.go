@@ -639,3 +639,69 @@ func TestRecoverMiddleware(t *testing.T) {
 		t.Fatalf("subsequent list_sessions failed: err=%v res=%+v", err, res2)
 	}
 }
+
+func TestNormalizePurpose(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"  \n ", ""},
+		{"  check disk usage  ", "check disk usage"},
+		{"first\nsecond\rthird\tfourth", "first second third fourth"},
+		// Bidi overrides, zero-widths, and ESC must not reach the dialog.
+		{"a‮b‏c​d[e", "abcd[e"},
+		{"dir‮⁦evil⁩", "direvil"},
+		{strings.Repeat("x", maxPurposeRunes+10), strings.Repeat("x", maxPurposeRunes) + "…"},
+		{strings.Repeat("中", maxPurposeRunes+1), strings.Repeat("中", maxPurposeRunes) + "…"},
+	}
+	for _, tc := range cases {
+		if got := normalizePurpose(tc.in); got != tc.want {
+			t.Errorf("normalizePurpose(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// A purpose longer than the cap must be cut by runes, not bytes.
+	if got := []rune(normalizePurpose(strings.Repeat("中", 250))); len(got) != maxPurposeRunes+1 {
+		t.Errorf("truncated purpose has %d runes, want %d", len(got), maxPurposeRunes+1)
+	}
+}
+
+func TestRiskLabel(t *testing.T) {
+	cases := []struct {
+		risk RiskClass
+		want string
+	}{
+		{RiskRead, "read"},
+		{RiskWrite, "write"},
+		{RiskDangerous, "dangerous"},
+	}
+	for _, tc := range cases {
+		if got := riskLabel(tc.risk); got != tc.want {
+			t.Errorf("riskLabel(%d) = %q, want %q", tc.risk, got, tc.want)
+		}
+	}
+	if got := riskLabel(RiskClass(99)); got != "" {
+		t.Errorf("riskLabel(unknown) = %q, want empty", got)
+	}
+}
+
+func TestGateExecCarriesPurposeAndLocalRisk(t *testing.T) {
+	var got ApprovalRequest
+	s := NewServer(Env{
+		Policy:  func() Policy { return PolicyConfirmAll },
+		Approve: func(req ApprovalRequest) error { got = req; return nil },
+	})
+	err := s.gateExecWithPurpose(context.Background(), nil, "s1", "rm -rf /tmp/build", RiskDangerous, "清理构建缓存\n由用户确认")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Purpose != "清理构建缓存 由用户确认" {
+		t.Errorf("purpose = %q", got.Purpose)
+	}
+	if got.Risk != "dangerous" {
+		t.Errorf("risk = %q, want dangerous", got.Risk)
+	}
+	if got.Command != "rm -rf /tmp/build" {
+		t.Errorf("command = %q", got.Command)
+	}
+}
