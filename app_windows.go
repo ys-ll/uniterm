@@ -482,7 +482,19 @@ const (
 	oaifAllowRegistration   = 0x00000001 // offer the "always use this app" checkbox
 	oaifExec                = 0x00000004 // execute the picked application
 	coinitApartmentThreaded = 0x2        // COINIT_APARTMENTTHREADED
+	hresultCanceled         = uintptr(0x800704C7) // HRESULT_FROM_WIN32(ERROR_CANCELLED)
 )
+
+// openWithDialogResult interprets the HRESULT returned by SHOpenWithDialog.
+// SUCCEEDED(hr) covers S_OK and S_FALSE; a user cancelling the dialog is also
+// a normal outcome. The syscall wrapper always supplies a non-nil callErr
+// (Errno(0) on S_OK), so it must not be wrapped into an error message.
+func openWithDialogResult(hr uintptr) error {
+	if int32(uint32(hr)) >= 0 || uint32(hr) == uint32(hresultCanceled) {
+		return nil
+	}
+	return fmt.Errorf("open-with dialog failed: HRESULT 0x%08X", uint32(hr))
+}
 
 // openWithSystem pops the system "open with" dialog for the file and executes
 // the application the user picks (owned by the main window, so it stays on
@@ -505,15 +517,10 @@ func (a *App) openWithSystem(p string) error {
 	}
 	info := openAsInfo{file: uintptr(unsafe.Pointer(p16)), flags: oaifAllowRegistration | oaifExec}
 	shell32 := windows.NewLazySystemDLL("shell32.dll")
-	r1, _, callErr := shell32.NewProc("SHOpenWithDialog").Call(a.ensureMainWindowHwnd(), uintptr(unsafe.Pointer(&info)))
-	if r1 != 0 {
-		return nil
-	}
-	// User closed the dialog without choosing an app — not an error.
-	if errno, ok := callErr.(windows.Errno); ok && errno == windows.ERROR_CANCELLED {
-		return nil
-	}
-	return fmt.Errorf("open-with dialog failed: %w", callErr)
+	// SHOpenWithDialog returns an HRESULT directly; the syscall wrapper's
+	// callErr is not meaningful here (Errno(0) even on S_OK).
+	r1, _, _ := shell32.NewProc("SHOpenWithDialog").Call(a.ensureMainWindowHwnd(), uintptr(unsafe.Pointer(&info)))
+	return openWithDialogResult(r1)
 }
 
 // detectExternalEditors scans for text editors installed on this Windows host
