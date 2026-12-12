@@ -668,9 +668,10 @@ onUnmounted(() => {
 }
 
 /* Refreshing veil: after a session switch the card's values are the previous
-   visit's cache, so an opaque overlay hides them behind a spinner until the
-   new session's payload lands. Layout is unchanged (overlay, not replace),
-   so the sidebar does not jump when the fresh data arrives. */
+   visit's cache, so they are dimmed behind a translucent overlay until the
+   new session's payload lands. Old numbers stay faintly readable while the
+   centered spinner signals that fresh data is on the way; layout is
+   unchanged (overlay, not replace), so the sidebar does not jump. */
 .card-loading {
   position: absolute;
   inset: 0;
@@ -678,7 +679,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-surface);
+  background: color-mix(in srgb, var(--bg-surface) 35%, transparent);
   border-radius: inherit;
 }
 .card-spinner {
