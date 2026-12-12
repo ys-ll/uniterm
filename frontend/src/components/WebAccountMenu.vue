@@ -93,7 +93,7 @@ async function logout() {
   cursor: pointer;
   font-family: var(--font-ui);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: 600;
   transition: background 0.15s ease;
 }
 

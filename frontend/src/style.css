@@ -75,7 +75,7 @@
   --scrim: rgba(0, 0, 0, 0.35);
 
   /* Fonts */
-  --font-ui: -apple-system, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
+  --font-ui: -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
 
   /* Spacing - two-tier radius: 8px controls, 8px surfaces */
@@ -1740,6 +1740,56 @@ button:disabled,
   .tool-copy-btn {
     opacity: 1 !important;      /* AIMessage.vue copy button */
   }
+}
+
+/* ── Splitter bars: shared accent flash. Every drag bar (.sftp-resizer,
+   .transfer-panel-resize, and the per-tab .db-resizer/.es-resizer/… family)
+   shows the same feedback: a full-size accent overlay on hover, and the same
+   overlay when SplitterCrossings lights the .hint class at a four-way grip.
+   Each bar keeps its own base styles (size/flex/cursor) in its component.
+   Exceptions that keep bespoke visuals: .notes-divider (hairline widen) and
+   the shell .resize-handle (delayed fade). ── */
+.sftp-resizer::after,
+.transfer-panel-resize::after,
+.db-resizer::after,
+.es-resizer::after,
+.mongo-resizer::after,
+.redis-resizer::after,
+.editor-resizer::after,
+.drawer-resizer::after,
+.svc-resizer::after,
+.panel-splitter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  background: var(--accent);
+  box-shadow: 0 0 0.375rem var(--accent-glow);
+  pointer-events: none;
+}
+.sftp-resizer:hover::after,
+.sftp-resizer.hint::after,
+.transfer-panel-resize:hover::after,
+.transfer-panel-resize.hint::after,
+.db-resizer:hover::after,
+.db-resizer.hint::after,
+.es-resizer:hover::after,
+.es-resizer.hint::after,
+.mongo-resizer:hover::after,
+.mongo-resizer.hint::after,
+.redis-resizer:hover::after,
+.redis-resizer.hint::after,
+.editor-resizer:hover::after,
+.editor-resizer.hint::after,
+.drawer-resizer:hover::after,
+.drawer-resizer.hint::after,
+.svc-resizer:hover::after,
+.svc-resizer.hint::after,
+.panel-splitter:hover::after,
+.panel-splitter.hint::after,
+.panel-splitter.dragging::after {
+  opacity: 1;
 }
 
 /* ── Narrow-screen tree drawer (DB/Redis/Mongo/ES/Container/K8s panels).

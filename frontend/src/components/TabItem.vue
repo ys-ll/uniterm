@@ -27,6 +27,7 @@
         :is="tab.locked ? Lock : tabIcon"
         class="tab-type-icon"
         :class="{ 'ai-locked-icon': isAILocked }"
+        :style="tab.locked || isAILocked ? undefined : { color: tabIconColor }"
       />
       <span
         v-if="isOutputLogOn"
@@ -36,7 +37,7 @@
       <span v-else-if="!isActive && hasNotification && !tab.locked" class="tab-notification-dot" />
     </span>
     <span v-if="!editing" class="tab-name" :class="{ 'tab-disconnected': isDisconnected }" :title="tab.name + (tabShortcut ? ` (${tabShortcut})` : '')" @dblclick.stop="startEdit">
-      <ArrowDownUp v-if="hasActiveTransfers" class="transfer-indicator" :size="'0.875rem'" title="Transferring..." />
+      <ArrowDownUp v-if="hasActiveTransfers" class="transfer-indicator" :size="'1rem'" title="Transferring..." />
       <span class="tab-name-text">{{ tab.name }}</span>
     </span>
     <input
@@ -62,7 +63,7 @@
     <Radio
       v-if="showBroadcastIcon"
       class="tab-broadcast-icon"
-      :size="'0.875rem'"
+      :size="'1rem'"
       :title="t('tab.unbroadcast')"
     />
     <button
@@ -194,7 +195,7 @@ import { ElMessageBox } from 'element-plus'
 import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
 import type { TerminalTab, SettingsTab, NetscanTab, SFTPTab, RDPTab, VNCTab, SPICETab, DBTab, MonitorTab, WorkspaceTab } from '../types/workspace'
 import { connectFileMenuKey, fileTransferProto, canOpenSshTerminal, asSshTerminalConfig } from '../utils/fileTransferUtils'
-import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon, connectionTypeColor, connectionTypeColorOfKind } from '../utils/connectionTypes'
 import { tabColorRgb, TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
@@ -347,6 +348,25 @@ const tabIcon = computed(() => {
     if (cfgIcon) return cfgIcon
   }
   return connectionTypeIconOfKind(t.type)
+})
+
+// Tab icon tint: the connection registry's category color (--cat-* per
+// theme), same hue the sidebar tree uses for the same connection kind —
+// active and inactive tabs share it instead of accent/grey state colors.
+// Mirrors tabIcon()'s resolution order exactly.
+const tabIconColor = computed(() => {
+  const t = props.tab
+  if (t.type === 'terminal' || t.type === 'sftp') {
+    const panel = panelStore.getPanel(t.panelId)
+    if (t.type === 'sftp') return connectionTypeColorOfKind(fileTransferProto(panel?.config)) || connectionTypeColorOfKind('filetransfer')
+    return connectionTypeColorOfKind(panel?.type) || connectionTypeColorOfKind('terminal')
+  }
+  if (t.panelId) {
+    const panel = panelStore.getPanel(t.panelId)
+    const color = panel?.config ? connectionTypeColor(panel.config) : undefined
+    if (color) return color
+  }
+  return connectionTypeColorOfKind(t.type)
 })
 
 const isAILocked = computed(() => {
@@ -909,7 +929,6 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  font-weight: 500;
 }
 .tab-name-text {
   overflow: hidden;
@@ -940,8 +959,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1rem;
+  height: 1rem;
   color: var(--text-muted);
 }
 /* Broadcast status icon occupies the exact same far-right slot as the right
@@ -1007,6 +1026,11 @@ onMounted(async () => {
 .tab-item.active .tab-type-icon {
   color: var(--accent);
 }
+/* Semibold the active tab's title so it reads at a glance; the strip's
+   9rem min-width + ellipsis keep any width shift contained. */
+.tab-item.active .tab-name {
+  font-weight: 600;
+}
 /* Locked wins over the active accent: the AI state must stay visible when the
    tab is selected. */
 .tab-item.active .tab-type-icon.ai-locked-icon {
@@ -1032,15 +1056,15 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1rem;
+  height: 1rem;
   margin-right: 0.25rem;
   padding: 0;
   background: transparent;
   border: none;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: 0.875rem;
+  font-size: 1rem;
   transition: all 0.12s ease;
 }
 .tab-close:hover {

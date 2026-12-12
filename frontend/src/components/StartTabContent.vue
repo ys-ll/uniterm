@@ -1217,7 +1217,7 @@ function doEditConnection(config: ConnectionConfig | null) {
 .start-brand {
   text-align: center;
   font-size: 2rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--accent);
   margin-top: 4rem;
   margin-bottom: 2.25rem;

@@ -260,8 +260,6 @@ watch(() => props.visible, (v) => {
                                    and a trailing slot aligned on one line.
    - .menu-item.submenu-wrap     → row that owns a nested .menu-submenu
                                    flyout (see MenuSubmenu.vue).
-   - .menu-item.mono             → monospaced path / label row (SFTP drives,
-                                   bookmarks).
    - .menu-divider               → separator line between groups.
      (.menu-shortcut / trailing overlay live scoped inside MenuItem.vue.) */
 .conn-context-menu {
@@ -327,9 +325,6 @@ watch(() => props.visible, (v) => {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-}
-.conn-context-menu .menu-item.mono {
-  font-family: var(--font-mono);
 }
 .conn-context-menu .menu-item.submenu-wrap {
   position: relative;

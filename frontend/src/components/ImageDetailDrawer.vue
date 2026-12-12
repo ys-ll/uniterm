@@ -324,11 +324,6 @@ watch(() => [props.mode, props.target], () => {
   background: transparent;
   transition: background 0.15s ease;
 }
-.drawer-resizer:hover,
-.drawer-resizer.hint {
-  background: var(--accent, #4096ff);
-}
-
 .detail-drawer-header {
   display: flex;
   align-items: center;

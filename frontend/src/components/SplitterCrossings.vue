@@ -52,6 +52,8 @@ const BAR_SELECTOR = [
   '.svc-resizer',
   '.notes-divider',
   '.editor-resizer',
+  '.sftp-resizer',
+  '.transfer-panel-resize',
 ].join(', ')
 
 function collectBars(root: HTMLElement): { vBars: Bar[]; hBars: Bar[] } {
