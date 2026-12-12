@@ -139,8 +139,16 @@ export function useStripOverflow(
       }
       visible.push(active)
     }
-    visibleKeys.value = visible
-    overflowKeys.value = order.filter(k => !visible.includes(k))
+    // Assign only on real change: recompute runs several times per click
+    // (watch passes + ResizeObserver on the width change the label flip
+    // causes) and each new-array assignment re-patches the tab v-for.
+    if (!sameList(visible, visibleKeys.value)) visibleKeys.value = visible
+    const overflow = order.filter(k => !visible.includes(k))
+    if (!sameList(overflow, overflowKeys.value)) overflowKeys.value = overflow
+  }
+
+  function sameList(a: string[], b: string[]): boolean {
+    return a.length === b.length && a.every((v, i) => v === b[i])
   }
 
   onMounted(() => {
