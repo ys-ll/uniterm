@@ -565,7 +565,7 @@ export const DEFAULT_UI_FONT_SIZE = /Mac|iPhone|iPad|iPod/.test(navigator.platfo
 // definition in style.css (the stylesheet copy is what renders when no
 // custom families are configured).
 export const DEFAULT_UI_FONT_STACK =
-  "-apple-system, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif"
+  "-apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif"
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',

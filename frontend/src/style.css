@@ -75,7 +75,7 @@
   --scrim: rgba(0, 0, 0, 0.35);
 
   /* Fonts */
-  --font-ui: -apple-system, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
+  --font-ui: -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
 
   /* Spacing - two-tier radius: 8px controls, 8px surfaces */
