@@ -3,11 +3,19 @@ package session
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -429,6 +437,346 @@ func (s *fakeFTPServer) handle(conn net.Conn) {
 		default:
 			// TYPE and friends succeed silently.
 			reply("200 command OK")
+		}
+	}
+}
+
+func TestFTPTLSConfigSetsServerNameAndIsolatedSessionCache(t *testing.T) {
+	c1 := ftpTLSConfig(ConnectionConfig{Host: "192.168.1.10", FtpSkipVerify: true})
+	c2 := ftpTLSConfig(ConnectionConfig{Host: "192.168.1.10", FtpSkipVerify: true})
+	if c1.ServerName != "192.168.1.10" {
+		t.Fatalf("ServerName=%q, want 192.168.1.10", c1.ServerName)
+	}
+	if !c1.InsecureSkipVerify {
+		t.Fatal("InsecureSkipVerify must reflect FtpSkipVerify")
+	}
+	if c1.ClientSessionCache == nil || c2.ClientSessionCache == nil {
+		t.Fatal("ClientSessionCache must be initialized for FTPS session resumption")
+	}
+	if c1.ClientSessionCache == c2.ClientSessionCache {
+		t.Fatal("each FTPS connection must get its own ClientSessionCache")
+	}
+
+	tunneled := ftpTLSConfig(ConnectionConfig{Host: "127.0.0.1", TunnelTargetHost: "[::1]"})
+	if tunneled.ServerName != "::1" {
+		t.Fatalf("tunneled ServerName=%q, want ::1", tunneled.ServerName)
+	}
+}
+
+// TestFTPSResumesTLSSessionOnDataConnections mirrors FileZilla Server's strict
+// "Require TLS session resumption on data connection" enforcement (#1837):
+// every PASV data connection (LIST/RETR/STOR) must resume the control channel's
+// TLS session or the server rejects it with 425.
+func TestFTPSResumesTLSSessionOnDataConnections(t *testing.T) {
+	cert := generateSelfSignedFTPSCert(t)
+
+	for _, tc := range []struct {
+		name       string
+		minVersion uint16
+		maxVersion uint16
+		encryption string
+	}{
+		{"tls12-auto", tls.VersionTLS12, tls.VersionTLS12, "auto"},
+		{"tls13-auto", tls.VersionTLS13, tls.VersionTLS13, "auto"},
+		{"tls13-required", tls.VersionTLS13, tls.VersionTLS13, "required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newFakeFTPSServer(t, cert, tc.minVersion, tc.maxVersion)
+			s := NewFTPSession("ftps-test-" + tc.name)
+			cfg := ConnectionConfig{
+				Host:          srv.host,
+				Port:          srv.port,
+				User:          "tester",
+				Password:      "secret",
+				FtpEncryption: tc.encryption,
+				FtpSkipVerify: true,
+			}
+			if err := s.Connect(cfg); err != nil {
+				t.Fatalf("connect: %v", err)
+			}
+			defer s.Disconnect()
+
+			res, err := s.ListRemote("")
+			if err != nil {
+				t.Fatalf("ListRemote root: %v", err)
+			}
+			if len(res.Files) == 0 {
+				t.Fatal("ListRemote root returned no files")
+			}
+
+			if _, err := s.ChangeRemoteDir("/etc"); err != nil {
+				t.Fatalf("ChangeRemoteDir(/etc): %v", err)
+			}
+
+			got, err := s.GetContent("/etc/cfg1.conf")
+			if err != nil {
+				t.Fatalf("GetContent: %v", err)
+			}
+			if string(got) != "hello" {
+				t.Fatalf("GetContent=%q, want %q", got, "hello")
+			}
+
+			if err := s.PutContent("/etc/uploaded.txt", []byte("ftps-ok")); err != nil {
+				t.Fatalf("PutContent: %v", err)
+			}
+			if stored := srv.uploaded("/etc/uploaded.txt"); stored != "ftps-ok" {
+				t.Fatalf("uploaded content=%q, want %q", stored, "ftps-ok")
+			}
+		})
+	}
+}
+
+func generateSelfSignedFTPSCert(t *testing.T) tls.Certificate {
+	t.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "127.0.0.1"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatalf("create cert: %v", err)
+	}
+	return tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  priv,
+	}
+}
+
+type fakeFTPSServer struct {
+	ln        net.Listener
+	host      string
+	port      int
+	tlsConfig *tls.Config
+
+	mu    sync.Mutex
+	files map[string]string
+}
+
+func newFakeFTPSServer(t *testing.T, cert tls.Certificate, minVer, maxVer uint16) *fakeFTPSServer {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("fake ftps listen: %v", err)
+	}
+	var ticketKey [32]byte
+	_, _ = rand.Read(ticketKey[:])
+	s := &fakeFTPSServer{
+		ln:   ln,
+		host: "127.0.0.1",
+		port: ln.Addr().(*net.TCPAddr).Port,
+		tlsConfig: &tls.Config{
+			Certificates:     []tls.Certificate{cert},
+			MinVersion:       minVer,
+			MaxVersion:       maxVer,
+			SessionTicketKey: ticketKey,
+		},
+		files: map[string]string{
+			"/etc/cfg1.conf": "hello",
+		},
+	}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go s.handle(conn)
+		}
+	}()
+	t.Cleanup(func() { ln.Close() })
+	return s
+}
+
+func (s *fakeFTPSServer) uploaded(p string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.files[p]
+}
+
+func (s *fakeFTPSServer) handle(rawConn net.Conn) {
+	conn := rawConn
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+
+	w := bufio.NewWriter(conn)
+	r := bufio.NewReader(conn)
+	reply := func(format string, args ...any) {
+		fmt.Fprintf(w, format+"\r\n", args...)
+		_ = w.Flush()
+	}
+
+	reply("220 FileZilla-style FTPS test server ready")
+
+	var (
+		tlsActive bool
+		protP     bool
+		cwd       = "/"
+		dataLn    net.Listener
+	)
+	defer func() {
+		if dataLn != nil {
+			_ = dataLn.Close()
+		}
+	}()
+
+	acceptResumedDataConn := func() (*tls.Conn, bool) {
+		if dataLn == nil {
+			reply("425 use PASV first")
+			return nil, false
+		}
+		if tl, ok := dataLn.(*net.TCPListener); ok {
+			_ = tl.SetDeadline(time.Now().Add(5 * time.Second))
+		}
+		dc, err := dataLn.Accept()
+		_ = dataLn.Close()
+		dataLn = nil
+		if err != nil {
+			reply("425 data connection failed")
+			return nil, false
+		}
+		if !protP {
+			_ = dc.Close()
+			reply("521 PROT P required")
+			return nil, false
+		}
+		reply("150 Opening TLS data connection")
+		tlsDC := tls.Server(dc, s.tlsConfig)
+		_ = tlsDC.SetDeadline(time.Now().Add(5 * time.Second))
+		if err := tlsDC.Handshake(); err != nil {
+			_ = tlsDC.Close()
+			reply("425 TLS handshake on data connection failed: %v", err)
+			return nil, false
+		}
+		if !tlsDC.ConnectionState().DidResume {
+			_ = tlsDC.Close()
+			reply("425 Unable to build data connection: TLS session of data connection not resumed.")
+			return nil, false
+		}
+		return tlsDC, true
+	}
+
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return
+		}
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) == 0 {
+			continue
+		}
+		cmd := strings.ToUpper(fields[0])
+		arg := ""
+		if len(fields) > 1 {
+			arg = strings.Join(fields[1:], " ")
+		}
+		switch cmd {
+		case "AUTH":
+			if strings.ToUpper(arg) != "TLS" {
+				reply("504 Unsupported AUTH mechanism")
+				continue
+			}
+			reply("234 Using authentication type TLS")
+			tlsConn := tls.Server(conn, s.tlsConfig)
+			if err := tlsConn.Handshake(); err != nil {
+				return
+			}
+			conn = tlsConn
+			w = bufio.NewWriter(conn)
+			r = bufio.NewReader(conn)
+			tlsActive = true
+		case "USER":
+			if !tlsActive {
+				reply("530 Use AUTH first.")
+				continue
+			}
+			reply("331 Password required")
+		case "PASS":
+			reply("230 Logged on")
+		case "FEAT":
+			reply("211-Features:\r\n AUTH TLS\r\n PBSZ\r\n PROT\r\n UTF8\r\n211 End")
+		case "OPTS", "TYPE", "PBSZ":
+			reply("200 OK")
+		case "PROT":
+			if strings.ToUpper(arg) == "P" {
+				protP = true
+				reply("200 Protection level set to P")
+			} else {
+				reply("536 Unsupported protection level")
+			}
+		case "EPSV":
+			reply("500 EPSV not supported")
+		case "PASV":
+			if dataLn != nil {
+				_ = dataLn.Close()
+			}
+			ln, err := net.Listen("tcp", s.host+":0")
+			if err != nil {
+				reply("425 cannot open data listener")
+				continue
+			}
+			dataLn = ln
+			port := ln.Addr().(*net.TCPAddr).Port
+			reply("227 Entering Passive Mode (%s,%d,%d)",
+				strings.ReplaceAll(s.host, ".", ","), port/256, port%256)
+		case "CWD":
+			if arg == "/" || arg == "/etc" {
+				cwd = arg
+				reply("250 CWD successful")
+			} else {
+				reply("550 Directory not found")
+			}
+		case "PWD":
+			reply("257 %q is current directory", cwd)
+		case "LIST":
+			dc, ok := acceptResumedDataConn()
+			if !ok {
+				continue
+			}
+			var listing string
+			if cwd == "/etc" {
+				listing = "-rw-r--r-- 1 user group 5 Nov 15 08:00 cfg1.conf\r\n"
+			} else {
+				listing = "drwxr-xr-x 1 user group 0 Nov 15 08:00 etc\r\n"
+			}
+			_, _ = dc.Write([]byte(listing))
+			_ = dc.Close()
+			reply("226 Transfer OK")
+		case "RETR":
+			dc, ok := acceptResumedDataConn()
+			if !ok {
+				continue
+			}
+			s.mu.Lock()
+			content := s.files[arg]
+			s.mu.Unlock()
+			_, _ = dc.Write([]byte(content))
+			_ = dc.Close()
+			reply("226 Transfer OK")
+		case "STOR":
+			dc, ok := acceptResumedDataConn()
+			if !ok {
+				continue
+			}
+			data, _ := io.ReadAll(dc)
+			_ = dc.Close()
+			s.mu.Lock()
+			s.files[arg] = string(data)
+			s.mu.Unlock()
+			reply("226 Transfer OK")
+		case "QUIT":
+			reply("221 Goodbye")
+			return
+		default:
+			reply("200 OK")
 		}
 	}
 }
