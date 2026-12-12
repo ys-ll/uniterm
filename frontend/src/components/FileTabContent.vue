@@ -1,9 +1,11 @@
 <template>
   <div class="sftp-tab-content">
-    <div class="panes-area">
+    <div ref="panesRef" class="panes-area">
       <div
         v-if="!webServerMode"
+        ref="localPaneRef"
         class="local-pane"
+        :style="localPaneWidth ? { flexBasis: localPaneWidth + 'px' } : undefined"
         @dragover.prevent="onDragOver"
         @dragenter.prevent="onDragEnter('local')"
         @dragleave="onDragLeave('local')"
@@ -51,6 +53,16 @@
           toolbar-layout="flat"
         />
       </div>
+      <!-- Drag divider: adjusts the local/remote pane split, same interaction
+           as DBTabContent's tree resizer (mousedown + document mousemove).
+           The .sftp-resizer class registers it with SplitterCrossings so the
+           junction with the transfer panel's horizontal handle gets a
+           four-way grip. -->
+      <div
+        v-if="!webServerMode"
+        class="sftp-resizer"
+        @mousedown="onDividerDown"
+      />
       <div
         class="remote-pane"
         :id="remoteDropId"
@@ -213,6 +225,43 @@ const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
 const transferTasks = panelStore.getTransferTasks(props.panelId)
 const transferHeight = ref(130)
+
+// ── Local/remote pane split ──
+// Same pattern as DBTabContent's tree resizer: the local pane holds a fixed
+// pixel width (delta-tracked from drag start via document-level mousemove /
+// mouseup), the remote pane takes the rest with flex:1. 0 = untouched, the
+// CSS default 50/50 split applies. Persisted per client in localStorage.
+const PANE_WIDTH_KEY = 'sftpPaneWidth'
+const localPaneWidth = ref(Math.max(0, Number(localStorage.getItem(PANE_WIDTH_KEY)) || 0))
+const localPaneRef = ref<HTMLElement>()
+const panesRef = ref<HTMLElement>()
+let resizeStartX = 0
+let resizeStartWidth = 0
+
+function onDividerDown(e: MouseEvent) {
+  // Block the mousedown default action so the drag cannot promote into a text
+  // selection / native drag (same guard as DBTabContent.onResizeStart).
+  e.preventDefault()
+  resizeStartX = e.clientX
+  resizeStartWidth = localPaneRef.value?.getBoundingClientRect().width
+    || (panesRef.value ? (panesRef.value.getBoundingClientRect().width - 4) / 2 : 400)
+  document.addEventListener('mousemove', onDividerMove)
+  document.addEventListener('mouseup', onDividerEnd)
+}
+
+function onDividerMove(e: MouseEvent) {
+  const area = panesRef.value
+  // Clamp: 220px floor for the local pane, and always leave ≥260px for the
+  // remote pane so it never collapses.
+  const max = area ? area.getBoundingClientRect().width - 260 : 800
+  localPaneWidth.value = Math.max(220, Math.min(max, resizeStartWidth + (e.clientX - resizeStartX)))
+}
+
+function onDividerEnd() {
+  document.removeEventListener('mousemove', onDividerMove)
+  document.removeEventListener('mouseup', onDividerEnd)
+  localStorage.setItem(PANE_WIDTH_KEY, String(localPaneWidth.value))
+}
 const { t } = useI18n()
 bindExtEditUploadedToast()
 const panel = computed(() => panelStore.getPanel(props.panelId))
@@ -702,8 +751,7 @@ async function onDropRemote(e: DragEvent) {
   flex: 1;
   display: flex;
   overflow: hidden;
-  /* Gutter between the local and remote islands */
-  gap: 0.25rem;
+  /* No gap: the .sftp-resizer IS the gutter between the two islands */
   /* Only the gutter shows the chrome tier; the panes stay on the content floor */
   background: var(--bg-titlebar);
 }
@@ -717,6 +765,35 @@ async function onDropRemote(e: DragEvent) {
   border-radius: var(--radius-md);
   background: var(--bg-base);
   position: relative;
+}
+/* Draggable split (mirrors DBTabContent's .db-resizer): the local pane holds
+   a pixel width from the drag (inline flex-basis; 50% before first drag),
+   the remote pane takes the rest via flex:1. min/max keep both panes alive
+   on window resize — max-width caps the saved px width so shrinking the
+   window never starves the remote pane (same 220/260 clamp as the drag). */
+.local-pane {
+  flex: 0 0 50%;
+  min-width: 220px;
+  max-width: calc(100% - 264px);
+}
+.sftp-resizer {
+  /* The resizer IS the gutter between the two islands */
+  flex: 0 0 0.25rem;
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  background: var(--bg-titlebar);
+  --wails-draggable: no-drag;
+}
+/* Bridge the 4px gap + 1px island border: pull the transfer panel's
+   horizontal drag strip up to touch the panes-area's bottom edge. SplitterCrossings
+   only generates a four-way grip for edge-touching bars (±0.5px), and this
+   junction is the file tab's cross corner (vertical pane split × transfer
+   panel height). */
+.sftp-tab-content :deep(.transfer-panel-resize) {
+  margin-top: -0.3125rem;
+  position: relative;
+  z-index: 1;
 }
 .drop-overlay {
   position: absolute;
