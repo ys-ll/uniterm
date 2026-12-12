@@ -3,6 +3,7 @@
   <div
     class="group-header"
     :class="{
+      focused: focusedId === 'group:' + node.group.id,
       'drag-over': dragOverId === node.group.id,
       'drop-before': dropIndicator?.id === node.group.id && dropIndicator?.position === 'before',
       'drop-after': dropIndicator?.id === node.group.id && dropIndicator?.position === 'after',
@@ -23,7 +24,17 @@
     <span class="group-folder" :style="{ color: groupColor }">
       <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
     </span>
-    <span class="group-name">{{ node.group.name }}</span>
+    <!-- Inline rename (issue #1732): the header turns into an edit field; the
+         folder stays clickable-toggled around it since RenameInput stops
+         clicks. -->
+    <RenameInput
+      v-if="groupRename?.isRenamingGroup(node.group.id)"
+      class="group-name"
+      :initial="node.group.name"
+      @commit="groupRename.commitGroup(node.group, $event)"
+      @cancel="groupRename.cancelGroup()"
+    />
+    <span v-else class="group-name">{{ node.group.name }}</span>
     <span v-if="totalCount > 0" class="group-count">{{ totalCount }}</span>
   </div>
 
@@ -61,7 +72,14 @@
     >
       <span class="conn-icon" :style="{ '--conn-color': openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
       <div class="conn-details">
-        <span class="name">{{ conn.name }}</span>
+        <RenameInput
+          v-if="groupRename?.isRenamingConn(conn.id)"
+          class="name"
+          :initial="conn.name"
+          @commit="groupRename.commitConn(conn, $event)"
+          @cancel="groupRename.cancelConn()"
+        />
+        <span v-else class="name">{{ conn.name }}</span>
         <span class="conn-meta">
           <span class="host">{{ getSubtitle(conn) }}</span>
         </span>
@@ -83,10 +101,11 @@
 </template>
 
 <script setup lang="ts">
-import { inject, computed } from 'vue'
+import { inject, computed, type Ref } from 'vue'
 import { ChevronDown, ChevronRight, MoreHorizontal, Star } from '@lucide/vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import type { GroupTreeNode } from '../stores/connectionStore'
+import RenameInput from './RenameInput.vue'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { connectionGroupIcon as groupIcon, connectionTypeColor, connectionTypeColorOfKind } from '../utils/connectionTypes'
@@ -109,11 +128,15 @@ const totalCount = computed(() => {
 // Injected from Sidebar
 const expanded = inject<Set<string>>('expandedGroups')!
 const selected = inject<Set<string>>('selectedIds')!
+// Keyboard focus ref; group headers use `group:<id>` pseudo-ids (#1717).
+const focusedId = inject<Ref<string>>('focusedId')!
 const openConns = inject<Set<string>>('openPanelConnIds')!
 const dragOverId = inject<any>('dragOverGroupId')!
 const dropIndicator = inject<any>('dropIndicator')!
 const handlers = inject<any>('groupHandlers')!
 const utils = inject<any>('utils')!
+// Inline-rename state + commit handlers, provided by SidebarPanels (#1732).
+const groupRename = inject<any>('connRename', null)
 
 const { connIcon, getSubtitle, t } = utils
 
@@ -126,7 +149,8 @@ const groupColor = connectionTypeColorOfKind('group')
 const showHostRowButtons = computed(() => settingsStore.settings.hostListMenuStyle !== 'rightclick')
 
 function onToggle() {
-  handlers.onToggleGroup(props.node.group.id)
+  // Click selects the header (keyboard focus) and toggles it (#1717).
+  handlers.onGroupHeaderClick(props.node.group)
 }
 
 function onCtxMenu(e: MouseEvent) {
@@ -204,6 +228,11 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 .group-header.drag-over {
   background: var(--accent-subtle);
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* Keyboard focus (#1717 #3/#4): same wash as the sidebar's virtual group
+   headers; the drag-over ring stays distinct. */
+.group-header.focused {
+  background: var(--accent-subtle);
 }
 /* Insertion line for reordering (siblings) */
 .group-header,

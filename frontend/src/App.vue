@@ -961,7 +961,11 @@ function onPlatformSystemShortcut(e: KeyboardEvent) {
   modPairBroken = true
   // F2 opens the active tab's rename box (issue #1336 补充说明). Renaming
   // start/settings/netscan tabs is meaningless but harmless, same as dblclick.
+  // Stand-down for the sidebar connection list (issue #1732): when the focus
+  // is there, F2 renames the selected connection inline instead — the list's
+  // own keydown handler takes it from here.
   if (isTabRenameShortcut(e)) {
+    if ((e.target as HTMLElement | null)?.closest?.('.connection-list, .search-box')) return
     const tab = tabStore.activeTab
     if (!tab) return
     e.preventDefault()

@@ -25,6 +25,8 @@
     <MenuItem v-if="canViewTotpCode" @click="onViewTotpCode">{{ t('conn.totpViewCode') }}</MenuItem>
     <MenuDivider />
     <MenuItem :class="{ disabled: targets.length > 1 }" @click="targets.length === 1 && onEditClick()">{{ t('sidebar.edit') }}</MenuItem>
+    <!-- Inline rename (issue #1732): single target only, like a file rename. -->
+    <MenuItem v-if="targets.length === 1" @click="onRenameClick">{{ t('common.rename') }}</MenuItem>
     <MenuItem @click="duplicate()">{{ t('sidebar.duplicate') }}</MenuItem>
     <MenuItem v-if="config" @click="favoriteStore.toggle(config.id)">{{ isFavorite ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites') }}</MenuItem>
     <MenuDivider />
@@ -91,6 +93,7 @@ const emit = defineEmits<{
   (e: 'connectToWorkspace', targets: ConnectionConfig[], workspaceId: string): void
   (e: 'createWorkspace', targets: ConnectionConfig[]): void
   (e: 'edit', config: ConnectionConfig): void
+  (e: 'rename', config: ConnectionConfig): void
   (e: 'changeGroup', targets: ConnectionConfig[]): void
   (e: 'newGroup'): void
   (e: 'delete', targets: ConnectionConfig[]): void
@@ -249,6 +252,15 @@ function onEditClick() {
   }
   close()
   emit('edit', props.targets[0])
+}
+
+// Inline rename: hand the target to the parent, which switches the row into
+// an edit-in-place input (RenameInput).
+function onRenameClick() {
+  const c = props.targets[0]
+  if (!c) return
+  close()
+  emit('rename', c)
 }
 
 // Edit a saved workspace record (name + group); keeps any live tab linked to

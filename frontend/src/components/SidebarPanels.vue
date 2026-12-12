@@ -46,10 +46,21 @@
         </Menu>
       </div>
 
-    <div class="connection-list" :class="{ compact: settingsStore.settings.connectionsDisplayMode === 'compact' }" tabindex="0" @keydown="onListKeydown" @contextmenu.prevent="onEmptyAreaContextMenu">
+    <div
+      class="connection-list"
+      :class="{ compact: settingsStore.settings.connectionsDisplayMode === 'compact' }"
+      tabindex="0"
+      @keydown="onListKeydown"
+      @contextmenu.prevent="onEmptyAreaContextMenu"
+      @mouseover="onListMouseOver"
+      @mouseleave="hideConnTip"
+      @scroll.capture="hideConnTip"
+      @dragstart.capture="hideConnTip"
+      @click.capture="hideConnTip"
+    >
       <!-- Virtual favorites group — persisted in favorites.json, rendered above all groups -->
       <template v-if="favoriteConns.length > 0">
-        <div class="group-header" @click="favoritesExpanded = !favoritesExpanded" @contextmenu.prevent>
+        <div class="group-header" :class="{ focused: focusedId === 'group:__favorites__' }" @click="onFavoritesHeaderClick" @contextmenu.prevent>
           <span class="group-arrow">
             <el-icon size="0.875rem" v-if="favoritesExpanded"><ChevronDown /></el-icon>
             <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
@@ -81,7 +92,8 @@
           >
             <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
-              <span class="name">{{ conn.name }}</span>
+              <RenameInput v-if="renamingConnId === conn.id" class="name" :initial="conn.name" @commit="applyConnRename(conn, $event)" @cancel="renamingConnId = null" />
+              <span v-else class="name">{{ conn.name }}</span>
               <span class="conn-meta">
                 <span class="host">{{ getSubtitle(conn) }}</span>
               </span>
@@ -106,8 +118,8 @@
       <template v-if="connectionStore.groups.length > 0 && filteredGrouped.ungrouped.length > 0">
         <div
           class="group-header"
-          :class="{ 'drag-over': dragOverGroupId === '__ungrouped__' }"
-          @click="toggleGroup('__ungrouped__')"
+          :class="{ 'drag-over': dragOverGroupId === '__ungrouped__', focused: focusedId === 'group:__ungrouped__' }"
+          @click="onGroupHeaderClick({ id: '__ungrouped__' })"
           @contextmenu.prevent="onVirtualGroupContextMenu($event)"
           @dragover.prevent="onGroupDragOver('__ungrouped__', $event)"
           @dragleave="onGroupDragLeave('__ungrouped__')"
@@ -146,7 +158,8 @@
           >
             <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
-              <span class="name">{{ conn.name }}</span>
+              <RenameInput v-if="renamingConnId === conn.id" class="name" :initial="conn.name" @commit="applyConnRename(conn, $event)" @cancel="renamingConnId = null" />
+              <span v-else class="name">{{ conn.name }}</span>
               <span class="conn-meta">
                 <span class="host">{{ getSubtitle(conn) }}</span>
               </span>
@@ -181,7 +194,8 @@
         >
           <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
           <div class="conn-details">
-            <span class="name">{{ conn.name }}</span>
+            <RenameInput v-if="renamingConnId === conn.id" class="name" :initial="conn.name" @commit="applyConnRename(conn, $event)" @cancel="renamingConnId = null" />
+            <span v-else class="name">{{ conn.name }}</span>
             <span class="conn-meta">
               <span class="host">{{ getSubtitle(conn) }}</span>
             </span>
@@ -381,6 +395,7 @@
       @connect-to-workspace="onCtxConnectToWorkspace"
       @create-workspace="onCtxCreateWorkspace"
       @edit="doEdit"
+      @rename="onCtxRename"
       @change-group="(targets: ConnectionConfig[]) => openChangeGroupFor(targets.map(c => c.id))"
       @new-group="() => doNewGroup(selectedGroupParentId())"
       @delete="onCtxDelete"
@@ -414,8 +429,6 @@
 
     <DeleteGroupDialog v-model:visible="showDeleteGroupDialog" :group="selectedGroup" @confirm="confirmDeleteGroup" />
 
-    <RenameGroupDialog v-model:visible="showRenameGroupDialog" :name="selectedGroup?.name || ''" @confirm="confirmRenameGroup" />
-
     <!-- Move to dialog -->
     <el-dialog append-to-body v-model="showChangeGroupDialog" :title="t('conn.group')" width="25rem">
       <el-tree-select
@@ -436,6 +449,21 @@
     <NewGroupDialog v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="confirmNewGroup" />
 
     <NewGroupDialog v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
+
+    <!-- Hover details tooltip for connection rows (issue #1732). One
+         teleported singleton fed by mouseover delegation on the list —
+         hundreds of rows share it instead of each mounting a tooltip.
+         pointer-events:none keeps it from stealing the hover it reports. -->
+    <Teleport to="body">
+      <div v-if="tipVisible && tipConn" class="conn-hover-tip" :style="tipStyle">
+        <div class="tip-name">{{ tipConn.name }}</div>
+        <div v-if="tipType" class="tip-line"><span class="tip-label">{{ t('conn.type') }}</span><span class="tip-value">{{ tipType }}</span></div>
+        <div v-if="tipHost" class="tip-line"><span class="tip-label">{{ t('conn.host') }}</span><span class="tip-value">{{ tipHost }}</span></div>
+        <div v-if="tipPort" class="tip-line"><span class="tip-label">{{ t('conn.port') }}</span><span class="tip-value">{{ tipPort }}</span></div>
+        <div v-if="tipUser" class="tip-line"><span class="tip-label">{{ t('conn.user') }}</span><span class="tip-value">{{ tipUser }}</span></div>
+        <div v-if="tipConn.remark" class="tip-line"><span class="tip-label">{{ t('conn.remark') }}</span><span class="tip-value">{{ tipConn.remark }}</span></div>
+      </div>
+    </Teleport>
 
   </div>
 </template>
@@ -476,13 +504,14 @@ import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
-import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, CONNECTION_TYPES } from '../utils/connectionTypes'
+import { useIdentityStore } from '../stores/identityStore'
+import RenameInput from './RenameInput.vue'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
 import GroupContextMenu from './GroupContextMenu.vue'
 import TypeFilterMenu from './TypeFilterMenu.vue'
-import RenameGroupDialog from './RenameGroupDialog.vue'
 import NewGroupDialog from './NewGroupDialog.vue'
 import DeleteGroupDialog from './DeleteGroupDialog.vue'
 import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, FOLLOW_APP_THEME } from '../types/settings'
@@ -898,23 +927,63 @@ watch(searchQuery, (q) => {
 const panelsEl = ref<HTMLDivElement>()
 
 // ── Keyboard navigation ──
+// The navigation list mirrors the visual order (issue #1717 #4): favorites
+// group, then each group header → its expanded children (connections +
+// nested groups), then the virtual (No Group) group, then flat ungrouped
+// connections. Group headers participate as `group:<id>` pseudo-ids so
+// ←/→/Enter/F2 can act on them (issue #1717 #3).
+const GROUP_FOCUS_PREFIX = 'group:'
+// The favorites header is virtual too — its id namespace can never collide
+// with real group ids (generateGroupId → `grp-*`).
+const FAVORITES_FOCUS_ID = 'group:__favorites__'
+
+function groupFocusId(groupId: string): string {
+  return GROUP_FOCUS_PREFIX + groupId
+}
+
+function focusedGroupId(): string | null {
+  const id = focusedId.value
+  return id?.startsWith(GROUP_FOCUS_PREFIX) ? id.slice(GROUP_FOCUS_PREFIX.length) : null
+}
+
+// Move the keyboard focus to a navigation entry. Connections get the
+// selection (active highlight) as before; a group header only gets focus —
+// groups don't join the multi-select set.
+function setFocusedNavId(id: string) {
+  focusedId.value = id
+  if (id.startsWith(GROUP_FOCUS_PREFIX)) {
+    selectedIds.value = new Set()
+  } else {
+    selectedIds.value = new Set([id])
+  }
+}
+
 function getAllVisibleIds(): string[] {
   const ids: string[] = []
-  if (favoritesExpanded.value) {
-    for (const c of favoriteConns.value) ids.push(c.id)
+  if (favoriteConns.value.length > 0) {
+    ids.push(FAVORITES_FOCUS_ID)
+    if (favoritesExpanded.value) {
+      for (const c of favoriteConns.value) ids.push(c.id)
+    }
   }
   function collectVisible(nodes: GroupTreeNode[]) {
     for (const node of nodes) {
+      ids.push(groupFocusId(node.group.id))
       if (expandedGroups.value.has(node.group.id)) {
-        for (const c of node.connections) ids.push(c.id)
+        // Same order as the GroupTreeItem template: child groups first,
+        // then this group's own connections.
         collectVisible(node.children)
+        for (const c of node.connections) ids.push(c.id)
       }
     }
   }
   collectVisible(filteredGrouped.value.roots)
   if (connectionStore.groups.length > 0) {
-    if (expandedGroups.value.has('__ungrouped__')) {
-      for (const c of filteredGrouped.value.ungrouped) ids.push(c.id)
+    if (filteredGrouped.value.ungrouped.length > 0) {
+      ids.push(groupFocusId('__ungrouped__'))
+      if (expandedGroups.value.has('__ungrouped__')) {
+        for (const c of filteredGrouped.value.ungrouped) ids.push(c.id)
+      }
     }
   } else {
     for (const c of filteredGrouped.value.ungrouped) ids.push(c.id)
@@ -927,7 +996,7 @@ function getAllVisibleIds(): string[] {
 
 function scrollActiveIntoView() {
   nextTick(() => {
-    const activeEl = panelsEl.value?.querySelector('.connection-item.active') as HTMLElement
+    const activeEl = panelsEl.value?.querySelector('.connection-item.active, .group-header.focused') as HTMLElement
     activeEl?.scrollIntoView({ block: 'nearest' })
   })
 }
@@ -942,17 +1011,61 @@ function onListKeydown(e: KeyboardEvent) {
   if (e.key === 'ArrowDown') {
     e.preventDefault()
     const nextIdx = idx >= 0 && idx < ids.length - 1 ? idx + 1 : 0
-    focusedId.value = ids[nextIdx]
-    selectedIds.value = new Set([ids[nextIdx]])
+    setFocusedNavId(ids[nextIdx])
     scrollActiveIntoView()
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
     const prevIdx = idx > 0 ? idx - 1 : ids.length - 1
-    focusedId.value = ids[prevIdx]
-    selectedIds.value = new Set([ids[prevIdx]])
+    setFocusedNavId(ids[prevIdx])
     scrollActiveIntoView()
+  } else if (e.key === 'ArrowRight') {
+    // Explorer semantics: → expands a collapsed group; on an expanded one it
+    // steps into the first child. The favorites/(No Group) virtual groups
+    // only expand.
+    e.preventDefault()
+    const gid = focusedGroupId()
+    if (!gid) return
+    if (gid === '__favorites__') {
+      if (!favoritesExpanded.value) favoritesExpanded.value = true
+      else if (ids[idx + 1]) setFocusedNavId(ids[idx + 1])
+    } else if (!expandedGroups.value.has(gid)) {
+      void toggleGroup(gid)
+    } else if (ids[idx + 1]) {
+      setFocusedNavId(ids[idx + 1])
+    }
+  } else if (e.key === 'ArrowLeft') {
+    // Explorer semantics: ← collapses an expanded group; on a collapsed one
+    // (or a connection) it moves up to the parent group header.
+    e.preventDefault()
+    const gid = focusedGroupId()
+    if (gid && gid !== '__favorites__') {
+      if (expandedGroups.value.has(gid)) {
+        void toggleGroup(gid)
+      } else if (gid !== '__ungrouped__') {
+        const parentId = connectionStore.groups.find(g => g.id === gid)?.parentId
+        if (parentId && ids.includes(groupFocusId(parentId))) setFocusedNavId(groupFocusId(parentId))
+      }
+      return
+    }
+    if (gid === '__favorites__') {
+      if (favoritesExpanded.value) favoritesExpanded.value = false
+      return
+    }
+    const conn = connectionStore.connections.find(c => c.id === focusedId.value)
+    if (conn?.groupId && ids.includes(groupFocusId(conn.groupId))) {
+      setFocusedNavId(groupFocusId(conn.groupId))
+    }
   } else if (e.key === 'Enter') {
     e.preventDefault()
+    const gid = focusedGroupId()
+    if (gid === '__favorites__') {
+      favoritesExpanded.value = !favoritesExpanded.value
+      return
+    }
+    if (gid) {
+      toggleGroup(gid)
+      return
+    }
     if (focusedId.value === '__new_connection__') {
       openNewFormFromSearch()
       return
@@ -967,6 +1080,20 @@ function onListKeydown(e: KeyboardEvent) {
       }
       selectedIds.value = new Set()
     }
+  } else if (e.key === 'F2') {
+    // File-explorer rename (issue #1732): F2 renames the focused group
+    // inline, or the focused/selected connection. Virtual groups can't be
+    // renamed.
+    e.preventDefault()
+    const gid = focusedGroupId()
+    if (gid && gid !== '__favorites__' && gid !== '__ungrouped__') {
+      const group = connectionStore.groups.find(g => g.id === gid)
+      if (group) renamingGroupId.value = gid
+      return
+    }
+    const id = focusedId.value || selectedConn.value?.id || [...selectedIds.value][0]
+    const conn = id ? connectionStore.connections.find(c => c.id === id) : undefined
+    if (conn) startConnRename(conn)
   }
 }
 
@@ -1145,7 +1272,9 @@ function onItemClick(e: MouseEvent, conn: ConnectionConfig) {
       const [start, end] = anchorIdx < currentIdx ? [anchorIdx, currentIdx] : [currentIdx, anchorIdx]
       const selected = new Set<string>()
       for (let i = start; i <= end; i++) {
-        selected.add(ids[i])
+        // The visual list now contains group-header pseudo-ids (#1717);
+        // selection stays connection-only.
+        if (!ids[i].startsWith(GROUP_FOCUS_PREFIX)) selected.add(ids[i])
       }
       selectedIds.value = selected
     }
@@ -1322,6 +1451,116 @@ function doEdit(config: ConnectionConfig) {
   showForm.value = true
 }
 
+// ── Inline rename (issue #1732) ──
+// Connections and groups rename in place — the row's name label swaps for a
+// RenameInput field (Enter commits, Esc cancels, blur commits), like a file
+// rename. Replaces the old rename dialogs for the sidebar tree.
+const renamingConnId = ref<string | null>(null)
+const renamingGroupId = ref<string | null>(null)
+
+function startConnRename(conn: ConnectionConfig) {
+  hideConnTip()
+  renamingConnId.value = conn.id
+}
+
+// Persist the new name and keep any live saved-workspace tab label in sync
+// (same linkage the workspace edit dialog maintains).
+async function applyConnRename(conn: ConnectionConfig, rawName: string) {
+  renamingConnId.value = null
+  const name = rawName.trim()
+  if (!name || name === conn.name) return
+  await connectionStore.update(conn.id, { name })
+  for (const tb of tabStore.tabs) {
+    if (tb.type === 'workspace' && tb.savedWorkspaceId === conn.id) tabStore.renameTab(tb.id, name)
+  }
+}
+
+function applyGroupRename(group: { id: string; name: string }, rawName: string) {
+  renamingGroupId.value = null
+  const name = rawName.trim()
+  if (!name || name === group.name) return
+  connectionStore.renameGroup(group.id, name)
+}
+
+// Context-menu entry: the menu closes itself, the row flips to editing.
+function onCtxRename(config: ConnectionConfig) {
+  startConnRename(config)
+}
+
+// ── Hover details tooltip (issue #1732) ──
+// One teleported singleton; the connection-list delegates mouseover and looks
+// the row up via its data-conn-id attribute, so all four render sites (group
+// tree, favorites, ungrouped, flat) share it for free.
+const tipConn = ref<ConnectionConfig | null>(null)
+const tipVisible = ref(false)
+const tipX = ref(0)
+const tipY = ref(0)
+let tipTimer: ReturnType<typeof setTimeout> | null = null
+let tipConnId: string | null = null
+
+function hideConnTip() {
+  if (tipTimer) { clearTimeout(tipTimer); tipTimer = null }
+  tipVisible.value = false
+  tipConn.value = null
+  tipConnId = null
+}
+
+function onListMouseOver(e: MouseEvent) {
+  const target = e.target as HTMLElement
+  const row = target.closest?.('[data-conn-id]') as HTMLElement | null
+  if (!row) { hideConnTip(); return }
+  const id = row.dataset.connId
+  // Re-entering children of the same row keeps the pending/visible tooltip.
+  if (!id || id === tipConnId) return
+  hideConnTip()
+  // No tooltip while the row is being renamed in place.
+  if (renamingConnId.value === id) return
+  const conn = connectionStore.connections.find(c => c.id === id)
+  if (!conn) return
+  tipConnId = id
+  tipConn.value = conn
+  tipX.value = e.clientX + 14
+  tipY.value = e.clientY + 16
+  tipTimer = setTimeout(() => { tipVisible.value = true }, 450)
+}
+
+function tipTypeLabel(c: ConnectionConfig): string {
+  if (c.type === 'database') return c.dbType || c.type
+  if (c.type === 'container') return c.containerRuntime || c.type
+  const entry = CONNECTION_TYPES.find(i => i.type === c.type)
+  return (entry?.labelKey ? t(entry.labelKey) : undefined) ?? entry?.label ?? c.type
+}
+
+const tipType = computed(() => (tipConn.value ? tipTypeLabel(tipConn.value) : ''))
+const tipHost = computed(() => {
+  const c = tipConn.value
+  if (!c) return ''
+  if (c.type === 'local' || c.type === 'wsl') return c.shellPath ? getShellLabel(c.shellPath) : c.host
+  return c.host
+})
+// Port gets its own row (issue #1717 #1); shell-type connections carry a
+// meaningless 0.
+const tipPort = computed(() => {
+  const c = tipConn.value
+  return c?.port ? String(c.port) : ''
+})
+const tipUser = computed(() => {
+  const c = tipConn.value
+  if (!c) return ''
+  // Identity connections keep user empty; resolve the display name like the
+  // row subtitle does.
+  if (!c.user && c.authType === 'identity' && c.identityId) {
+    return useIdentityStore().identities.find(i => i.id === c.identityId)?.username || ''
+  }
+  return c.user
+})
+// Keep the tooltip on-screen near the cursor; clamped against a rough max
+// size (max-width 21rem, ~6 rows).
+const tipStyle = computed(() => ({
+  left: Math.max(0, Math.min(tipX.value, window.innerWidth - 350)) + 'px',
+  top: Math.max(0, Math.min(tipY.value, window.innerHeight - 190)) + 'px',
+}))
+
 
 
 
@@ -1476,8 +1715,23 @@ const groupMenuRef = ref<InstanceType<typeof GroupContextMenu> | null>(null)
 
 function onGroupContextMenu(e: MouseEvent, group: ConnectionGroup) {
   e.stopPropagation()
+  // Focus the header like a connection row right-click selects its row, so
+  // F2 / arrow keys land on the group the menu was opened from (#1717).
+  setFocusedNavId(groupFocusId(group.id))
   selectedGroup.value = group
   groupMenuRef.value?.openAt(e.clientX, e.clientY)
+}
+
+// Header click selects the group (keyboard-focus visual) and toggles it, the
+// same single gesture as before plus selection (#1717).
+function onGroupHeaderClick(group: { id: string }) {
+  setFocusedNavId(groupFocusId(group.id))
+  void toggleGroup(group.id)
+}
+
+function onFavoritesHeaderClick() {
+  setFocusedNavId(FAVORITES_FOCUS_ID)
+  favoritesExpanded.value = !favoritesExpanded.value
 }
 
 function closeGroupMenu() {
@@ -1504,16 +1758,11 @@ function onVirtualGroupContextMenu(e: MouseEvent) {
 }
 
 // ── Rename group ──
-const showRenameGroupDialog = ref(false)
-
+// Inline edit on the group header (RenameInput in GroupTreeItem), same as
+// connection rows — the dialog flow was replaced (#1732).
 function doRenameGroup() {
-  if (!selectedGroup.value) return
-  showRenameGroupDialog.value = true
-}
-
-function confirmRenameGroup(name: string) {
-  if (!selectedGroup.value) return
-  connectionStore.renameGroup(selectedGroup.value.id, name)
+  if (!selectedGroup.value || selectedGroup.value.id === '__ungrouped__') return
+  renamingGroupId.value = selectedGroup.value.id
 }
 
 // ── Delete group ──
@@ -1682,11 +1931,13 @@ onUnmounted(() => {
 // Provide to GroupTreeItem (after all refs/functions are defined)
 provide('expandedGroups', expandedGroups)
 provide('selectedIds', selectedIds)
+// Keyboard focus participates in group headers too (issue #1717 #3/#4).
+provide('focusedId', focusedId)
 provide('openPanelConnIds', openPanelConnIds)
 provide('dragOverGroupId', dragOverGroupId)
 provide('dropIndicator', dropIndicator)
 provide('groupHandlers', {
-  onToggleGroup: toggleGroup,
+  onGroupHeaderClick,
   onGroupContextMenu,
   onGroupDragOver,
   onGroupDragLeave,
@@ -1704,6 +1955,16 @@ provide('utils', {
   connIcon,
   getSubtitle,
   t,
+})
+// Inline-rename state for GroupTreeItem (#1732): function accessors so the
+// refs stay reactive across the provide boundary.
+provide('connRename', {
+  isRenamingConn: (id: string) => renamingConnId.value === id,
+  isRenamingGroup: (id: string) => renamingGroupId.value === id,
+  commitConn: applyConnRename,
+  cancelConn: () => { renamingConnId.value = null },
+  commitGroup: applyGroupRename,
+  cancelGroup: () => { renamingGroupId.value = null },
 })
 
 // Open move-to dialog for a specific group (from StartTabContent)
@@ -1822,6 +2083,12 @@ defineExpose({
 
 .group-header:hover {
   background: var(--bg-hover);
+}
+/* Keyboard focus (issue #1717 #3/#4): the header is a navigation target like
+   a connection row; the accent-subtle wash matches a row's active state but
+   keeps the folder/name colors untouched. */
+.group-header.focused {
+  background: var(--accent-subtle);
 }
 
 /* Chevron column fits the 0.875rem glyph exactly; the folder's -0.125rem
@@ -2154,5 +2421,48 @@ defineExpose({
   flex: 1;
   height: 1px;
   background: var(--border-subtle);
+}
+</style>
+
+<!-- Teleported to <body>, so the hover tooltip can't be scoped. -->
+<style>
+.conn-hover-tip {
+  position: fixed;
+  z-index: 100000;
+  max-width: 21rem;
+  padding: 0.5rem 0.625rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  color: var(--text-primary);
+}
+.conn-hover-tip .tip-name {
+  font-weight: 600;
+  font-size: 0.75rem;
+  margin-bottom: 0.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-hover-tip .tip-line {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin-top: 0.125rem;
+  min-width: 0;
+}
+.conn-hover-tip .tip-label {
+  color: var(--text-disabled);
+  flex-shrink: 0;
+}
+.conn-hover-tip .tip-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
 }
 </style>
