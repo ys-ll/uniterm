@@ -3,7 +3,43 @@
 // closed/open folder pair, and the string-based lookup used by TabItem stays
 // type-correct (a bare string must not be treated as a {type} object).
 import { describe, it, expect } from 'vitest'
-import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon } from './connectionTypes'
+import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from './connectionTypes'
+
+import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
+import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
+import BrandClickhouse from '../components/icons/brand/BrandClickhouse.vue'
+import BrandOracle from '../components/icons/brand/BrandOracle.vue'
+import BrandCloudberry from '../components/icons/brand/BrandCloudberry.vue'
+import BrandCockroachdb from '../components/icons/brand/BrandCockroachdb.vue'
+import BrandContainerd from '../components/icons/brand/BrandContainerd.vue'
+import BrandDameng from '../components/icons/brand/BrandDameng.vue'
+import BrandDocker from '../components/icons/brand/BrandDocker.vue'
+import BrandGbase from '../components/icons/brand/BrandGbase.vue'
+import BrandGoldendb from '../components/icons/brand/BrandGoldendb.vue'
+import BrandGreatsql from '../components/icons/brand/BrandGreatsql.vue'
+import BrandGreenplum from '../components/icons/brand/BrandGreenplum.vue'
+import BrandHighgo from '../components/icons/brand/BrandHighgo.vue'
+import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
+import BrandKubernetes from '../components/icons/brand/BrandKubernetes.vue'
+import BrandKylinos from '../components/icons/brand/BrandKylinos.vue'
+import BrandLinux from '../components/icons/brand/BrandLinux.vue'
+import BrandMysql from '../components/icons/brand/BrandMysql.vue'
+import BrandNeokylin from '../components/icons/brand/BrandNeokylin.vue'
+import BrandNfsdesktop from '../components/icons/brand/BrandNfsdesktop.vue'
+import BrandOpengauss from '../components/icons/brand/BrandOpengauss.vue'
+import BrandOpensearch from '../components/icons/brand/BrandOpensearch.vue'
+import BrandPodman from '../components/icons/brand/BrandPodman.vue'
+import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
+import BrandRedis from '../components/icons/brand/BrandRedis.vue'
+import BrandRqlite from '../components/icons/brand/BrandRqlite.vue'
+import BrandSqlserver from '../components/icons/brand/BrandSqlserver.vue'
+import BrandStarrocks from '../components/icons/brand/BrandStarrocks.vue'
+import BrandUos from '../components/icons/brand/BrandUos.vue'
+import BrandUbuntu from '../components/icons/brand/BrandUbuntu.vue'
+import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
+import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
+import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
+import { Boxes } from '@lucide/vue'
 
 describe('connectionTypes registry', () => {
   it('gives every entry an icon and label', () => {
@@ -44,5 +80,79 @@ describe('connectionTypes registry', () => {
     expect(info.iconOpen).toBeTruthy()
     expect(connectionGroupIcon(false)).toBe(info.icon)
     expect(connectionGroupIcon(true)).toBe(info.iconOpen)
+  })
+
+  it('exposes database brand icons directly on the registry icon field', () => {
+    const iconOf = (type: string, dbType?: string) =>
+      CONNECTION_TYPES.find(t => t.type === type && t.dbType === dbType)!.icon
+    expect(iconOf('database', 'mysql')).toBe(BrandMysql)
+    expect(iconOf('database', 'postgres')).toBe(BrandPostgresql)
+    expect(iconOf('database', 'rqlite')).toBe(BrandRqlite)
+    expect(iconOf('database', 'sqlserver')).toBe(BrandSqlserver)
+    expect(connectionTypeInfo('redis')!.icon).toBe(BrandRedis)
+    expect(connectionTypeInfo('opensearch')!.icon).toBe(BrandOpensearch)
+    // marks traced from the vendors' own site icons
+    expect(iconOf('database', 'dm')).toBe(BrandDameng)
+    expect(iconOf('database', 'opengauss')).toBe(BrandOpengauss)
+    expect(iconOf('database', 'greenplum')).toBe(BrandGreenplum)
+    expect(iconOf('database', 'greatsql')).toBe(BrandGreatsql)
+    expect(iconOf('database', 'highgo')).toBe(BrandHighgo)
+    expect(iconOf('database', 'vastbase')).toBe(BrandVastbase)
+    expect(iconOf('database', 'cloudberry')).toBe(BrandCloudberry)
+    expect(iconOf('database', 'cockroachdb')).toBe(BrandCockroachdb)
+    expect(iconOf('database', 'yugabytedb')).toBe(BrandYugabytedb)
+    expect(iconOf('database', 'kingbase')).toBe(BrandKingbase)
+    expect(iconOf('database', 'goldendb')).toBe(BrandGoldendb)
+    expect(iconOf('database', 'starrocks')).toBe(BrandStarrocks)
+    expect(CONNECTION_TYPES.find(t => t.dbType === 'doris')!.icon).toBe(BrandApachedoris)
+    // the three GBase editions share one brand mark
+    expect(iconOf('database', 'gbase8a')).toBe(BrandGbase)
+    expect(iconOf('database', 'gbase8c')).toBe(BrandGbase)
+    expect(iconOf('database', 'gbase8s')).toBe(BrandGbase)
+  })
+
+  it('exposes container brand icons per runtime on the registry icon field', () => {
+    const iconOf = (runtime?: string) =>
+      CONNECTION_TYPES.find(t => t.type === 'container' && t.containerRuntime === runtime)!.icon
+    expect(iconOf('docker')).toBe(BrandDocker)
+    expect(iconOf('podman')).toBe(BrandPodman)
+    expect(iconOf('nerdctl')).toBe(BrandContainerd)
+    expect(connectionTypeInfo('k8s')!.icon).toBe(BrandKubernetes)
+    // wslc has no brand asset — and must not pick up docker's
+    expect(iconOf('wslc')).toBe(Boxes)
+  })
+
+  it('resolves config icons by dbType/containerRuntime, not the base type', () => {
+    // the first 'database'/'container' registry entries must not win for
+    // other subtypes of the same base type
+    expect(connectionTypeIcon({ type: 'database', dbType: 'oracle' })).toBe(BrandOracle)
+    expect(connectionTypeIcon({ type: 'database', dbType: 'postgres' })).toBe(BrandPostgresql)
+    expect(connectionTypeIcon({ type: 'database', dbType: 'clickhouse' })).toBe(BrandClickhouse)
+    expect(connectionTypeIcon({ type: 'container', containerRuntime: 'podman' })).toBe(BrandPodman)
+    expect(connectionTypeIcon({ type: 'container', containerRuntime: 'wslc' })).toBe(Boxes)
+    // missing/unknown discriminator falls back to the base type's first entry
+    expect(connectionTypeIcon({ type: 'database' })).toBe(BrandMysql)
+    expect(connectionTypeIcon({ type: 'database', dbType: 'nosuchdb' })).toBe(BrandMysql)
+    // the display resolver honors the same discriminator
+    expect(connectionDisplayIcon({ type: 'database', dbType: 'oracle' })).toBe(BrandOracle)
+    expect(connectionDisplayIcon({ type: 'container', containerRuntime: 'podman' })).toBe(BrandPodman)
+  })
+
+  it('resolves the SSH display icon from the detected distro id', () => {
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'windows' })).toBe(BrandWindows11)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'ubuntu' })).toBe(BrandUbuntu)
+    // Kylin family + Anolis use the marks traced from vendor brand imagery
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'kylin' })).toBe(BrandKylinos)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'neokylin' })).toBe(BrandNeokylin)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'anolis' })).toBe(BrandAnolis)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'uos' })).toBe(BrandUos)
+    // distros without their own mark use the generic Linux mark
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'amazon' })).toBe(BrandLinux)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'nfsdesktop' })).toBe(BrandNfsdesktop)
+    // live distro wins over the persisted value
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'ubuntu' }, 'windows')).toBe(BrandWindows11)
+    // unknown distro / non-ssh types keep the registry icon
+    expect(connectionDisplayIcon({ type: 'ssh' })).toBe(connectionTypeInfo('ssh')!.icon)
+    expect(connectionDisplayIcon({ type: 'telnet', detectedOS: 'ubuntu' })).toBe(connectionTypeInfo('telnet')!.icon)
   })
 })

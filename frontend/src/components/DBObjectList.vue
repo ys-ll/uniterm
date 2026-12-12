@@ -3,7 +3,7 @@
     <div class="object-toolbar">
       <el-select
         v-if="schemas.length > 0"
-        v-model="selectedSchema"
+        v-model="selectedSchema" filterable
         size="small"
         style="width: 10rem; flex-shrink: 0"
       >

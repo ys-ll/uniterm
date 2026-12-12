@@ -1,12 +1,48 @@
 package session
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/ys-ll/uniterm/backend/credentials"
 	"github.com/ys-ll/uniterm/backend/utils"
 	"golang.org/x/crypto/ssh"
 )
+
+// savedPasswordChallenge answers a keyboard-interactive challenge with the
+// saved password. A password login asks exactly one hidden question, but the
+// server advertises the "password" method name separately from the prompt
+// wording — hosts that disable "password" auth (appliance firmware, PAM-only
+// setups) still send one non-echoed prompt, so the answer does not depend on
+// the prompt's exact text. OpenSSH delivers its post-authentication account
+// notice as a zero-question round; answering that round with empty answers
+// lets the handshake finish — real OpenSSH servers send it on every
+// successful PAM login, so it must not trip the repeated-prompt guard.
+// OTP-shaped prompts are excluded: they expect a code, not the password
+// (TOTP-enabled connections route through automaticTOTPChallenge instead).
+// Any other shape fails closed: unattended callers must never block waiting
+// for manual input.
+func savedPasswordChallenge(config ConnectionConfig) ssh.KeyboardInteractiveChallenge {
+	var answered bool
+	return func(_ string, _ string, questions []string, echos []bool) ([]string, error) {
+		if len(questions) == 0 {
+			// Completion round: no prompts to answer and the one saved
+			// password stays available for a later real prompt.
+			return nil, nil
+		}
+		if answered {
+			// The server came back with another prompt: the saved password
+			// was rejected and there is nobody to retype it unattended.
+			return nil, fmt.Errorf("ssh: authentication failed (wrong password?)")
+		}
+		if config.Password == "" || credentials.IsEncrypted(config.Password) ||
+			len(questions) != 1 || len(echos) != 1 || echos[0] || otpPrompt.MatchString(questions[0]) {
+			return nil, fmt.Errorf("ssh: keyboard-interactive prompt cannot be answered automatically")
+		}
+		answered = true
+		return []string{config.Password}, nil
+	}
+}
 
 func makeSSHAuthMethods(config ConnectionConfig, kbCallback ssh.KeyboardInteractiveChallenge) ([]ssh.AuthMethod, error) {
 	methods, _, err := makeSSHAuthMethodsForAttempt(config, kbCallback)
@@ -70,8 +106,11 @@ func makeSSHAuthMethodsForAttempt(config ConnectionConfig, kbCallback ssh.Keyboa
 // (SFTP, server monitor) that dial via dialSSHTCP. It shares parsePrivateKeyFile
 // with the interactive SSH session so an encrypted private key + its passphrase
 // (config.Password) authenticates identically everywhere — the "秘钥加密码" case
-// from issue #647. Unattended callers offer keyboard-interactive only when
-// automatic TOTP is enabled; unknown questions fail without waiting for input.
+// from issue #647. Password auth additionally offers the saved password over
+// keyboard-interactive for hosts that only advertise that method. Unattended
+// callers never block: unknown or repeated questions fail without waiting for
+// input (with automatic TOTP the appended wrapper answers password and OTP
+// prompts, everything else fails closed).
 func buildAuthMethods(config ConnectionConfig) ([]ssh.AuthMethod, error) {
 	methods, _, err := buildAuthMethodsWithCleanup(config)
 	return methods, err
@@ -120,7 +159,18 @@ func buildPrimaryAuthMethods(config ConnectionConfig) ([]ssh.AuthMethod, func(),
 		if credentials.IsEncrypted(config.Password) {
 			return nil, cleanup, utils.UserErr("vault_locked")
 		}
-		return []ssh.AuthMethod{ssh.Password(config.Password)}, cleanup, nil
+		methods := []ssh.AuthMethod{ssh.Password(config.Password)}
+		// x/crypto only attempts methods the server advertises, so hosts that
+		// disable the "password" method can never match ssh.Password. Offer
+		// the saved password through the keyboard-interactive round-trip in
+		// the same handshake; unknown or repeated prompts fail closed. With
+		// automatic TOTP the wrapper appended by buildAuthMethodsWithCleanup
+		// already answers password prompts — adding both would put two
+		// keyboard-interactive methods in the list and only the first runs.
+		if config.Password != "" && !config.TOTPEnabled {
+			methods = append(methods, ssh.KeyboardInteractive(savedPasswordChallenge(config)))
+		}
+		return methods, cleanup, nil
 	}
 }
 

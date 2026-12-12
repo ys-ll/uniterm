@@ -323,6 +323,12 @@ func llmHTTPClientFor(proxy *session.SocksProxy) *http.Client {
 		Proxy: func(*http.Request) (*url.URL, error) {
 			return proxyTransportURL(proxy)
 		},
+		// Do not reuse proxied connections: a proxy/firewall can tear down a
+		// CONNECT tunnel silently, and Go then writes the TLS ClientHello onto
+		// the stale connection and gets a plaintext HTTP reply
+		// ("server gave HTTP response to HTTPS client"). A fresh connection per
+		// request avoids the poisoned pool entirely.
+		DisableKeepAlives:     true,
 		MaxIdleConns:          100,
 		MaxIdleConnsPerHost:   8,
 		IdleConnTimeout:       90 * time.Second,

@@ -4,19 +4,15 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"image"
 	"image/png"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -878,99 +874,8 @@ func (a *App) setClipboardFiles(paths []string) error {
 	return nil
 }
 
-var (
-	clipboardFilesMu    sync.Mutex
-	clipboardFilesPaths []string // full paths of the last advertised list, indexed by lindex
-	clipboardFilesByID  = make(map[string]string)
-)
-
-// ClipboardGetFiles returns the files currently on the clipboard (CF_HDROP)
-// and remembers their full paths for ClipboardReadFileChunk. Directories are
-// skipped in v1.
-func (a *App) ClipboardGetFiles() []ClipboardFileInfo {
-	clipboardFilesMu.Lock()
-	defer clipboardFilesMu.Unlock()
-
-	paths, err := readClipboardHDROP()
-	if err != nil {
-		// Most common case: the clipboard holds no file list (or another
-		// process holds it open). Not worth logging at volume.
-		return []ClipboardFileInfo{}
-	}
-
-	out := make([]ClipboardFileInfo, 0, len(paths))
-	var advertisedPaths []string
-	for _, p := range paths {
-		st, err := os.Stat(p)
-		if err != nil || st.IsDir() {
-			continue
-		}
-		out = append(out, ClipboardFileInfo{
-			ID:           fmt.Sprintf("%x", sha256.Sum256([]byte(p))),
-			Name:         filepath.Base(p),
-			Size:         st.Size(),
-			LastModified: st.ModTime().UnixMilli(),
-		})
-		advertisedPaths = append(advertisedPaths, p)
-		clipboardFilesByID[out[len(out)-1].ID] = p
-	}
-	clipboardFilesPaths = advertisedPaths
-	return out
-}
-
-// ClipboardReadFileChunk reads up to `size` bytes of the advertised file at
-// `index` starting at `offset` (the remote's FileContentsRequest flow) and
-// returns it base64-encoded.
-func (a *App) ClipboardReadFileChunk(index int, offset int64, size int) (string, error) {
-	clipboardFilesMu.Lock()
-	if index < 0 || index >= len(clipboardFilesPaths) {
-		count := len(clipboardFilesPaths)
-		clipboardFilesMu.Unlock()
-		return "", fmt.Errorf("clipboard file index %d out of range (%d advertised)", index, count)
-	}
-	path := clipboardFilesPaths[index]
-	clipboardFilesMu.Unlock()
-	return readClipboardFileChunk(path, offset, size)
-}
-
-// ClipboardReadFileChunkByID keeps an advertised file bound to its original
-// path even when polling discovers a new CF_HDROP list during a transfer.
-func (a *App) ClipboardReadFileChunkByID(id string, offset int64, size int) (string, error) {
-	clipboardFilesMu.Lock()
-	path, ok := clipboardFilesByID[id]
-	clipboardFilesMu.Unlock()
-	if !ok {
-		return "", fmt.Errorf("unknown clipboard file")
-	}
-	return readClipboardFileChunk(path, offset, size)
-}
-
-func readClipboardFileChunk(path string, offset int64, size int) (string, error) {
-	if offset < 0 || size < 0 || size > 8*1024*1024 {
-		return "", fmt.Errorf("invalid clipboard file range")
-	}
-
-	f, err := os.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("open clipboard file: %w", err)
-	}
-	defer f.Close()
-
-	if offset > 0 {
-		if _, err := f.Seek(offset, io.SeekStart); err != nil {
-			return "", fmt.Errorf("seek clipboard file: %w", err)
-		}
-	}
-	buf := make([]byte, size)
-	n, err := io.ReadFull(f, buf)
-	if err == io.EOF || err == io.ErrUnexpectedEOF {
-		buf = buf[:n]
-	} else if err != nil {
-		return "", fmt.Errorf("read clipboard file: %w", err)
-	} else {
-		buf = buf[:n]
-	}
-	return base64.StdEncoding.EncodeToString(buf), nil
+func readClipboardFiles() ([]string, error) {
+	return readClipboardHDROP()
 }
 
 // readClipboardHDROP enumerates the CF_HDROP file list on the clipboard.

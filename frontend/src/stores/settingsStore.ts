@@ -8,6 +8,7 @@ import { setLocale } from '../i18n'
 import { useAIConfigStore } from './aiConfigStore'
 import { useLocalStateStore } from './localStateStore'
 import { deferToIdle } from '../utils/deferToIdle'
+import { buildUiFontStack } from '../utils/formatFontFamily'
 import { setAndroidSystemBarBackground } from '../utils/androidSystemBars'
 
 // Module-level un-subscriber for the cross-window store:settings:changed listener.
@@ -108,6 +109,41 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  // Apply the UI font families to the --font-ui / --font-mono CSS variables
+  // and cache the composed stacks for the pre-paint script in index.html
+  // (avoids a font swap on reload). An empty stack restores the style.css
+  // default.
+  function applyUiFontFamily() {
+    const uiStack = buildUiFontStack(settings.value.uiFontFamily, settings.value.uiFallbackFont)
+    if (uiStack) {
+      document.documentElement.style.setProperty('--font-ui', uiStack)
+    } else {
+      document.documentElement.style.removeProperty('--font-ui')
+    }
+    // Monospace: a single family plus the generic tail as final fallback.
+    const monoFamily = (settings.value.uiMonoFontFamily || '').trim()
+    const monoStack = monoFamily ? buildUiFontStack(monoFamily) + ', monospace' : ''
+    if (monoStack) {
+      document.documentElement.style.setProperty('--font-mono', monoStack)
+    } else {
+      document.documentElement.style.removeProperty('--font-mono')
+    }
+    try {
+      if (uiStack) {
+        localStorage.setItem('uiFontStack', uiStack)
+      } else {
+        localStorage.removeItem('uiFontStack')
+      }
+      if (monoStack) {
+        localStorage.setItem('uiMonoFontStack', monoStack)
+      } else {
+        localStorage.removeItem('uiMonoFontStack')
+      }
+    } catch {
+      // private mode etc. — the loaded value still applies this session
+    }
+  }
+
   function applyTheme() {
     let theme = settings.value.theme
     if (theme === 'system') {
@@ -170,6 +206,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     lastSavedAiJson = JSON.stringify(settings.value.ai)
     applyUiFontSize()
+    applyUiFontFamily()
     // The shell probe enumerates installed shells (slow IPC: process
     // spawning on the Go side) and is only needed by the settings UI and the
     // "+" button — keep it off the startup critical path so first paint and
@@ -224,6 +261,7 @@ export const useSettingsStore = defineStore('settings', () => {
       settingsReadyToSave = true
     }
     applyUiFontSize()
+    applyUiFontFamily()
     applyTheme()
     setLocale(settings.value.language)
   }
@@ -363,6 +401,12 @@ export const useSettingsStore = defineStore('settings', () => {
   // Apply the UI font baseline as soon as it changes (no restart needed)
   watch(() => settings.value.uiFontSize, applyUiFontSize)
 
+  // Apply the UI font families as soon as they change (no restart needed)
+  watch(
+    () => [settings.value.uiFontFamily, settings.value.uiFallbackFont, settings.value.uiMonoFontFamily],
+    applyUiFontFamily
+  )
+
   // Listen for system color scheme changes
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
     systemPrefersDark.value = e.matches
@@ -384,6 +428,7 @@ export const useSettingsStore = defineStore('settings', () => {
       }
       loaded.value = true
       applyUiFontSize()
+      applyUiFontFamily()
       applyTheme()
     }
   })
@@ -463,6 +508,9 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     theme: loaded.theme || DEFAULT_SETTINGS.theme,
     language: loaded.language || DEFAULT_SETTINGS.language,
     uiFontSize: loaded.uiFontSize ?? DEFAULT_SETTINGS.uiFontSize,
+    uiFontFamily: loaded.uiFontFamily ?? DEFAULT_SETTINGS.uiFontFamily,
+    uiFallbackFont: loaded.uiFallbackFont ?? DEFAULT_SETTINGS.uiFallbackFont,
+    uiMonoFontFamily: loaded.uiMonoFontFamily ?? DEFAULT_SETTINGS.uiMonoFontFamily,
     terminal: {
       ...DEFAULT_SETTINGS.terminal,
       ...loaded.terminal,

@@ -126,6 +126,7 @@
       <el-table
         ref="processTableRef"
         :data="visibleProcesses"
+        row-key="pid"
         size="small"
         border
         height="calc(100% - 2.5rem)"
@@ -644,6 +645,36 @@ const currentDisk = ref({ total: '', used: '', usage: 0 })
 const currentNet = ref({ rx: 0, tx: 0, rxTotal: 0, txTotal: 0 })
 const processList = ref<any[]>([])
 const processTableRef = ref<any>(null)
+
+// Merge a fresh full snapshot by PID. Reusing the unchanged row objects —
+// and the previous array itself when an entire frame is identical — keeps the
+// table's row-key diff cheap and leaves scroll position / current-row alone.
+// Without this, every 3s poll replaced thousands of objects, forcing a full
+// re-render and losing the user's place in the list.
+function mergeProcesses(next: any[]): any[] {
+  const prev = processList.value
+  if (prev.length !== next.length) return next
+  const prevByPid = new Map<number, any>()
+  for (const row of prev) prevByPid.set(row.pid, row)
+  let changed = false
+  const merged = next.map((row, i) => {
+    // Detect reordering even when the same rows come back (the backend sorts
+    // by CPU, so order can move without the object set changing).
+    if (prev[i].pid !== row.pid) changed = true
+    const old = prevByPid.get(row.pid)
+    if (!old) {
+      changed = true
+      return row
+    }
+    const keys = Object.keys(old)
+    if (keys.length !== Object.keys(row).length || keys.some(k => old[k] !== row[k])) {
+      changed = true
+      return row
+    }
+    return old
+  })
+  return changed ? merged : prev
+}
 // False while the component is hidden by KeepAlive: the full process payload
 // is skipped instead of being rendered in a hidden pane.
 const monitorActive = ref(true)
@@ -1398,6 +1429,22 @@ async function fetchHardwareSensors() {
   }
 }
 
+// On-demand panes are refreshed on every entry, not only when empty, so a
+// tab switched back to shows current data. Each pane's loading flag guards
+// against duplicate requests from rapid toggling.
+function refreshTabData(tab: string) {
+  if (tab === 'ports' && !loadingPorts.value) fetchPorts()
+  if (tab === 'disks' && !loadingDisks.value) fetchDisks()
+  if (tab === 'network' && !loadingNetCards.value) fetchNetCards()
+  if (tab === 'services' && !loadingServices.value) fetchServices()
+  if (tab === 'devices' && !loadingDevices.value) fetchDevices()
+  if (tab === 'health') {
+    if (!loadingHardwareFru.value) fetchHardwareFru()
+    if (!loadingHardwareLan.value) fetchHardwareLan()
+    if (!loadingHardwareSensors.value) fetchHardwareSensors()
+  }
+}
+
 function onServiceActionMenu(row: any, e: MouseEvent) {
   serviceActionTarget.value = row
   serviceMenuRef.value?.toggle(e.currentTarget as HTMLElement)
@@ -1652,12 +1699,18 @@ onMounted(() => {
         }
         // The full listing can be thousands of rows — only feed it into the
         // reactive tree (and the table) while the processes pane is actually
-        // on screen, so hidden panes never re-render it.
+        // on screen, so hidden panes never re-render it. Merge by PID so an
+        // unchanged row keeps its object identity and el-table can reuse it.
         if (monitorActive.value && activeTab.value === 'processes') {
-          processList.value = payload.processes
+          processList.value = mergeProcesses(payload.processes)
         }
       }
-      nextTick(drawChart)
+      // Chart redraw is driven by the history watches below: pushHistory()
+      // mutates the arrays that `currentPerf.history` / `history2` read, so
+      // those deep watches fire on each perf frame. Calling drawChart here
+      // added an extra pass every frame (and redrew for system/processes
+      // payloads that never touch chart data). The selectedPerf watch covers
+      // manual switching.
     } catch {
       // ignore parse errors
     }
@@ -1674,6 +1727,9 @@ onActivated(() => {
   // Sync active tab when component is reactivated from KeepAlive cache
   SetMonitorActiveTab(props.sessionId, activeTab.value).catch(() => {})
   SetMonitorPaused(props.sessionId, false).catch(() => {})
+  // activeTab is unchanged across the cache cycle, so its watch does not fire
+  // — refresh the on-demand pane directly to avoid showing a stale snapshot.
+  refreshTabData(activeTab.value)
 })
 
 onDeactivated(() => {
@@ -1694,32 +1750,7 @@ watch(() => currentPerf.value.history2, drawChart, { deep: true })
 watch(selectedPerf, () => nextTick(drawChart))
 watch(activeTab, (tab) => {
   SetMonitorActiveTab(props.sessionId, tab).catch(() => {})
-  if (tab === 'ports' && portList.value.length === 0 && !loadingPorts.value) {
-    fetchPorts()
-  }
-  if (tab === 'disks' && diskList.value.length === 0 && !loadingDisks.value) {
-    fetchDisks()
-  }
-  if (tab === 'network' && netCardList.value.length === 0 && !loadingNetCards.value) {
-    fetchNetCards()
-  }
-  if (tab === 'services' && serviceList.value.length === 0 && !loadingServices.value) {
-    fetchServices()
-  }
-  if (tab === 'devices' && deviceList.value.length === 0 && !loadingDevices.value) {
-    fetchDevices()
-  }
-  if (tab === 'health') {
-    if (hardwareFru.value === null && !loadingHardwareFru.value) {
-      fetchHardwareFru()
-    }
-    if (hardwareLan.value.length === 0 && !loadingHardwareLan.value) {
-      fetchHardwareLan()
-    }
-    if (!hardwareSensors.value && !loadingHardwareSensors.value) {
-      fetchHardwareSensors()
-    }
-  }
+  refreshTabData(tab)
 })
 </script>
 

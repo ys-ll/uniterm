@@ -45,6 +45,16 @@
       } catch {
         // storage unavailable — html.mac CSS default still applies
       }
+      // Apply the persisted UI font stacks before first paint; the settings
+      // store re-applies the loaded value once settings are in.
+      try {
+        const cachedStack = localStorage.getItem('uiFontStack')
+        if (cachedStack) document.documentElement.style.setProperty('--font-ui', cachedStack)
+        const cachedMonoStack = localStorage.getItem('uiMonoFontStack')
+        if (cachedMonoStack) document.documentElement.style.setProperty('--font-mono', cachedMonoStack)
+      } catch {
+        // storage unavailable — style.css default still applies
+      }
     </script>
 </head>
 <body>

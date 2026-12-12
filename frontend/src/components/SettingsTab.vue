@@ -78,6 +78,63 @@
             </div>
           </div>
 
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiFontFamily') }}</div>
+              <div class="setting-desc">{{ t('settings.uiFontFamilyDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-select filterable v-model="settingsStore.settings.uiFontFamily" @change="settingsStore.save()">
+                <el-option value="" :label="t('settings.uiFontDefault')" />
+                <el-option
+                  v-for="f in uiFontOptions"
+                  :key="f"
+                  :label="f"
+                  :value="f"
+                  :style="{ fontFamily: uiFontPreview(f) }"
+                />
+              </el-select>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiFontFallback') }}</div>
+              <div class="setting-desc">{{ t('settings.uiFontFallbackDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-select filterable v-model="settingsStore.settings.uiFallbackFont" @change="settingsStore.save()">
+                <el-option value="" :label="t('settings.fontNone')" />
+                <el-option
+                  v-for="f in uiFontOptions"
+                  :key="f"
+                  :label="f"
+                  :value="f"
+                  :style="{ fontFamily: uiFontPreview(f) }"
+                />
+              </el-select>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiMonoFontFamily') }}</div>
+              <div class="setting-desc">{{ t('settings.uiMonoFontDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-select filterable v-model="settingsStore.settings.uiMonoFontFamily" @change="settingsStore.save()">
+                <el-option value="" :label="t('settings.uiFontDefault')" />
+                <el-option
+                  v-for="f in uiMonoFontOptions"
+                  :key="f"
+                  :label="f"
+                  :value="f"
+                  :style="{ fontFamily: uiFontPreview(f) }"
+                />
+              </el-select>
+            </div>
+          </div>
+
           <!-- No OS window title bar on mobile; a browser has no OS window either -->
           <div v-if="!isMobile && !webServerMode" class="setting-card">
             <div class="setting-info">
@@ -363,7 +420,7 @@
             </div>
             <div class="setting-control">
               <div class="theme-select-row">
-                <el-select v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
+                <el-select filterable v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
                   <el-option :label="t('settings.followAppTheme')" :value="FOLLOW_APP_THEME" />
                   <el-option-group
                     v-for="group in terminalThemeGroups"
@@ -399,7 +456,7 @@
               <div class="setting-desc">{{ t('settings.fontDesc') }}</div>
             </div>
             <div class="setting-control">
-              <el-select v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
+              <el-select filterable v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
                 <template #header>
                   <div style="padding:0.25rem 0.75rem">
                     <el-checkbox v-model="firstMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
@@ -422,7 +479,7 @@
               <div class="setting-desc">{{ t('settings.fontFallbackDesc') }}</div>
             </div>
             <div class="setting-control">
-              <el-select v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
+              <el-select filterable v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
                 <template #header>
                   <div style="padding:0.25rem 0.75rem">
                     <el-checkbox v-model="secondMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
@@ -800,7 +857,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickZmodemDownloadDir">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon size="1rem"><FolderOpen /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -824,7 +881,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickSftpDownloadDir">
-                      <el-icon><FolderOpen :size="16" /></el-icon>
+                      <el-icon :size="16"><FolderOpen /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -861,7 +918,7 @@
                 <template #append>
                   <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
                     <el-button :aria-label="t('settings.browse')" @click="pickLogDir">
-                      <el-icon><FolderOpen :size="'1rem'" /></el-icon>
+                      <el-icon size="1rem"><FolderOpen /></el-icon>
                     </el-button>
                   </el-tooltip>
                 </template>
@@ -1349,7 +1406,7 @@
               <div class="setting-desc">{{ t('settings.summaryModelDesc') }}</div>
             </div>
             <div class="setting-control">
-              <el-select v-model="settingsStore.settings.ai.summaryModelId" style="width: 14rem"
+              <el-select v-model="settingsStore.settings.ai.summaryModelId" filterable style="width: 14rem"
                 :disabled="settingsStore.settings.ai.autoCompact === false" @change="settingsStore.save()">
                 <el-option :label="t('settings.summaryModelCurrent')" value="" />
                 <el-option v-for="model in settingsStore.settings.ai.models" :key="model.id" :label="model.name" :value="model.id" />
@@ -1451,13 +1508,13 @@
             </div>
             <div class="model-actions">
               <el-button link :title="t('common.copy')" @click="duplicateModel(model)">
-                <el-icon><Copy :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Copy /></el-icon>
               </el-button>
               <el-button link @click="editModel(model)">
-                <el-icon><Pencil :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Pencil /></el-icon>
               </el-button>
               <el-button link type="danger" @click="removeModelConfirm(model)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1593,12 +1650,12 @@
             class="model-card"
           >
             <div class="model-main mcp-token-main">
-              <el-icon class="mcp-token-icon"><Key :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem" class="mcp-token-icon"><Key /></el-icon>
               <span class="model-name">{{ name }}</span>
             </div>
             <div class="model-actions">
               <el-button link type="danger" @click="revokeToken(name)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
           </div>
@@ -1639,10 +1696,10 @@
             <div class="model-actions mcp-client-actions">
               <el-switch v-model="c.enabled" @change="saveMcpClient(c)" />
               <el-button link :title="t('common.edit')" :aria-label="t('common.edit')" @click="openMcpClientForm(c)">
-                <el-icon><Pencil :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Pencil /></el-icon>
               </el-button>
               <el-button link type="danger" :title="t('settings.mcpClientRemove')" :aria-label="t('settings.mcpClientRemove')" @click="removeMcpClient(c.name)">
-                <el-icon><Trash2 :size="'0.875rem'" /></el-icon>
+                <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
           </div>
@@ -2271,6 +2328,35 @@ const secondFontOptions = computed(() =>
     ? allFonts.value.filter(f => !secondMonoOnly.value || f.IsMono).map(f => toFontOption(f.Name))
     : FONT_OPTIONS
 )
+
+// ── UI fonts ──
+// Same source as the terminal fonts but unfiltered: interface fonts are not
+// limited to monospace faces. Falls back to common UI faces when the OS list
+// is unavailable (matches the --font-ui default stack's families).
+const UI_FONT_FALLBACK_OPTIONS = [
+  'Microsoft YaHei',
+  'PingFang SC',
+  'Noto Sans CJK SC',
+  'Segoe UI',
+  'Helvetica Neue',
+  'Arial',
+]
+const uiFontOptions = computed(() =>
+  allFonts.value.length > 0 ? allFonts.value.map(f => f.Name) : UI_FONT_FALLBACK_OPTIONS
+)
+// Quote spaced family names so the option previews as a single family.
+const uiFontPreview = (name: string) => (/\s/.test(name) ? `"${name}"` : name)
+
+// Monospace subset for the UI mono font picker. Filtered by the OS-reported
+// IsMono flag; when filtering empties the list (mis-detected fonts) or the
+// OS list is unavailable, fall back to the unfiltered list so the picker
+// never goes blank. Includes the bundled default so '' (Default) has a
+// visible counterpart.
+const uiMonoFontOptions = computed(() => {
+  const names = allFonts.value.length > 0 ? allFonts.value.map(f => f.Name) : UI_FONT_FALLBACK_OPTIONS
+  const mono = allFonts.value.filter(f => f.IsMono).map(f => f.Name)
+  return mono.length > 0 ? mono : names
+})
 
 const { terminalThemeGroups, isCustomTheme } = useTerminalThemeOptions()
 

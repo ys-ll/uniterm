@@ -17,8 +17,8 @@
     @drop.prevent="onGrpDrop"
   >
     <span class="group-arrow">
-      <el-icon v-if="expanded.has(node.group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
-      <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+      <el-icon size="0.875rem" v-if="expanded.has(node.group.id)"><ChevronDown /></el-icon>
+      <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
     </span>
     <span class="group-folder" :style="{ color: groupColor }">
       <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
@@ -59,7 +59,7 @@
       @dblclick="onItemDblClick(conn)"
       @contextmenu.prevent="onConnCtxMenu($event, conn)"
     >
-      <span class="conn-icon" :style="{ '--conn-color': openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+      <span class="conn-icon" :style="{ '--conn-color': openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
       <div class="conn-details">
         <span class="name">{{ conn.name }}</span>
         <span class="conn-meta">

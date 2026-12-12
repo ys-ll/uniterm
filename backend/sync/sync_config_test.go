@@ -41,13 +41,13 @@ func TestSyncableFilesIncludesOptIns(t *testing.T) {
 	for _, n := range syncableFiles {
 		found[n] = true
 	}
-	for _, want := range []string{"settings.json", "skills.json", "commands.json", "mcp_clients.json"} {
+	for _, want := range []string{"settings.json", "skills.json", "commands.json", "mcp_clients.json", "mirrorNotes.json"} {
 		if !found[want] {
 			t.Fatalf("syncableFiles must contain opt-in entry %s", want)
 		}
 	}
-	if len(syncableFiles) != len(defaultSyncedFiles)+4 {
-		t.Fatalf("syncableFiles len %d, want defaultSyncedFiles len %d + 4", len(syncableFiles), len(defaultSyncedFiles))
+	if len(syncableFiles) != len(defaultSyncedFiles)+5 {
+		t.Fatalf("syncableFiles len %d, want defaultSyncedFiles len %d + 5", len(syncableFiles), len(defaultSyncedFiles))
 	}
 }
 

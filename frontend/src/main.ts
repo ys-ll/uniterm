@@ -63,7 +63,7 @@ app.mount('#app')
 // keystroke.
 {
   const inTerminal = (t: EventTarget | null) =>
-    !!(t as Element | null)?.closest?.('.xterm')
+    !!(t as Element | null)?.closest?.('.xterm, [data-remote-keyboard="true"]')
   let inComposition = false
   let swallowNextKeyup = false
 

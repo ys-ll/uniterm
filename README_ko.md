@@ -101,8 +101,8 @@
 | 원격 데스크톱 | VNC | Linux 서버 원격 제어 |
 | 원격 데스크톱 | SPICE | KVM/QEMU 가상 머신 관리 |
 | 원격 데스크톱 | X11 | X Window 포워딩 |
-| 데이터베이스 | MySQL | MySQL 프로토콜: MySQL, MariaDB, TiDB 등 |
-| 데이터베이스 | PostgreSQL | PostgreSQL 프로토콜: PostgreSQL, CockroachDB 등 |
+| 데이터베이스 | MySQL | MySQL 프로토콜: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
+| 데이터베이스 | PostgreSQL | PostgreSQL 프로토콜: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
 | 데이터베이스 | Oracle Database | 순수 Go 드라이버를 통한 Oracle Database 연결 |
 | 데이터베이스 | SQL Server | 순수 Go 드라이버를 통한 SQL Server 연결 |
 | 데이터베이스 | SQLite | 임베디드 로컬 데이터베이스, 데이터베이스 파일을 열어 연결 |
@@ -379,6 +379,10 @@ uniTerm이 도움이 되었다면 ⭐ Star를 눌러 주세요 — 프로젝트�
     <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 

@@ -12,14 +12,16 @@ import (
 // exports and shell variables survive. The input contains escaped control
 // characters: terminal echo cannot impersonate the acknowledgement.
 // For shells outside the known list, a degraded acknowledgement is built from
-// bare echo lines, each on its own input line: a newline is the one statement
+// two echo lines, each on its own input line: a newline is the one statement
 // separator every shell accepts, so a command trailing in &, | or an open
 // quote cannot swallow it (a "; printf" join would, and needs exit-code
-// syntax too). The leading echo guarantees the marker starts on a fresh line
-// even when the command's own output lacks a trailing newline. Detection
-// anchors on line start, and the typed occurrence always has "echo " before
-// the command text, so terminal echo cannot impersonate it. Exit code is
-// unknown in this mode.
+// syntax too). The leading `echo ""` guarantees the marker starts on a fresh
+// line even when the command's own output lacks a trailing newline, while
+// passing an explicit argument so PowerShell's `echo` alias (`Write-Output`,
+// whose `InputObject` parameter is mandatory) does not block waiting for
+// interactive parameter input (#1852). Detection anchors on line start, and
+// the typed occurrence always has "echo " before the command text, so terminal
+// echo cannot impersonate it. Exit code is unknown in this mode.
 //
 // filterEncoding is non-empty only for shells whose piped native-program
 // output is legacy-encoded (see session.LocalSession.ExecFilterEncoding): the
@@ -71,7 +73,12 @@ func CompletionCommand(command, shell, filterEncoding, token, newline string) (s
 		return ". { $global:LASTEXITCODE=0; try { . ([scriptblock]::Create(" + psQuoted + ")); if ($" + name + "[0]) { $" + name + "=0 } elseif ($" + name + "[1]) { $" + name + "=$" + name + "[1] } else { $" + name + "=1 } } catch { Write-Error $_ -ErrorAction Continue; $" + name + "=1 } } | Out-Default; [Console]::Write([Environment]::NewLine+([string][char]27)+'[8m__UT_" + token + ";'+$" + name + "+'__'+([string][char]27)+'[0m'+[Environment]::NewLine); Remove-Variable " + name,
 			&completionScanner{prefix: []byte("__UT_" + token + ";")}, true
 	default:
-		return command + newline + "echo" + newline + "echo __UT_" + token + "__",
+		// Never emit a bare `echo` with no arguments: in PowerShell `echo` is
+		// an alias for `Write-Output`, which prompts interactively for
+		// `InputObject[0]:` when invoked with no arguments and stalls the job
+		// until timeout (#1852). `echo ""` prints a blank line in POSIX shells,
+		// fish, csh/tcsh and PowerShell, and a non-blocking newline in cmd.exe.
+		return command + newline + `echo ""` + newline + "echo __UT_" + token + "__",
 			&completionScanner{prefix: []byte("\n__UT_" + token + "__"), plain: true}, true
 	}
 }

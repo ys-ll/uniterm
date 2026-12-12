@@ -82,6 +82,7 @@ type App struct {
 	localStateStore      *store.LocalStateStore
 	quickCommandsStore   *store.QuickCommandsStore
 	notesStore           *store.NotesStore
+	mirrorNotesStore     *store.MirrorNotesStore
 	skillsStore          *store.SkillsStore
 	commandsStore        *store.CommandsStore
 	tunnelStore          *store.TunnelStore
@@ -493,6 +494,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	a.terminalHistoryStore = store.NewTerminalHistoryStore(dataDir)
 	a.quickCommandsStore = store.NewQuickCommandsStore(dataDir)
 	a.notesStore = store.NewNotesStore(dataDir)
+	a.mirrorNotesStore = store.NewMirrorNotesStore(dataDir)
 	a.skillsStore = store.NewSkillsStore(dataDir)
 	a.commandsStore = store.NewCommandsStore(dataDir)
 	a.tunnelStore = store.NewTunnelStore(dataDir)
@@ -1879,6 +1881,9 @@ func (a *App) syncableStores() []sync.SyncableStore {
 	if a.notesStore != nil {
 		stores = append(stores, a.notesStore)
 	}
+	if a.mirrorNotesStore != nil {
+		stores = append(stores, a.mirrorNotesStore)
+	}
 	if a.tunnelStore != nil {
 		stores = append(stores, a.tunnelStore)
 	}
@@ -1923,6 +1928,11 @@ func (a *App) reloadStoresAfterSync() {
 	if a.notesStore != nil {
 		if data, err := a.notesStore.Load(); err == nil {
 			a.emit("store:notes:changed", data)
+		}
+	}
+	if a.mirrorNotesStore != nil {
+		if data, err := a.mirrorNotesStore.Load(); err == nil {
+			a.emit("store:mirrorNotes:changed", data)
 		}
 	}
 	if a.identityStore != nil {
@@ -2266,6 +2276,28 @@ func (a *App) LoadNotes() (store.NotesData, error) {
 		return store.NotesData{}, fmt.Errorf("notes store not initialized")
 	}
 	return a.notesStore.Load()
+}
+
+// MirrorNotesStore methods — labels for registry mirrors, kept locally.
+
+func (a *App) SaveMirrorNotes(data store.MirrorNotesData) error {
+	if a.mirrorNotesStore == nil {
+		return fmt.Errorf("mirror notes store not initialized")
+	}
+	err := a.mirrorNotesStore.Save(data)
+	if err != nil {
+		return err
+	}
+	a.emit("store:mirrorNotes:changed", a.mirrorNotesStore.GetAll())
+	a.triggerAutoSync()
+	return err
+}
+
+func (a *App) LoadMirrorNotes() (store.MirrorNotesData, error) {
+	if a.mirrorNotesStore == nil {
+		return store.MirrorNotesData{}, fmt.Errorf("mirror notes store not initialized")
+	}
+	return a.mirrorNotesStore.Load()
 }
 
 // CommandsStore methods

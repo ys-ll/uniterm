@@ -144,7 +144,7 @@ import { installVncCursor } from '../utils/vncCursor'
 import { captureVncPreview, installVncDisplays, type DesktopDisplayState, type DesktopPreview, type DesktopRegion, type DesktopView } from '../utils/vncDisplays'
 import { deleteDesktopRegion, saveDesktopRegion, suggestedDesktopRegion } from '../utils/desktopRegions'
 import { msg } from '../services/message'
-import { VncNativeKeyboard } from '../utils/vncKeyboard'
+import { VncModifierSync, VncNativeKeyboard } from '../utils/vncKeyboard'
 import { queueRemoteKeyboardChange } from '../utils/remoteKeyboard'
 import { charToKeysym, CODE_KEYSYMS } from '../utils/remoteCharInput'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
@@ -240,6 +240,7 @@ let keyboardHeartbeat: ReturnType<typeof setInterval> | null = null
 let clipboardPoll: ReturnType<typeof setInterval> | null = null
 let clipboardSync: RdpClipboardSync | null = null
 let nativeKeyboard: VncNativeKeyboard | null = null
+let modifierSync: VncModifierSync | null = null
 let restoreDesktopInput: (() => void) | null = null
 let unsubKeyboard: (() => void) | null = null
 const inputKeys = new Set<string>()
@@ -272,6 +273,8 @@ function watchThemeBackground() {
 let rfb: any = null
 let unsubStatus: (() => void) | null = null
 let isIniting = false
+let disposed = false
+let rfb33RetryTimer: ReturnType<typeof setTimeout> | null = null
 let restorePixelScaling: (() => void) | null = null
 let restoreCursor: (() => void) | null = null
 let pixelRatioQuery: MediaQueryList | null = null
@@ -290,12 +293,16 @@ let everConnected = false
 let rfb33Retried = false
 
 async function connect() {
-  if (!props.config) return
+  if (disposed || !props.config) return
   if (status.value === 'connecting' || status.value === 'connected') return
   status.value = 'connecting'
   lastError.value = ''
   try {
     const info = await CreateSession('vnc', props.config)
+    if (disposed) {
+      try { await CloseSession(info.id) } catch (_) {}
+      return
+    }
     currentSessionId.value = info.id
     // Bind the session to the panel so tab-close cleanup and later
     // session:status events resolve to this id. The proxy address comes
@@ -410,7 +417,24 @@ function ownsRemoteKeyboard(): boolean {
 }
 
 function onLocalKey(event: KeyboardEvent) {
-  if (event.code === 'F12') event.stopPropagation()
+  if (event.code === 'F12') {
+    event.stopPropagation()
+    return
+  }
+  if (!ownsRemoteKeyboard() || !modifierSync) return
+  if (event.type === 'keydown') {
+    modifierSync.beforeKeyDown(event)
+  } else if (event.type === 'keyup') {
+    if (modifierSync.isModifierCode(event.code)) {
+      modifierSync.afterKeyUp(event)
+    } else {
+      const snapshot = { code: event.code, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey }
+      const sync = modifierSync
+      queueMicrotask(() => {
+        if (modifierSync === sync) sync.afterKeyUp(snapshot)
+      })
+    }
+  }
 }
 
 function syncLocalClipboard(text?: string): Promise<void> {
@@ -451,6 +475,10 @@ function setupDesktopInput() {
   nativeKeyboard = new VncNativeKeyboard((keysym, code, down) => {
     queueVncKey(keysym, code, down, () => target.sendKey(keysym, code, down))
   })
+  modifierSync = new VncModifierSync(
+    code => inputKeys.has(code),
+    (keysym, code, down) => queueVncKey(keysym, code, down, () => target.sendKey(keysym, code, down)),
+  )
   const keyboard = target._keyboard
   const original = keyboard.onkeyevent
   const handler = (keysym: number, code: string, down: boolean, numlock: boolean, capslock: boolean) => {
@@ -472,6 +500,8 @@ function setupDesktopInput() {
     if (keyboard.onkeyevent === handler) keyboard.onkeyevent = original
     inputQueue.clear()
     nativeKeyboard = null
+    modifierSync?.reset()
+    modifierSync = null
     clipboardSync = null
     inputKeys.clear()
     sentKeys.clear()
@@ -518,6 +548,7 @@ function onFocusOut() {
   }
   inputQueue.clear()
   nativeKeyboard?.release()
+  modifierSync?.reset()
   for (const [code, keysym] of Array.from(sentKeys).reverse()) rfb?.sendKey(keysym, code, false)
   sentKeys.clear()
   inputKeys.clear()
@@ -651,12 +682,15 @@ function createRFB(RFB: any, proxyAddr: string, credentials: VNCCredentials, for
   // legacy server that refuses modern viewers), rebuild once under
   // RFB 3.3 before surfacing the error to the user.
   rfb.addEventListener('disconnect', (e: any) => {
+    if (disposed) return
     if (!e.detail.clean && !everConnected && !rfb33Retried && currentProxyAddr) {
       rfb33Retried = true
       status.value = 'connecting'
       // Give the backend VNCProxy a beat to release the previous
       // WebSocket/TCP pair before reconnecting through it.
-      setTimeout(() => {
+      rfb33RetryTimer = setTimeout(() => {
+        rfb33RetryTimer = null
+        if (disposed) return
         initRFB(currentProxyAddr!, savedCredentials.value, true)
       }, 500)
       return
@@ -689,6 +723,11 @@ function onPaste(e: ClipboardEvent) {
 function onReconnectEvent(e: Event) {
   const panelId = (e as CustomEvent)?.detail?.panelId
   if (panelId && panelId === props.panelId) reconnect()
+}
+
+function onCloseEvent(e: Event) {
+  const panelId = (e as CustomEvent)?.detail?.panelId
+  if (panelId && panelId === props.panelId) disposeComponent()
 }
 
 function focusDesktop() {
@@ -766,7 +805,9 @@ onMounted(() => {
   // Register event listener BEFORE connect() — with synchronous VNC/SPICE
   // connect the session:status event is emitted during CreateSession and
   // would arrive before the listener if we registered it after.
-  unsubStatus = Events.On('session:status', (ev) => { const data: any = ev.data; 
+  unsubStatus = Events.On('session:status', (ev) => {
+    if (disposed) return
+    const data: any = ev.data; 
     if (data.id !== currentSessionId.value) return
     switch (data.status) {
       case 'connected':
@@ -807,15 +848,21 @@ onMounted(() => {
 
   // Tab right-click 「重连」(Reconnect) menu → forced reconnect of this panel.
   window.addEventListener('panel:reconnect', onReconnectEvent)
+  window.addEventListener('panel:close', onCloseEvent)
 })
 
-onBeforeUnmount(() => {
+function cleanupListeners() {
   onFocusOut()
   restoreDesktopInput?.()
   restoreDesktopInput = null
   unsubKeyboard?.()
+  unsubKeyboard = null
   if (clipboardPoll !== null) clearInterval(clipboardPoll)
   clipboardPoll = null
+  if (rfb33RetryTimer !== null) {
+    clearTimeout(rfb33RetryTimer)
+    rfb33RetryTimer = null
+  }
   window.removeEventListener('blur', onFocusOut)
   window.removeEventListener('focus', onFocusIn)
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -832,7 +879,24 @@ onBeforeUnmount(() => {
   themeObserver?.disconnect()
   themeObserver = null
   unsubStatus?.()
+  unsubStatus = null
   window.removeEventListener('panel:reconnect', onReconnectEvent)
+  window.removeEventListener('panel:close', onCloseEvent)
+}
+
+function disposeComponent() {
+  if (disposed) return
+  disposed = true
+  cleanupListeners()
+  if (rfb) {
+    try { rfb.disconnect() } catch (_) {}
+    rfb = null
+  }
+}
+
+onBeforeUnmount(() => {
+  cleanupListeners()
+  if (disposed) return
 
   if (rfb && vncContainer.value && vncContainer.value.childElementCount > 0) {
     const container = document.createElement('div')

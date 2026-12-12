@@ -194,7 +194,7 @@ import { ElMessageBox } from 'element-plus'
 import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
 import type { TerminalTab, SettingsTab, NetscanTab, SFTPTab, RDPTab, VNCTab, SPICETab, DBTab, MonitorTab, WorkspaceTab } from '../types/workspace'
 import { connectFileMenuKey, fileTransferProto, canOpenSshTerminal, asSshTerminalConfig } from '../utils/fileTransferUtils'
-import { connectionTypeIconOfKind } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon } from '../utils/connectionTypes'
 import { tabColorRgb, TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
@@ -326,21 +326,26 @@ function setTabColor(color: string) {
 
 const tabIcon = computed(() => {
   const t = props.tab
-  // The file browser tab's icon follows the panel's backing config (an SSH
-  // connection's companion panel honors the SFTP/SCP protocol preference),
-  // so it must be resolved before the plain tab-type lookup below.
-  if (t.type === 'sftp') {
+  // Terminal/sftp tabs resolve the backing connection's icon: SSH shows the
+  // detected/live remote-OS mark, every other type its registry icon (which
+  // carries the brand glyph directly). An SSH connection's companion SFTP
+  // panel honors the SFTP/SCP protocol preference when no OS mark is known.
+  if (t.type === 'terminal' || t.type === 'sftp') {
     const panel = panelStore.getPanel(t.panelId)
-    const ct = panel?.config?.type
-    if (ct === 'ssh') return connectionTypeIconOfKind(fileTransferProto(panel?.config))
-    return connectionTypeIconOfKind(ct) || FolderUp
-  }
-  // Terminal tabs render the backing panel's session kind (ssh/local/k8s-exec/…).
-  if (t.type === 'terminal') {
-    const panel = panelStore.getPanel(t.panelId)
+    const live = panel?.sessionId ? sessionStore.getRemoteDistro(panel.sessionId) : undefined
+    const cfgIcon = connectionDisplayIcon(panel?.config, live)
+    if (cfgIcon) return cfgIcon
+    if (t.type === 'sftp') return connectionTypeIconOfKind(fileTransferProto(panel?.config)) || FolderUp
     return connectionTypeIconOfKind(panel?.type) || SquareTerminal
   }
-  // Everything else (connection tabs + UI tab kinds) resolves from the registry.
+  // Connection tabs with a backing panel resolve the connection's icon (its
+  // dbType/containerRuntime picks the brand glyph); UI tab kinds fall back
+  // to the registry entry for the tab kind itself.
+  if (t.panelId) {
+    const panel = panelStore.getPanel(t.panelId)
+    const cfgIcon = panel?.config ? connectionTypeIcon(panel.config) : undefined
+    if (cfgIcon) return cfgIcon
+  }
   return connectionTypeIconOfKind(t.type)
 })
 

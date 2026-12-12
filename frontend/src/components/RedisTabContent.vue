@@ -11,7 +11,7 @@
       >
         <!-- Controls row -->
         <div class="redis-toolbar">
-          <el-select v-model="currentDb" size="small" style="width: 5.625rem; flex-shrink: 0" @change="onSwitchDB">
+          <el-select v-model="currentDb" size="small" filterable style="width: 5.625rem; flex-shrink: 0" @change="onSwitchDB">
             <el-option v-for="n in dbCount" :key="n-1" :label="`${n-1} (${dbSizes[n-1] ?? '?'})`" :value="n-1" />
           </el-select>
           <el-input v-model="scanPattern" size="small" placeholder="*" style="flex: 1; min-width: 5.0rem" @keyup.enter="onScan" />

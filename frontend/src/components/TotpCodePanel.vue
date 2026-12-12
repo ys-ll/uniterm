@@ -12,10 +12,10 @@
         :aria-label="t('common.copy')"
         @click="copyCode"
       >
-        <el-icon><Copy :size="15" /></el-icon>
+        <el-icon :size="15"><Copy /></el-icon>
       </el-button>
       <el-button size="small" text :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="refresh">
-        <el-icon><RefreshCw :size="15" /></el-icon>
+        <el-icon :size="15"><RefreshCw /></el-icon>
       </el-button>
     </div>
     <div class="totp-progress" role="progressbar" :aria-valuenow="secondsLeft" aria-valuemin="0" :aria-valuemax="period">

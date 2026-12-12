@@ -171,11 +171,47 @@ func (b *darwinDesktopKeyboard) capture(window uintptr) bool {
 	return enabled
 }
 
+type darwinModifierMask struct {
+	generic uint64
+	device  uint64
+	pair    uint64
+}
+
+// IOKit device-independent and device-dependent modifier masks (IOLLEvent.h).
+var darwinModifierMasks = map[int64]darwinModifierMask{
+	56: {generic: 1 << 17, device: 0x0002, pair: 0x0002 | 0x0004}, // ShiftLeft
+	60: {generic: 1 << 17, device: 0x0004, pair: 0x0002 | 0x0004}, // ShiftRight
+	59: {generic: 1 << 18, device: 0x0001, pair: 0x0001 | 0x2000}, // ControlLeft
+	62: {generic: 1 << 18, device: 0x2000, pair: 0x0001 | 0x2000}, // ControlRight
+	58: {generic: 1 << 19, device: 0x0020, pair: 0x0020 | 0x0040}, // OptionLeft
+	61: {generic: 1 << 19, device: 0x0040, pair: 0x0020 | 0x0040}, // OptionRight
+	55: {generic: 1 << 20, device: 0x0008, pair: 0x0008 | 0x0010}, // CommandLeft
+	54: {generic: 1 << 20, device: 0x0010, pair: 0x0008 | 0x0010}, // CommandRight
+}
+
+// darwinModifierDown derives the pressed/released state of a modifier key from
+// the CGEvent's own flags. Querying CGEventSourceKeyState(0, code) inside a
+// head-inserted CGEventTap can read the pre-event session state and invert
+// press/release polarity, dropping modifier presses and sticking releases.
+func darwinModifierDown(code int64, flags uint64) (bool, bool) {
+	mask, ok := darwinModifierMasks[code]
+	if !ok {
+		return false, false
+	}
+	if flags&mask.generic == 0 {
+		return false, true
+	}
+	if flags&mask.pair != 0 {
+		return flags&mask.device != 0, true
+	}
+	return true, true
+}
+
 func findDesktopWebview(view objc.ID, depth int) objc.ID {
 	if view == 0 || depth > 64 {
 		return 0
 	}
-	if view.Send(objc.RegisterName("isKindOfClass:"), objc.GetClass("WKWebView")) != 0 {
+	if byte(view.Send(objc.RegisterName("isKindOfClass:"), objc.GetClass("WKWebView"))) != 0 {
 		return view
 	}
 	children := view.Send(objc.RegisterName("subviews"))
@@ -189,14 +225,14 @@ func findDesktopWebview(view objc.ID, depth int) objc.ID {
 }
 
 func (b *darwinDesktopKeyboard) focusedOnUI() bool {
-	if b.application == 0 || b.application.Send(b.isActive) == 0 {
+	if b.application == 0 || byte(b.application.Send(b.isActive)) == 0 {
 		return false
 	}
 	window := b.window
 	if b.webview != 0 {
 		window = b.webview.Send(b.viewWindow)
 	}
-	return window != 0 && window.Send(b.isKeyWindow) != 0
+	return window != 0 && byte(window.Send(b.isKeyWindow)) != 0
 }
 
 func (b *darwinDesktopKeyboard) focused() bool {
@@ -231,7 +267,11 @@ func (b *darwinDesktopKeyboard) event(_ uintptr, eventType uint32, event uintptr
 	}
 	down := eventType == 10
 	if eventType == 12 {
-		down = b.keyState(0, uint16(code))
+		var ok bool
+		down, ok = darwinModifierDown(code, flags)
+		if !ok {
+			down = b.keyState(1, uint16(code))
+		}
 	}
 	if b.core.key(darwinDesktopScans[code], down, b.focusedOnUI(), ctrl, shift, meta, alt) {
 		return 0

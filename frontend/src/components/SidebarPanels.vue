@@ -21,7 +21,7 @@
         >
           <template #suffix>
             <span class="filter-trigger" :class="{ active: selectedTypeFilter !== 'all' }" @click.stop="filterMenuRef?.toggle($event.currentTarget)">
-              <el-icon><Filter :size="'0.875rem'" /></el-icon>
+              <el-icon size="0.875rem"><Filter /></el-icon>
             </span>
             <TypeFilterMenu ref="filterMenuRef" align="end" v-model="selectedTypeFilter" />
           </template>
@@ -51,8 +51,8 @@
       <template v-if="favoriteConns.length > 0">
         <div class="group-header" @click="favoritesExpanded = !favoritesExpanded" @contextmenu.prevent>
           <span class="group-arrow">
-            <el-icon v-if="favoritesExpanded"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="favoritesExpanded"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="group-folder fav"><Star :size="'0.875rem'" /></span>
           <span class="group-name">{{ t('sidebar.favorites') }}</span>
@@ -79,7 +79,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
               <span class="name">{{ conn.name }}</span>
               <span class="conn-meta">
@@ -114,8 +114,8 @@
           @drop.prevent="onGroupDrop('__ungrouped__', $event)"
         >
           <span class="group-arrow">
-            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="expandedGroups.has('__ungrouped__')"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="group-folder" :style="{ color: connectionTypeColorOfKind('group') }">
             <component :is="connectionGroupIcon(expandedGroups.has('__ungrouped__'))" :size="'0.875rem'" />
@@ -144,7 +144,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
               <span class="name">{{ conn.name }}</span>
               <span class="conn-meta">
@@ -179,7 +179,7 @@
           @dblclick="onItemDblClick(conn)"
           @contextmenu.prevent="onContextMenu($event, conn)"
         >
-          <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><component :is="connIcon(conn)" :size="'0.875rem'" /></span>
+          <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
           <div class="conn-details">
             <span class="name">{{ conn.name }}</span>
             <span class="conn-meta">
@@ -276,7 +276,7 @@
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.colorScheme') }}</div>
           <div class="theme-select-row">
-            <el-select v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
+            <el-select filterable v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
               <el-option :label="t('settings.followAppTheme')" :value="FOLLOW_APP_THEME" />
               <el-option-group v-for="group in terminalThemeGroups" :key="group.label" :label="group.label">
                 <el-option v-for="th in group.options" :key="th.value" :label="th.label" :value="th.value" />
@@ -297,7 +297,7 @@
         </div>
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.fontPrimary') }}</div>
-          <el-select v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
+          <el-select filterable v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
             <template #header>
               <div style="padding:0.25rem 0.75rem">
                 <el-checkbox v-model="fontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
@@ -314,7 +314,7 @@
         </div>
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.fontFallback') }}</div>
-          <el-select v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
+          <el-select filterable v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
             <template #header>
               <div style="padding:0.25rem 0.75rem">
                 <el-checkbox v-model="fallbackFontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
@@ -419,7 +419,7 @@
     <!-- Move to dialog -->
     <el-dialog append-to-body v-model="showChangeGroupDialog" :title="t('conn.group')" width="25rem">
       <el-tree-select
-        v-model="changeGroupTargetId"
+        v-model="changeGroupTargetId" filterable
         :data="groupTreeData"
         :render-after-expand="false"
         check-strictly
@@ -476,7 +476,7 @@ import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
-import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
@@ -1609,7 +1609,9 @@ function getSubtitle(conn: ConnectionConfig): string {
 }
 
 function connIcon(conn: ConnectionConfig) {
-  return connectionTypeIcon(conn) || SquareTerminal
+  // Resolves the brand glyph off the registry's icon field; SSH additionally
+  // swaps in the detected remote-OS mark.
+  return connectionDisplayIcon(conn) || connectionTypeIcon(conn) || SquareTerminal
 }
 
 

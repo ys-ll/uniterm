@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { VncNativeKeyboard } from './vncKeyboard'
+import { VncModifierSync, VncNativeKeyboard } from './vncKeyboard'
 import type { NativeRdpKey } from './remoteKeyboard'
 
 function key(scancode: number, down: boolean, extra: Partial<NativeRdpKey> = {}): NativeRdpKey {
@@ -47,5 +47,72 @@ describe('VNC native shortcut translation', () => {
     keyboard.key(key(0, true))
     keyboard.release()
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('VNC DOM modifier synchronization', () => {
+  function createSync() {
+    const held = new Set<string>()
+    const calls: Array<[number, string, boolean]> = []
+    const sync = new VncModifierSync(
+      code => held.has(code),
+      (keysym, code, down) => {
+        if (down) held.add(code)
+        else held.delete(code)
+        calls.push([keysym, code, down])
+      },
+    )
+    return { held, calls, sync }
+  }
+
+  it('does nothing when Shift or Control is already held', () => {
+    const { held, calls, sync } = createSync()
+    held.add('ShiftLeft')
+    sync.beforeKeyDown({ code: 'Digit2', shiftKey: true, ctrlKey: false })
+    sync.afterKeyUp({ code: 'Digit2', shiftKey: true, ctrlKey: false })
+    sync.afterKeyUp({ code: 'ShiftLeft', shiftKey: false, ctrlKey: false })
+    expect(calls).toEqual([])
+  })
+
+  it('synthesizes ShiftLeft for Shift+2 when Shift keydown was missed and releases on Shift keyup', () => {
+    const { calls, sync } = createSync()
+    sync.beforeKeyDown({ code: 'Digit2', shiftKey: true, ctrlKey: false })
+    sync.afterKeyUp({ code: 'Digit2', shiftKey: true, ctrlKey: false })
+    expect(calls).toEqual([[0xffe1, 'ShiftLeft', true]])
+    sync.afterKeyUp({ code: 'ShiftLeft', shiftKey: false, ctrlKey: false })
+    expect(calls).toEqual([
+      [0xffe1, 'ShiftLeft', true],
+      [0xffe1, 'ShiftLeft', false],
+    ])
+  })
+
+  it('synthesizes ControlLeft for Ctrl+C and releases when ctrlKey clears on keyup', () => {
+    const { calls, sync } = createSync()
+    sync.beforeKeyDown({ code: 'KeyC', shiftKey: false, ctrlKey: true })
+    sync.afterKeyUp({ code: 'KeyC', shiftKey: false, ctrlKey: false })
+    expect(calls).toEqual([
+      [0xffe3, 'ControlLeft', true],
+      [0xffe3, 'ControlLeft', false],
+    ])
+  })
+
+  it('releases synthesized ShiftLeft if a subsequent keydown arrives without shiftKey', () => {
+    const { calls, sync } = createSync()
+    sync.beforeKeyDown({ code: 'KeyA', shiftKey: true, ctrlKey: false })
+    sync.beforeKeyDown({ code: 'KeyB', shiftKey: false, ctrlKey: false })
+    expect(calls).toEqual([
+      [0xffe1, 'ShiftLeft', true],
+      [0xffe1, 'ShiftLeft', false],
+    ])
+  })
+
+  it('clears synthesized state on reset without double-releasing', () => {
+    const { held, calls, sync } = createSync()
+    sync.beforeKeyDown({ code: 'Digit2', shiftKey: true, ctrlKey: false })
+    held.clear()
+    sync.reset()
+    calls.length = 0
+    sync.afterKeyUp({ code: 'ShiftLeft', shiftKey: false, ctrlKey: false })
+    expect(calls).toEqual([])
   })
 })

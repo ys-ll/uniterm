@@ -101,8 +101,8 @@
 | リモートデスクトップ | VNC | Linux サーバーのリモート操作 |
 | リモートデスクトップ | SPICE | KVM/QEMU の仮想マシンの管理 |
 | リモートデスクトップ | X11 | X Window のフォワーディング |
-| データベース | MySQL | MySQL プロトコル：MySQL、MariaDB、TiDB など |
-| データベース | PostgreSQL | PostgreSQL プロトコル：PostgreSQL、CockroachDB など |
+| データベース | MySQL | MySQL プロトコル：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、GBase 8a、GreatSQL、GoldenDB |
+| データベース | PostgreSQL | PostgreSQL プロトコル：PostgreSQL、CockroachDB、KingbaseES、openGauss、Greenplum、GBase 8c、Vastbase、HighGo、Cloudberry、YugabyteDB |
 | データベース | Oracle Database | 純粋な Go のドライバーによる Oracle Database への接続 |
 | データベース | SQL Server | 純粋な Go のドライバーによる SQL Server への接続 |
 | データベース | SQLite | 組み込みのローカルデータベース。データベースのファイルを開いて接続します |
@@ -379,6 +379,10 @@ Issue、提案、フィードバックは [GitHub Issues](https://github.com/ys-
     <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 

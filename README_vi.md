@@ -101,8 +101,8 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 | Máy tính từ xa | VNC | Điều khiển từ xa máy chủ Linux |
 | Máy tính từ xa | SPICE | Quản lý máy ảo KVM/QEMU |
 | Máy tính từ xa | X11 | Chuyển tiếp X Window |
-| Cơ sở dữ liệu | MySQL | Giao thức MySQL: MySQL, MariaDB, TiDB và nhiều hơn nữa |
-| Cơ sở dữ liệu | PostgreSQL | Giao thức PostgreSQL: PostgreSQL, CockroachDB và nhiều hơn nữa |
+| Cơ sở dữ liệu | MySQL | Giao thức MySQL: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
+| Cơ sở dữ liệu | PostgreSQL | Giao thức PostgreSQL: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
 | Cơ sở dữ liệu | Oracle Database | Kết nối Oracle Database qua driver thuần Go |
 | Cơ sở dữ liệu | SQL Server | Kết nối SQL Server qua driver thuần Go |
 | Cơ sở dữ liệu | SQLite | Cơ sở dữ liệu cục bộ nhúng, kết nối bằng cách mở tệp cơ sở dữ liệu |
@@ -379,6 +379,10 @@ Cảm ơn những người đã đóng góp mã nguồn và cải tiến dưới
     <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 

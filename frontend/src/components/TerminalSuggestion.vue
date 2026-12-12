@@ -17,8 +17,8 @@
         @mouseenter="onHover(index)"
       >
         <span class="suggestion-desc">
-          <el-icon v-if="item.type === 'quick-command'"><Zap :size="'0.75rem'" /></el-icon>
-          <el-icon v-else-if="item.type === 'history'"><Clock :size="'0.75rem'" /></el-icon>
+          <el-icon size="0.75rem" v-if="item.type === 'quick-command'"><Zap /></el-icon>
+          <el-icon size="0.75rem" v-else-if="item.type === 'history'"><Clock /></el-icon>
         </span>
         <span v-if="item.type === 'quick-command' && item.label !== item.value" class="suggestion-label">
           <span class="qc-name">
@@ -55,7 +55,7 @@
       @mouseenter="onHover(aiItemWithIndex.index)"
     >
       <span class="suggestion-desc">
-        <el-icon><Sparkles :size="'0.75rem'" /></el-icon>
+        <el-icon size="0.75rem"><Sparkles /></el-icon>
       </span>
       <span class="suggestion-label">{{ aiItemWithIndex.item.label }}</span>
     </div>

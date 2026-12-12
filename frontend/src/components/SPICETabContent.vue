@@ -610,6 +610,11 @@ function onReconnectEvent(e: Event) {
   if (panelId && panelId === props.panelId) reconnect()
 }
 
+function onCloseEvent(e: Event) {
+  const panelId = (e as CustomEvent)?.detail?.panelId
+  if (panelId && panelId === props.panelId) disposeComponent()
+}
+
 onMounted(() => {
   unsubKeyboard = Events.On('remote-desktop:keyboard', event => onNativeKey(event.data as NativeRdpKey))
   window.addEventListener('blur', onFocusOut)
@@ -622,6 +627,7 @@ onMounted(() => {
   window.addEventListener('spice:fullscreen', onFullscreenEvent)
   // Tab right-click 「重连」(Reconnect) menu → forced reconnect of this panel.
   window.addEventListener('panel:reconnect', onReconnectEvent)
+  window.addEventListener('panel:close', onCloseEvent)
   observeDisplay()
   if (props.sessionId) {
     currentSessionId.value = props.sessionId
@@ -646,7 +652,9 @@ onMounted(() => {
     }
   }
 
-  unsubStatus =Events.On('session:status', (ev) => { const data: any = ev.data; 
+  unsubStatus =Events.On('session:status', (ev) => {
+    if (disposed) return
+    const data: any = ev.data; 
     if (data.id !== currentSessionId.value) return
     switch (data.status) {
       case 'connected':
@@ -677,9 +685,7 @@ onMounted(() => {
 
 })
 
-onBeforeUnmount(() => {
-  disposed = true
-  ++clientGeneration
+function cleanupListeners() {
   onFocusOut()
   unsubConnection?.()
   unsubConnection = null
@@ -688,16 +694,38 @@ onBeforeUnmount(() => {
   restoreClipboard?.()
   restoreClipboard = null
   unsubKeyboard?.()
+  unsubKeyboard = null
   window.removeEventListener('blur', onFocusOut)
   window.removeEventListener('focus', onFocusIn)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   unsubStatus?.()
+  unsubStatus = null
   window.removeEventListener('panel:reconnect', onReconnectEvent)
+  window.removeEventListener('panel:close', onCloseEvent)
   window.removeEventListener('spice:fullscreen', onFullscreenEvent)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   resizeObserver?.disconnect()
+  resizeObserver = null
   canvasObserver?.disconnect()
+  canvasObserver = null
   pixelRatioQuery?.removeEventListener('change', onPixelRatioChange)
+  pixelRatioQuery = null
+}
+
+function disposeComponent() {
+  if (disposed) return
+  disposed = true
+  ++clientGeneration
+  cleanupListeners()
+  stopSpiceClient()
+}
+
+onBeforeUnmount(() => {
+  const alreadyDisposed = disposed
+  disposed = true
+  ++clientGeneration
+  cleanupListeners()
+  if (alreadyDisposed) return
 
   // Cache DOM + SPICE so switching back is instant
   if (sc && spiceContainer.value && spiceContainer.value.childElementCount > 0) {

@@ -33,8 +33,8 @@
           @drop.prevent="onGroupDrop(group.id, $event)"
         >
           <span class="qc-group-arrow">
-            <el-icon v-if="expandedGroups.has(group.id)"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="expandedGroups.has(group.id)"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="qc-group-name">{{ group.name }}</span>
 
@@ -125,8 +125,8 @@
           @drop.prevent="onGroupDrop('__ungrouped__', $event)"
         >
           <span class="qc-group-arrow">
-            <el-icon v-if="expandedGroups.has('__ungrouped__')"><ChevronDown :size="'0.875rem'" /></el-icon>
-            <el-icon v-else><ChevronRight :size="'0.875rem'" /></el-icon>
+            <el-icon size="0.875rem" v-if="expandedGroups.has('__ungrouped__')"><ChevronDown /></el-icon>
+            <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
           </span>
           <span class="qc-group-name">{{ t('quickCommands.noGroup') }}</span>
         </div>
@@ -244,6 +244,7 @@ import {
   expandedFromCollapsed, collapsedFromExpanded
 } from '../stores/quickCommandStore'
 import { useLocalStateStore } from '../stores/localStateStore'
+import { matchesSearchText } from '../utils/pinyinSearch'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { queuedSessionWrite } from '../services/sessionWriter'
@@ -338,11 +339,9 @@ function toggleGroup(id: string) {
 }
 
 function matchesSearch(cmd: QuickCommand): boolean {
-  if (!searchQuery.value.trim()) return true
-  const q = searchQuery.value.toLowerCase()
-  if (cmd.name && cmd.name.toLowerCase().includes(q)) return true
-  if (cmd.command.toLowerCase().includes(q)) return true
-  return false
+  const q = searchQuery.value.trim()
+  if (!q) return true
+  return matchesSearchText(cmd.name || '', q) || matchesSearchText(cmd.command, q)
 }
 
 function getAllVisibleIds(): string[] {

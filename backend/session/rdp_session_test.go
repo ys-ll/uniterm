@@ -123,6 +123,56 @@ func TestRDPProxyStopCancelsHandshake(t *testing.T) {
 	}
 }
 
+type blockingWriteConn struct {
+	net.Conn
+	closed chan struct{}
+}
+
+func (c *blockingWriteConn) Write(p []byte) (int, error) {
+	<-c.closed
+	return 0, net.ErrClosed
+}
+
+func (c *blockingWriteConn) Close() error {
+	select {
+	case <-c.closed:
+	default:
+		close(c.closed)
+	}
+	return nil
+}
+
+type closeNotifyWrapperConn struct {
+	net.Conn
+	raw net.Conn
+}
+
+func (w *closeNotifyWrapperConn) NetConn() net.Conn { return w.raw }
+
+func (w *closeNotifyWrapperConn) Close() error {
+	// Mirrors tls.Conn / utls.Conn sending close_notify before closing raw.
+	_, _ = w.raw.Write([]byte("close_notify"))
+	return w.raw.Close()
+}
+
+func TestCloseUpstreamImmediateUnblocksTLSCloseNotify(t *testing.T) {
+	raw := &blockingWriteConn{closed: make(chan struct{})}
+	wrapped := &closeNotifyWrapperConn{raw: raw}
+
+	done := make(chan struct{})
+	go func() {
+		closeUpstreamImmediate(wrapped)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(500 * time.Millisecond):
+		raw.Close()
+		t.Fatal("closeUpstreamImmediate blocked waiting on TLS closeNotify write")
+	}
+}
+
 func TestRDPProxyOwnsWebSocketDuringRelay(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

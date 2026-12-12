@@ -101,15 +101,15 @@
 | 遠端桌面 | VNC | Linux 伺服器遠端控制 |
 | 遠端桌面 | SPICE | KVM/QEMU 虛擬機器管理 |
 | 遠端桌面 | X11 | X Window 轉發 |
-| 資料庫 | MySQL | 相容 MySQL 協定：MySQL、MariaDB、TiDB 等 |
-| 資料庫 | PostgreSQL | 相容 PostgreSQL 協定：PostgreSQL、CockroachDB 等 |
+| 資料庫 | MySQL | 相容 MySQL 協定：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、南大通用 GBase 8a、GreatSQL、金象 GoldenDB |
+| 資料庫 | PostgreSQL | 相容 PostgreSQL 協定：PostgreSQL、CockroachDB、金倉 KingBaseES、openGauss、Greenplum、南大通用 GBase 8c、海量 Vastbase、瀚高 HighGo、Cloudberry、YugabyteDB |
 | 資料庫 | Oracle Database | 透過純 Go 驅動連線 Oracle Database |
 | 資料庫 | SQL Server | 透過純 Go 驅動連線 SQL Server |
 | 資料庫 | SQLite | 本地嵌入式資料庫，直接開啟資料庫檔案即可連線 |
 | 資料庫 | ClickHouse | 透過純 Go 原生驅動連線的列式 OLAP 資料庫 |
 | 資料庫 | rqlite | 以 SQLite 為基礎、採用 Raft 共識的輕量級分散式資料庫 |
-| 資料庫 | DM (達夢) | 透過純 Go 驅動連線 DM8 |
-| 資料庫 | GBase 8s | 透過純 Go 驅動連線 GBase 8s |
+| 資料庫 | 達夢 DM | 透過純 Go 驅動連線 DM8 |
+| 資料庫 | 南大通用 GBase 8s | 透過純 Go 驅動連線 GBase 8s |
 | 資料庫 | Redis | 記憶體鍵值資料庫，提供視覺化鍵值瀏覽與編輯 |
 | 資料庫 | MongoDB | 文件型資料庫，支援樹狀瀏覽、查詢編輯與行內編輯 |
 | 資料庫 | Elasticsearch | 分散式搜尋與分析引擎，支援索引與文件管理 |
@@ -379,6 +379,10 @@ uniTerm/
     <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 

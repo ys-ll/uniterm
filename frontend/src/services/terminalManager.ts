@@ -101,6 +101,37 @@ export interface ManagedTerminal {
 
 const terminals = new Map<string, ManagedTerminal>()
 
+// The image addon creates its output canvas with
+// getContext('2d', { desynchronized: true }) — a low-latency hint that lets
+// Chromium present the canvas as its own overlay surface outside the normal
+// compositor. On some WebView2/GPU combinations (seen on Intel Iris Xe) that
+// overlay is presented opaque black over the whole terminal screen: once any
+// image (omp's inline images, sixel, OSC 1337) creates the layer, the text
+// underneath disappears until a selection repaint. The layer is drawn rarely,
+// so the hint buys nothing here. Re-create this addon's canvas context
+// without it (a canvas keeps the attributes of its first getContext call).
+interface ImageRendererInternals {
+  canvas?: HTMLCanvasElement
+  _ctx?: CanvasRenderingContext2D | null
+  insertLayerToDom(): void
+}
+function keepImageLayerSynchronized(addon: ImageAddon): void {
+  // Internal API — guarded: a shape change upstream just leaves the default.
+  const renderer = (addon as unknown as { _renderer?: ImageRendererInternals })._renderer
+  if (!renderer || typeof renderer.insertLayerToDom !== 'function') return
+  const insert = renderer.insertLayerToDom.bind(renderer)
+  renderer.insertLayerToDom = () => {
+    const hadCanvas = !!renderer.canvas
+    insert()
+    const canvas = renderer.canvas
+    if (hadCanvas || !canvas) return
+    const fresh = canvas.cloneNode(false) as HTMLCanvasElement
+    canvas.replaceWith(fresh)
+    renderer.canvas = fresh
+    renderer._ctx = fresh.getContext('2d', { alpha: true, desynchronized: false })
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Headless mirror terminal (AI output path)
 // ---------------------------------------------------------------------------
@@ -416,6 +447,7 @@ export function acquireTerminal(
     terminal.loadAddon(searchAddon)
     terminal.loadAddon(unicodeAddon)
     terminal.loadAddon(imageAddon)
+    keepImageLayerSynchronized(imageAddon)
     terminal.loadAddon(clipboardAddon)
     terminal.loadAddon(progressAddon)
     // F-035: charSizeCompat / ITheme.codeBlockBackground do not exist in

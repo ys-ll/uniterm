@@ -75,12 +75,13 @@ export const SYNC_FILE_ITEMS: { file: string; label: string }[] = [
   { file: 'skills.json', label: 'sync.skills' },
   { file: 'commands.json', label: 'sync.commands' },
   { file: 'mcp_clients.json', label: 'settings.mcpClient' },
+  { file: 'mirrorNotes.json', label: 'container.registries' },
 ]
 
 // Files a device without a saved scope never syncs: settings.json is
-// device-local, and skills/commands/mcp_clients are opt-in payloads. Must
-// stay in lockstep with backend defaultSyncedFiles vs syncableFiles.
-const OPT_IN_FILES = new Set(['settings.json', 'skills.json', 'commands.json', 'mcp_clients.json'])
+// device-local, and skills/commands/mcp_clients/mirrorNotes are opt-in
+// payloads. Must stay in lockstep with backend defaultSyncedFiles vs syncableFiles.
+const OPT_IN_FILES = new Set(['settings.json', 'skills.json', 'commands.json', 'mcp_clients.json', 'mirrorNotes.json'])
 
 // What a legacy device (no saved syncScope) shows as its scope: the
 // always-on set only — opt-in entries start unchecked and join the scope
@@ -100,6 +101,26 @@ export interface SyncConflict {
 
 export const useSyncStore = defineStore('sync', () => {
   const { t } = useI18n()
+
+  // Result codes the backend may set on SyncResult.Code. Toasts are
+  // translated here so they follow the UI language; the raw Message is a
+  // Chinese-only default kept for compatibility.
+  const SYNC_RESULT_CODES = new Set([
+    'upToDate',
+    'pulled',
+    'pushed',
+    'overwroteRemote',
+    'overwroteLocal',
+    'configured',
+    'configuredAndPulled',
+  ])
+
+  function syncResultText(result: any): string {
+    const message: string = result?.message ?? result?.Message ?? ''
+    const code: string = result?.code ?? result?.Code ?? ''
+    return code && SYNC_RESULT_CODES.has(code) ? t(`sync.result.${code}`) : message
+  }
+
   const config = ref<SyncConfig>({
     backend: 'git',
     repoUrl: '',
@@ -194,11 +215,11 @@ export const useSyncStore = defineStore('sync', () => {
       } else {
         conflict.value = null
       }
-      lastResult.value = result.message ?? (result as any).Message ?? ''
+      lastResult.value = syncResultText(result)
       await loadConfig()
       return {
         direction,
-        message: result.message ?? (result as any).Message ?? '',
+        message: syncResultText(result),
         conflict: conflict.value ?? undefined,
       }
     } catch (e: any) {
@@ -215,11 +236,11 @@ export const useSyncStore = defineStore('sync', () => {
     try {
       const result = await SyncResolveConflict(useLocal)
       conflict.value = null
-      lastResult.value = result.message ?? (result as any).Message ?? ''
+      lastResult.value = syncResultText(result)
       await loadConfig()
       return {
         direction: result.direction ?? (result as any).Direction ?? 0,
-        message: result.message ?? (result as any).Message ?? '',
+        message: syncResultText(result),
       }
     } catch (e: any) {
       lastResult.value = backendErrorText(e)
@@ -257,7 +278,7 @@ export const useSyncStore = defineStore('sync', () => {
       }
       return {
         direction,
-        message: result.message ?? (result as any).Message ?? '',
+        message: syncResultText(result),
       }
     } catch (e: any) {
       throw e
@@ -287,7 +308,7 @@ export const useSyncStore = defineStore('sync', () => {
       }
       return {
         direction,
-        message: result.message ?? (result as any).Message ?? '',
+        message: syncResultText(result),
       }
     } catch (e: any) {
       throw e

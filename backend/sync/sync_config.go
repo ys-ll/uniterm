@@ -34,8 +34,9 @@ import (
 // origin) bundled with the full skill directories. It is opt-in like
 // settings.json: skills can be large and multi-file, so a user who does not
 // need them cross-device keeps them out of the sync payload (issue #1180).
-// commands.json (commands/*.md + preferences) and mcp_clients.json (external
-// tool servers, headers/env included) are opt-in for the same reason.
+// commands.json (commands/*.md + preferences), mcp_clients.json (external
+// tool servers, headers/env included) and mirrorNotes.json (user labels for
+// Docker registry mirrors) are opt-in for the same reason.
 var defaultSyncedFiles = []string{
 	"connections.json",
 	"favorites.json",
@@ -48,10 +49,10 @@ var defaultSyncedFiles = []string{
 }
 
 // syncableFiles is the full menu offered by the sync-scope picker: the
-// always-on legacy set plus the four opt-in entries (settings.json,
-// skills.json, commands.json, mcp_clients.json).
+// always-on legacy set plus the opt-in entries (settings.json, skills.json,
+// commands.json, mcp_clients.json, mirrorNotes.json).
 var syncableFiles = append(append([]string{}, defaultSyncedFiles...),
-	"settings.json", "skills.json", "commands.json", "mcp_clients.json")
+	"settings.json", "skills.json", "commands.json", "mcp_clients.json", "mirrorNotes.json")
 
 // EffectiveSyncFiles resolves the user's scope against syncableFiles.
 // A nil/empty scope returns the default set. Unknown names are dropped so a

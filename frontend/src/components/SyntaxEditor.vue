@@ -9,18 +9,18 @@
          doesn't match the app, so search state/highlighting is managed here
          and the cursor work goes through RegExpCursor. -->
     <button v-if="props.showSearchButton && !searchOpen" class="search-icon-btn editor-search-toggle" :title="t('sftp.edit.search')" @click="openSearch()">
-      <el-icon><Search :size="'0.875rem'" /></el-icon>
+      <el-icon size="0.875rem"><Search /></el-icon>
     </button>
     <div v-if="searchOpen" class="search-bar" @keydown="onSearchBarKeydown">
       <div class="search-row">
         <button class="search-icon-btn" :class="{ active: caseSensitive }" :title="t('sftp.edit.matchCase')" @click="caseSensitive = !caseSensitive">
-          <el-icon><CaseSensitive :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><CaseSensitive /></el-icon>
         </button>
         <button class="search-icon-btn" :class="{ active: regexpMode }" :title="t('sftp.edit.regexp')" @click="regexpMode = !regexpMode">
-          <el-icon><Regex :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><Regex /></el-icon>
         </button>
         <button class="search-icon-btn" :class="{ active: wholeWord }" :title="t('sftp.edit.wholeWord')" @click="wholeWord = !wholeWord">
-          <el-icon><WholeWord :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><WholeWord /></el-icon>
         </button>
         <el-input
           ref="searchInputRef"
@@ -38,10 +38,10 @@
           </template>
         </el-input>
         <button class="search-icon-btn" :disabled="!matchCount" :title="t('sftp.edit.search')" @click="findPrev">
-          <el-icon><ChevronUp :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><ChevronUp /></el-icon>
         </button>
         <button class="search-icon-btn" :disabled="!matchCount" :title="t('sftp.edit.search')" @click="findNext">
-          <el-icon><ChevronDown :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><ChevronDown /></el-icon>
         </button>
         <button
           class="search-icon-btn"
@@ -50,10 +50,10 @@
           :title="t('sftp.edit.replace')"
           @click="replaceRowOpen = !replaceRowOpen; nextTick(() => (replaceRowOpen ? replaceInputRef?.focus() : searchInputRef?.focus()))"
         >
-          <el-icon><ChevronsDownUp :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><ChevronsDownUp /></el-icon>
         </button>
         <button class="search-icon-btn" title="Esc" @click="closeSearch">
-          <el-icon><X :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><X /></el-icon>
         </button>
       </div>
       <div v-if="replaceRowOpen && !props.readonly" class="search-row">
@@ -68,10 +68,10 @@
           @keydown.esc.stop.prevent="closeSearch"
         />
         <button class="search-icon-btn" :disabled="!matchCount" :title="t('sftp.edit.replace')" @click="replaceCurrent">
-          <el-icon><Replace :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><Replace /></el-icon>
         </button>
         <button class="search-icon-btn" :disabled="!matchCount" :title="t('sftp.edit.replaceAll')" @click="replaceAllMatches">
-          <el-icon><ReplaceAll :size="'0.875rem'" /></el-icon>
+          <el-icon size="0.875rem"><ReplaceAll /></el-icon>
         </button>
       </div>
     </div>

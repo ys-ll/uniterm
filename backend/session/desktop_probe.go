@@ -33,6 +33,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ys-ll/uniterm/backend/credentials"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -44,12 +45,19 @@ const probeTimeout = 10 * time.Second
 
 // dialSSHProbe connects and authenticates exactly like the terminal session's
 // first hop (proxy honored, algorithm sets resolved, auth retry). Non-
-// interactive: keyboard-interactive challenges are rejected so a test can
-// never block waiting for typed input.
+// interactive: unknown keyboard-interactive challenges are rejected so a test
+// can never block waiting for typed input; a password-type connection answers
+// the first hidden prompt with the saved password so hosts that only
+// advertise keyboard-interactive can pass the test too.
 func dialSSHProbe(config ConnectionConfig) (*ssh.Client, error) {
 	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	kb := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+	reject := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
 		return nil, fmt.Errorf("interactive auth not allowed during connection test")
+	}
+	var challenge ssh.KeyboardInteractiveChallenge = reject
+	if config.Password != "" && !credentials.IsEncrypted(config.Password) &&
+		(config.AuthType == "password" || config.AuthType == "") {
+		challenge = savedPasswordChallenge(config)
 	}
 	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
 		return func() (*ssh.ClientConfig, func(), error) {
@@ -62,13 +70,15 @@ func dialSSHProbe(config ConnectionConfig) (*ssh.Client, error) {
 	}
 	var keyboardConfig sshClientConfigFactory
 	if config.AuthType != "kerberos" {
-		keyboardConfig = newConfig(kb)
+		keyboardConfig = newConfig(challenge)
 	}
 	sets, err := resolveSSHDialAlgorithms(config.SSHAlgorithms)
 	if err != nil {
 		return nil, err
 	}
-	return dialSSHWithAuthRetry(addr, sets, newConfig(nil), keyboardConfig, func() (net.Conn, error) {
+	// Keyboard-interactive rides the first handshake; the cold-reject retry
+	// (for servers that refuse it outright) drops it.
+	return dialSSHWithAuthRetry(addr, sets, keyboardConfig, newConfig(nil), func() (net.Conn, error) {
 		return dialFirstHop(addr, config.Proxy)
 	})
 }

@@ -113,7 +113,7 @@ func (s *SyncService) ConfigureRepoRemote(backend string, remote RemoteConfig, s
 			if _, err := s.pullSnapshot(files, s.repoPath, encKey, scopedAggregateHash(manifest.FileHashes, files)); err != nil {
 				return nil, err
 			}
-			return &SyncResult{Direction: SyncPull, Message: "仓库配置成功，已从远端同步配置"}, nil
+			return &SyncResult{Direction: SyncPull, Code: SyncResultConfiguredAndPulled, Message: "仓库配置成功，已从远端同步配置"}, nil
 		}
 		same, err := storesMatchDir(s.stores, files, tmpDir)
 		if err != nil {
@@ -137,7 +137,7 @@ func (s *SyncService) ConfigureRepoRemote(backend string, remote RemoteConfig, s
 		}
 		s.setLastSyncedHash(agg, files)
 		s.updateLastSyncResult("success", "")
-		return &SyncResult{Message: "仓库配置成功"}, nil
+		return &SyncResult{Code: SyncResultConfigured, Message: "仓库配置成功"}, nil
 	}
 
 	// Fresh remote: generate salt, derive key, publish local config.
@@ -163,7 +163,7 @@ func (s *SyncService) ConfigureRepoRemote(backend string, remote RemoteConfig, s
 	if _, err := s.pushSnapshot(snap, files, encKey, s.repoPath, nil); err != nil {
 		return nil, err
 	}
-	return &SyncResult{Direction: SyncPush, Message: "仓库配置成功"}, nil
+	return &SyncResult{Direction: SyncPush, Code: SyncResultConfigured, Message: "仓库配置成功"}, nil
 }
 
 // UpdateRemotePassword swaps the snapshot backend credential without

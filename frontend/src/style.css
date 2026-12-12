@@ -365,21 +365,8 @@ button {
   font-weight: inherit;
 }
 
-/* Lucide icons inside el-icon render at their DECLARED size, app-wide.
-   Element Plus hard-codes `.el-icon svg { width: 1em; height: 1em }`, which
-   beats the width/height attributes lucide generates from its `size` prop —
-   so every el-icon-wrapped lucide icon silently rendered at 1em of the
-   inherited font-size, drifting with each container (dock tabs vs panel
-   headers vs table rows). `width/height: auto` on the root svg falls back to
-   its attribute value (replaced-element intrinsic size), restoring what the
-   markup declares. The [width="24"] guard keeps icons with NO declared size
-   on the 1em behavior — lucide's default is 24, so any explicit size is a
-   different attribute value. el-icon's own :size prop (font-size based) and
-   el-icon-wrapped Element Plus icons are unaffected. */
-.el-icon svg.lucide:not([width="24"]) {
-  width: auto;
-  height: auto;
-}
+/* Use the el-icon size prop for wrapped SVGs. Element Plus sizes the SVG
+   at 1em; forcing width/height to auto can collapse flex icons in WebKit. */
 
 /* Global monospace baseline: pre/code/kbd/samp would otherwise render in the
    browser's default mono stack, bypassing JetBrains Mono. Components with
@@ -852,8 +839,10 @@ body {
 /* EP hardcodes .el-select__wrapper { min-height: 32px }, which ignores the
    app-wide --el-input-height (1.75rem) — dropdowns rendered 4px taller than
    the text inputs next to them. Align default-size selects with inputs; the
-   small/large variants keep EP's own min-heights. */
-.el-select:not(.el-select--small):not(.el-select--large) .el-select__wrapper {
+   small/large variants keep EP's own min-heights. The compact remote-desktop
+   selects (status bar zoom/quality, fullscreen toolbar) size themselves and
+   must keep their own, smaller metrics. */
+.el-select:not(.el-select--small):not(.el-select--large):not(.is-compact):not(.rdp-quality-select):not(.remote-desktop-toolbar-select) .el-select__wrapper {
   min-height: var(--el-input-height) !important;
   padding-top: 0.125rem !important;
   padding-bottom: 0.125rem !important;

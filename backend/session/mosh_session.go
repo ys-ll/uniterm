@@ -3,6 +3,7 @@ package session
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"strconv"
@@ -103,29 +104,17 @@ func (s *MoshSession) Connect(config ConnectionConfig) error {
 
 	s.sshClient = client
 
-	// Step 2: Dial mosh server over UDP. mosh.Dial resolves its target with
-	// net.ParseIP, which fails for hostnames — resolve the host ourselves so
-	// hostname connections don't die at the UDP dial.
-	udpHost := config.Host
-	if net.ParseIP(udpHost) == nil {
-		ips, err := net.LookupIP(udpHost)
-		if err != nil {
-			client.Close()
-			s.setStatus(StatusError)
-			return fmt.Errorf("mosh resolve %s: %w", udpHost, err)
-		}
-		udpHost = ""
-		for _, ip := range ips {
-			if ip4 := ip.To4(); ip4 != nil {
-				udpHost = ip4.String()
-				break
-			}
-		}
-		if udpHost == "" {
-			udpHost = ips[0].String()
-		}
+	// Step 2: Dial mosh server over UDP. mosh.Dial hardcodes "udp4" and
+	// net.ParseIP, breaking both IPv6-only hosts and hostnames. Prefer the
+	// exact peer IP SSH connected to — mosh-server -s binds to SSH_CONNECTION's
+	// server address — and dial with the matching IPv4/IPv6 network family.
+	udpAddr, err := resolveMoshUDPAddr(config.Host, udpPort, conn.RemoteAddr())
+	if err != nil {
+		client.Close()
+		s.setStatus(StatusError)
+		return fmt.Errorf("mosh resolve %s: %w", config.Host, err)
 	}
-	moshClient, err := mosh.Dial(udpHost, udpPort, key)
+	moshClient, err := dialMoshClient(udpAddr, key)
 	if err != nil {
 		client.Close()
 		s.setStatus(StatusError)
@@ -160,6 +149,78 @@ func (s *MoshSession) runPostLoginScript(ctx context.Context, script string) {
 			s.moshClient.Send(data)
 		}
 	}, s.IsConnected)
+}
+
+func resolveMoshUDPAddr(host string, port int, sshRemote net.Addr) (*net.UDPAddr, error) {
+	if tcpAddr, ok := sshRemote.(*net.TCPAddr); ok && tcpAddr != nil && tcpAddr.IP != nil {
+		ip := tcpAddr.IP
+		if ip4 := ip.To4(); ip4 != nil {
+			ip = ip4
+		}
+		return &net.UDPAddr{IP: ip, Port: port, Zone: tcpAddr.Zone}, nil
+	}
+
+	raw := strings.TrimSpace(host)
+	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
+		raw = raw[1 : len(raw)-1]
+	}
+	zone := ""
+	if idx := strings.IndexByte(raw, '%'); idx >= 0 {
+		zone = raw[idx+1:]
+		raw = raw[:idx]
+	}
+	if ip := net.ParseIP(raw); ip != nil {
+		if ip4 := ip.To4(); ip4 != nil {
+			ip = ip4
+		}
+		return &net.UDPAddr{IP: ip, Port: port, Zone: zone}, nil
+	}
+
+	ips, err := net.LookupIP(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("no IP addresses found")
+	}
+	for _, ip := range ips {
+		if ip4 := ip.To4(); ip4 != nil {
+			return &net.UDPAddr{IP: ip4, Port: port}, nil
+		}
+	}
+	return &net.UDPAddr{IP: ips[0], Port: port}, nil
+}
+
+func dialMoshClient(addr *net.UDPAddr, key string) (*mosh.Client, error) {
+	paddedKey := key
+	for len(paddedKey)%4 != 0 {
+		paddedKey += "="
+	}
+	rawKey, err := base64.StdEncoding.DecodeString(paddedKey)
+	if err != nil {
+		return nil, fmt.Errorf("mosh: bad key: %w", err)
+	}
+	ocb, err := mosh.NewOCB(rawKey)
+	if err != nil {
+		return nil, err
+	}
+
+	target := &net.UDPAddr{IP: addr.IP, Port: addr.Port, Zone: addr.Zone}
+	network := "udp6"
+	if ip4 := target.IP.To4(); ip4 != nil {
+		network = "udp4"
+		target.IP = ip4
+	}
+	udpConn, err := net.DialUDP(network, nil, target)
+	if err != nil {
+		return nil, err
+	}
+	client, err := mosh.DialConn(udpConn, ocb)
+	if err != nil {
+		udpConn.Close()
+		return nil, err
+	}
+	return client, nil
 }
 
 // buildMoshServerCommand assembles the command sent over the SSH session to

@@ -140,3 +140,31 @@ export interface ContainerCommitOptions {
   author?: string
   message?: string
 }
+
+// Docker registry mirrors read from /etc/docker/daemon.json. `raw` is the
+// exact file text, echoed back on save for optimistic-concurrency checking.
+export interface MirrorConfig {
+  path: string
+  mirrors: string[]
+  effective: string[]
+  writable: boolean
+  supported: boolean
+  raw: string
+  error?: string
+}
+
+export interface MirrorSaveResult {
+  config: MirrorConfig
+  backup?: string
+  restarted: boolean
+}
+
+export interface MirrorNote {
+  note: string
+  updatedAt: string
+}
+
+export interface MirrorNotesData {
+  version: number
+  hosts: Record<string, Record<string, MirrorNote>>
+}

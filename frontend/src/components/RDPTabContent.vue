@@ -195,7 +195,7 @@ import { RDP_RESOLUTION_PRESETS, resolutionSentinels, seedResolutionChoice } fro
 import type { RdpResolutionChoice } from '../utils/rdpResolutions'
 import { proxyAuthToken, toWebSocketURL } from '../utils/webSocketUrl'
 import { rdpErrorHintKey } from '../utils/rdpErrorHint'
-import { observeRdpCanvas } from '../utils/rdpDiagnostics'
+import { observeRdpCanvas, observeRdpEngineLogs } from '../utils/rdpDiagnostics'
 import { adaptiveSizeRatio, zoomedCssSize } from '../utils/rdpZoom'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
@@ -370,8 +370,10 @@ function resolveSecurityMode(config: ConnectionConfig | null): RdpSecurityMode {
 
 let session: any = null
 let canvasDiagnostics: ReturnType<typeof observeRdpCanvas> | null = null
+let engineLogDiagnostics: ReturnType<typeof observeRdpEngineLogs> | null = null
 let connectTimer: ReturnType<typeof setTimeout> | null = null
 let started = false
+let disposed = false
 let clientGeneration = 0
 let activeSecurityMode = resolveSecurityMode(props.config)
 let securityFallbackAttempted = false
@@ -428,13 +430,15 @@ function splitDomainUser(username: string, cfg: ConnectionConfig): { username: s
 }
 
 async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSize) {
-  if (started || !props.config || !canvasEl.value) return
+  if (disposed || started || !props.config || !canvasEl.value) return
   if (clientGeneration === 0) activeSecurityMode = resolveSecurityMode(props.config)
   started = true
   const generation = ++clientGeneration
   const sessionID = currentSessionId.value
   const startedAt = performance.now()
-  const clientLog = (message: string) => rdpLog(`elapsed=${Math.round(performance.now() - startedAt)}ms ${message}`, generation, sessionID)
+  const clientLog = (message: string) => rdpLog(`elapsed=${Math.round(performance.now() - startedAt)}ms ${message}`, generation, sessionID || currentSessionId.value)
+  engineLogDiagnostics?.dispose()
+  engineLogDiagnostics = observeRdpEngineLogs(clientLog)
   let stage = 'credentials'
   status.value = 'connecting'
   errorMessage.value = ''
@@ -443,7 +447,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
   clearConnectTimer()
   try {
     const ready = await credentials.ensure(activeSecurityMode)
-    if (generation !== clientGeneration) return
+    if (disposed || generation !== clientGeneration) return
     if (!ready) {
       clientLog('credentials canceled')
       status.value = 'disconnected'
@@ -456,6 +460,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     // Time spent entering credentials is not part of the network deadline.
     stage = 'wasm load'
     connectTimer = setTimeout(() => {
+      if (disposed) return
       if (status.value === 'connecting') {
         clientLog(`connect timeout: stage=${stage}`)
         errorMessage.value = t('rdp.timeout')
@@ -465,7 +470,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     }, CONNECT_TIMEOUT)
     clientLog(`environment: app=${import.meta.env.VITE_VERSION} userAgent=${navigator.userAgent} dpr=${displayPixelRatio.value} screen=${window.screen.width}x${window.screen.height} viewport=${Math.round(viewportSize.value.width)}x${Math.round(viewportSize.value.height)} page=${document.visibilityState}`)
     const mod = await loadWasm()
-    if (generation !== clientGeneration) return
+    if (disposed || generation !== clientGeneration) return
     clientLog('wasm ready')
     const { username, domain } = splitDomainUser(effectiveUser.value, props.config)
     const userForm = effectiveUser.value.includes('\\') ? 'domain-qualified' : effectiveUser.value.includes('@') ? 'upn' : 'bare'
@@ -560,8 +565,8 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     stage = 'protocol connect'
     clientLog('protocol connect started')
     const connectedSession = await builder.connect()
-    clientLog(`protocol connect completed: current=${generation === clientGeneration}`)
-    if (generation !== clientGeneration) {
+    clientLog(`protocol connect completed: current=${!disposed && generation === clientGeneration}`)
+    if (disposed || generation !== clientGeneration) {
       connectedSession.shutdown()
       connectedSession.free?.()
       return
@@ -628,23 +633,23 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
         // The proxy may have already triggered teardown. Retain the original
         // engine result even when it can no longer update this tab's state.
         clientLog(`session run ended: current=${session === connectedSession} reason=${reason || '(empty)'}`)
-        if (session !== connectedSession) return
+        if (disposed || session !== connectedSession) return
         runEnded(reason)
       },
       (e: any) => {
-        clientLog(`session run rejected: current=${session === connectedSession} ${describeError(e)}`)
-        if (session !== connectedSession) return
+        clientLog(`session run rejected: current=${!disposed && session === connectedSession} ${describeError(e)}`)
+        if (disposed || session !== connectedSession) return
         runEnded(describeError(e), true)
       },
     ).finally(() => connectedSession.free?.())
     nextTick(() => {
-      if (generation === clientGeneration) {
+      if (!disposed && generation === clientGeneration) {
         canvasDiagnostics?.snapshot('connected layout')
         onContainerResize()
       }
     })
   } catch (e: any) {
-    if (generation !== clientGeneration) return
+    if (disposed || generation !== clientGeneration) return
     clearConnectTimer()
     const detail = describeError(e)
     clientLog(`connect failed: stage=${stage} ${detail}`)
@@ -657,6 +662,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
 }
 
 function runEnded(reason: string, isError = false) {
+  if (disposed) return
   if (retryWithSecurityFallback(reason)) return
   onFocusOut()
   stopClipboardPoll()
@@ -680,6 +686,8 @@ function teardownClient(reason: string) {
   if (started || session) rdpLog(`client teardown: reason=${reason} status=${status.value}`)
   canvasDiagnostics?.dispose()
   canvasDiagnostics = null
+  engineLogDiagnostics?.dispose()
+  engineLogDiagnostics = null
   onFocusOut()
   ++clientGeneration
   clearConnectTimer()
@@ -695,7 +703,7 @@ function teardownClient(reason: string) {
 }
 
 async function connect() {
-  if (!props.config) return
+  if (disposed || !props.config) return
   status.value = 'connecting'
   errorMessage.value = ''
   try {
@@ -704,17 +712,23 @@ async function connect() {
       rdpSecurityMode: activeSecurityMode,
       rdpEnableNLA: activeSecurityMode !== 'tls',
     })
+    if (disposed) {
+      try { await CloseSession(info.id) } catch (_) {}
+      return
+    }
     currentSessionId.value = info.id
     panelStore.bindSession(props.panelId, info.id)
     if (info.proxyAddr) {
       panelStore.setProxyAddr(props.panelId, info.proxyAddr)
       await nextTick()
+      if (disposed) return
       await startClient(info.proxyAddr)
     } else {
       errorMessage.value = 'missing proxy address'
       status.value = 'error'
     }
   } catch (e) {
+    if (disposed) return
     rdpLog(`session create error: ${backendErrorText(e)}`)
     errorMessage.value = backendErrorText(e)
     status.value = 'error'
@@ -723,7 +737,7 @@ async function connect() {
 }
 
 async function reconnect() {
-  if (reconnecting) return
+  if (disposed || reconnecting) return
   reconnecting = true
   try {
     clearConnectTimer()
@@ -732,10 +746,11 @@ async function reconnect() {
       try { await CloseSession(currentSessionId.value) } catch (_) {}
       currentSessionId.value = null
     }
+    if (disposed) return
     await connect()
   } finally {
     reconnecting = false
-    if (pendingSecurityFallback) {
+    if (!disposed && pendingSecurityFallback) {
       pendingSecurityFallback = false
       void reconnect()
     }
@@ -786,6 +801,11 @@ function onReconnectEvent(e: Event) {
   if (panelId && panelId === props.panelId) retryConnection()
 }
 
+function onCloseEvent(e: Event) {
+  const panelId = (e as CustomEvent)?.detail?.panelId
+  if (panelId && panelId === props.panelId) disposeComponent('tab closed')
+}
+
 // ── Cursor / clipboard callbacks ──
 
 function onCursorStyle(kind: string, data: string | undefined, hotspotX: number | undefined, hotspotY: number | undefined) {
@@ -823,10 +843,16 @@ function onRemoteClipboard(clipboardData: any) {
 }
 
 function onPaste(e: ClipboardEvent) {
-  const text = e.clipboardData?.getData('text')
-  if (!text || !session || !wasmModule) return
+  if (!session || !wasmModule) return
+  const text = e.clipboardData?.getData('text') || ''
+  const hasFiles = (e.clipboardData?.files?.length ?? 0) > 0
+  if (!text && !hasFiles) return
   e.preventDefault()
-  inputQueue.enqueue(() => syncLocalClipboardNow(text))
+  inputQueue.enqueue(async () => {
+    // Prefer copied files over Finder/Explorer's fallback filename text.
+    const files = await ClipboardGetFiles()
+    await syncLocalClipboardNow(files.length ? undefined : text)
+  })
   // A native/menu paste has no forwarded key event of its own.
   inputQueue.enqueue(() => {
     const tx = new wasmModule.InputTransaction()
@@ -1368,7 +1394,7 @@ function onPixelRatioChange() {
 }
 
 async function reconnectWithSize(width: number, height: number) {
-  if (reconnecting) return
+  if (disposed || reconnecting) return
   reconnecting = true
   reconnectSizeTarget = { width, height }
   try {
@@ -1377,6 +1403,7 @@ async function reconnectWithSize(width: number, height: number) {
       try { await CloseSession(currentSessionId.value) } catch (_) {}
       currentSessionId.value = null
     }
+    if (disposed) return
     const cfg = {
       ...(props.config || {}),
       rdpFixedWidth: width,
@@ -1385,27 +1412,33 @@ async function reconnectWithSize(width: number, height: number) {
       rdpEnableNLA: activeSecurityMode !== 'tls',
     }
     const info = await CreateSession('rdp', cfg)
+    if (disposed) {
+      try { await CloseSession(info.id) } catch (_) {}
+      return
+    }
     currentSessionId.value = info.id
     panelStore.bindSession(props.panelId, info.id)
     if (info.proxyAddr) {
       panelStore.setProxyAddr(props.panelId, info.proxyAddr)
       await nextTick()
+      if (disposed) return
       await startClient(info.proxyAddr, { width, height })
     } else {
       throw new Error('missing proxy address')
     }
   } catch (e) {
+    if (disposed) return
     rdpLog(`adaptive reconnect failed: ${backendErrorText(e)}`)
     errorMessage.value = backendErrorText(e)
     status.value = 'error'
   } finally {
     reconnecting = false
-    if (pendingSecurityFallback) {
+    if (!disposed && pendingSecurityFallback) {
       pendingSecurityFallback = false
       void reconnect()
     }
     // Catch viewport changes that happened while the handshake was running.
-    onContainerResize()
+    if (!disposed) onContainerResize()
   }
 }
 
@@ -1541,6 +1574,7 @@ onMounted(() => {
   // Register BEFORE starting the client — with the synchronous proxy connect
   // the session:status event fires during CreateSession (VNC lesson).
   unsubStatus = Events.On('session:status', (ev) => {
+    if (disposed) return
     const data: any = ev.data
     if (data.id !== currentSessionId.value) return
     rdpLog(`proxy status: ${data.status} clientStatus=${status.value}`)
@@ -1578,6 +1612,7 @@ onMounted(() => {
     stopProxyWatch = watch(
       () => panelStore.getProxyAddr(props.panelId),
       (addr) => {
+        if (disposed) return
         if (addr) {
           stopProxyWatch?.()
           stopProxyWatch = null
@@ -1589,6 +1624,7 @@ onMounted(() => {
   }
 
   window.addEventListener('panel:reconnect', onReconnectEvent)
+  window.addEventListener('panel:close', onCloseEvent)
   window.addEventListener('rdp:fullscreen', onFullscreenEvent)
   window.addEventListener('mouseup', onWindowMouseUp)
   window.addEventListener('mousemove', onWindowMouseMove)
@@ -1601,18 +1637,27 @@ onMounted(() => {
   resizeObserver.observe(viewportEl.value!)
 })
 
-onBeforeUnmount(() => {
+function disposeComponent(reason: string) {
+  if (disposed) return
+  disposed = true
   unsubKeyboard?.()
+  unsubKeyboard = null
   unsubStatus?.()
+  unsubStatus = null
   stopProxyWatch?.()
+  stopProxyWatch = null
   resizeObserver?.disconnect()
   resizeObserver = null
   canvasObserver?.disconnect()
   canvasObserver = null
   pixelRatioQuery?.removeEventListener('change', onPixelRatioChange)
   pixelRatioQuery = null
-  if (resizeDebounce !== null) clearTimeout(resizeDebounce)
+  if (resizeDebounce !== null) {
+    clearTimeout(resizeDebounce)
+    resizeDebounce = null
+  }
   window.removeEventListener('panel:reconnect', onReconnectEvent)
+  window.removeEventListener('panel:close', onCloseEvent)
   window.removeEventListener('rdp:fullscreen', onFullscreenEvent)
   window.removeEventListener('mouseup', onWindowMouseUp)
   window.removeEventListener('mousemove', onWindowMouseMove)
@@ -1621,15 +1666,22 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   clearConnectTimer()
-  teardownClient('component unmounted')
+  teardownClient(reason)
   credentials.dispose()
-  // CloseSession is handled by TabBar/App on tab close; unmount only tears
-  // the WASM client down.
+}
+
+onBeforeUnmount(() => {
+  // CloseSession is handled by TabBar/App on tab close; unmount/panel:close
+  // tears the WASM client and listeners down cleanly (KeepAlive may defer
+  // unmount indefinitely, so panel:close runs the same disposal eagerly).
+  disposeComponent('component unmounted')
 })
 
 onDeactivated(onFocusOut)
 onActivated(() => {
+  if (disposed) return
   nextTick(() => {
+    if (disposed) return
     if (status.value === 'connected' && document.hasFocus()) container.value?.focus()
     onContainerResize()
   })

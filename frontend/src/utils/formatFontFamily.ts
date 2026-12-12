@@ -39,6 +39,24 @@ export function formatFontFamily(first?: string, second?: string): string {
 }
 
 /**
+ * Build the `--font-ui` stack from the settings' primary and fallback UI
+ * font families. Returns '' when neither is set (the caller then restores
+ * the style.css default instead of setting the variable). Unlike the
+ * terminal variant there is no trailing generic — the built-in default
+ * stack (DEFAULT_UI_FONT_STACK) is the caller's final fallback.
+ */
+export function buildUiFontStack(primary?: string, fallback?: string): string {
+  const parts: string[] = []
+  for (const name of [primary, fallback]) {
+    const v = (name || '').trim()
+    if (!v) continue
+    // A multi-family stack stays as-is; a single spaced family is quoted.
+    parts.push(v.includes(',') ? v : /\s/.test(v) ? `"${v}"` : v)
+  }
+  return parts.join(', ')
+}
+
+/**
  * Coerce a stored `fontFamily` value into a valid bare family name that matches
  * a picker option. The picker stores single family names, but older versions
  * persisted a full CSS stack (e.g. `"JetBrains Mono Variable", Menlo, ...,

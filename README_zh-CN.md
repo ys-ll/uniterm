@@ -101,15 +101,15 @@
 | 远程桌面 | VNC | Linux 服务器远程控制 |
 | 远程桌面 | SPICE | KVM/QEMU 虚拟机管理 |
 | 远程桌面 | X11 | X Window 图形界面转发 |
-| 数据库 | MySQL | 兼容 MySQL 协议：MySQL、MariaDB、TiDB 等 |
-| 数据库 | PostgreSQL | 兼容 PostgreSQL 协议：PostgreSQL、CockroachDB 等 |
+| 数据库 | MySQL | 兼容 MySQL 协议：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、南大通用 GBase 8a、GreatSQL、金象 GoldenDB |
+| 数据库 | PostgreSQL | 兼容 PostgreSQL 协议：PostgreSQL、CockroachDB、金仓 KingBaseES、openGauss、Greenplum、南大通用 GBase 8c、海量 Vastbase、瀚高 HighGo、Cloudberry、YugabyteDB |
 | 数据库 | Oracle Database | 通过纯 Go 驱动连接 Oracle Database |
 | 数据库 | SQL Server | 通过纯 Go 驱动连接 SQL Server |
 | 数据库 | SQLite | 本地嵌入式数据库，直接打开数据库文件 |
 | 数据库 | ClickHouse | 通过纯 Go 原生驱动连接的列式 OLAP 数据库 |
 | 数据库 | rqlite | 基于 SQLite、Raft 共识的轻量分布式数据库 |
-| 数据库 | DM (达梦) | 通过纯 Go 驱动连接 DM8 |
-| 数据库 | GBase 8s | 通过纯 Go 驱动连接 GBase 8s |
+| 数据库 | 达梦 DM | 通过纯 Go 驱动连接 DM8 |
+| 数据库 | 南大通用 GBase 8s | 通过纯 Go 驱动连接 GBase 8s |
 | 数据库 | Redis | 内存键值数据库，可视化键值浏览与编辑 |
 | 数据库 | MongoDB | 文档数据库，树形浏览、查询编辑与行内编辑 |
 | 数据库 | Elasticsearch | 分布式搜索与分析引擎，支持索引与文档管理 |
@@ -379,6 +379,10 @@ uniTerm/
     <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 

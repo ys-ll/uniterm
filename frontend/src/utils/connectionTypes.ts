@@ -11,10 +11,10 @@
 // are not connection types and stay local to their consumers.
 import type { Component } from 'vue'
 import {
-  Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database, DatabaseSearch,
+  Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
-  LaptopMinimal, LayoutDashboard, Layers, Monitor, MonitorCloud, MonitorSmartphone,
-  MoreHorizontal, Settings, ShipWheel, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
+  LaptopMinimal, LayoutDashboard, Monitor, MonitorCloud, MonitorSmartphone,
+  MoreHorizontal, Settings, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
 } from '@lucide/vue'
 
 export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'group' | 'other'
@@ -80,42 +80,42 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'spice', label: 'SPICE', icon: MonitorCloud, category: 'remote', defaultPort: 5900, connectMenuKey: 'sidebar.connectSPICE' },
   { type: 'x11-desktop', label: 'X11 Desktop', icon: AppWindow, category: 'remote', defaultPort: 22, connectMenuKey: 'sidebar.connectX11Desktop' },
   // SQL family: shared 'database' type with a dbType discriminator
-  { type: 'database', dbType: 'mysql', label: 'MySQL', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB', formPinned: true },
-  { type: 'database', dbType: 'postgres', label: 'PostgreSQL', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB', formPinned: true },
-  { type: 'database', dbType: 'oracle', label: 'Oracle', icon: Database, category: 'sql', defaultPort: 1521, connectMenuKey: 'db.connectDB', formPinned: true },
-  { type: 'database', dbType: 'sqlserver', label: 'SQL Server', icon: Database, category: 'sql', defaultPort: 1433, connectMenuKey: 'db.connectDB', formPinned: true },
-  { type: 'database', dbType: 'sqlite', label: 'SQLite', icon: Database, category: 'sql', connectMenuKey: 'db.connectDB', formPinned: true },
-  { type: 'database', dbType: 'rqlite', label: 'rqlite', icon: Database, category: 'sql', defaultPort: 4001, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'dm', label: 'DM', labelKey: 'db.dm', icon: Database, category: 'sql', defaultPort: 5236, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'mariadb', label: 'MariaDB', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'tidb', label: 'TiDB', icon: Database, category: 'sql', defaultPort: 4000, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'oceanbase', label: 'OceanBase', icon: Database, category: 'sql', defaultPort: 2881, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'doris', label: 'Doris', icon: Database, category: 'sql', defaultPort: 9030, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'starrocks', label: 'StarRocks', icon: Database, category: 'sql', defaultPort: 9030, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'gbase8a', label: 'GBase 8a', labelKey: 'db.gbase8a', icon: Database, category: 'sql', defaultPort: 5258, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'gbase8c', label: 'GBase 8c', labelKey: 'db.gbase8c', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'gbase8s', label: 'GBase 8s', labelKey: 'db.gbase8s', icon: Database, category: 'sql', defaultPort: 9088, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'greenplum', label: 'Greenplum', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'kingbase', label: 'KingbaseES', labelKey: 'db.kingbase', icon: Database, category: 'sql', defaultPort: 54321, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'opengauss', label: 'openGauss', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'cockroachdb', label: 'CockroachDB', icon: Database, category: 'sql', defaultPort: 26257, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'yugabytedb', label: 'YugabyteDB', icon: Database, category: 'sql', defaultPort: 5433, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'greatsql', label: 'GreatSQL', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'goldendb', label: 'GoldenDB', labelKey: 'db.goldendb', icon: Database, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'highgo', label: 'HighGo', labelKey: 'db.highgo', icon: Database, category: 'sql', defaultPort: 5866, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'vastbase', label: 'Vastbase', labelKey: 'db.vastbase', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'cloudberry', label: 'Cloudberry', icon: Database, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
-  { type: 'database', dbType: 'clickhouse', label: 'ClickHouse', icon: Database, category: 'sql', defaultPort: 9000, connectMenuKey: 'db.connectDB', formPinned: true },
+  { type: 'database', dbType: 'mysql', label: 'MySQL', icon: BrandMysql, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB', formPinned: true },
+  { type: 'database', dbType: 'postgres', label: 'PostgreSQL', icon: BrandPostgresql, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB', formPinned: true },
+  { type: 'database', dbType: 'oracle', label: 'Oracle', icon: BrandOracle, category: 'sql', defaultPort: 1521, connectMenuKey: 'db.connectDB', formPinned: true },
+  { type: 'database', dbType: 'sqlserver', label: 'SQL Server', icon: BrandSqlserver, category: 'sql', defaultPort: 1433, connectMenuKey: 'db.connectDB', formPinned: true },
+  { type: 'database', dbType: 'sqlite', label: 'SQLite', icon: BrandSqlite, category: 'sql', connectMenuKey: 'db.connectDB', formPinned: true },
+  { type: 'database', dbType: 'rqlite', label: 'rqlite', icon: BrandRqlite, category: 'sql', defaultPort: 4001, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'dm', label: 'DM', labelKey: 'db.dm', icon: BrandDameng, category: 'sql', defaultPort: 5236, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'mariadb', label: 'MariaDB', icon: BrandMariadb, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'tidb', label: 'TiDB', icon: BrandTidb, category: 'sql', defaultPort: 4000, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'oceanbase', label: 'OceanBase', icon: BrandOceanbase, category: 'sql', defaultPort: 2881, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'doris', label: 'Doris', icon: BrandApachedoris, category: 'sql', defaultPort: 9030, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'starrocks', label: 'StarRocks', icon: BrandStarrocks, category: 'sql', defaultPort: 9030, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'gbase8a', label: 'GBase 8a', labelKey: 'db.gbase8a', icon: BrandGbase, category: 'sql', defaultPort: 5258, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'gbase8c', label: 'GBase 8c', labelKey: 'db.gbase8c', icon: BrandGbase, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'gbase8s', label: 'GBase 8s', labelKey: 'db.gbase8s', icon: BrandGbase, category: 'sql', defaultPort: 9088, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'greenplum', label: 'Greenplum', icon: BrandGreenplum, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'kingbase', label: 'KingbaseES', labelKey: 'db.kingbase', icon: BrandKingbase, category: 'sql', defaultPort: 54321, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'opengauss', label: 'openGauss', icon: BrandOpengauss, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'cockroachdb', label: 'CockroachDB', icon: BrandCockroachdb, category: 'sql', defaultPort: 26257, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'yugabytedb', label: 'YugabyteDB', icon: BrandYugabytedb, category: 'sql', defaultPort: 5433, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'greatsql', label: 'GreatSQL', icon: BrandGreatsql, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'goldendb', label: 'GoldenDB', labelKey: 'db.goldendb', icon: BrandGoldendb, category: 'sql', defaultPort: 3306, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'highgo', label: 'HighGo', labelKey: 'db.highgo', icon: BrandHighgo, category: 'sql', defaultPort: 5866, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'vastbase', label: 'Vastbase', labelKey: 'db.vastbase', icon: BrandVastbase, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'cloudberry', label: 'Cloudberry', icon: BrandCloudberry, category: 'sql', defaultPort: 5432, connectMenuKey: 'db.connectDB' },
+  { type: 'database', dbType: 'clickhouse', label: 'ClickHouse', icon: BrandClickhouse, category: 'sql', defaultPort: 9000, connectMenuKey: 'db.connectDB', formPinned: true },
   // NoSQL: standalone connection types
-  { type: 'redis', label: 'Redis', icon: DatabaseZap, category: 'nosql', defaultPort: 6379, connectMenuKey: 'sidebar.connectRedis' },
-  { type: 'mongodb', label: 'MongoDB', icon: Layers, category: 'nosql', defaultPort: 27017, connectMenuKey: 'sidebar.connectMongodb' },
-  { type: 'elasticsearch', label: 'Elasticsearch', icon: DatabaseSearch, category: 'nosql', defaultPort: 9200, connectMenuKey: 'sidebar.connectElasticsearch' },
-  { type: 'opensearch', label: 'OpenSearch', icon: DatabaseSearch, category: 'nosql', defaultPort: 9200, connectMenuKey: 'sidebar.connectElasticsearch' },
+  { type: 'redis', label: 'Redis', icon: BrandRedis, category: 'nosql', defaultPort: 6379, connectMenuKey: 'sidebar.connectRedis' },
+  { type: 'mongodb', label: 'MongoDB', icon: BrandMongodb, category: 'nosql', defaultPort: 27017, connectMenuKey: 'sidebar.connectMongodb' },
+  { type: 'elasticsearch', label: 'Elasticsearch', icon: BrandElasticsearch, category: 'nosql', defaultPort: 9200, connectMenuKey: 'sidebar.connectElasticsearch' },
+  { type: 'opensearch', label: 'OpenSearch', icon: BrandOpensearch, category: 'nosql', defaultPort: 9200, connectMenuKey: 'sidebar.connectElasticsearch' },
   // Containers
-  { type: 'k8s', label: 'Kubernetes', icon: ShipWheel, category: 'container', connectMenuKey: 'sidebar.connectK8s' },
-  { type: 'container', containerRuntime: 'docker', label: 'Docker', icon: Boxes, category: 'container', connectMenuKey: 'sidebar.connectContainer' },
-  { type: 'container', containerRuntime: 'podman', label: 'Podman', icon: Boxes, category: 'container', connectMenuKey: 'sidebar.connectContainer' },
-  { type: 'container', containerRuntime: 'nerdctl', label: 'nerdctl', icon: Boxes, category: 'container', connectMenuKey: 'sidebar.connectContainer' },
+  { type: 'k8s', label: 'Kubernetes', icon: BrandKubernetes, category: 'container', connectMenuKey: 'sidebar.connectK8s' },
+  { type: 'container', containerRuntime: 'docker', label: 'Docker', icon: BrandDocker, category: 'container', connectMenuKey: 'sidebar.connectContainer' },
+  { type: 'container', containerRuntime: 'podman', label: 'Podman', icon: BrandPodman, category: 'container', connectMenuKey: 'sidebar.connectContainer' },
+  { type: 'container', containerRuntime: 'nerdctl', label: 'nerdctl', icon: BrandContainerd, category: 'container', connectMenuKey: 'sidebar.connectContainer' },
   { type: 'container', containerRuntime: 'wslc', label: 'WSLC', icon: Boxes, category: 'container', windowsOnly: true, connectMenuKey: 'sidebar.connectContainer' },
   // Registry-only: monitor connections are opened from the SSH context menu,
   // not created in the form, and carry no default port.
@@ -165,10 +165,21 @@ export function connectionTypeInfo(type: string): ConnectionTypeInfo | undefined
   return CONNECTION_TYPES.find(t => t.type === type)
 }
 
-// Icon for a config/panel-like object. Discriminated subtypes of a base type
-// share the same icon, so a type-level lookup is enough.
-export function connectionTypeIcon(config: { type?: string } | null | undefined): Component | undefined {
-  return connectionTypeInfo(config?.type ?? '')?.icon
+// Icon for a config/panel-like object. Discriminated subtypes ('database'
+// with dbType, 'container' with containerRuntime) each carry their own brand
+// icon, so the lookup must match the discriminator before falling back to
+// the first entry of the base type.
+export function connectionTypeIcon(
+  config: { type?: string; dbType?: string; containerRuntime?: string } | null | undefined
+): Component | undefined {
+  const type = config?.type
+  if (!type) return undefined
+  const sub = config?.dbType ?? config?.containerRuntime
+  if (sub) {
+    const hit = CONNECTION_TYPES.find(t => t.type === type && (t.dbType === sub || t.containerRuntime === sub))
+    if (hit) return hit.icon
+  }
+  return CONNECTION_TYPES.find(t => t.type === type)?.icon
 }
 
 // Icon for a bare type/kind string (tab.type, panel.type).
@@ -218,4 +229,144 @@ export function defaultPortFor(type: string, dbType?: string): number | undefine
     ? CONNECTION_TYPES.find(t => t.type === type && t.dbType === dbType)
     : CONNECTION_TYPES.find(t => t.type === type)
   return info?.defaultPort
+}
+
+// ── Brand icons ──────────────────────────────────────────────────────────────
+// Brand glyphs live as plain Vue components under ../components/icons/brand/.
+// Each one follows the Lucide
+// component contract — optional `size` prop, currentColor fill, 1em default —
+// so the registry's `icon` field holds them directly and every consumer
+// renders <component :is="icon"> with no brand-specific plumbing.
+import BrandAlinux from '../components/icons/brand/BrandAlinux.vue'
+import BrandAlmalinux from '../components/icons/brand/BrandAlmalinux.vue'
+import BrandAlpinelinux from '../components/icons/brand/BrandAlpinelinux.vue'
+import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
+import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
+import BrandApple from '../components/icons/brand/BrandApple.vue'
+import BrandArchlinux from '../components/icons/brand/BrandArchlinux.vue'
+import BrandCentos from '../components/icons/brand/BrandCentos.vue'
+import BrandCisco from '../components/icons/brand/BrandCisco.vue'
+import BrandClickhouse from '../components/icons/brand/BrandClickhouse.vue'
+import BrandCloudberry from '../components/icons/brand/BrandCloudberry.vue'
+import BrandCockroachdb from '../components/icons/brand/BrandCockroachdb.vue'
+import BrandContainerd from '../components/icons/brand/BrandContainerd.vue'
+import BrandDameng from '../components/icons/brand/BrandDameng.vue'
+import BrandDebian from '../components/icons/brand/BrandDebian.vue'
+import BrandDeepin from '../components/icons/brand/BrandDeepin.vue'
+import BrandDocker from '../components/icons/brand/BrandDocker.vue'
+import BrandElasticsearch from '../components/icons/brand/BrandElasticsearch.vue'
+import BrandFedora from '../components/icons/brand/BrandFedora.vue'
+import BrandFortinet from '../components/icons/brand/BrandFortinet.vue'
+import BrandFreebsd from '../components/icons/brand/BrandFreebsd.vue'
+import BrandGbase from '../components/icons/brand/BrandGbase.vue'
+import BrandGoldendb from '../components/icons/brand/BrandGoldendb.vue'
+import BrandGreatsql from '../components/icons/brand/BrandGreatsql.vue'
+import BrandGreenplum from '../components/icons/brand/BrandGreenplum.vue'
+import BrandH3c from '../components/icons/brand/BrandH3c.vue'
+import BrandHighgo from '../components/icons/brand/BrandHighgo.vue'
+import BrandHpe from '../components/icons/brand/BrandHpe.vue'
+import BrandHuawei from '../components/icons/brand/BrandHuawei.vue'
+import BrandJuniper from '../components/icons/brand/BrandJuniper.vue'
+import BrandKalilinux from '../components/icons/brand/BrandKalilinux.vue'
+import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
+import BrandKubernetes from '../components/icons/brand/BrandKubernetes.vue'
+import BrandKylinos from '../components/icons/brand/BrandKylinos.vue'
+import BrandLinux from '../components/icons/brand/BrandLinux.vue'
+import BrandMariadb from '../components/icons/brand/BrandMariadb.vue'
+import BrandMikrotik from '../components/icons/brand/BrandMikrotik.vue'
+import BrandMongodb from '../components/icons/brand/BrandMongodb.vue'
+import BrandMysql from '../components/icons/brand/BrandMysql.vue'
+import BrandNeokylin from '../components/icons/brand/BrandNeokylin.vue'
+import BrandNfsdesktop from '../components/icons/brand/BrandNfsdesktop.vue'
+import BrandOceanbase from '../components/icons/brand/BrandOceanbase.vue'
+import BrandOpeneuler from '../components/icons/brand/BrandOpeneuler.vue'
+import BrandOpengauss from '../components/icons/brand/BrandOpengauss.vue'
+import BrandOpensearch from '../components/icons/brand/BrandOpensearch.vue'
+import BrandOpensuse from '../components/icons/brand/BrandOpensuse.vue'
+import BrandOracle from '../components/icons/brand/BrandOracle.vue'
+import BrandPaloalto from '../components/icons/brand/BrandPaloalto.vue'
+import BrandPodman from '../components/icons/brand/BrandPodman.vue'
+import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
+import BrandRedhat from '../components/icons/brand/BrandRedhat.vue'
+import BrandRedis from '../components/icons/brand/BrandRedis.vue'
+import BrandRockylinux from '../components/icons/brand/BrandRockylinux.vue'
+import BrandRqlite from '../components/icons/brand/BrandRqlite.vue'
+import BrandSqlite from '../components/icons/brand/BrandSqlite.vue'
+import BrandSqlserver from '../components/icons/brand/BrandSqlserver.vue'
+import BrandStarrocks from '../components/icons/brand/BrandStarrocks.vue'
+import BrandTidb from '../components/icons/brand/BrandTidb.vue'
+import BrandUbuntu from '../components/icons/brand/BrandUbuntu.vue'
+import BrandUos from '../components/icons/brand/BrandUos.vue'
+import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
+import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
+import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
+import BrandZyxel from '../components/icons/brand/BrandZyxel.vue'
+
+// OS keys are the distro ids the backend's SSH detection emits (backend
+// ssh_distro.go normalizeDistroID / classifySSHVendor): banner-derived
+// windows + network-device vendor ids, and os-release-derived distro ids.
+// Distros without their own mark either map to the generic `linux` mark here
+// (Linux family) or have no entry and keep the registry's Lucide icon — no
+// letter tiles.
+export const OS_BRAND_ICONS: Record<string, Component> = {
+  // OS-level
+  windows: BrandWindows11,
+  macos: BrandApple,
+  linux: BrandLinux,
+  freebsd: BrandFreebsd,
+  // Linux distributions
+  ubuntu: BrandUbuntu,
+  debian: BrandDebian,
+  centos: BrandCentos,
+  rocky: BrandRockylinux,
+  fedora: BrandFedora,
+  arch: BrandArchlinux,
+  alpine: BrandAlpinelinux,
+  opensuse: BrandOpensuse,
+  redhat: BrandRedhat,
+  almalinux: BrandAlmalinux,
+  oracle: BrandOracle,
+  kali: BrandKalilinux,
+  deepin: BrandDeepin,
+  openeuler: BrandOpeneuler,
+  alinux: BrandAlinux,
+  amazon: BrandLinux, // Amazon Linux — no square brand mark, generic Linux
+  // Kylin families. The two vendor marks (traced from their published brand
+  // imagery) are distinct logos — KylinOS is the low-poly qilin, NeoKylin the
+  // brush-stroke qilin — so they keep separate marks.
+  kylin: BrandKylinos,     // KylinOS / openKylin
+  neokylin: BrandNeokylin, // NeoKylin
+  anolis: BrandAnolis,     // Anolis OS
+  uos: BrandUos,           // UnionTech OS (UOS)
+  nfsdesktop: BrandNfsdesktop, // NFS China 方德 (os-release ID=nfsdesktop)
+  // Network-device vendors
+  cisco: BrandCisco,
+  juniper: BrandJuniper,
+  huawei: BrandHuawei,
+  h3c: BrandH3c,
+  hpe: BrandHpe,
+  mikrotik: BrandMikrotik,
+  fortinet: BrandFortinet,
+  paloalto: BrandPaloalto,
+  zyxel: BrandZyxel,
+}
+
+// Display icon for a connection. Brand glyphs live directly on the registry
+// entries' `icon` field (as Lucide-contract components: `size` prop,
+// currentColor fill, 1em default), so every type resolves statically. Only
+// SSH needs runtime resolution — its mark comes from the remote OS detected
+// per session: the live session's remoteDistro when passed, else the
+// persisted `detectedOS`. Unknown distro / non-ssh types keep the registry
+// icon.
+export function connectionDisplayIcon(
+  config: { type?: string; dbType?: string; containerRuntime?: string; detectedOS?: string } | null | undefined,
+  liveDistro?: string
+): Component | undefined {
+  if (!config) return undefined
+  if (config.type === 'ssh') {
+    const os = liveDistro || config.detectedOS
+    const mark = os ? OS_BRAND_ICONS[os] : undefined
+    if (mark) return mark
+  }
+  return connectionTypeIcon(config)
 }

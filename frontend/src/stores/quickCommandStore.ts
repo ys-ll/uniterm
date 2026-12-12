@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { SaveQuickCommands, LoadQuickCommands } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { warmPinyinCache } from '../utils/pinyinSearch'
 
 export interface QuickCommand {
   id: string
@@ -44,6 +45,18 @@ export const useQuickCommandStore = defineStore('quickCommands', () => {
   const groups = ref<QuickCommandGroup[]>([])
   const commands = ref<QuickCommand[]>([])
   const loaded = ref(false)
+
+  // Pre-convert pinyin search forms whenever the command/group lists change,
+  // so pinyin search never converts while the user is typing (same pattern
+  // as connectionStore).
+  watch(
+    () => [
+      groups.value.map(g => g.name),
+      commands.value.map(c => [c.name || '', c.command]),
+    ] as const,
+    ([groupNames, cmds]) => warmPinyinCache([...groupNames, ...cmds.flat()]),
+    { immediate: true }
+  )
 
   async function load() {
     if (loaded.value) return

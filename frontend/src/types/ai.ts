@@ -72,6 +72,12 @@ export interface AIMessage {
   skillSource?: string     // 'explicit' | 'auto'
   commandName?: string     // 显式调用的 command 名（对话卡片渲染用）
   commandArgs?: string
+  pendingSend?: boolean    // queued while busy: rendered as a user bubble, promoted to a real turn at the next boundary
+  pendingMeta?: {          // skill/command context carried by a pendingSend message, applied on drain
+    skillName?: string
+    skillBody?: string
+    commandBody?: string
+  }
 }
 
 export interface AISession {

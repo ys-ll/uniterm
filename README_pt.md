@@ -101,8 +101,8 @@ Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas 
 | Área de Trabalho Remota | VNC | Controle remoto de servidores Linux |
 | Área de Trabalho Remota | SPICE | Gerenciamento de máquinas virtuais KVM/QEMU |
 | Área de Trabalho Remota | X11 | Encaminhamento do X Window |
-| Banco de Dados | MySQL | Protocolo MySQL: MySQL, MariaDB, TiDB e mais |
-| Banco de Dados | PostgreSQL | Protocolo PostgreSQL: PostgreSQL, CockroachDB e mais |
+| Banco de Dados | MySQL | Protocolo MySQL: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
+| Banco de Dados | PostgreSQL | Protocolo PostgreSQL: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
 | Banco de Dados | Oracle Database | Conexões ao Oracle Database por meio de um driver Go puro |
 | Banco de Dados | SQL Server | Conexões ao SQL Server por meio de um driver Go puro |
 | Banco de Dados | SQLite | Banco de dados local embarcado, conecte-se abrindo o arquivo do banco de dados |
@@ -379,6 +379,10 @@ Agradecemos às seguintes pessoas por contribuírem com código e melhorias, e a
     <td align="center"><a href="https://github.com/hshloveyy">@hshloveyy</a></td>
     <td align="center"><a href="https://github.com/Munchkin5819">@Munchkin5819</a></td>
     <td align="center"><a href="https://github.com/hehuang139">@hehuang139</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 
