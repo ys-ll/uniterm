@@ -75,12 +75,13 @@ export const SYNC_FILE_ITEMS: { file: string; label: string }[] = [
   { file: 'skills.json', label: 'sync.skills' },
   { file: 'commands.json', label: 'sync.commands' },
   { file: 'mcp_clients.json', label: 'settings.mcpClient' },
+  { file: 'mirrorNotes.json', label: 'container.registries' },
 ]
 
 // Files a device without a saved scope never syncs: settings.json is
-// device-local, and skills/commands/mcp_clients are opt-in payloads. Must
-// stay in lockstep with backend defaultSyncedFiles vs syncableFiles.
-const OPT_IN_FILES = new Set(['settings.json', 'skills.json', 'commands.json', 'mcp_clients.json'])
+// device-local, and skills/commands/mcp_clients/mirrorNotes are opt-in
+// payloads. Must stay in lockstep with backend defaultSyncedFiles vs syncableFiles.
+const OPT_IN_FILES = new Set(['settings.json', 'skills.json', 'commands.json', 'mcp_clients.json', 'mirrorNotes.json'])
 
 // What a legacy device (no saved syncScope) shows as its scope: the
 // always-on set only — opt-in entries start unchecked and join the scope

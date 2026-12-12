@@ -7,11 +7,13 @@ import {
   ContainerImageInspect, ContainerImageHistory, ContainerRegistryLogin,
   ContainerRuntimeInfo, ContainerStopStream, ContainerExecSession,
   ContainerPrepareImageOperation, ContainerCancelImageOperation, ContainerLoadImage, ContainerCommitImage,
+  ContainerMirrorConfig, ContainerSaveMirrors, LoadMirrorNotes, SaveMirrorNotes,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import type {
   ContainerInfo, InspectResult, ContainerImage, ContainerStats as ContainerStatsInfo, ContainerCreateOptions,
   ContainerCommitOptions, ContainerTransferOptions, ContainerLoginOptions, ImageLayer, RuntimeInfo, ContainerVolume,
+  MirrorConfig, MirrorSaveResult, MirrorNotesData,
 } from '../types/container'
 
 // 凭据补全弹窗（useTunnelCredentials）提交的临时账密；error 非 null 表示用户取消，
@@ -94,6 +96,18 @@ export const imageHistory = (connId: string, imageID: string) =>
 
 export const runtimeInfo = (connId: string) =>
   ContainerRuntimeInfo(connId) as Promise<RuntimeInfo>
+
+export const mirrorConfig = (connId: string) =>
+  ContainerMirrorConfig(connId) as Promise<MirrorConfig>
+
+export const saveMirrors = (connId: string, expectedRaw: string, mirrors: string[], restart: boolean) =>
+  ContainerSaveMirrors(connId, expectedRaw, mirrors, restart) as Promise<MirrorSaveResult>
+
+export const loadMirrorNotes = () =>
+  LoadMirrorNotes() as Promise<MirrorNotesData>
+
+export const saveMirrorNotes = (data: MirrorNotesData) =>
+  SaveMirrorNotes(data as any)
 
 export const registryLogin = (connId: string, opts: ContainerLoginOptions) =>
   ContainerRegistryLogin(connId, opts as any)
