@@ -244,6 +244,7 @@ import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
 import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
 import BrandApple from '../components/icons/brand/BrandApple.vue'
 import BrandArchlinux from '../components/icons/brand/BrandArchlinux.vue'
+import BrandBash from '../components/icons/brand/BrandBash.vue'
 import BrandCentos from '../components/icons/brand/BrandCentos.vue'
 import BrandCisco from '../components/icons/brand/BrandCisco.vue'
 import BrandClickhouse from '../components/icons/brand/BrandClickhouse.vue'
@@ -256,8 +257,10 @@ import BrandDeepin from '../components/icons/brand/BrandDeepin.vue'
 import BrandDocker from '../components/icons/brand/BrandDocker.vue'
 import BrandElasticsearch from '../components/icons/brand/BrandElasticsearch.vue'
 import BrandFedora from '../components/icons/brand/BrandFedora.vue'
+import BrandFish from '../components/icons/brand/BrandFish.vue'
 import BrandFortinet from '../components/icons/brand/BrandFortinet.vue'
 import BrandFreebsd from '../components/icons/brand/BrandFreebsd.vue'
+import BrandGitbash from '../components/icons/brand/BrandGitbash.vue'
 import BrandGbase from '../components/icons/brand/BrandGbase.vue'
 import BrandGoldendb from '../components/icons/brand/BrandGoldendb.vue'
 import BrandGreatsql from '../components/icons/brand/BrandGreatsql.vue'
@@ -286,6 +289,7 @@ import BrandOpensuse from '../components/icons/brand/BrandOpensuse.vue'
 import BrandOracle from '../components/icons/brand/BrandOracle.vue'
 import BrandPaloalto from '../components/icons/brand/BrandPaloalto.vue'
 import BrandPodman from '../components/icons/brand/BrandPodman.vue'
+import BrandPowershell from '../components/icons/brand/BrandPowershell.vue'
 import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
 import BrandRedhat from '../components/icons/brand/BrandRedhat.vue'
 import BrandRedis from '../components/icons/brand/BrandRedis.vue'
@@ -300,7 +304,9 @@ import BrandUos from '../components/icons/brand/BrandUos.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
+import BrandZsh from '../components/icons/brand/BrandZsh.vue'
 import BrandZyxel from '../components/icons/brand/BrandZyxel.vue'
+import { detectPlatformSync, type UiPlatform } from './platform'
 
 // OS keys are the distro ids the backend's SSH detection emits (backend
 // ssh_distro.go normalizeDistroID / classifySSHVendor): banner-derived
@@ -351,21 +357,80 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   zyxel: BrandZyxel,
 }
 
+// Dedicated per-shell marks for local terminals (monochrome, currentColor).
+// Shells without a mark here fall back through the OS marks below and
+// ultimately keep the registry's Lucide icon.
+export const SHELL_BRAND_ICONS: Record<string, Component> = {
+  powershell: BrandPowershell,
+  gitbash: BrandGitbash,
+  bash: BrandBash,
+  zsh: BrandZsh,
+  fish: BrandFish,
+}
+
+// Resolves the mark id for a local-shell config. Unlike SSH there is nothing
+// to detect: the shell chosen at launch already determines the icon (the
+// shellPath encoding itself is documented on ConnectionConfig). Shells with
+// a dedicated mark in SHELL_BRAND_ICONS resolve to it, WSL resolves to its
+// distro's OS mark; anything unrecognized returns null so the caller keeps
+// the registry's Lucide icon.
+export function localShellMarkId(
+  shellPath: string | undefined,
+  hostPlatform?: UiPlatform,
+  sessionType?: string
+): string | null {
+  const path = (shellPath ?? '').toLowerCase()
+  if (path.startsWith('wsl://')) {
+    const distro = path.slice(6)
+    if (!distro) return 'linux'
+    if (OS_BRAND_ICONS[distro]) return distro
+    // versioned distro names (ubuntu-22.04) — try the bare id
+    const base = distro.split(/[-_.]/)[0]
+    return OS_BRAND_ICONS[base] ? base : 'linux'
+  }
+  if (sessionType === 'wsl') return 'linux'
+  const platform = hostPlatform ?? detectPlatformSync()
+  if (platform === 'darwin' || platform === 'linux') {
+    if (path.includes('zsh')) return 'zsh'
+    if (path.includes('pwsh') || path.includes('powershell')) return 'powershell'
+    if (path.includes('fish')) return 'fish'
+    if (path.includes('bash')) return 'bash'
+    return null
+  }
+  if (platform !== 'windows') return null // android/ios keep the registry icon
+  const inner = path.startsWith('admin://') ? path.slice(8) : path
+  if (inner.includes('pwsh') || inner.includes('powershell')) return 'powershell'
+  if (inner.includes('zsh')) return 'zsh'
+  if (inner.includes('fish')) return 'fish'
+  if (inner.includes('bash')) {
+    // Git for Windows ships bash under a `git` path segment; the chocolatey
+    // shim carries no `git` segment but its bash comes from the git package.
+    if (/[\\/]git[\\/]/.test(inner) || inner.includes('chocolatey')) return 'gitbash'
+    return 'bash'
+  }
+  return null
+}
+
 // Display icon for a connection. Brand glyphs live directly on the registry
 // entries' `icon` field (as Lucide-contract components: `size` prop,
-// currentColor fill, 1em default), so every type resolves statically. Only
-// SSH needs runtime resolution — its mark comes from the remote OS detected
-// per session: the live session's remoteDistro when passed, else the
-// persisted `detectedOS`. Unknown distro / non-ssh types keep the registry
-// icon.
+// currentColor fill, 1em default), so every type resolves statically. Two
+// families need runtime resolution: SSH carries the remote OS detected per
+// session (the live session's remoteDistro when passed, else the persisted
+// `detectedOS`); local/WSL shells resolve from the launched shell itself
+// (shell mark, WSL distro mark). Unrecognized shells keep the registry icon.
 export function connectionDisplayIcon(
-  config: { type?: string; dbType?: string; containerRuntime?: string; detectedOS?: string } | null | undefined,
+  config: { type?: string; dbType?: string; containerRuntime?: string; detectedOS?: string; shellPath?: string } | null | undefined,
   liveDistro?: string
 ): Component | undefined {
   if (!config) return undefined
   if (config.type === 'ssh') {
     const os = liveDistro || config.detectedOS
     const mark = os ? OS_BRAND_ICONS[os] : undefined
+    if (mark) return mark
+  }
+  if (config.type === 'local' || config.type === 'wsl') {
+    const id = localShellMarkId(config.shellPath, undefined, config.type)
+    const mark = id ? SHELL_BRAND_ICONS[id] ?? OS_BRAND_ICONS[id] : undefined
     if (mark) return mark
   }
   return connectionTypeIcon(config)

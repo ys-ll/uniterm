@@ -3,10 +3,14 @@
 // closed/open folder pair, and the string-based lookup used by TabItem stays
 // type-correct (a bare string must not be treated as a {type} object).
 import { describe, it, expect } from 'vitest'
-import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from './connectionTypes'
+import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, localShellMarkId } from './connectionTypes'
 
 import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
 import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
+import BrandBash from '../components/icons/brand/BrandBash.vue'
+import BrandFish from '../components/icons/brand/BrandFish.vue'
+import BrandGitbash from '../components/icons/brand/BrandGitbash.vue'
+import BrandPowershell from '../components/icons/brand/BrandPowershell.vue'
 import BrandClickhouse from '../components/icons/brand/BrandClickhouse.vue'
 import BrandOracle from '../components/icons/brand/BrandOracle.vue'
 import BrandCloudberry from '../components/icons/brand/BrandCloudberry.vue'
@@ -154,5 +158,38 @@ describe('connectionTypes registry', () => {
     // unknown distro / non-ssh types keep the registry icon
     expect(connectionDisplayIcon({ type: 'ssh' })).toBe(connectionTypeInfo('ssh')!.icon)
     expect(connectionDisplayIcon({ type: 'telnet', detectedOS: 'ubuntu' })).toBe(connectionTypeInfo('telnet')!.icon)
+  })
+
+  it('resolves the local-shell mark from the launched shell, no detection', () => {
+    // dedicated shell marks
+    expect(localShellMarkId('C:/Program Files/PowerShell/7/pwsh.exe', 'windows')).toBe('powershell')
+    expect(localShellMarkId('C:/Program Files/Git/bin/bash.exe', 'windows')).toBe('gitbash')
+    expect(localShellMarkId('C:/ProgramData/chocolatey/bin/bash.exe', 'windows')).toBe('gitbash')
+    expect(localShellMarkId('C:/cygwin64/bin/bash.exe', 'windows')).toBe('bash')
+    expect(localShellMarkId('/usr/bin/zsh', 'darwin')).toBe('zsh')
+    expect(localShellMarkId('/usr/bin/fish', 'darwin')).toBe('fish')
+    expect(localShellMarkId('C:/tools/fish.exe', 'windows')).toBe('fish')
+    // CMD/Clink keep the registry icon
+    expect(localShellMarkId('C:/Windows/System32/cmd.exe', 'windows')).toBeNull()
+    expect(localShellMarkId('clink://C:/clink/cmd.exe', 'windows')).toBeNull()
+    expect(localShellMarkId('admin://C:/Windows/System32/cmd.exe', 'windows')).toBeNull()
+    // unrecognized shells keep the registry icon
+    expect(localShellMarkId('C:/tools/nu.exe', 'windows')).toBeNull()
+    expect(localShellMarkId(undefined, 'windows')).toBeNull()
+    expect(localShellMarkId(undefined, 'android')).toBeNull()
+    // WSL resolves its distro's OS mark, versioned names included
+    expect(localShellMarkId('wsl://Ubuntu-22.04', 'windows')).toBe('ubuntu')
+    expect(localShellMarkId('wsl://Debian', 'windows')).toBe('debian')
+    expect(localShellMarkId('wsl://NotADistro', 'windows')).toBe('linux')
+    expect(localShellMarkId('wsl://', 'windows')).toBe('linux')
+    // the display resolver wiring
+    expect(connectionDisplayIcon({ type: 'local', shellPath: 'C:/Program Files/PowerShell/7/pwsh.exe' })).toBe(BrandPowershell)
+    expect(connectionDisplayIcon({ type: 'local', shellPath: 'C:/Program Files/Git/bin/bash.exe' })).toBe(BrandGitbash)
+    expect(connectionDisplayIcon({ type: 'local', shellPath: 'C:/cygwin64/bin/bash.exe' })).toBe(BrandBash)
+    expect(connectionDisplayIcon({ type: 'local', shellPath: '/usr/bin/fish' })).toBe(BrandFish)
+    expect(connectionDisplayIcon({ type: 'wsl', shellPath: 'wsl://Ubuntu' })).toBe(BrandUbuntu)
+    // unrecognized local shell keeps the registry Lucide icon
+    expect(connectionDisplayIcon({ type: 'local', shellPath: 'C:/tools/nu.exe' })).toBe(connectionTypeInfo('local')!.icon)
+    expect(connectionDisplayIcon({ type: 'local-file' })).toBe(connectionTypeInfo('local-file')!.icon)
   })
 })
