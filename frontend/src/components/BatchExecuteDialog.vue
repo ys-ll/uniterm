@@ -273,7 +273,7 @@ const canExecute = computed(() => {
 
 // ── 危险命令确认 ──
 async function confirmIfRisky(cmd: string): Promise<boolean> {
-  const level = assessLocalRisk(cmd)
+  const level = await assessLocalRisk(cmd)
   if (level === 'read') return true
   try {
     await ElMessageBox.confirm(

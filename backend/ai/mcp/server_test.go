@@ -30,9 +30,9 @@ func TestClassifyCommand(t *testing.T) {
 		{"grep -r foo .", RiskRead},
 		{"echo hello", RiskRead},
 		{"curl -s https://example.com", RiskWrite}, // downloader = write
-		{"touch file", RiskRead},                   // touch: no rule, read by design
-		{"mkdir dir", RiskRead},
-		{"mkdir -p dir/sub", RiskRead},
+		{"touch file", RiskWrite},                  // filesystem mutation, same as localRisk.ts
+		{"mkdir dir", RiskWrite},
+		{"mkdir -p dir/sub", RiskWrite},
 		{"mv a b", RiskWrite},
 		{"rm a.txt", RiskWrite},
 		{"rm -rf /", RiskDangerous},
