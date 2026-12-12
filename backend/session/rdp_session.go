@@ -365,7 +365,7 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		ws.Close()
 		return
 	}
-	defer upstreamConn.Close()
+	defer closeUpstreamImmediate(upstreamConn)
 	if selected == x224ProtoFailure {
 		_ = p.writeRDCleanPathNegotiationErr(ws, x224Resp)
 		if code, ok := parseX224FailureCode(x224Resp); ok {
@@ -380,7 +380,7 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 	p.mu.Lock()
 	if ctx.Err() != nil {
 		p.mu.Unlock()
-		upstreamConn.Close()
+		closeUpstreamImmediate(upstreamConn)
 		return
 	}
 	p.tcpConn = upstreamConn
@@ -390,13 +390,13 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 	if err != nil {
 		log.Writef("[RDPProxy] RDCleanPath response encode failed: %v", err)
 		ws.Close()
-		upstreamConn.Close()
+		closeUpstreamImmediate(upstreamConn)
 		return
 	}
 	if err := ws.WriteMessage(websocket.BinaryMessage, resp); err != nil {
 		log.Writef("[RDPProxy] RDCleanPath response write failed: %v", err)
 		ws.Close()
-		upstreamConn.Close()
+		closeUpstreamImmediate(upstreamConn)
 		return
 	}
 
@@ -425,7 +425,7 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 
 	go func() {
 		defer relayWG.Done()
-		defer upstreamConn.Close()
+		defer closeUpstreamImmediate(upstreamConn)
 		defer cancel()
 		for {
 			select {
@@ -553,6 +553,22 @@ func (p *RDPProxy) writeRDCleanPathNegotiationErr(ws *websocket.Conn, x224Resp [
 	return ws.WriteMessage(websocket.BinaryMessage, pdu)
 }
 
+// closeUpstreamImmediate closes the underlying raw TCP connection before
+// calling conn.Close() so TLS wrappers (utls.UConn / tls.Conn) cannot stall
+// inside closeNotify() (5s write deadline) when the remote RDP host is slow
+// or half-open.
+func closeUpstreamImmediate(conn net.Conn) {
+	if conn == nil {
+		return
+	}
+	if wrapped, ok := conn.(interface{ NetConn() net.Conn }); ok {
+		if raw := wrapped.NetConn(); raw != nil {
+			_ = raw.Close()
+		}
+	}
+	_ = conn.Close()
+}
+
 // Stop closes all connections and waits for goroutines to exit (same close
 // order as VNCProxy.Stop: connections first, then the listener before
 // wg.Wait so a late accept cannot add waiters that never finish).
@@ -563,15 +579,16 @@ func (p *RDPProxy) Stop() {
 	})
 	unregisterSessionProxyHandler(p.authToken)
 	p.mu.Lock()
-	if p.wsConn != nil {
-		p.wsConn.Close()
-	}
-	if p.tcpConn != nil {
-		p.tcpConn.Close()
-	}
+	ws := p.wsConn
+	tcp := p.tcpConn
+	ln := p.listener
 	p.mu.Unlock()
-	if p.listener != nil {
-		p.listener.Close()
+	if ws != nil {
+		_ = ws.Close()
+	}
+	closeUpstreamImmediate(tcp)
+	if ln != nil {
+		_ = ln.Close()
 	}
 	p.wg.Wait()
 }

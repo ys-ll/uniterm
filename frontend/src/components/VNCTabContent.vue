@@ -273,6 +273,8 @@ function watchThemeBackground() {
 let rfb: any = null
 let unsubStatus: (() => void) | null = null
 let isIniting = false
+let disposed = false
+let rfb33RetryTimer: ReturnType<typeof setTimeout> | null = null
 let restorePixelScaling: (() => void) | null = null
 let restoreCursor: (() => void) | null = null
 let pixelRatioQuery: MediaQueryList | null = null
@@ -291,12 +293,16 @@ let everConnected = false
 let rfb33Retried = false
 
 async function connect() {
-  if (!props.config) return
+  if (disposed || !props.config) return
   if (status.value === 'connecting' || status.value === 'connected') return
   status.value = 'connecting'
   lastError.value = ''
   try {
     const info = await CreateSession('vnc', props.config)
+    if (disposed) {
+      try { await CloseSession(info.id) } catch (_) {}
+      return
+    }
     currentSessionId.value = info.id
     // Bind the session to the panel so tab-close cleanup and later
     // session:status events resolve to this id. The proxy address comes
@@ -676,12 +682,15 @@ function createRFB(RFB: any, proxyAddr: string, credentials: VNCCredentials, for
   // legacy server that refuses modern viewers), rebuild once under
   // RFB 3.3 before surfacing the error to the user.
   rfb.addEventListener('disconnect', (e: any) => {
+    if (disposed) return
     if (!e.detail.clean && !everConnected && !rfb33Retried && currentProxyAddr) {
       rfb33Retried = true
       status.value = 'connecting'
       // Give the backend VNCProxy a beat to release the previous
       // WebSocket/TCP pair before reconnecting through it.
-      setTimeout(() => {
+      rfb33RetryTimer = setTimeout(() => {
+        rfb33RetryTimer = null
+        if (disposed) return
         initRFB(currentProxyAddr!, savedCredentials.value, true)
       }, 500)
       return
@@ -714,6 +723,11 @@ function onPaste(e: ClipboardEvent) {
 function onReconnectEvent(e: Event) {
   const panelId = (e as CustomEvent)?.detail?.panelId
   if (panelId && panelId === props.panelId) reconnect()
+}
+
+function onCloseEvent(e: Event) {
+  const panelId = (e as CustomEvent)?.detail?.panelId
+  if (panelId && panelId === props.panelId) disposeComponent()
 }
 
 function focusDesktop() {
@@ -791,7 +805,9 @@ onMounted(() => {
   // Register event listener BEFORE connect() — with synchronous VNC/SPICE
   // connect the session:status event is emitted during CreateSession and
   // would arrive before the listener if we registered it after.
-  unsubStatus = Events.On('session:status', (ev) => { const data: any = ev.data; 
+  unsubStatus = Events.On('session:status', (ev) => {
+    if (disposed) return
+    const data: any = ev.data; 
     if (data.id !== currentSessionId.value) return
     switch (data.status) {
       case 'connected':
@@ -832,15 +848,21 @@ onMounted(() => {
 
   // Tab right-click 「重连」(Reconnect) menu → forced reconnect of this panel.
   window.addEventListener('panel:reconnect', onReconnectEvent)
+  window.addEventListener('panel:close', onCloseEvent)
 })
 
-onBeforeUnmount(() => {
+function cleanupListeners() {
   onFocusOut()
   restoreDesktopInput?.()
   restoreDesktopInput = null
   unsubKeyboard?.()
+  unsubKeyboard = null
   if (clipboardPoll !== null) clearInterval(clipboardPoll)
   clipboardPoll = null
+  if (rfb33RetryTimer !== null) {
+    clearTimeout(rfb33RetryTimer)
+    rfb33RetryTimer = null
+  }
   window.removeEventListener('blur', onFocusOut)
   window.removeEventListener('focus', onFocusIn)
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -857,7 +879,24 @@ onBeforeUnmount(() => {
   themeObserver?.disconnect()
   themeObserver = null
   unsubStatus?.()
+  unsubStatus = null
   window.removeEventListener('panel:reconnect', onReconnectEvent)
+  window.removeEventListener('panel:close', onCloseEvent)
+}
+
+function disposeComponent() {
+  if (disposed) return
+  disposed = true
+  cleanupListeners()
+  if (rfb) {
+    try { rfb.disconnect() } catch (_) {}
+    rfb = null
+  }
+}
+
+onBeforeUnmount(() => {
+  cleanupListeners()
+  if (disposed) return
 
   if (rfb && vncContainer.value && vncContainer.value.childElementCount > 0) {
     const container = document.createElement('div')

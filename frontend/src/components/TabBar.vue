@@ -147,24 +147,20 @@ async function closeTab(id: string) {
     }
   }
 
-  // Close the RDP proxy session.
-  if (tab && tab.type === 'rdp') {
-    const rdpPanel = panelStore.getPanel(tab.panelId)
-    if (rdpPanel?.sessionId) {
-      try { await CloseSession(rdpPanel.sessionId) } catch (_) {}
-    }
-  }
-
-  // Clean up VNC session
-  if (tab && tab.type === 'vnc') {
-    const vncPanel = panelStore.getPanel(tab.panelId)
-    if (vncPanel?.sessionId) {
-      try { await CloseSession(vncPanel.sessionId) } catch (_) {}
-    }
+  // Tear down remote desktop clients and close the tab BEFORE closing Go-side
+  // proxy sessions so WebSocket teardown cannot flash an error overlay (#1818).
+  let desktopSessionId: string | null = null
+  if (tab && (tab.type === 'rdp' || tab.type === 'vnc')) {
+    window.dispatchEvent(new CustomEvent('panel:close', { detail: { panelId: tab.panelId } }))
+    desktopSessionId = panelStore.getPanel(tab.panelId)?.sessionId ?? null
   }
 
   const panelIds = tabStore.closeTab(id)
   panelIds.forEach(pid => panelStore.removePanel(pid))
+
+  if (desktopSessionId) {
+    CloseSession(desktopSessionId).catch(() => {})
+  }
 }
 
 function onToggleAiLock(panelId: string) {

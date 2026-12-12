@@ -108,6 +108,7 @@ export const usePanelStore = defineStore('panel', () => {
     if (p?.sessionId) {
       UnregisterSession(p.sessionId).catch(() => {})
     }
+    panelState.proxyAddrs.delete(id)
     panelState.panels.delete(id)
   }
 
