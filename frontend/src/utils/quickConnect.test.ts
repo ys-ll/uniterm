@@ -63,6 +63,7 @@ describe('parseQuickConnect protocols', () => {
     ['sqlserver', 'database', 'sqlserver'],
     ['rqlite', 'database', 'rqlite'],
     ['redis', 'redis', undefined],
+    ['valkey', 'valkey', undefined],
     ['mongodb', 'mongodb', undefined],
     ['mongo', 'mongodb', undefined],
     ['es', 'elasticsearch', undefined],
