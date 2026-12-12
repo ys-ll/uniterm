@@ -101,6 +101,10 @@ const tooltipText = ref('')
 const tooltipStyle = ref({ left: '0px', top: '0px' })
 
 function showTooltip(e: MouseEvent, text: string) {
+  // Only when the command text is actually truncated — a fully visible
+  // command is its own tooltip, showing one would be redundant noise.
+  const cmd = (e.currentTarget as HTMLElement).querySelector('.history-command')
+  if (!cmd || cmd.scrollWidth <= cmd.clientWidth) return
   tooltipText.value = text
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
   tooltipStyle.value = { left: rect.left + 'px', top: (rect.top - 8) + 'px' }
