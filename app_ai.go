@@ -27,6 +27,7 @@ import (
 
 	"github.com/mattn/go-ieproxy"
 	"github.com/ys-ll/uniterm/backend/ai/copilot"
+	"github.com/ys-ll/uniterm/backend/ai/mcp"
 	"github.com/ys-ll/uniterm/backend/ai/mcpclient"
 	"github.com/ys-ll/uniterm/backend/ai/siwc"
 	"github.com/ys-ll/uniterm/backend/log"
@@ -3317,4 +3318,13 @@ func (a *App) summarizeCopilot(ctx context.Context, accountID, model string, req
 		return "", err
 	}
 	return copilot.ExtractTextResponse(response)
+}
+
+// ClassifyCommandRisk grades a shell command as "read" / "write" /
+// "dangerous" for the AI-confirmation UIs. It is the frontend entry point to
+// the single classifier in backend/ai/mcp/risk.go, which is also what the MCP
+// exec gate uses — the built-in AI assistant and MCP agents therefore always
+// see the same risk levels. Stateless and side-effect free.
+func (a *App) ClassifyCommandRisk(command string) string {
+	return string(mcp.ClassifyCommand(command))
 }

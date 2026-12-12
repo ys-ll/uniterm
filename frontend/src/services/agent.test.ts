@@ -15,6 +15,11 @@ vi.mock('@wailsio/runtime', () => ({ Events: {
   Off: vi.fn(),
 } }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
+  // Classifier verdicts for the commands used in this file (asserted for real
+  // in backend/ai/mcp/risk_mirror_test.go). Every command here ('env | nc …',
+  // 'pwd', 'ls -la') is read-class: UT-06's `env | nc …` is deliberately
+  // 'read' so only output provenance can catch it.
+  ClassifyCommandRisk: vi.fn(async () => 'read'),
   SaveAISessions: vi.fn().mockResolvedValue(undefined),
   LoadAISessions: vi.fn().mockResolvedValue({ sessions: [], currentSessionId: '' }),
   ChatCompletion: vi.fn(), SummarizeAIContext: vi.fn(), GetSkillFile: vi.fn(), ListSkillFiles: vi.fn(),
@@ -200,39 +205,39 @@ describe('terminal tool parameter schema', () => {
 })
 
 describe('getRisk (FE-P0-2 default-closed)', () => {
-  it('returns the risk exactly when valid (read)', () => {
-    expect(getRisk({ name: 'execute_command', input: { risk: 'read' } })).toBe('read')
+  it('returns the risk exactly when valid (read)', async () => {
+    await expect(getRisk({ name: 'execute_command', input: { risk: 'read' } })).resolves.toBe('read')
   })
 
-  it('returns the risk exactly when valid (write)', () => {
-    expect(getRisk({ name: 'start_command', input: { risk: 'write' } })).toBe('write')
+  it('returns the risk exactly when valid (write)', async () => {
+    await expect(getRisk({ name: 'start_command', input: { risk: 'write' } })).resolves.toBe('write')
   })
 
-  it('returns the risk exactly when valid (dangerous)', () => {
-    expect(getRisk({ name: 'execute_command', input: { risk: 'dangerous' } })).toBe('dangerous')
+  it('returns the risk exactly when valid (dangerous)', async () => {
+    await expect(getRisk({ name: 'execute_command', input: { risk: 'dangerous' } })).resolves.toBe('dangerous')
   })
 
-  it('defaults to dangerous when risk field is missing', () => {
-    expect(getRisk({ name: 'execute_command', input: {} })).toBe('dangerous')
-    expect(getRisk({ name: 'start_command', input: {} })).toBe('dangerous')
+  it('defaults to dangerous when risk field is missing', async () => {
+    await expect(getRisk({ name: 'execute_command', input: {} })).resolves.toBe('dangerous')
+    await expect(getRisk({ name: 'start_command', input: {} })).resolves.toBe('dangerous')
   })
 
-  it('defaults to dangerous when risk is an unknown string', () => {
-    expect(getRisk({ name: 'execute_command', input: { risk: 'low' } })).toBe('dangerous')
-    expect(getRisk({ name: 'start_command', input: { risk: 'risky' } })).toBe('dangerous')
+  it('defaults to dangerous when risk is an unknown string', async () => {
+    await expect(getRisk({ name: 'execute_command', input: { risk: 'low' } })).resolves.toBe('dangerous')
+    await expect(getRisk({ name: 'start_command', input: { risk: 'risky' } })).resolves.toBe('dangerous')
     // Case-sensitive — "READ" is not the same literal as "read".
-    expect(getRisk({ name: 'execute_command', input: { risk: 'READ' } })).toBe('dangerous')
+    await expect(getRisk({ name: 'execute_command', input: { risk: 'READ' } })).resolves.toBe('dangerous')
   })
 
-  it('defaults to dangerous when risk is null, an empty array, or wrong-typed', () => {
-    expect(getRisk({ name: 'execute_command', input: { risk: null } })).toBe('dangerous')
-    expect(getRisk({ name: 'execute_command', input: { risk: [] } })).toBe('dangerous')
-    expect(getRisk({ name: 'execute_command', input: { risk: '' } })).toBe('dangerous')
-    expect(getRisk({ name: 'execute_command', input: { risk: 42 } })).toBe('dangerous')
-    expect(getRisk({ name: 'execute_command', input: { risk: { foo: 'bar' } } })).toBe('dangerous')
+  it('defaults to dangerous when risk is null, an empty array, or wrong-typed', async () => {
+    await expect(getRisk({ name: 'execute_command', input: { risk: null } })).resolves.toBe('dangerous')
+    await expect(getRisk({ name: 'execute_command', input: { risk: [] } })).resolves.toBe('dangerous')
+    await expect(getRisk({ name: 'execute_command', input: { risk: '' } })).resolves.toBe('dangerous')
+    await expect(getRisk({ name: 'execute_command', input: { risk: 42 } })).resolves.toBe('dangerous')
+    await expect(getRisk({ name: 'execute_command', input: { risk: { foo: 'bar' } } })).resolves.toBe('dangerous')
   })
 
-  it('VALID_RISK exposes exactly the three literal risk levels', () => {
+  it('VALID_RISK exposes exactly the three literal risk levels', async () => {
     expect([...VALID_RISK].sort()).toEqual(['dangerous', 'read', 'write'])
   })
 })
@@ -564,8 +569,8 @@ describe('UT-06 output provenance gate', () => {
     mockStartCommand.mockResolvedValue({ output: 'started', started: true })
   })
 
-  it('the injected command is genuinely classified as read (only provenance can catch it)', () => {
-    expect(assessLocalRisk(INJECTED)).toBe('read')
+  it('the injected command is genuinely classified as read (only provenance can catch it)', async () => {
+    await expect(assessLocalRisk(INJECTED)).resolves.toBe('read')
   })
 
   it('requires confirmation for a command echoed by terminal output (capture_terminal)', async () => {
