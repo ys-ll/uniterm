@@ -524,7 +524,8 @@ async function submitNew() {
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  padding: 6px 12px 2px;
+  /* Right edge matches the dock strip's close button above (0.375rem) */
+  padding: 6px 0.375rem 2px;
   flex-shrink: 0;
 }
 
@@ -698,7 +699,8 @@ async function submitNew() {
 }
 
 .tmux-keys-refresh {
-  margin-right: 8px;
+  /* Align with the dock strip's close button above (0.375rem edge gap) */
+  margin-right: 0.375rem;
 }
 
 .tmux-keys-header {

@@ -7,7 +7,7 @@
       'drop-before': dropIndicator?.id === node.group.id && dropIndicator?.position === 'before',
       'drop-after': dropIndicator?.id === node.group.id && dropIndicator?.position === 'after',
     }"
-    :style="{ paddingLeft: (6 + depth * 16) + 'px' }"
+    :style="{ paddingLeft: (4 + depth * 16) + 'px' }"
     draggable="true"
     @click="onToggle"
     @contextmenu.prevent="onCtxMenu"
@@ -49,7 +49,7 @@
         'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
         'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
       }"
-      :style="{ paddingLeft: (39 + depth * 16) + 'px' }"
+      :style="{ paddingLeft: (35 + depth * 16) + 'px' }"
       draggable="true"
       @dragstart="onConnDragStart($event, conn)"
       @dragend="onConnDragEnd"
@@ -190,7 +190,7 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   /* Same icon→text spacing as connection rows (0.375rem); the folder's
      -0.125rem margin pulls it back toward the chevron. */
   gap: 0.375rem;
-  padding: 0.375rem 0.625rem 0.375rem 0;
+  padding: 0.5rem 0.625rem 0.5rem 0;
   user-select: none;
   border-radius: var(--radius-sm);
   transition: background 0.12s ease;
@@ -232,17 +232,19 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 .connection-item.drop-after::after {
   bottom: -1px;
 }
+/* Chevron column fits the 0.875rem glyph exactly (no dead space), and the
+   folder's -0.125rem margin keeps ~4px from the chevron. */
 .group-arrow {
   display: inline-flex;
   align-items: center;
-  width: 1rem;
+  width: 0.875rem;
   color: var(--text-disabled);
   flex-shrink: 0;
 }
 /* Folders stand apart from connections: the amber folder color comes inline
    from the connectionTypes registry ('group' entry) — this rule is only the
    favorites-star fallback. The negative left margin tucks the folder close
-   to the collapse chevron (against the header's 0.25rem gap). */
+   to the collapse chevron (against the header's 0.375rem gap). */
 .group-folder {
   display: inline-flex;
   align-items: center;
@@ -281,7 +283,7 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.5rem 0.625rem;
+  padding: 0.375rem 0.625rem;
   border-radius: var(--radius-sm);
   transition: all 0.12s ease;
   margin-bottom: 0.125rem;
@@ -289,9 +291,9 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 }
 .connection-item.indented {
   /* Glyph column aligns with the folder-icon column one level deeper
-     (folder glyph at 26px per level → children at 42px). The 1.25rem chip
-     centers the 0.875rem glyph, so padding is 42 - 3 = 39px. */
-  padding-left: 2.4375rem;
+     (folder glyph at 22px per level → children at 38px). The 1.25rem chip
+     centers the 0.875rem glyph, so padding is 38 - 3 = 35px. */
+  padding-left: 2.1875rem;
 }
 .connection-item:hover {
   background: var(--bg-hover);
@@ -314,14 +316,17 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
+  /* 20px square (icon-chip width) and a -0.25rem pull toward the favorite
+     button: kills the row gap plus most of the buttons' dead space so the
+     two glyphs sit ~9px apart instead of ~17px. */
+  width: 1.25rem;
   height: 1.5rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
-  margin-left: 0;
+  margin-left: -0.25rem;
   padding: 0;
 }
 .connection-item:hover .conn-more-btn {
@@ -338,7 +343,7 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
+  width: 1.25rem;
   height: 1.5rem;
   border: none;
   background: transparent;

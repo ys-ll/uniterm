@@ -1761,8 +1761,21 @@ defineExpose({
 .connection-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0 0.5rem 0.5rem;
+  /* Left edge tighter than the right so rows start closer to the sidebar. */
+  padding: 0 0.5rem 0.5rem 0.25rem;
   outline: none;
+}
+
+/* Connection glyphs are 16px in a 22px chip in every display mode (chip and
+   glyph grow together, so the chip keeps its 3px side padding and the indent
+   columns stay aligned). The templates' inline 0.875rem size is the compact
+   baseline; the font-size override needs !important against it. */
+.connection-list :deep(.conn-icon) {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.connection-list :deep(.conn-icon .el-icon) {
+  font-size: 1rem !important;
 }
 
 /* Compact display mode (connections panel more menu): single-line rows,
@@ -1775,10 +1788,17 @@ defineExpose({
 .connection-list.compact :deep(.connection-item) {
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
-  /* The 1.5rem hover buttons would inflate a single-line row when shown
-     and shrink it when the "显示浮动按钮" toggle hides them — pin compact
-     rows to the with-buttons height so both states keep equal heights. */
-  min-height: 2rem;
+  /* Match the .group-header height exactly (22px icon chip + 4px×2 padding
+     = 30px, same as the header's 14px folder icon + 8px×2). The 1.5rem hover
+     buttons would inflate a single-line row when shown and shrink it when
+     the "显示浮动按钮" toggle hides them — compact mode pins the row and
+     shrinks the buttons to the 20px icon chip, so both states keep equal
+     heights. */
+  min-height: 1.875rem;
+}
+.connection-list.compact :deep(.conn-fav-btn),
+.connection-list.compact :deep(.conn-more-btn) {
+  height: 1.25rem;
 }
 
 /* ── Group header ── */
@@ -1786,9 +1806,11 @@ defineExpose({
   display: flex;
   align-items: center;
   /* Same icon→text spacing as connection rows (0.375rem); the folder's
-     -0.125rem margin pulls it back toward the chevron. */
+     -0.125rem margin pulls it back toward the chevron. Left edge sits tighter
+     to the sidebar than the rows' right padding (see .connection-list). */
   gap: 0.375rem;
-  padding: 0.375rem;
+  padding: 0.5rem;
+  padding-left: 0.25rem;
   user-select: none;
   border-radius: var(--radius-sm);
   transition: background 0.12s ease;
@@ -1802,10 +1824,12 @@ defineExpose({
   background: var(--bg-hover);
 }
 
+/* Chevron column fits the 0.875rem glyph exactly; the folder's -0.125rem
+   margin keeps ~4px from the chevron (see GroupTreeItem). */
 .group-arrow {
   display: inline-flex;
   align-items: center;
-  width: 1rem;
+  width: 0.875rem;
   color: var(--text-disabled);
 }
 .group-arrow-icon {
@@ -1850,7 +1874,7 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.5rem 0.375rem;
+  padding: 0.375rem 0.375rem;
   border-radius: var(--radius-sm);
   transition: all 0.12s ease;
   margin-bottom: 0.125rem;
@@ -1875,9 +1899,9 @@ defineExpose({
 
 .connection-item.indented {
   /* Glyph column aligns with the folder-icon column one level deeper
-     (42px); the 1.25rem chip centers the 0.875rem glyph, so padding is
-     42 - 3 = 39px. */
-  padding-left: 2.4375rem;
+     (38px); the 1.25rem chip centers the 0.875rem glyph, so padding is
+     38 - 3 = 35px. */
+  padding-left: 2.1875rem;
 }
 
 .connection-item:hover {
@@ -1903,14 +1927,17 @@ defineExpose({
   display: none;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
+  /* 20px square (icon-chip width) and a -0.25rem pull toward the favorite
+     button: kills the row gap plus most of the buttons' dead space so the
+     two glyphs sit ~9px apart instead of ~17px. */
+  width: 1.25rem;
   height: 1.5rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
-  margin-left: 0;
+  margin-left: -0.25rem;
   padding: 0;
 }
 .connection-item:hover .conn-more-btn {
@@ -1927,7 +1954,7 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
+  width: 1.25rem;
   height: 1.5rem;
   border: none;
   background: transparent;
