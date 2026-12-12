@@ -30,7 +30,7 @@
           @click.stop="driveMenuRef?.toggle($event.currentTarget)"
         >
           {{ item }}
-          <span class="drive-arrow">&#9660;</span>
+          <span class="drive-arrow"><ChevronDown :size="'0.75rem'" /></span>
         </span>
         <span
           v-else
@@ -39,7 +39,7 @@
         >
           {{ item }}
         </span>
-        <span v-if="idx < visibleParts.length - 1" class="separator" @click.stop>&gt;</span>
+        <span v-if="idx < visibleParts.length - 1" class="separator" @click="startEdit"><ChevronRight :size="'0.75rem'" /></span>
       </template>
       <button
         v-if="bookmarkMode"
@@ -56,7 +56,6 @@
       <MenuItem
         v-for="drive in drives"
         :key="drive"
-        class="mono"
         :class="{ active: drive === currentDrive }"
         @click="onDriveSelect(drive)"
       >
@@ -88,7 +87,7 @@
         v-for="savedPath in savedPaths"
         :key="savedPath"
         iconic
-        class="mono bookmark-path-item"
+        class="bookmark-path-item"
         :class="{ active: savedPath === currentPath }"
         @click="onBookmarkClick(savedPath)"
       >
@@ -115,7 +114,7 @@
 
 <script setup lang="ts">
 import { computed, ref, nextTick, watch, onMounted, onUnmounted } from 'vue'
-import { Bookmark, BookmarkPlus, BookmarkCheck, Trash2, MoreHorizontal } from '@lucide/vue'
+import { Bookmark, BookmarkPlus, BookmarkCheck, Trash2, MoreHorizontal, ChevronRight, ChevronDown } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -354,9 +353,11 @@ function onBookmarkClick(path: string) {
   position: relative;
   display: flex;
   align-items: center;
-  padding: 0.25rem 2.75rem 0.25rem 0.75rem;
+  /* Right padding reserves room for the bookmark button (6px edge gap +
+     1.625rem button = 32px), mirroring the filter bar's button column above
+     so the two rows' right edges line up. */
+  padding: 0.25rem 2.25rem 0.25rem 0.75rem;
   font-size: 0.75rem;
-  font-family: var(--font-mono);
   color: var(--text-primary);
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border-subtle);
@@ -377,14 +378,27 @@ function onBookmarkClick(path: string) {
   color: var(--text-primary);
 }
 .breadcrumb-drive {
+  /* Flex centering for "C:" + chevron: the drive part mixes text and an
+     inline-flex icon, and in plain inline context the icon box still
+     baseline-aligns (rides high). Centering here fixes the pair. */
+  display: inline-flex;
+  align-items: center;
   user-select: none;
 }
 .breadcrumb-ellipsis {
+  /* Inline-flex centering: a bare inline SVG aligns by text baseline and
+     rides high relative to the neighboring 12px text; this pins the glyph
+     to the span's vertical center. */
+  display: inline-flex;
+  align-items: center;
   color: var(--text-disabled);
   padding: 0.125rem 0.375rem;
 }
 .drive-arrow {
-  font-size: 0.5rem;
+  /* Inline-flex centering so the caret sits on the drive label's optical
+     center (a bare inline SVG aligns by text baseline and rides high). */
+  display: inline-flex;
+  align-items: center;
   margin-left: 0.25rem;
   color: var(--text-disabled);
 }
@@ -395,20 +409,28 @@ function onBookmarkClick(path: string) {
   flex-shrink: 0;
 }
 .separator {
+  /* Inline-flex centering (same as .breadcrumb-ellipsis): a bare inline SVG
+     aligns by text baseline and rides high; this pins the chevron to the
+     row's vertical center. */
+  display: inline-flex;
+  align-items: center;
   color: var(--text-disabled);
   margin: 0 0.125rem;
   flex-shrink: 0;
 }
 .bookmark-btn {
   position: absolute;
-  right: 0.75rem;
+  /* Same footprint and edge gap as the filter bar's .filter-icon-btn above
+     (right 6px, 1.625rem square) so its right edge and glyph center align
+     with that row's buttons. */
+  right: 0.375rem;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.625rem;
+  height: 1.625rem;
   flex-shrink: 0;
   background: transparent;
   border: none;
