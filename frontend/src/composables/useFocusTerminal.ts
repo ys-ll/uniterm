@@ -143,6 +143,13 @@ export function installTerminalFocusRestore(): () => void {
       if (now instanceof HTMLElement && now.classList.contains('sftp-file-list')) {
         return
       }
+      // Same for the sidebar connection list (issue #1717/#1732): rows and
+      // group headers are keyboard targets — click focus must survive so
+      // ↑/↓/F2 work; only actually opening a connection returns focus to the
+      // terminal.
+      if (now instanceof HTMLElement && now.closest('.connection-list')) {
+        return
+      }
       if (capturedPanelId) {
         focusPanelTerminal(capturedPanelId)
       } else {
