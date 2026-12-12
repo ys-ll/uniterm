@@ -17,7 +17,7 @@
     <!-- Brand mark anchors the tab strip; the panel toggles share the right
          side unless the split layout is picked (sidebar toggle on the left). -->
     <div v-if="showBrandMark" class="brand-mark" role="img" aria-label="uniTerm" title="uniTerm">
-      <img src="/favicon.png" alt="" draggable="false" />
+      <img src="/favicon.svg" alt="" draggable="false" />
     </div>
 
     <!-- Split toggle layout: the sidebar toggle sits at the header's left
