@@ -382,6 +382,7 @@ Merci aux personnes suivantes pour leurs contributions de code et leurs amélior
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 

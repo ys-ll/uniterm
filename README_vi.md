@@ -382,6 +382,7 @@ Cảm ơn những người đã đóng góp mã nguồn và cải tiến dưới
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
+    <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
   </tr>
 </table>
 
