@@ -118,7 +118,7 @@
     <el-dialog
       v-model="newDialogVisible"
       :title="t('tmux.newSession')"
-      width="360px"
+      width="22.5rem"
       :close-on-click-modal="false"
       append-to-body
     >
@@ -523,15 +523,15 @@ async function submitNew() {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 0.375rem;
   /* Right edge matches the dock strip's close button above (0.375rem) */
-  padding: 6px 0.375rem 2px;
+  padding: 0.375rem 0.375rem 0.125rem;
   flex-shrink: 0;
 }
 
 .tmux-header-actions {
   display: flex;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 /* Same spec as the file panel's .filter-icon-btn: 1.625rem square, muted
@@ -568,8 +568,8 @@ async function submitNew() {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 16px;
+  gap: 0.5rem;
+  padding: 1rem;
   color: var(--text-secondary, inherit);
   text-align: center;
   font-size: 0.8125rem;
@@ -593,7 +593,7 @@ async function submitNew() {
   border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35));
   background: transparent;
   border-radius: var(--radius-sm);
-  padding: 4px 12px;
+  padding: 0.25rem 0.75rem;
   font-size: 0.8125rem;
   cursor: pointer;
   color: var(--text-secondary);
@@ -607,15 +607,15 @@ async function submitNew() {
 .tmux-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0 8px 8px;
+  padding: 0 0.5rem 0.5rem;
 }
 
 .tmux-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 8px;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
 }
 
 .tmux-row:hover {
@@ -627,7 +627,7 @@ async function submitNew() {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 .tmux-session-name {
@@ -640,7 +640,7 @@ async function submitNew() {
 
 .tmux-meta {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   font-size: 0.75rem;
   opacity: 0.7;
 }
@@ -651,7 +651,7 @@ async function submitNew() {
 
 .tmux-row-actions {
   display: flex;
-  gap: 2px;
+  gap: 0.125rem;
   align-items: center;
   opacity: 0;
   transition: opacity 0.15s;
@@ -665,7 +665,7 @@ async function submitNew() {
   border: 1px solid var(--border-subtle);
   background: transparent;
   border-radius: var(--radius-sm);
-  padding: 2px 10px;
+  padding: 0.125rem 0.625rem;
   font-size: 0.75rem;
   cursor: pointer;
   white-space: nowrap;
@@ -706,8 +706,8 @@ async function submitNew() {
 .tmux-keys-header {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
+  gap: 0.25rem;
+  padding: 0.375rem 0.75rem;
   border: none;
   background: transparent;
   cursor: pointer;
@@ -725,15 +725,15 @@ async function submitNew() {
 .tmux-keys-list {
   flex: 1;
   overflow-y: auto;
-  padding: 0 8px 8px;
+  padding: 0 0.5rem 0.5rem;
 }
 
 .tmux-keys-empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
   font-size: 0.75rem;
   color: var(--text-muted);
 }
@@ -741,9 +741,9 @@ async function submitNew() {
 .tmux-key-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: 6px;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
   font-size: 0.75rem;
 }
 
