@@ -2276,7 +2276,8 @@ func (a *App) SaveMirrorNotes(data store.MirrorNotesData) error {
 	if a.mirrorNotesStore == nil {
 		return fmt.Errorf("mirror notes store not initialized")
 	}
-	if err := a.mirrorNotesStore.Save(data); err != nil {
+	err := a.mirrorNotesStore.Save(data)
+	if err != nil {
 		return err
 	}
 	a.emit("store:mirrorNotes:changed", a.mirrorNotesStore.GetAll())
