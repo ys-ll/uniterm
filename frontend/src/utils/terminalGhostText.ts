@@ -30,6 +30,12 @@ interface GhostCandidate {
  * The suggestion whose text literally continues `typed`, so its tail can be
  * drawn after the cursor — or null when nothing can be hinted.
  *
+ * Type priority: history first, then quick commands, then catalog
+ * completions. The hint continues what the user was doing, and the variant
+ * they actually ran recently beats the generic form the catalog offers —
+ * zsh-autosuggestions ordering. The popup keeps the opposite order
+ * (completions lead) because there the catalog is the discovery surface.
+ *
  * The prefix test is case-sensitive on purpose. History matching is
  * case-insensitive, so "GIT st" also offers "git status": a fine popup entry,
  * but hinting "atus" after it would draw a command nobody could have typed.
@@ -38,16 +44,22 @@ interface GhostCandidate {
  * 'ai-result' arrives seconds later, which would make the hint flicker in
  * after the user has moved on.
  */
+const GHOST_TYPE_PRIORITY = ['history', 'quick-command', 'completion'] as const
+
 export function pickGhostSuggestion<T extends GhostCandidate>(
   items: readonly T[],
   typed: string,
 ): T | null {
   if (!typed) return null
-  return items.find(item =>
-    (item.type === 'history' || item.type === 'quick-command') &&
-    item.value.length > typed.length &&
-    item.value.startsWith(typed),
-  ) ?? null
+  for (const type of GHOST_TYPE_PRIORITY) {
+    const hit = items.find(item =>
+      item.type === type &&
+      item.value.length > typed.length &&
+      item.value.startsWith(typed),
+    )
+    if (hit) return hit
+  }
+  return null
 }
 
 const noopGhostText: GhostText = { set() {}, dispose() {} }

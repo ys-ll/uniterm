@@ -25,6 +25,10 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
   })
   const cursorIndex = ref(0)
   const currentToken = ref('')
+  // The same text un-trimmed. The built-in completion engine needs the
+  // trailing whitespace: "git " means "next word", while the trimmed "git"
+  // is indistinguishable from a command name still being typed.
+  const currentTokenRaw = ref('')
   const cursorPixelPos = ref<CursorPosition>({ x: 0, y: 0 })
 
   // sftp panels have no shell line to track. Local and WSL shells (Panel.vue
@@ -113,6 +117,7 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     // Use the entire command before cursor for suggestion matching,
     // so "git status" matches history entries like "git status --short".
     currentToken.value = beforeCursor.trim()
+    currentTokenRaw.value = beforeCursor
   }
 
   let lastTerminalCursorX = -1
@@ -322,6 +327,7 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     lineChars.value = []
     cursorIndex.value = 0
     currentToken.value = ''
+    currentTokenRaw.value = ''
     pendingTabResync = false
     if (tabResyncTimer !== null) {
       clearTimeout(tabResyncTimer)
@@ -341,6 +347,7 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     lineBuffer,
     cursorIndex,
     currentToken,
+    currentTokenRaw,
     cursorPixelPos,
     isAtLineEnd,
     handleInput,

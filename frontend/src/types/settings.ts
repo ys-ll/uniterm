@@ -85,7 +85,9 @@ export interface TerminalSettings {
   passwordPromptOffer?: boolean
   maxHistoryLines: number
   smartCompletion: boolean
-  suggestionPopup: boolean
+  // Suggestions stay silent until this many characters are on the line
+  // (issue #576). Undefined reads as 1: the pre-threshold behavior.
+  suggestionMinChars?: number
   inlineHint: boolean
   aiTranscription: boolean
   highlightEnabled: boolean
@@ -586,7 +588,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     multilinePaste: 'confirm',
     maxHistoryLines: 2500,
     smartCompletion: true,
-    suggestionPopup: true,
+    suggestionMinChars: 1,
     inlineHint: true,
     aiTranscription: true,
     highlightEnabled: true,
