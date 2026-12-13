@@ -18,6 +18,7 @@
       >
         <span class="suggestion-desc">
           <el-icon size="0.75rem" v-if="item.type === 'quick-command'"><Zap /></el-icon>
+          <el-icon size="0.75rem" v-else-if="item.type === 'completion'"><Terminal /></el-icon>
           <el-icon size="0.75rem" v-else-if="item.type === 'history'"><Clock /></el-icon>
         </span>
         <span v-if="item.type === 'quick-command' && item.label !== item.value" class="suggestion-label">
@@ -37,6 +38,9 @@
             <span :class="{ 'match-char': item.matchIndices?.includes(charIdx) }">{{ char }}</span>
           </template>
         </span>
+        <!-- Built-in completions carry their own syntax description; the other
+             rows' description is just their type name and adds nothing. -->
+        <span v-if="item.type === 'completion' && item.description" class="suggestion-detail">{{ item.description }}</span>
         <!-- Entries read from the login shell's own history file are not
              uniTerm's to delete, so they get no delete button. -->
         <button class="delete-btn" :class="{ visible: item.type === 'history' && !item.readonly }" @click.stop="onRemove(item.id)"><Trash2 :size="'0.75rem'" /></button>
@@ -64,7 +68,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { Trash2, Clock, Zap, Sparkles } from '@lucide/vue'
+import { Trash2, Clock, Zap, Sparkles, Terminal } from '@lucide/vue'
 import type { SuggestionItem } from '../composables/useSuggestions'
 
 const props = defineProps<{
@@ -118,6 +122,9 @@ function adjustPosition() {
   // from the line's top edge, so the same number would read much farther.
   const POPUP_GAP_BELOW = 16
   const POPUP_GAP_ABOVE = 4
+  // The popup starts a little right of the cursor column, not flush with it:
+  // flush anchoring reads like the popup is part of the typed line.
+  const POPUP_X_OFFSET = 16
   if (!props.visible) {
     adjustedY.value = 0
     screenPos.value = { x: 0, y: 0 }
@@ -154,9 +161,10 @@ function adjustPosition() {
       adjustedY.value = -(popupRect.height - spaceBelow + POPUP_GAP_BELOW)
     }
 
-    // Update fixed-position screen coordinates
+    // Update fixed-position screen coordinates. Keep the popup on screen even
+    // when the cursor sits near the right edge of a long line.
     screenPos.value = {
-      x: cursorScreenX,
+      x: Math.min(cursorScreenX + POPUP_X_OFFSET, window.innerWidth - popupRect.width - 8),
       y: cursorScreenY + adjustedY.value,
     }
   })
@@ -240,7 +248,7 @@ function onRemove(id: string) {
   z-index: 100;
   min-width: 12.5rem;
   width: max-content;
-  max-width: min(50rem, 80vw);
+  max-width: min(32rem, 80vw);
   max-height: 12.5rem;
   overflow: hidden;
   display: flex;
@@ -263,8 +271,8 @@ function onRemove(id: string) {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.75rem;
   font-family: var(--font-mono);
   color: var(--text-secondary);
   user-select: none;
@@ -298,7 +306,8 @@ function onRemove(id: string) {
 }
 
 .suggestion-label {
-  flex: 1;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -306,20 +315,33 @@ function onRemove(id: string) {
 
 .suggestion-label .qc-name {
   display: block;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   color: var(--text-primary);
   line-height: 1.3;
 }
 
 .suggestion-label .qc-cmd {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.6563rem;
   color: var(--text-muted);
   font-family: var(--font-mono);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Per-row description of a built-in completion, motty-style: muted text to
+   the right of the command, cut off before the row grows wide. */
+.suggestion-detail {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6563rem;
+  font-family: var(--font-ui);
+  color: var(--text-muted);
 }
 
 .match-char {

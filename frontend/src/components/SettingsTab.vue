@@ -714,6 +714,22 @@
             </div>
           </div>
 
+          <!-- What the shell's `clear` does: preserve history by scrolling
+               into the scrollback, or a standard screen wipe (issue #1551) -->
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.clearToScrollback') }}</div>
+              <div class="setting-desc">{{ t('settings.clearToScrollbackDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.clearToScrollback ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.clearToScrollback = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <!-- Completion-related options live under their own sub-heading so
+               they read as one feature, not four scattered toggles. -->
+          <h3 class="subsection-title">{{ t('settings.completionSection') }}</h3>
+
           <div class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.smartCompletion') }}</div>
@@ -726,13 +742,13 @@
 
           <div class="setting-card">
             <div class="setting-info">
-              <div class="setting-title">{{ t('settings.suggestionPopup') }}</div>
-              <div class="setting-desc">{{ t('settings.suggestionPopupDesc') }}</div>
+              <div class="setting-title">{{ t('settings.suggestionMinChars') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionMinCharsDesc') }}</div>
             </div>
             <div class="setting-control">
-              <!-- ?? true: settings saved before this option existed have no
-                   value for it, and the popup was always on back then. -->
-              <el-switch :model-value="settingsStore.settings.terminal.suggestionPopup ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionPopup = v; settingsStore.save() }" />
+              <!-- ?? 1: settings saved before this option existed have no value
+                   for it; 1 keeps the pre-threshold behavior. -->
+              <el-input-number :model-value="settingsStore.settings.terminal.suggestionMinChars ?? 1" :min="1" :max="20" :step="1" @update:model-value="(v: number | undefined) => { settingsStore.settings.terminal.suggestionMinChars = v ?? 1; settingsStore.save() }" />
             </div>
           </div>
 
@@ -758,17 +774,6 @@
             </div>
           </div>
 
-          <!-- What the shell's `clear` does: preserve history by scrolling
-               into the scrollback, or a standard screen wipe (issue #1551) -->
-          <div class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.clearToScrollback') }}</div>
-              <div class="setting-desc">{{ t('settings.clearToScrollbackDesc') }}</div>
-            </div>
-            <div class="setting-control">
-              <el-switch :model-value="settingsStore.settings.terminal.clearToScrollback ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.clearToScrollback = v; settingsStore.save() }" />
-            </div>
-          </div>
         </div>
 
         <h2 class="section-title">{{ t('settings.session') }}</h2>
@@ -4208,6 +4213,16 @@ async function onToggleSystemTitleBar(v: boolean) {
   font-family: var(--font-ui);
   margin: 1.25rem 0 1.25rem 0;
   color: var(--text-primary);
+}
+
+/* A group heading inside a section, for options that belong to one feature. */
+.subsection-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-family: var(--font-ui);
+  color: var(--text-secondary);
+  margin: 0.75rem 0 0.25rem 0;
+  padding-left: 0.25rem;
 }
 
 .settings-group {

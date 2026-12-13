@@ -3,6 +3,7 @@ import { pickGhostSuggestion } from './terminalGhostText'
 
 const history = (value: string) => ({ type: 'history', value })
 const quick = (value: string) => ({ type: 'quick-command', value })
+const completion = (value: string) => ({ type: 'completion', value })
 
 describe('pickGhostSuggestion', () => {
   it('hints the tail of the first continuing suggestion', () => {
@@ -12,14 +13,26 @@ describe('pickGhostSuggestion', () => {
     expect(hit!.value.slice('ls '.length)).toBe('-la')
   })
 
-  it('takes quick commands too, in list order', () => {
+  it('prefers history over a quick command, regardless of list order', () => {
+    // The popup lists completions first, but the hint continues what the user
+    // actually ran recently.
     const items = [quick('docker compose up -d'), history('docker ps')]
-    expect(pickGhostSuggestion(items, 'docker ')?.value).toBe('docker compose up -d')
+    expect(pickGhostSuggestion(items, 'docker ')?.value).toBe('docker ps')
+  })
+
+  it('prefers history over catalog completions', () => {
+    const items = [completion('git status'), history('git status --short')]
+    expect(pickGhostSuggestion(items, 'git st')?.value).toBe('git status --short')
+  })
+
+  it('falls back to a quick command, then a completion', () => {
+    expect(pickGhostSuggestion([completion('git status'), quick('git stash')], 'git st')?.value).toBe('git stash')
+    expect(pickGhostSuggestion([completion('git status')], 'git st')?.value).toBe('git status')
   })
 
   it('ignores suggestions that do not continue the typed text', () => {
-    // Fuzzy matches rank into the same list ("gst" matches "git status"), but
-    // only a literal prefix has a tail that can be drawn after the cursor.
+    // Only a literal prefix has a tail that can be drawn after the cursor; the
+    // typed text is never rewritten mid-line.
     const items = [history('git status'), history('grep -rn status .')]
     expect(pickGhostSuggestion(items, 'gst')).toBeNull()
   })
