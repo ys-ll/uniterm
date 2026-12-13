@@ -6,7 +6,7 @@
 
 **New Features**
 
-- Database: JDBC database plugins — databases that only ship a JDBC driver (no native Go driver) can be added in Settings → Database Plugins: drop the driver jar into the program directory, pick a built-in template or let the driver class auto-fill from the jar's metadata, and the database appears in the connection form. Metadata browsing, paged queries, editing and export all work through the plugin, and SSH tunnels and proxies apply with no extra configuration.
+- Database: JDBC database plugins — databases that only ship a JDBC driver (no native Go driver) can be added in Settings → Database Plugins: drop the driver jar into the program directory, pick a built-in template or let the driver class auto-fill from the jar's metadata, and the database appears in the connection form.
 - Terminal: built-in command completion — an offline catalog of 300+ common commands with 600+ subcommands and options (git, docker, kubectl, package managers, network tools, database clients and more) with bilingual descriptions. Completions cover nested subcommands, options with values, literal arguments (e.g. `kubectl get <resource>`) and pipeline segments after `|` / `;` / `&&`; accepting one types the separating space and immediately offers the next level.
 - Terminal: suggestions matching improvements — history and quick commands match by prefix only, removing most irrelevant hits, and a new trigger-length setting keeps suggestions silent until N characters are typed. (part of the built-in completion work)
 - Terminal: password prompts (sudo / doas / su, and other password or passphrase prompts like mysql, psql, `docker exec`) show a small card above the terminal offering to fill it — the connection's login password for sudo-family prompts, saved identities for everything else. Nothing is typed until you confirm (Fill or Alt+Enter), and the card can be turned off in Settings → Terminal. (@Munchkin5819)
@@ -62,7 +62,7 @@ Thanks to @hshloveyy, @surenwuyuwuqiu, @hehuang139, @Munchkin5819, @NatureLProok
 
 **新功能**
 
-- 数据库：新增 JDBC 数据库插件——只提供 JDBC 驱动（无原生 Go 驱动）的数据库也能使用：驱动 jar 放入程序目录，在「设置 → 数据库插件」中选择内置模板或由 jar 元数据自动回填驱动类，即可出现在新建连接的数据库类型中。元数据浏览、分页查询、编辑与导出全部可用。
+- 数据库：新增 JDBC 数据库插件——只提供 JDBC 驱动（无原生 Go 驱动）的数据库也能使用：驱动 jar 放入程序目录，在「设置 → 数据库插件」中选择内置模板或由 jar 元数据自动回填驱动类，即可出现在新建连接的数据库类型中。
 - 终端：新增内置命令补全——离线收录 300+ 常用命令、600+ 子命令与选项（git、docker、kubectl、包管理器、网络工具、数据库客户端等），中英双语描述。支持多级子命令、带值选项、字面位置参数（如 `kubectl get <资源>`）与 `|` / `;` / `&&` 后的管道分段补全；接受补全自动补上空格并立即给出下一层提示。
 - 终端：建议匹配改进——历史与快捷命令改为纯前缀匹配，大幅减少无关命中；新增"触发字符数"设置，输入不足 N 个字符时建议保持静默。（属内置补全的一部分）
 - 终端：出现密码提示（sudo / doas / su，以及 mysql、psql、`docker exec` 等其他密码/口令提示）时，终端上方弹出小卡片提供填充——sudo 系提示填充连接的登录密码，其余填充已保存的凭据。确认（点击填充或 Alt+Enter）前不会输入任何内容，可在「设置 → 终端」关闭。(@Munchkin5819)
