@@ -854,7 +854,14 @@ function onResizeStart(e: MouseEvent) {
   transition: background 0.12s ease;
 }
 .cluster-root:hover { background: var(--bg-hover); }
-.cluster-root.selected { background: var(--bg-hover); }
+.cluster-root.selected {
+  background: var(--bg-hover);
+}
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there. */
+.app-container.has-bg .cluster-root.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .db-arrow {
   width: 0.75rem;
   flex-shrink: 0;
@@ -896,7 +903,13 @@ function onResizeStart(e: MouseEvent) {
   transition: background 0.12s ease;
 }
 .index-item:hover { background: var(--bg-hover); }
-.index-item.selected { background: var(--bg-hover); }
+.index-item.selected {
+  background: var(--bg-hover);
+}
+/* Selected ring only in background-image mode (see .cluster-root.selected). */
+.app-container.has-bg .index-item.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .index-name {
   flex: 1;
   min-width: 0;

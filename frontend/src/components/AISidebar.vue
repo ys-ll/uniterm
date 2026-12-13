@@ -94,7 +94,16 @@
         <button class="ai-context-btn" @click="onRetryFailed">{{ t('ai.retryRequest') }}</button>
         <button class="ai-context-btn" @click="aiStore.clearFailedRequest()">{{ t('ai.stop') }}</button>
       </div>
+      <!-- Retry context kept alive after Stop: what had failed and how far
+           the retries got, dismissible until the next run or session switch. -->
+      <div v-if="aiStore.interruptedRetry && !aiStore.isRunning" class="ai-context-notice" role="status">
+        <span>{{ interruptedRetryLabel }}</span>
+        <button class="ai-context-btn" @click="aiStore.clearInterruptedRetry()">{{ t('common.close') }}</button>
+      </div>
       <div v-if="aiStore.isRunning || aiStore.pendingCommand || aiStore.pendingQuestion" class="ai-thinking" role="status" aria-live="polite">
+        <!-- The failure that triggered the current auto-retry, shown above
+             the retry status line so the reason is visible while waiting. -->
+        <div v-if="aiStore.retryStatus?.error" class="retry-error-line">{{ aiStore.retryStatus.error }}</div>
         <div class="thinking-row" :class="{ clickable: thinkingToggleVisible }" :title="thinkingToggleVisible ? t('ai.thinkingToggleHint') : undefined" @click="thinkingToggleVisible && toggleThinking()">
           <div class="thinking-text">{{ statusText }}</div>
           <span v-if="liveThinkingElapsed" class="thinking-panel-time">{{ liveThinkingElapsed }}</span>
@@ -160,10 +169,10 @@
               class="panel-tag"
             >
               {{ getPanelDisplayName(pid) }}
-              <button class="panel-tag-close" @click="onRemovePanelTag(pid)">&times;</button>
+              <button class="panel-tag-close" @click="onRemovePanelTag(pid)"><X :size="10" /></button>
             </span>
           </template>
-          <button class="panel-tag-add-btn" :title="t('ai.addTerminal')" @click.stop="addTagMenuRef?.toggle($event.currentTarget)">+</button>
+          <button class="panel-tag-add-btn" :title="t('ai.addTerminal')" @click.stop="addTagMenuRef?.toggle($event.currentTarget)"><Plus :size="12" /></button>
             <Menu ref="addTagMenuRef" v-model:visible="addTagMenuVisible">
               <MenuItem
                 v-for="p in availableTerminalPanels"
@@ -1014,6 +1023,15 @@ function closeSearch() {
 watch(() => [searchText.value, visibleMessages.value.length], () => {
   if (searchText.value) highlightMatches()
 })
+// Notice-bar text for a retry that was interrupted by Stop: the progress
+// (N/M) plus the error that triggered it, if one was captured.
+const interruptedRetryLabel = computed(() => {
+  const r = aiStore.interruptedRetry
+  if (!r) return ''
+  const progress = t('ai.retryAttempt', { current: r.retryNumber, total: r.maxRetries })
+  return r.error ? `${progress} ${r.error}` : progress
+})
+
 const statusText = computed(() => {
   if (aiStore.pendingCommand) return t('ai.confirming')
   if (aiStore.pendingQuestion) return t('ai.awaitingAnswer')
@@ -2442,6 +2460,15 @@ defineExpose({ focusInput })
   flex-direction: column;
   padding: 0.625rem 0.875rem;
 }
+.retry-error-line {
+  /* The error that triggered the auto-retry, one compact line above the
+     retry status; wraps for long SDK/network messages. */
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--error);
+  word-break: break-all;
+  padding-bottom: 0.25rem;
+}
 .thinking-row {
   display: flex;
   align-items: center;
@@ -2530,7 +2557,7 @@ defineExpose({ focusInput })
 .ai-input {
   /* Margin (not padding) so the element box hugs the tag strip + input frame
      exactly and the focus glow traces that border, no gap around it */
-  margin: 0.75rem 0.625rem;
+  margin: 0.75rem 0.625rem 0.75rem;
   flex-shrink: 0;
   position: relative;
   border-radius: var(--radius-sm);
@@ -2541,6 +2568,9 @@ defineExpose({ focusInput })
 }
 .input-container {
   border: 1px solid var(--border-subtle);
+  /* No top edge: the tag strip sits flush on top with the same background,
+     so an internal border would draw a stray line across the composer. */
+  border-top: none;
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   /* Match the plain input background (--bg-base) so the composer reads the
      same as every other input field */
@@ -2643,7 +2673,9 @@ defineExpose({ focusInput })
   display: none;
 }
 .ai-editable {
-  padding: 0.75rem 0.625rem;
+  /* Slimmer top pad: closes the gap to the panel-tag strip above; bottom pad
+     keeps the text off the action row. */
+  padding: 0.375rem 0.625rem 0.75rem;
   font-size: 0.75rem;
   font-family: var(--font-ui);
   color: var(--text-primary);
@@ -2818,8 +2850,12 @@ defineExpose({ focusInput })
 }
 
 .ai-panel-tags {
-  padding: 0.25rem 0.75rem;
-  background: var(--bg-overlay);
+  /* Taller top pad: the tag chips sat glued to the strip's top border; the
+     bottom pad stays slim so the chips don't drift from the input below. */
+  padding: 0.5rem 0.75rem 0.25rem;
+  /* Same base as the composer body (--bg-base): the tag strip and the input
+     read as one continuous surface, separated only by the shared border. */
+  background: var(--bg-base);
   /* Top/left/right frame matching the composer below; the shared edge stays
      seamless and the whole strip+composer lights up together on focus */
   border: 1px solid var(--border-subtle);
@@ -2860,8 +2896,8 @@ defineExpose({ focusInput })
   background: none;
   border: none;
   padding: 0;
-  font-size: 0.8125rem;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
   color: var(--text-muted);
   transition: color 0.15s;
 }

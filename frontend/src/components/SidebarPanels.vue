@@ -2090,6 +2090,16 @@ defineExpose({
 .group-header.focused {
   background: var(--accent-subtle);
 }
+.group-header.focused .group-name {
+  /* Same accent text as a selected connection row. */
+  color: var(--accent);
+}
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there;
+   normal mode keeps the plain wash. */
+.app-container.has-bg .group-header.focused {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 /* Chevron column fits the 0.875rem glyph exactly; the folder's -0.125rem
    margin keeps ~4px from the chevron (see GroupTreeItem). */

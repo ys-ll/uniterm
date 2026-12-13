@@ -274,16 +274,22 @@ func lookupJDBCPluginConfig(dbType string) (JDBCPluginConfig, bool) {
 // db (used by dbProvider at the app layer). Falls back to the plugin's
 // registered provider when no dialect was recorded.
 func NewJDBCProviderFor(dbType string, db *sql.DB) (Provider, error) {
+	// The whole lazy init (session + cache + write-back) must hold the lock:
+	// the frontend fires capabilities/browse calls concurrently on first
+	// connect, and two callers both seeing session==nil would write the map
+	// outside it — a fatal concurrent-map-write crash (observed on first
+	// YashanDB connect). NewMetaSession is a plain constructor, so nothing
+	// blocking happens under the lock.
 	jdbcDialectsMu.Lock()
 	entry, ok := jdbcDialects[db]
+	if ok && entry.session == nil {
+		entry.session = jdbcbridge.NewMetaSession(entry.cfg, entry.dial)
+		entry.cache = &jdbcBrowseCache{}
+		jdbcDialects[db] = entry
+	}
 	jdbcDialectsMu.Unlock()
 	if ok {
 		def, _ := lookupJDBCPluginConfig(dbType)
-		if entry.session == nil {
-			entry.session = jdbcbridge.NewMetaSession(entry.cfg, entry.dial)
-			entry.cache = &jdbcBrowseCache{}
-			jdbcDialects[db] = entry
-		}
 		family := familyProviderInstance(entry.dialect)
 		return &jdbcProvider{
 			// family provider handles DDL execution/dumps; browsing (the five
@@ -565,7 +571,12 @@ func (p *jdbcProvider) GetTablePage(db *sql.DB, dbName string, query string, off
 	}
 	if query != "" {
 		q := strings.ToLower(query)
-		filtered := all[:0]
+		// Allocate a fresh slice: `all` may be the shared cached table list
+		// (GetTables returns the cache entry directly), and an in-place
+		// all[:0] filter overwrites that backing array — the next unfiltered
+		// call then serves a corrupted list (duplicated/shifted rows after
+		// any search). Reproducible on JDBC-plugin connections.
+		filtered := make([]TableInfo, 0, len(all))
 		for _, ti := range all {
 			if strings.Contains(strings.ToLower(ti.Name), q) {
 				filtered = append(filtered, ti)

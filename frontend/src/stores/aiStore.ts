@@ -125,7 +125,7 @@ export const useAIStore = defineStore('ai', () => {
   const mode = ref<ExecutionMode>('confirm_dangerous')
   const isRunning = ref(false)
   const activeRequestId = ref('')
-  const retryStatus = ref<{ retryNumber: number; maxRetries: number; delaySeconds: number } | null>(null)
+  const retryStatus = ref<{ retryNumber: number; maxRetries: number; delaySeconds: number; error?: string } | null>(null)
   const failedRequest = ref<{ partialOutput: boolean; exhausted: boolean; retry: () => Promise<void> } | null>(null)
   const stopRevision = ref(0)
   function clearFailedRequest() {
@@ -644,7 +644,22 @@ export const useAIStore = defineStore('ai', () => {
     }
   }
 
+  // Retry context preserved when the user presses Stop while an auto-retry
+  // is pending: the notice bar keeps showing what failed and how far the
+  // retries had gotten (stop() itself wipes retryStatus with the run).
+  const interruptedRetry = ref<{ retryNumber: number; maxRetries: number; error?: string } | null>(null)
+  function clearInterruptedRetry() {
+    interruptedRetry.value = null
+  }
+
   function stop() {
+    if (retryStatus.value) {
+      interruptedRetry.value = {
+        retryNumber: retryStatus.value.retryNumber,
+        maxRetries: retryStatus.value.maxRetries,
+        error: retryStatus.value.error,
+      }
+    }
     clearFailedRequest()
     retryStatus.value = null
     stopRevision.value++
@@ -854,6 +869,7 @@ export const useAIStore = defineStore('ai', () => {
     mode,
     isRunning,
     activeRequestId, retryStatus, failedRequest, clearFailedRequest, stopRevision,
+    interruptedRetry, clearInterruptedRetry,
     status,
     thinkingText,
     thinkingExpanded,

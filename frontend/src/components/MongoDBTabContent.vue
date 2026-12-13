@@ -917,6 +917,11 @@ watch(() => props.sessionId, () => {
 .db-header.selected {
   background: var(--bg-hover);
 }
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there. */
+.app-container.has-bg .db-header.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .db-arrow {
   width: 0.75rem;
   flex-shrink: 0;
@@ -952,6 +957,10 @@ watch(() => props.sessionId, () => {
 }
 .table-item.selected {
   background: var(--bg-hover);
+}
+/* Selected ring only in background-image mode (see .db-header.selected). */
+.app-container.has-bg .table-item.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .table-icon-spacer {
   width: 1.875rem;

@@ -27,7 +27,9 @@ jobs:
           - os: ubuntu-24.04-arm
             slug: linux-arm64
           - os: macos-latest
-            slug: darwin
+            slug: darwin-amd64
+          - os: macos-latest
+            slug: darwin-arm64
           - os: ubuntu-latest
             slug: android
 
@@ -38,7 +40,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Free disk space (macOS)
-        if: matrix.slug == 'darwin'
+        if: startsWith(matrix.slug, 'darwin')
         run: |
           # Keep CommandLineTools — cgo/clang needs it. Only drop the big,
           # unneeded Xcode app + CoreSimulator.
@@ -184,29 +186,30 @@ jobs:
           echo "Linux binary:"; ls -la bin/uniTerm
 
       - name: Build (macOS)
-        if: matrix.slug == 'darwin'
+        if: startsWith(matrix.slug, 'darwin')
         shell: bash
         run: |
           export PATH="$(go env GOPATH)/bin:$PATH"
-          # Universal binary (arm64 + amd64 via lipo); then a per-arch .app
-          # bundle from Info.plist. Each single-arch .app is what gets packaged
-          # into its own dmg below (matches the v1.8.0 single-arch dmgs).
-          wails3 task darwin:build:universal VERSION="$VERSION"
-          for arch in amd64 arm64; do
-            cp "bin/uniTerm-$arch" bin/uniTerm
-            wails3 task darwin:create:app:bundle
-            mv bin/uniTerm.app "bin/uniTerm-$arch.app"
-          done
-          ls -la bin/uniTerm-amd64.app/Contents/MacOS bin/uniTerm-arm64.app/Contents/MacOS
+          # One arch per runner (darwin-amd64 / darwin-arm64 matrix entries):
+          # each runner builds, zips and dmgs its own bundle, so the two
+          # hdiutil runs never share one runner's disk — a failed amd64 dmg
+          # from runner disk exhaustion no longer drops the amd64 package.
+          ARCH="${SLUG#darwin-}"
+          echo "ARCH=$ARCH" >> $GITHUB_ENV
+          wails3 task darwin:build ARCH="$ARCH" OUTPUT="bin/uniTerm-$ARCH" VERSION="$VERSION"
+          cp "bin/uniTerm-$ARCH" bin/uniTerm
+          wails3 task darwin:create:app:bundle
+          mv bin/uniTerm.app "bin/uniTerm-$ARCH.app"
+          ls -la "bin/uniTerm-$ARCH.app/Contents/MacOS"
 
-          # Self-update payloads: bare app-bundle binary per arch, matching
-          # what the in-app updater downloads, verifies and ad-hoc re-signs.
+          # Self-update payload: bare app-bundle binary, matching what the
+          # in-app updater downloads, verifies and ad-hoc re-signs.
           # -j junk-paths so the zip root holds just the "uniTerm" executable.
-          for arch in amd64 arm64; do
-            zip -q -j "uniterm-darwin-${arch}-${VERSION}.zip" \
-              "bin/uniTerm-${arch}.app/Contents/MacOS/uniTerm"
-          done
+          zip -q -j "uniterm-darwin-${ARCH}-${VERSION}.zip" \
+            "bin/uniTerm-${ARCH}.app/Contents/MacOS/uniTerm"
           ls -la uniterm-darwin-*.zip
+        env:
+          SLUG: ${{ matrix.slug }}
 
       - name: Build (Android)
         if: matrix.slug == 'android'
@@ -247,33 +250,32 @@ jobs:
           ls -la uniterm-android-*.apk
 
       - name: Package (macOS)
-        if: matrix.slug == 'darwin'
+        if: startsWith(matrix.slug, 'darwin')
         run: |
-          # One dmg per arch. Stage under GITHUB_WORKSPACE (the large "/"
-          # volume) rather than /tmp: the hosted runner's /tmp is a small,
-          # separate volume and hdiutil regularly ran out of space there for a
-          # large .app. Fall back to a zipped .app when hdiutil still fails.
-          for arch in amd64 arm64; do
-            APP="bin/uniTerm-$arch.app"
-            chmod +x "$APP/Contents/MacOS/uniTerm"
+          # Stage under GITHUB_WORKSPACE (the large "/" volume) rather than
+          # /tmp: the hosted runner's /tmp is a small, separate volume and
+          # hdiutil regularly ran out of space there for a large .app. Fall
+          # back to a zipped .app when hdiutil still fails.
+          ARCH="${{ env.ARCH }}"
+          APP="bin/uniTerm-$ARCH.app"
+          chmod +x "$APP/Contents/MacOS/uniTerm"
 
-            STAGE="${{ github.workspace }}/dmg_staging_${arch}"
-            mkdir -p "$STAGE"
-            cp -R "$APP" "$STAGE/uniTerm.app"
-            ln -s /Applications "$STAGE/Applications"
-            if hdiutil create -volname uniTerm -srcfolder "$STAGE" -ov -format UDZO "uniterm-darwin-${arch}-${VERSION}.dmg"; then
-              echo "dmg created ($arch)"
-            else
-              # Same filename as the bare-binary zip above — the fallback
-              # overwrites it with a full .app, which is both manually
-              # installable and a valid in-app update payload (the updater
-              # picks the executable out of the bundle by name).
-              echo "hdiutil dmg failed ($arch) — shipping zipped .app instead"
-              rm -f "uniterm-darwin-${arch}-${VERSION}.zip"
-              ditto -c -k --sequesterRsrc --keepParent "$APP" "uniterm-darwin-${arch}-${VERSION}.zip"
-            fi
-            rm -rf "$STAGE"
-          done
+          STAGE="${{ github.workspace }}/dmg_staging"
+          mkdir -p "$STAGE"
+          cp -R "$APP" "$STAGE/uniTerm.app"
+          ln -s /Applications "$STAGE/Applications"
+          if hdiutil create -volname uniTerm -srcfolder "$STAGE" -ov -format UDZO "uniterm-darwin-${ARCH}-${VERSION}.dmg"; then
+            echo "dmg created ($ARCH)"
+          else
+            # Same filename as the bare-binary zip above — the fallback
+            # overwrites it with a full .app, which is both manually
+            # installable and a valid in-app update payload (the updater
+            # picks the executable out of the bundle by name).
+            echo "hdiutil dmg failed ($ARCH) — shipping zipped .app instead"
+            rm -f "uniterm-darwin-${ARCH}-${VERSION}.zip"
+            ditto -c -k --sequesterRsrc --keepParent "$APP" "uniterm-darwin-${ARCH}-${VERSION}.zip"
+          fi
+          rm -rf "$STAGE"
 
       ## ---- Package (kept per-platform; v2 NSIS installer feeds the v3 binaries) ----
 

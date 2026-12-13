@@ -170,7 +170,7 @@ func (s *aiRequestState) run(a *App, attempt func() (string, error)) (result str
 			retriesExhausted = err != nil && !s.outputObserved && s.maxRetries > 0 && retry >= s.maxRetries && aiRetryable(err)
 			return result, err
 		}
-		s.retryEvent(a, retry+1, s.interval.Seconds())
+		s.retryEvent(a, retry+1, s.interval.Seconds(), err)
 		timer := time.NewTimer(s.interval)
 		select {
 		case <-s.ctx.Done():
@@ -181,15 +181,25 @@ func (s *aiRequestState) run(a *App, attempt func() (string, error)) (result str
 		if err := s.ctx.Err(); err != nil {
 			return "", err
 		}
-		s.retryEvent(a, retry+1, 0)
+		s.retryEvent(a, retry+1, 0, nil)
 	}
 }
 
-func (s *aiRequestState) retryEvent(a *App, number int, delay float64) {
-	a.emit("ai:retry", map[string]interface{}{
+func (s *aiRequestState) retryEvent(a *App, number int, delay float64, lastErr error) {
+	payload := map[string]interface{}{
 		"requestId": s.requestID, "retryNumber": number,
 		"maxRetries": s.maxRetries, "delaySeconds": delay,
-	})
+	}
+	// Surface the failure that triggered this retry so the UI can show it
+	// above the retry status. Capped: raw network/SDK errors can be huge.
+	if lastErr != nil {
+		msg := lastErr.Error()
+		if len(msg) > 300 {
+			msg = msg[:300] + "…"
+		}
+		payload["error"] = msg
+	}
+	a.emit("ai:retry", payload)
 }
 
 func (s *aiRequestState) emit(a *App, name string, payload interface{}) {
