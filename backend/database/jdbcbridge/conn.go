@@ -22,6 +22,7 @@ type Conn struct {
 	connID  int64
 	catalog string // effective catalog reported by the driver at open
 	user    string // effective user reported by the driver at open
+	pingSQL string // dialect-rendered liveness query ("" → plain "SELECT 1")
 	release func()
 	closed  bool
 	mu      sync.Mutex
@@ -48,11 +49,21 @@ func (c *Conn) Close() error {
 	return nil
 }
 
-// Ping implements driver.Pinger via a cheap "SELECT 1" round trip; every
-// JDBC-compatible database accepts it.
+// pingQuery resolves the liveness SELECT: the DSN's pingSql (rendered by the
+// Dialect from the family preset) wins; DSNs from older builds or without it
+// fall back to plain "SELECT 1".
+func (c *Conn) pingQuery() string {
+	if c.pingSQL != "" {
+		return c.pingSQL
+	}
+	return "SELECT 1"
+}
+
+// Ping implements driver.Pinger via a cheap round trip on a dialect-aware
+// liveness query.
 func (c *Conn) Ping(ctx context.Context) error {
 	return c.withConn(ctx, func(connID int64) error {
-		id, ch := c.cli.request(map[string]any{"op": "query", "conn": connID, "sql": "SELECT 1"})
+		id, ch := c.cli.request(map[string]any{"op": "query", "conn": connID, "sql": c.pingQuery()})
 		f, err := c.cli.wait(ctx, id, ch)
 		if err != nil {
 			return err

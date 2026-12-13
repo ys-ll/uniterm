@@ -17,6 +17,8 @@ var gbase8sDialectInstance gbase8sDialect = gbase8sDialect{}
 
 func (d gbase8sDialect) Name() string { return "gbase8s" }
 
+func (d gbase8sDialect) PingQuery() string { return "SELECT TABID FROM SYSTABLES WHERE TABID=1" }
+
 func (d gbase8sDialect) Placeholder(index int) string {
 	return "?"
 }

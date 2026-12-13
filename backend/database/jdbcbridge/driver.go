@@ -24,6 +24,7 @@ type Config struct {
 	Host        string
 	Port        int
 	Dialect     string
+	PingSQL     string // liveness SELECT rendered by the Dialect (empty → "SELECT 1")
 	Jar         string
 	Catalog     string
 }
@@ -44,6 +45,7 @@ func ParseConfig(dsn string) (*Config, error) {
 		Host:        q.Get("host"),
 		Port:        atoiDefault(q.Get("port"), 0),
 		Dialect:     q.Get("dialect"),
+		PingSQL:     q.Get("pingSql"),
 		Jar:         q.Get("jar"),
 		Catalog:     q.Get("catalog"),
 	}
@@ -168,7 +170,7 @@ func (c *Connector) Connect(ctx context.Context) (driver.Conn, error) {
 		release()
 		return nil, driver.ErrBadConn
 	}
-	return &Conn{cli: cli, connID: connID, catalog: f.str("catalog"), user: f.str("user"), release: release}, nil
+	return &Conn{cli: cli, connID: connID, catalog: f.str("catalog"), user: f.str("user"), pingSQL: c.cfg.PingSQL, release: release}, nil
 }
 
 // Config exposes the parsed DSN configuration (used by the generic dialect

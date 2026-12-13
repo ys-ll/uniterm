@@ -17,6 +17,8 @@ var sqliteDialectInstance sqliteDialect = sqliteDialect{}
 
 func (d sqliteDialect) Name() string { return "sqlite" }
 
+func (d sqliteDialect) PingQuery() string { return "SELECT 1" }
+
 func (d sqliteDialect) Placeholder(index int) string {
 	return "?"
 }

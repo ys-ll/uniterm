@@ -16,6 +16,8 @@ var postgresDialectInstance postgresDialect = postgresDialect{}
 
 func (d postgresDialect) Name() string { return "postgres" }
 
+func (d postgresDialect) PingQuery() string { return "SELECT 1" }
+
 func (d postgresDialect) Placeholder(index int) string {
 	// native pgx wants "$N"; JDBC plugins translate to "?" in the bridge
 	return fmt.Sprintf("$%d", index)
@@ -39,12 +41,16 @@ func (d postgresDialect) QualifyTable(name string) string {
 }
 
 func (d postgresDialect) QualifiedTable(dbName, tableName string) string {
-	// schema-grouped trees pass the schema unit name ("db.schema") as dbName
-	// with a bare table name — qualify with the schema
+	// Schema-grouped trees pass the schema unit name ("db.schema") as dbName.
+	// The table name may arrive bare OR already pre-qualified ("schema.table",
+	// the schema-tree naming) — the table's own qualification wins.
+	if schema, table := splitQualifiedName(tableName); schema != "" {
+		return d.Quote(schema) + "." + d.Quote(table)
+	}
 	if qualifier, schema := splitQualifiedName(dbName); qualifier != "" && schema != "" {
 		return d.Quote(schema) + "." + d.Quote(tableName)
 	}
-	return d.QualifyTable(tableName)
+	return d.Quote(tableName)
 }
 
 func (d postgresDialect) DefaultTableQuery(dbName, tableName string, limit, offset int) string {

@@ -15,6 +15,8 @@ var clickHouseDialectInstance clickHouseDialect = clickHouseDialect{}
 
 func (d clickHouseDialect) Name() string { return "clickhouse" }
 
+func (d clickHouseDialect) PingQuery() string { return "SELECT 1" }
+
 func (d clickHouseDialect) Placeholder(index int) string {
 	return "?"
 }

@@ -253,8 +253,15 @@ public class JDBCBridge {
             try {
                 resp.put("product", conn.getMetaData().getDatabaseProductName());
                 resp.put("version", conn.getMetaData().getDatabaseProductVersion());
-                String cat = conn.getCatalog();
-                if (cat != null && !cat.isEmpty()) {
+                // Report the requested catalog first: some drivers echo back
+                // URL-embedded junk from getCatalog() (e.g. YashanDB returns
+                // "db?compatVector=mysql"), which would poison tree node names.
+                String cat = str(req.get("catalog"));
+                if (cat.isEmpty()) {
+                    String got = conn.getCatalog();
+                    if (got != null) cat = got;
+                }
+                if (!cat.isEmpty()) {
                     resp.put("catalog", cat);
                 }
                 String usr = conn.getMetaData().getUserName();

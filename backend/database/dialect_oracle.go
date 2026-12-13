@@ -17,6 +17,8 @@ var oracleDialectInstance oracleDialect = oracleDialect{}
 
 func (d oracleDialect) Name() string { return "oracle" }
 
+func (d oracleDialect) PingQuery() string { return "SELECT 1 FROM DUAL" }
+
 func (d oracleDialect) Placeholder(index int) string {
 	// native godror/go-ora want ":N"; JDBC plugins translate to "?" in the bridge
 	return fmt.Sprintf(":%d", index)

@@ -58,7 +58,9 @@ tasks:
     dir: backend/database/jdbcbridge
     cmds:
       - mkdir -p build/classes
-      - javac -encoding UTF-8 -d build/classes java/JDBCBridge.java
+      # --release 8 pins the bytecode: any newer JDK used to build must still
+      # produce a jar the minimum supported JRE 8 can load
+      - javac --release 8 -encoding UTF-8 -d build/classes java/JDBCBridge.java
       - jar cfe bridge.jar JDBCBridge -C build/classes .
       - rm -rf build
 

@@ -11,6 +11,7 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	_ "embed"
+	"runtime"
 	"fmt"
 	"io"
 	"os"
@@ -87,12 +88,18 @@ type JavaEnv struct {
 // JAVA_HOME, then java on PATH. Java 8 is the minimum (the bridge targets
 // Java 8 bytecode); older runtimes are reported but flagged.
 func DetectJava() JavaEnv {
+	// Windows needs the ".exe" suffix for the stat-based candidates: os.Stat
+	// does not do PATHEXT extension search (only exec.Command's LookPath does).
+	javaBin := "java"
+	if runtime.GOOS == "windows" {
+		javaBin = "java.exe"
+	}
 	candidates := []string{}
 	if p := strings.TrimSpace(os.Getenv("UNITERM_JAVA")); p != "" {
 		candidates = append(candidates, p)
 	}
 	if home := strings.TrimSpace(os.Getenv("JAVA_HOME")); home != "" {
-		candidates = append(candidates, filepath.Join(home, "bin", "java"))
+		candidates = append(candidates, filepath.Join(home, "bin", javaBin))
 	}
 	candidates = append(candidates, "java")
 

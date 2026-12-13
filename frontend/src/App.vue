@@ -1028,6 +1028,15 @@ onMounted(async () => {
   features.load()
   connectionStore.load()
   aiStore.init()
+  // Register JDBC plugin display names for filter menus/triggers; idle so it
+  // never delays first paint (the labels are only shown in menus).
+  deferToIdle(async () => {
+    try {
+      const { JdbcGetPlugins } = await import('../bindings/github.com/ys-ll/uniterm/app')
+      const { setJDBCPluginLabels } = await import('./utils/connectionTypes')
+      setJDBCPluginLabels((await JdbcGetPlugins()) || [])
+    } catch { /* older backend without the binding */ }
+  })
   // Update check does an IPC roundtrip (GetAppInfo/isWebServerMode) and
   // schedules network requests — nothing on screen depends on it, so keep it
   // off the startup critical path.

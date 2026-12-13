@@ -2140,6 +2140,7 @@ import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import JdbcPluginEditDialog from './JdbcPluginEditDialog.vue'
 import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcSavePlugin, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { setJDBCPluginLabels } from '../utils/connectionTypes'
 // Local shape of the backend DriverJar scan result (bindings models are JS-only).
 interface JdbcDriverJar { file: string; path: string; size: number; classes: string[]; error?: string }
 import TunnelEditDialog from './TunnelEditDialog.vue'
@@ -3310,6 +3311,7 @@ async function loadJdbcPage() {
     }
     jdbcJars.value = (await JdbcListJars()) || []
     jdbcPlugins.value = (await JdbcGetPlugins()) || []
+    setJDBCPluginLabels(jdbcPlugins.value)
   } catch (e) {
     console.error('load jdbc page:', e)
   }

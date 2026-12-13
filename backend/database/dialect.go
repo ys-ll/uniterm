@@ -32,6 +32,12 @@ type Dialect interface {
 	// Placeholder renders the bind placeholder for the Nth (1-based) argument.
 	Placeholder(index int) string
 
+	// PingQuery returns the minimal liveness SELECT the family accepts.
+	// Oracle-family servers (Oracle, DM, YashanDB) reject a FROM-less
+	// SELECT, Informix-family (GBase 8s) has no DUAL — so the cheap
+	// "SELECT 1" is not universally valid.
+	PingQuery() string
+
 	// Row-level CRUD builders.
 	BuildInsert(db execer, dbName, tableName string, values map[string]any) (string, []any, error)
 	BuildUpdate(db execer, dbName, tableName string, set, where map[string]any) (string, []any, error)

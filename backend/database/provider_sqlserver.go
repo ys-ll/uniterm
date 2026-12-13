@@ -314,11 +314,12 @@ func (p *sqlserverProvider) GetTableSchema(db *sql.DB, dbName, tableName string)
 		colArgs = append(colArgs, schema)
 	}
 	colRows, err := queryStrings(db, p.withUse(dbName, `
-		SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT,
-		       CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE
-		FROM INFORMATION_SCHEMA.COLUMNS
+		SELECT c.COLUMN_NAME, c.DATA_TYPE, c.IS_NULLABLE, c.COLUMN_DEFAULT,
+		       c.CHARACTER_MAXIMUM_LENGTH, c.NUMERIC_PRECISION, c.NUMERIC_SCALE,
+		       COLUMNPROPERTY(OBJECT_ID(QUOTENAME(c.TABLE_SCHEMA) + '.' + QUOTENAME(c.TABLE_NAME)), c.COLUMN_NAME, 'IsIdentity') AS IS_IDENTITY
+		FROM INFORMATION_SCHEMA.COLUMNS c
 		`+colWhere+`
-		ORDER BY ORDINAL_POSITION`), colArgs...)
+		ORDER BY c.ORDINAL_POSITION`), colArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("get columns: %w", err)
 	}
@@ -352,6 +353,11 @@ func (p *sqlserverProvider) GetTableSchema(db *sql.DB, dbName, tableName string)
 		} else {
 			defVal = strings.Trim(defVal, "()")
 			defaultType = "value"
+		}
+		// IDENTITY(1,1) columns are server-assigned: flag them "auto" so the
+		// insert-row dialog excludes them (explicit values are rejected).
+		if row["IS_IDENTITY"] == "1" {
+			defaultType = "auto"
 		}
 
 		dataType := row["DATA_TYPE"]

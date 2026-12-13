@@ -17,8 +17,14 @@ var mysqlDialectInstance mysqlDialect = mysqlDialect{}
 
 // qualified prefixes the table with its catalog when the caller browses one
 // ("db"."tbl" — valid for same-catalog too, so native connections that pass
-// their DSN database behave identically).
+// their DSN database behave identically). A composite "db.schema" node name
+// (metadata-driven trees over drivers that expose schemas, e.g. YashanDB
+// mysql mode) qualifies with the schema instead — the connection is already
+// pinned to the database via setCatalog.
 func (d mysqlDialect) qualified(dbName, tableName string) string {
+	if _, schema := splitQualifiedName(dbName); schema != "" {
+		return d.Quote(schema) + "." + d.Quote(tableName)
+	}
 	if dbName != "" {
 		return d.Quote(dbName) + "." + d.Quote(tableName)
 	}
@@ -26,6 +32,8 @@ func (d mysqlDialect) qualified(dbName, tableName string) string {
 }
 
 func (d mysqlDialect) Name() string { return "mysql" }
+
+func (d mysqlDialect) PingQuery() string { return "SELECT 1" }
 
 func (d mysqlDialect) Placeholder(index int) string {
 	return "?"
@@ -35,7 +43,12 @@ func (d mysqlDialect) PrepareConn(db execer, dbName string) error {
 	if dbName == "" {
 		return nil
 	}
-	_, err := db.ExecContext(context.Background(), "USE "+d.Quote(dbName))
+	use := dbName
+	if _, schema := splitQualifiedName(dbName); schema != "" {
+		// composite tree node: pin the schema, not the whole "db.schema" text
+		use = schema
+	}
+	_, err := db.ExecContext(context.Background(), "USE "+d.Quote(use))
 	return err
 }
 

@@ -16,6 +16,8 @@ var sqlserverDialectInstance sqlserverDialect = sqlserverDialect{}
 
 func (d sqlserverDialect) Name() string { return "sqlserver" }
 
+func (d sqlserverDialect) PingQuery() string { return "SELECT 1" }
+
 func (d sqlserverDialect) Placeholder(index int) string {
 	// native go-mssqldb wants "@pN"; JDBC plugins translate to "?" in the bridge
 	return fmt.Sprintf("@p%d", index)
@@ -45,12 +47,16 @@ func (d sqlserverDialect) QualifyTable(name string) string {
 }
 
 func (d sqlserverDialect) QualifiedTable(dbName, tableName string) string {
-	// schema-grouped trees pass the schema unit name ("db.schema") as dbName
-	// with a bare table name — qualify with the schema
+	// Schema-grouped trees pass the schema unit name ("db.schema") as dbName.
+	// The table name may arrive bare OR already pre-qualified ("schema.table",
+	// the schema-tree naming) — the table's own qualification wins.
+	if schema, table := splitQualifiedName(tableName); schema != "" {
+		return d.Quote(schema) + "." + d.Quote(table)
+	}
 	if qualifier, schema := splitQualifiedName(dbName); qualifier != "" && schema != "" {
 		return d.Quote(schema) + "." + d.Quote(tableName)
 	}
-	return d.QualifyTable(tableName)
+	return d.Quote(tableName)
 }
 
 // pagedSelect wraps the SELECT in a ROW_NUMBER() filter — OFFSET/FETCH is

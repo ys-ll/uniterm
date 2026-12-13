@@ -270,7 +270,7 @@ func (p *oracleProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (*
 
 	colRows, err := queryStrings(db, `
 		SELECT c.column_name, c.data_type, c.data_length, c.data_precision, c.data_scale, c.nullable, c.data_default,
-		       NVL(cc.comments, '') AS comments
+		       c.identity_column, NVL(cc.comments, '') AS comments
 		FROM all_tab_columns c
 		LEFT JOIN all_col_comments cc
 		  ON cc.owner = c.owner AND cc.table_name = c.table_name AND cc.column_name = c.column_name
@@ -297,6 +297,12 @@ func (p *oracleProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (*
 			defaultType = "null"
 		} else if defVal != "" {
 			defaultType = "value"
+		}
+		// IDENTITY columns are server-assigned: flag them "auto" so the
+		// insert-row dialog excludes them (explicit values are rejected).
+		if row["IDENTITY_COLUMN"] == "YES" {
+			defaultType = "auto"
+			defVal = ""
 		}
 		columns = append(columns, ColumnInfo{
 			Name:        row["COLUMN_NAME"],

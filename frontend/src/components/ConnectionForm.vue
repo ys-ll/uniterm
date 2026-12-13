@@ -922,7 +922,7 @@ import type { ConnectionConfig, PostLoginExpectStep, SSHAlgoConfig } from '../ty
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, DatabasePlus } from '@lucide/vue'
+import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -939,7 +939,7 @@ import {
 } from '../services/webSftpBridge'
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
 import { TAB_COLOR_OPTIONS } from '../utils/tabColors'
-import { CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
+import { CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor, setJDBCPluginLabels } from '../utils/connectionTypes'
 import { JdbcGetPlugins } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
@@ -1014,6 +1014,7 @@ async function reloadJdbcPlugins() {
     type JdbcPluginInfo = { dbType: string; name: string; defaultPort?: number; enabled: boolean }
     const plugins = ((await JdbcGetPlugins()) || []) as JdbcPluginInfo[]
     jdbcPlugins.value = plugins.filter(p => p.enabled)
+    setJDBCPluginLabels(plugins)
   } catch (e) {
     // Web/server deployments or older backends without the binding: skip.
     console.error('load jdbc plugins:', e)
@@ -1052,7 +1053,7 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
       type: 'database',
       dbType: pl.dbType,
       label: pl.name,
-      icon: DatabasePlus,
+      icon: Database,
       pinned: false,
     })
   }

@@ -24,6 +24,13 @@ type postgresProvider struct{}
 // each browse issues 3*N serial round-trips even when nothing changed.
 var postgresSchemaCache sync.Map
 
+// invalidatePGSchemaCache drops the cached schema for one table so the next
+// GetTableSchema re-reads it — every DDL below (columns, indexes, keys) must
+// call this or the structure panel keeps showing the pre-DDL shape.
+func invalidatePGSchemaCache(dbName, tableName string) {
+	postgresSchemaCache.Delete(dbName + "." + tableName)
+}
+
 func init() {
 	Register("postgres", &postgresProvider{})
 }
@@ -264,7 +271,7 @@ func (p *postgresProvider) GetTableSchema(db *sql.DB, dbName, tableName string) 
 		}
 		r, err := queryStrings(db,
 			`SELECT c.column_name, c.data_type, c.is_nullable, c.column_default,
-			        COALESCE(pgd.description, '') AS column_comment
+			        c.is_identity, COALESCE(pgd.description, '') AS column_comment
 			 FROM information_schema.columns c
 			 LEFT JOIN pg_catalog.pg_statio_all_tables st
 			   ON c.table_schema = st.schemaname AND c.table_name = st.relname
@@ -321,6 +328,13 @@ func (p *postgresProvider) GetTableSchema(db *sql.DB, dbName, tableName string) 
 			defVal = "NULL"
 		} else if defVal != "" {
 			defaultType = "value"
+		}
+		// SERIAL/IDENTITY columns are server-assigned (nextval default or
+		// GENERATED AS IDENTITY): flag them "auto" so the insert-row dialog
+		// excludes them — an explicit value would be rejected.
+		if row["is_identity"] == "YES" || strings.HasPrefix(defVal, "nextval(") {
+			defaultType = "auto"
+			defVal = ""
 		}
 		columns = append(columns, ColumnInfo{
 			Name:        row["column_name"],
@@ -496,8 +510,11 @@ func (p *postgresProvider) AddColumn(db *sql.DB, dbName, tableName string, col C
 	}
 
 	sql := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", p.Dialect().QualifyTable(tableName), strings.Join(parts, " "))
-	_, err := db.Exec(sql)
-	return err
+	if _, err := db.Exec(sql); err != nil {
+		return err
+	}
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 func (p *postgresProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
@@ -546,13 +563,17 @@ func (p *postgresProvider) ModifyColumn(db *sql.DB, dbName, tableName string, co
 			return err
 		}
 	}
+	invalidatePGSchemaCache(dbName, tableName)
 	return nil
 }
 
 func (p *postgresProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
 	q := p.Dialect().Quote
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().QualifyTable(tableName), q(colName)))
-	return err
+	if _, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().QualifyTable(tableName), q(colName))); err != nil {
+		return err
+	}
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 // ── DDL: Index ──
@@ -577,18 +598,27 @@ func (p *postgresProvider) AddIndex(db *sql.DB, dbName, tableName string, idx In
 		}
 		sql = fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, q(idx.Name), p.Dialect().QualifyTable(tableName), strings.Join(cols, ", "))
 	}
-	_, err := db.Exec(sql)
-	return err
+	if _, err := db.Exec(sql); err != nil {
+		return err
+	}
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 func (p *postgresProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
 	q := p.Dialect().Quote
 	if isPrimary {
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.Dialect().QualifyTable(tableName), q(idxName)))
+		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.Dialect().QualifyTable(tableName), q(idxName))); err != nil {
+			return err
+		}
+		invalidatePGSchemaCache(dbName, tableName)
+		return nil
+	}
+	if _, err := db.Exec(fmt.Sprintf("DROP INDEX %s", q(idxName))); err != nil {
 		return err
 	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", q(idxName)))
-	return err
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 var postgresTypes = []string{

@@ -15,6 +15,8 @@ var dmDialectInstance dmDialect = dmDialect{}
 
 func (d dmDialect) Name() string { return "dm" }
 
+func (d dmDialect) PingQuery() string { return "SELECT 1 FROM DUAL" }
+
 func (d dmDialect) Placeholder(index int) string {
 	return "?"
 }
