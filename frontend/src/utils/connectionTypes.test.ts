@@ -44,7 +44,7 @@ import BrandValkey from '../components/icons/brand/BrandValkey.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
-import { Boxes } from '@lucide/vue'
+import { Boxes, Database } from '@lucide/vue'
 
 describe('connectionTypes registry', () => {
   it('gives every entry an icon and label', () => {
@@ -136,6 +136,8 @@ describe('connectionTypes registry', () => {
     expect(connectionTypeIcon({ type: 'database', dbType: 'oracle' })).toBe(BrandOracle)
     expect(connectionTypeIcon({ type: 'database', dbType: 'postgres' })).toBe(BrandPostgresql)
     expect(connectionTypeIcon({ type: 'database', dbType: 'clickhouse' })).toBe(BrandClickhouse)
+    // dynamic JDBC plugin dbTypes render the plain Database glyph
+    expect(connectionTypeIcon({ type: 'database', dbType: 'jdbc_x' })).toBe(Database)
     expect(connectionTypeIcon({ type: 'container', containerRuntime: 'podman' })).toBe(BrandPodman)
     expect(connectionTypeIcon({ type: 'container', containerRuntime: 'wslc' })).toBe(Boxes)
     // missing/unknown discriminator falls back to the base type's first entry

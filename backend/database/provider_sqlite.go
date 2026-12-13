@@ -63,104 +63,12 @@ func (p *sqliteProvider) DSN(host string, port int, user, password, dbName strin
 	return "file:" + strings.ReplaceAll(filepath.ToSlash(host), `\`, "/") + "?" + strings.Join(pragmas, "&")
 }
 
-func (p *sqliteProvider) Quote(name string) string {
-	q, _ := SafePgIdent(name)
-	return q
-}
-
-func (p *sqliteProvider) PrepareExec(db execer, dbName string) error {
-	return nil
-}
-
-func (p *sqliteProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	if offset > 0 {
-		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.Quote(tableName), limit, offset)
-	}
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d", p.Quote(tableName), limit)
-}
-
-func (p *sqliteProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.Quote(tableName), limit, offset)
+// Dialect exposes the SQL-assembly family (sqlite) for the decoupled layer.
+func (p *sqliteProvider) Dialect() Dialect {
+	return sqliteDialectInstance
 }
 
 // ── Row-level CRUD ──
-
-func (p *sqliteProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = "?"
-		args = append(args, values[c])
-	}
-	sql := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.Quote(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *sqliteProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	args := make([]any, 0, len(set)+len(where))
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, set[c])
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-		}
-	}
-
-	sql := fmt.Sprintf("UPDATE %s SET %s", p.Quote(tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *sqliteProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	args := make([]any, 0, len(where))
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = ?", p.Quote(c)))
-			args = append(args, where[c])
-		}
-	}
-
-	sql := fmt.Sprintf("DELETE FROM %s", p.Quote(tableName))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *sqliteProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsOnUpdate":       false,
-		"supportsCollation":      false,
-		"supportsComment":        false,
-		"supportsModifyColumn":   false,
-		"supportsPrimaryKey":     false,
-		"supportsCreateDatabase": false,
-		"columnTypes":            sqliteTypes,
-		"intTypes":               sqliteIntTypes,
-	}
-}
 
 // ── Schema discovery ──
 
@@ -221,7 +129,7 @@ func (p *sqliteProvider) GetTablePage(db *sql.DB, dbName string, query string, o
 }
 
 func (p *sqliteProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (*SchemaResult, error) {
-	q := p.Quote
+	q := p.Dialect().Quote
 	colRows, err := queryStrings(db, fmt.Sprintf("PRAGMA table_info(%s)", q(tableName)))
 	if err != nil {
 		return nil, fmt.Errorf("get columns: %w", err)
@@ -287,36 +195,46 @@ func (p *sqliteProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (*
 // ── DDL: Database ──
 
 func (p *sqliteProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	return fmt.Errorf("sqlite does not support CREATE DATABASE")
+	sql, err := sqliteDialectInstance.BuildCreateDatabase(dbName)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(sql)
+	return err
 }
 
 func (p *sqliteProvider) DropDatabase(db *sql.DB, dbName string) error {
-	return fmt.Errorf("sqlite does not support DROP DATABASE")
+	sql, err := sqliteDialectInstance.BuildDropDatabase(dbName)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(sql)
+	return err
 }
 
 // ── DDL: Table ──
 
 func (p *sqliteProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	q := p.Quote
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id INTEGER PRIMARY KEY AUTOINCREMENT)", q(tableName)))
+	sql, err := sqliteDialectInstance.BuildCreateTable(tableName)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(sql)
 	return err
 }
 
 func (p *sqliteProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	q := p.Quote
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", q(tableName)))
+	_, err := db.Exec(sqliteDialectInstance.BuildDropTable(tableName))
 	return err
 }
 
 func (p *sqliteProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	q := p.Quote
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", q(viewName)))
+	_, err := db.Exec(sqliteDialectInstance.BuildDropView(viewName))
 	return err
 }
 
 func (p *sqliteProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	q := p.Quote
-	_, err := db.Exec(fmt.Sprintf("DELETE FROM %s", q(tableName)))
+	_, err := db.Exec(sqliteDialectInstance.BuildTruncateTable(tableName))
 	return err
 }
 
@@ -361,69 +279,41 @@ func sqliteRenameLeadingTableRef(stmt, oldName, newName string) string {
 // ── DDL: Column ──
 
 func (p *sqliteProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	if col.DefaultType == "auto" {
-		return fmt.Errorf("sqlite only supports AUTOINCREMENT on INTEGER PRIMARY KEY columns at table creation time; use CREATE TABLE instead")
+	sql, err := sqliteDialectInstance.BuildAddColumn(tableName, col)
+	if err != nil {
+		return err
 	}
-	q := p.Quote
-	var parts []string
-	parts = append(parts, q(col.Name), col.Type)
-
-	if col.Nullable {
-		parts = append(parts, "NULL")
-	} else {
-		parts = append(parts, "NOT NULL")
-	}
-
-	switch col.DefaultType {
-	case "null":
-		parts = append(parts, "DEFAULT NULL")
-	case "value":
-		if col.DefaultVal != "" {
-			parts = append(parts, "DEFAULT "+col.DefaultVal)
-		} else {
-			parts = append(parts, "DEFAULT ''")
-		}
-	}
-
-	sql := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", q(tableName), strings.Join(parts, " "))
-	_, err := db.Exec(sql)
+	_, err = db.Exec(sql)
 	return err
 }
 
 func (p *sqliteProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	return fmt.Errorf("sqlite does not support MODIFY COLUMN; rebuild the table instead")
+	_, err := sqliteDialectInstance.BuildModifyColumn(tableName, col)
+	return err
 }
 
 func (p *sqliteProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	q := p.Quote
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", q(tableName), q(colName)))
+	_, err := db.Exec(sqliteDialectInstance.BuildDropColumn(tableName, colName))
 	return err
 }
 
 // ── DDL: Index ──
 
 func (p *sqliteProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	q := p.Quote
-	if idx.IsPrimary {
-		return fmt.Errorf("sqlite does not support adding PRIMARY KEY after table creation")
+	sql, err := sqliteDialectInstance.BuildAddIndex(tableName, idx)
+	if err != nil {
+		return err
 	}
-	uniqueStr := ""
-	if idx.Unique {
-		uniqueStr = "UNIQUE "
-	}
-	cols := make([]string, len(idx.Columns))
-	for i, c := range idx.Columns {
-		cols[i] = q(c)
-	}
-	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, q(idx.Name), q(tableName), strings.Join(cols, ", ")))
+	_, err = db.Exec(sql)
 	return err
 }
 
 func (p *sqliteProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	if isPrimary {
-		return fmt.Errorf("sqlite does not support dropping PRIMARY KEY")
+	sql, err := sqliteDialectInstance.BuildDropIndex(tableName, idxName, isPrimary, autoIncCols)
+	if err != nil {
+		return err
 	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Quote(idxName)))
+	_, err = db.Exec(sql)
 	return err
 }
 
@@ -452,7 +342,7 @@ func (p *sqliteProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Du
 	defer conn.Close()
 
 	var b strings.Builder
-	quotedTable := p.Quote(tableName)
+	quotedTable := p.Dialect().Quote(tableName)
 
 	if opts.Structure {
 		var createSQL string
@@ -494,7 +384,7 @@ func (p *sqliteProvider) DumpTable(db *sql.DB, dbName, tableName string, opts Du
 			b.WriteString("\n--\n")
 			colList := make([]string, len(cols))
 			for i, c := range cols {
-				colList[i] = p.Quote(c)
+				colList[i] = p.Dialect().Quote(c)
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 
@@ -590,10 +480,6 @@ func dumpSQLiteValue(v any) string {
 
 // QualifyTable matches Quote: tables never arrive schema-qualified in this
 // dialect (the schema-grouped tree encoding is SQL Server-specific).
-
-func (p *sqliteProvider) QualifyTable(tableName string) string {
-	return p.Quote(tableName)
-}
 
 // GetSchemas: this dialect has no inner-schema concept (or, for Oracle,
 // the tree node itself is the schema), so the tree stays single-level.

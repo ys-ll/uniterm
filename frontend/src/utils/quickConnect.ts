@@ -153,15 +153,19 @@ export function getConnectionTypeKey(config: ConnectionConfig): string {
   return config.type
 }
 
-// Pretty-print a type filter key that isn't covered by a static label — today
-// only container runtimes (`container:docker` → `Docker`). `containerRuntime`
-// values are lowercase; capitalize the first letter for the menu/trigger.
+// Pretty-print a type filter key that isn't covered by a static label —
+// container runtimes (`container:docker` → `Docker`) and, as a last-resort
+// fallback when no plugin name is registered, JDBC plugin dbTypes
+// (`database:jdbc_x` → `jdbc_x`). `containerRuntime` values are lowercase;
+// capitalize the first letter for the menu/trigger.
 export function formatTypeFilterLabel(key: string): string {
   const prefix = 'container:'
   if (key.startsWith(prefix)) {
     const rt = key.slice(prefix.length)
     return rt.charAt(0).toUpperCase() + rt.slice(1)
   }
+  const jdbcPrefix = 'database:jdbc_'
+  if (key.startsWith(jdbcPrefix)) return key.slice('database:'.length)
   return key
 }
 

@@ -1,11 +1,11 @@
 package database
 
 import (
-"context"
-"database/sql"
-"database/sql/driver"
-"errors"
-"sync"
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -26,7 +26,7 @@ func TestPostgresQualifyTable(t *testing.T) {
 	}
 	p := &postgresProvider{}
 	for _, tc := range cases {
-		if got := p.QualifyTable(tc.in); got != tc.want {
+		if got := p.Dialect().QualifyTable(tc.in); got != tc.want {
 			t.Errorf("QualifyTable(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
@@ -84,7 +84,6 @@ func TestPostgresDSNParsesWithPgx(t *testing.T) {
 		})
 	}
 }
-
 
 // TestPostgresSchemaCacheKey verifies the cache is keyed by "dbName.tableName"
 // so two tables in the same database have distinct entries, and the same
@@ -285,7 +284,9 @@ func TestPostgresCRUDQualifiesSchemaTable(t *testing.T) {
 		{
 			name: "insert",
 			run: func(db *sql.DB, table string) error {
-				return p.InsertRow(db, "shop", table, map[string]any{"id": int64(7)})
+				return execCRUD(t, db, "shop", p, func(d Dialect) (string, []any, error) {
+					return d.BuildInsert(db, "shop", table, map[string]any{"id": int64(7)})
+				})
 			},
 			wantSQL: func(ident string) string {
 				return `INSERT INTO ` + ident + ` ("id") VALUES ($1)`
@@ -295,8 +296,9 @@ func TestPostgresCRUDQualifiesSchemaTable(t *testing.T) {
 		{
 			name: "update",
 			run: func(db *sql.DB, table string) error {
-				return p.UpdateRow(db, "shop", table,
-					map[string]any{"name": "alice"}, map[string]any{"id": int64(7)})
+				return execCRUD(t, db, "shop", p, func(d Dialect) (string, []any, error) {
+					return d.BuildUpdate(db, "shop", table, map[string]any{"name": "alice"}, map[string]any{"id": int64(7)})
+				})
 			},
 			wantSQL: func(ident string) string {
 				return `UPDATE ` + ident + ` SET "name" = $1 WHERE "id" = $2`
@@ -306,7 +308,9 @@ func TestPostgresCRUDQualifiesSchemaTable(t *testing.T) {
 		{
 			name: "delete",
 			run: func(db *sql.DB, table string) error {
-				return p.DeleteRow(db, "shop", table, map[string]any{"id": int64(7)})
+				return execCRUD(t, db, "shop", p, func(d Dialect) (string, []any, error) {
+					return d.BuildDelete(db, "shop", table, map[string]any{"id": int64(7)})
+				})
 			},
 			wantSQL: func(ident string) string {
 				return `DELETE FROM ` + ident + ` WHERE "id" = $1`
@@ -345,5 +349,89 @@ func TestPostgresCRUDQualifiesSchemaTable(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestPostgresCRUDQualifiesCompositeNode locks the schema-grouped tree call
+// shape: the tree passes the composite "db.schema" name as dbName with a
+// bare table name. CRUD must qualify with the schema part, not the bare
+// table (which resolves against search_path and fails with SQLSTATE 42P01).
+func TestPostgresCRUDQualifiesCompositeNode(t *testing.T) {
+	p := &postgresProvider{}
+	d := p.Dialect()
+
+	cases := []struct {
+		name     string
+		run      func(db *sql.DB) error
+		wantSQL  string
+		wantArgs int
+	}{
+		{
+			name: "insert",
+			run: func(db *sql.DB) error {
+				sql, args, err := d.BuildInsert(db, "appdb.public", "ddd", map[string]any{"name": "x"})
+				if err != nil {
+					return err
+				}
+				return ExecViaDialect(db, "appdb.public", d, sql, args)
+			},
+			wantSQL:  `INSERT INTO "public"."ddd" ("name") VALUES ($1)`,
+			wantArgs: 1,
+		},
+		{
+			name: "insert_all_defaults",
+			run: func(db *sql.DB) error {
+				sql, args, err := d.BuildInsert(db, "appdb.public", "ddd", map[string]any{})
+				if err != nil {
+					return err
+				}
+				return ExecViaDialect(db, "appdb.public", d, sql, args)
+			},
+			wantSQL:  `INSERT INTO "public"."ddd" DEFAULT VALUES`,
+			wantArgs: 0,
+		},
+		{
+			name: "update",
+			run: func(db *sql.DB) error {
+				sql, args, err := d.BuildUpdate(db, "appdb.public", "ddd", map[string]any{"name": "y"}, map[string]any{"name": "x"})
+				if err != nil {
+					return err
+				}
+				return ExecViaDialect(db, "appdb.public", d, sql, args)
+			},
+			wantSQL:  `UPDATE "public"."ddd" SET "name" = $1 WHERE "name" = $2`,
+			wantArgs: 2,
+		},
+		{
+			name: "delete",
+			run: func(db *sql.DB) error {
+				sql, args, err := d.BuildDelete(db, "appdb.public", "ddd", map[string]any{"name": "x"})
+				if err != nil {
+					return err
+				}
+				return ExecViaDialect(db, "appdb.public", d, sql, args)
+			},
+			wantSQL:  `DELETE FROM "public"."ddd" WHERE "name" = $1`,
+			wantArgs: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newCaptureDB(t)
+			if err := tc.run(db); err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			queries, args := crudCapture.snapshot()
+			if len(queries) != 1 {
+				t.Fatalf("got %d statements, want 1: %q", len(queries), queries)
+			}
+			if queries[0] != tc.wantSQL {
+				t.Errorf("SQL = %q\nwant %q", queries[0], tc.wantSQL)
+			}
+			if len(args) != 1 || len(args[0]) != tc.wantArgs {
+				t.Errorf("bound args = %v, want %d values", args, tc.wantArgs)
+			}
+		})
 	}
 }

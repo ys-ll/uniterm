@@ -24,6 +24,13 @@ type postgresProvider struct{}
 // each browse issues 3*N serial round-trips even when nothing changed.
 var postgresSchemaCache sync.Map
 
+// invalidatePGSchemaCache drops the cached schema for one table so the next
+// GetTableSchema re-reads it — every DDL below (columns, indexes, keys) must
+// call this or the structure panel keeps showing the pre-DDL shape.
+func invalidatePGSchemaCache(dbName, tableName string) {
+	postgresSchemaCache.Delete(dbName + "." + tableName)
+}
+
 func init() {
 	Register("postgres", &postgresProvider{})
 }
@@ -53,25 +60,18 @@ func (p *postgresProvider) DSN(host string, port int, user, password, dbName str
 	return u.String()
 }
 
+func (p *postgresProvider) Dialect() Dialect {
+	return postgresDialectInstance
+}
+
 func (p *postgresProvider) DriverName() string {
 	return "pgx"
 }
 
-func (p *postgresProvider) Quote(name string) string {
-	q, _ := SafePgIdent(name)
-	return q
-}
 
 // QualifyTable quotes a table identifier that may arrive schema-qualified
 // ("sales.orders" from the schema-grouped tree) or bare.
 // Column and index names never pass through here — they stay plain Quote.
-func (p *postgresProvider) QualifyTable(name string) string {
-	schema, table := splitQualifiedName(name)
-	if schema == "" {
-		return p.Quote(table)
-	}
-	return p.Quote(schema) + "." + p.Quote(table)
-}
 
 // qualifyWithNodeSchema qualifies a bare table name with the schema carried
 // by a composite "db.schema" node name so CREATE-like operations land inside
@@ -91,100 +91,9 @@ func (p *postgresProvider) PrepareExec(db execer, dbName string) error {
 	return nil
 }
 
-func (p *postgresProvider) DefaultTableQuery(dbName, tableName string, limit, offset int) string {
-	if offset > 0 {
-		return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.QualifyTable(tableName), limit, offset)
-	}
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d", p.QualifyTable(tableName), limit)
-}
 
-func (p *postgresProvider) PagedTableQuery(dbName, tableName string, limit, offset int) string {
-	return fmt.Sprintf("SELECT * FROM %s LIMIT %d OFFSET %d", p.QualifyTable(tableName), limit, offset)
-}
 
-func (p *postgresProvider) InsertRow(db *sql.DB, dbName, tableName string, values map[string]any) error {
-	cols := sortedKeys(values)
-	quotedCols := make([]string, len(cols))
-	placeholders := make([]string, len(cols))
-	args := make([]any, 0, len(cols))
-	for i, c := range cols {
-		quotedCols[i] = p.Quote(c)
-		placeholders[i] = fmt.Sprintf("$%d", i+1)
-		args = append(args, values[c])
-	}
-	sql := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-		p.QualifyTable(tableName), strings.Join(quotedCols, ", "), strings.Join(placeholders, ", "))
-	return execPrepared(p, db, dbName, sql, args)
-}
 
-func (p *postgresProvider) UpdateRow(db *sql.DB, dbName, tableName string, set, where map[string]any) error {
-	args := make([]any, 0, len(set)+len(where))
-	phIdx := 1
-
-	setParts := make([]string, 0, len(set))
-	for _, c := range sortedKeys(set) {
-		if set[c] == nil {
-			setParts = append(setParts, fmt.Sprintf("%s = NULL", p.Quote(c)))
-		} else {
-			setParts = append(setParts, fmt.Sprintf("%s = $%d", p.Quote(c), phIdx))
-			args = append(args, set[c])
-			phIdx++
-		}
-	}
-
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = $%d", p.Quote(c), phIdx))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("UPDATE %s SET %s", p.QualifyTable(tableName), strings.Join(setParts, ", "))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *postgresProvider) DeleteRow(db *sql.DB, dbName, tableName string, where map[string]any) error {
-	args := make([]any, 0, len(where))
-	phIdx := 1
-	whereParts := make([]string, 0, len(where))
-	for _, c := range sortedKeys(where) {
-		if where[c] == nil {
-			whereParts = append(whereParts, fmt.Sprintf("%s IS NULL", p.Quote(c)))
-		} else {
-			whereParts = append(whereParts, fmt.Sprintf("%s = $%d", p.Quote(c), phIdx))
-			args = append(args, where[c])
-			phIdx++
-		}
-	}
-
-	sql := fmt.Sprintf("DELETE FROM %s", p.QualifyTable(tableName))
-	if len(whereParts) > 0 {
-		sql += " WHERE " + strings.Join(whereParts, " AND ")
-	}
-	return execPrepared(p, db, dbName, sql, args)
-}
-
-func (p *postgresProvider) GetCapabilities() DBCapabilities {
-	return DBCapabilities{
-		"supportsAutoIncrement":      false,
-		"supportsOnUpdate":           false,
-		"supportsCollation":          false,
-		"autoIncrementForcesNotNull": false,
-		"columnTypes":                postgresTypes,
-		"intTypes":                   postgresIntTypes,
-		// public is droppable in PostgreSQL, so it is NOT in
-		// undroppableSchemas (unlike SQL Server's dbo).
-		"supportsSchemas": true,
-		"defaultSchema":   "public",
-	}
-}
 
 // ── Schema discovery ──
 
@@ -362,7 +271,7 @@ func (p *postgresProvider) GetTableSchema(db *sql.DB, dbName, tableName string) 
 		}
 		r, err := queryStrings(db,
 			`SELECT c.column_name, c.data_type, c.is_nullable, c.column_default,
-			        COALESCE(pgd.description, '') AS column_comment
+			        c.is_identity, COALESCE(pgd.description, '') AS column_comment
 			 FROM information_schema.columns c
 			 LEFT JOIN pg_catalog.pg_statio_all_tables st
 			   ON c.table_schema = st.schemaname AND c.table_name = st.relname
@@ -420,6 +329,13 @@ func (p *postgresProvider) GetTableSchema(db *sql.DB, dbName, tableName string) 
 		} else if defVal != "" {
 			defaultType = "value"
 		}
+		// SERIAL/IDENTITY columns are server-assigned (nextval default or
+		// GENERATED AS IDENTITY): flag them "auto" so the insert-row dialog
+		// excludes them — an explicit value would be rejected.
+		if row["is_identity"] == "YES" || strings.HasPrefix(defVal, "nextval(") {
+			defaultType = "auto"
+			defVal = ""
+		}
 		columns = append(columns, ColumnInfo{
 			Name:        row["column_name"],
 			Type:        row["data_type"],
@@ -474,7 +390,7 @@ func (p *postgresProvider) GetTableSchema(db *sql.DB, dbName, tableName string) 
 // requested; both already present is reported as a duplicate.
 func (p *postgresProvider) CreateDatabase(db *sql.DB, dbName string) error {
 	useDb, schema := splitDbNode(dbName)
-	q := p.Quote
+	q := p.Dialect().Quote
 	var dbCount int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM pg_database WHERE datname = $1`, useDb).Scan(&dbCount); err != nil {
 		return err
@@ -506,7 +422,7 @@ func (p *postgresProvider) DropDatabase(db *sql.DB, dbName string) error {
 	// The tree hands out composite "db.schema" node names; a database can
 	// only be dropped by its bare name.
 	useDb, _ := splitDbNode(dbName)
-	q := p.Quote
+	q := p.Dialect().Quote
 	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", q(useDb)))
 	return err
 }
@@ -519,7 +435,7 @@ func (p *postgresProvider) DropSchema(db *sql.DB, dbName string) error {
 	if schema == "" {
 		return fmt.Errorf("node %q carries no schema qualifier", dbName)
 	}
-	_, err := db.Exec(fmt.Sprintf("DROP SCHEMA %s", p.Quote(schema)))
+	_, err := db.Exec(fmt.Sprintf("DROP SCHEMA %s", p.Dialect().Quote(schema)))
 	return err
 }
 
@@ -529,22 +445,22 @@ func (p *postgresProvider) CreateTable(db *sql.DB, dbName, tableName string) err
 	// A new table created inside a "db.schema" node must land in that schema
 	//, not the session search_path default.
 	name := p.qualifyWithNodeSchema(dbName, tableName)
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY)", p.QualifyTable(name)))
+	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY)", p.Dialect().QualifyTable(name)))
 	return err
 }
 
 func (p *postgresProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.QualifyTable(tableName)))
+	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
 func (p *postgresProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.QualifyTable(viewName)))
+	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Dialect().QualifyTable(viewName)))
 	return err
 }
 
 func (p *postgresProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.QualifyTable(tableName)))
+	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
@@ -561,14 +477,14 @@ func (p *postgresProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName
 
 	target := p.qualifyWithNodeSchema(dbName, newTableName)
 	_, err = conn.ExecContext(ctx, fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s",
-		p.QualifyTable(target), p.QualifyTable(tableName)))
+		p.Dialect().QualifyTable(target), p.Dialect().QualifyTable(tableName)))
 	return err
 }
 
 // ── DDL: Column ──
 
 func (p *postgresProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	q := p.Quote
+	q := p.Dialect().Quote
 	var parts []string
 	parts = append(parts, q(col.Name), col.Type)
 
@@ -593,30 +509,33 @@ func (p *postgresProvider) AddColumn(db *sql.DB, dbName, tableName string, col C
 		}
 	}
 
-	sql := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", p.QualifyTable(tableName), strings.Join(parts, " "))
-	_, err := db.Exec(sql)
-	return err
+	sql := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", p.Dialect().QualifyTable(tableName), strings.Join(parts, " "))
+	if _, err := db.Exec(sql); err != nil {
+		return err
+	}
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 func (p *postgresProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	q := p.Quote
+	q := p.Dialect().Quote
 	var stmts []string
 
 	stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s TYPE %s",
-		p.QualifyTable(tableName), q(col.Name), col.Type))
+		p.Dialect().QualifyTable(tableName), q(col.Name), col.Type))
 
 	if col.Nullable {
 		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s DROP NOT NULL",
-			p.QualifyTable(tableName), q(col.Name)))
+			p.Dialect().QualifyTable(tableName), q(col.Name)))
 	} else {
 		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s SET NOT NULL",
-			p.QualifyTable(tableName), q(col.Name)))
+			p.Dialect().QualifyTable(tableName), q(col.Name)))
 	}
 
 	switch col.DefaultType {
 	case "null":
 		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s SET DEFAULT NULL",
-			p.QualifyTable(tableName), q(col.Name)))
+			p.Dialect().QualifyTable(tableName), q(col.Name)))
 	case "value":
 		if col.DefaultVal != "" {
 			def, err := SafeDefaultLiteral(col.DefaultVal)
@@ -624,19 +543,19 @@ func (p *postgresProvider) ModifyColumn(db *sql.DB, dbName, tableName string, co
 				return err
 			}
 			stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s SET DEFAULT %s",
-				p.QualifyTable(tableName), q(col.Name), def))
+				p.Dialect().QualifyTable(tableName), q(col.Name), def))
 		} else {
 			stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s SET DEFAULT ''",
-				p.QualifyTable(tableName), q(col.Name)))
+				p.Dialect().QualifyTable(tableName), q(col.Name)))
 		}
 	default:
 		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s DROP DEFAULT",
-			p.QualifyTable(tableName), q(col.Name)))
+			p.Dialect().QualifyTable(tableName), q(col.Name)))
 	}
 
 	if col.Comment != "" {
 		stmts = append(stmts, fmt.Sprintf("COMMENT ON COLUMN %s.%s IS '%s'",
-			p.QualifyTable(tableName), q(col.Name), strings.ReplaceAll(col.Comment, "'", "''")))
+			p.Dialect().QualifyTable(tableName), q(col.Name), strings.ReplaceAll(col.Comment, "'", "''")))
 	}
 
 	for _, s := range stmts {
@@ -644,26 +563,30 @@ func (p *postgresProvider) ModifyColumn(db *sql.DB, dbName, tableName string, co
 			return err
 		}
 	}
+	invalidatePGSchemaCache(dbName, tableName)
 	return nil
 }
 
 func (p *postgresProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	q := p.Quote
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.QualifyTable(tableName), q(colName)))
-	return err
+	q := p.Dialect().Quote
+	if _, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().QualifyTable(tableName), q(colName))); err != nil {
+		return err
+	}
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 // ── DDL: Index ──
 
 func (p *postgresProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	q := p.Quote
+	q := p.Dialect().Quote
 	var sql string
 	if idx.IsPrimary {
 		cols := make([]string, len(idx.Columns))
 		for i, c := range idx.Columns {
 			cols[i] = q(c)
 		}
-		sql = fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s)", p.QualifyTable(tableName), strings.Join(cols, ", "))
+		sql = fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s)", p.Dialect().QualifyTable(tableName), strings.Join(cols, ", "))
 	} else {
 		uniqueStr := ""
 		if idx.Unique {
@@ -673,20 +596,29 @@ func (p *postgresProvider) AddIndex(db *sql.DB, dbName, tableName string, idx In
 		for i, c := range idx.Columns {
 			cols[i] = q(c)
 		}
-		sql = fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, q(idx.Name), p.QualifyTable(tableName), strings.Join(cols, ", "))
+		sql = fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, q(idx.Name), p.Dialect().QualifyTable(tableName), strings.Join(cols, ", "))
 	}
-	_, err := db.Exec(sql)
-	return err
+	if _, err := db.Exec(sql); err != nil {
+		return err
+	}
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 func (p *postgresProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	q := p.Quote
+	q := p.Dialect().Quote
 	if isPrimary {
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.QualifyTable(tableName), q(idxName)))
+		if _, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.Dialect().QualifyTable(tableName), q(idxName))); err != nil {
+			return err
+		}
+		invalidatePGSchemaCache(dbName, tableName)
+		return nil
+	}
+	if _, err := db.Exec(fmt.Sprintf("DROP INDEX %s", q(idxName))); err != nil {
 		return err
 	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", q(idxName)))
-	return err
+	invalidatePGSchemaCache(dbName, tableName)
+	return nil
 }
 
 var postgresTypes = []string{
@@ -730,7 +662,7 @@ func (p *postgresProvider) DumpTable(db *sql.DB, dbName, tableName string, opts 
 	}
 
 	var b strings.Builder
-	quotedTable := p.QualifyTable(tableName)
+	quotedTable := p.Dialect().QualifyTable(tableName)
 
 	if opts.Structure {
 		createSQL, derr := pgCreateTableSQL(conn, schema, dumpTable, quotedTable)
@@ -760,7 +692,7 @@ func (p *postgresProvider) DumpTable(db *sql.DB, dbName, tableName string, opts 
 			b.WriteString("\n--\n")
 			colList := make([]string, len(cols))
 			for i, c := range cols {
-				colList[i] = p.Quote(c)
+				colList[i] = p.Dialect().Quote(c)
 			}
 			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
 

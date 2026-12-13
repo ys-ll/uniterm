@@ -177,6 +177,9 @@ export function connectionTypeIcon(
   if (!type) return undefined
   const sub = config?.dbType ?? config?.containerRuntime
   if (sub) {
+    // JDBC plugin connections carry a dynamic "jdbc_<id>" dbType with no
+    // registry entry — render the plain Database glyph, not a brand fallback.
+    if (type === 'database' && sub.startsWith('jdbc_')) return Database
     const hit = CONNECTION_TYPES.find(t => t.type === type && (t.dbType === sub || t.containerRuntime === sub))
     if (hit) return hit.icon
   }
@@ -206,10 +209,31 @@ export function connectionGroupIcon(expanded: boolean): Component {
   return expanded ? FolderOpen : Folder
 }
 
+// ── JDBC plugin display names ────────────────────────────────────────────────
+// JDBC plugin connections carry dynamic dbTypes ("jdbc_<id>") that have no
+// registry entry, so their display names (chosen by the user in the plugin
+// config) are registered here at startup and on every plugin edit. Filter
+// menus and triggers consult this map instead of showing the raw dbType.
+const jdbcPluginLabels = new Map<string, string>()
+
+export function setJDBCPluginLabels(plugins: { dbType: string; name: string; enabled?: boolean }[]): void {
+  jdbcPluginLabels.clear()
+  for (const p of plugins) {
+    if (p.name) jdbcPluginLabels.set(p.dbType, p.name)
+  }
+}
+
+export function jdbcPluginLabel(dbType: string): string | undefined {
+  return jdbcPluginLabels.get(dbType)
+}
+
 // Label for a filter key ('database:mysql', 'container:docker', 'redis', ...).
 // Returns undefined when the key is unknown so callers can fall back.
 export function connectionTypeLabel(key: string): string | undefined {
-  return CONNECTION_TYPES.find(t => typeFilterKey(t) === key)?.label
+  const hit = CONNECTION_TYPES.find(t => typeFilterKey(t) === key)?.label
+  if (hit) return hit
+  if (key.startsWith('database:jdbc_')) return jdbcPluginLabels.get(key.slice('database:'.length))
+  return undefined
 }
 
 // Label the new-connection form displays for an entry (localized when available).
@@ -222,7 +246,7 @@ export const SQL_DB_TYPES = CONNECTION_TYPES
   .map(t => t.dbType!)
 
 export function isSqlDbType(dbType?: string): boolean {
-  return !!dbType && SQL_DB_TYPES.includes(dbType)
+  return !!dbType && (SQL_DB_TYPES.includes(dbType) || dbType.startsWith('jdbc_'))
 }
 
 export function defaultPortFor(type: string, dbType?: string): number | undefined {

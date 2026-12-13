@@ -1176,6 +1176,7 @@ const insertingRow = ref(false)
 const insertValues = ref<Record<string, string>>({})
 const insertNulls = ref<Record<string, boolean>>({})
 const insertAutoIncrement = ref<Record<string, boolean>>({})
+const insertExpression = ref<Record<string, boolean>>({})
 const insertColumns = ref<string[]>([])
 
 async function startInsertRow() {
@@ -1190,6 +1191,7 @@ async function startInsertRow() {
   insertColumns.value = cols.map(c => c.name)
   insertNulls.value = {}
   insertAutoIncrement.value = {}
+  insertExpression.value = {}
   insertValues.value = {}
   for (const col of cols) {
     if (col.defaultType === 'auto') {
@@ -1200,7 +1202,8 @@ async function startInsertRow() {
       const isNullDefault = col.defaultType === 'null' || (col.nullable && col.defaultType === 'none')
       insertNulls.value[col.name] = isNullDefault
       const rawDefault = col.defaultType === 'value' ? (col.defaultVal ?? '') : ''
-      insertValues.value[col.name] = rawDefault === "''" ? '' : rawDefault
+      insertValues.value[col.name] = rawDefault === "''" ? '' : defaultInputValue(rawDefault)
+      insertExpression.value[col.name] = rawDefault !== '' && isExpressionDefault(rawDefault)
     }
   }
   editingRow.value = false
@@ -1211,7 +1214,16 @@ async function startInsertRow() {
 async function onInsertConfirm() {
   if (!props.tableName) return
 
-  const includedCols = insertColumns.value.filter(c => !insertAutoIncrement.value[c])
+  const includedCols = insertColumns.value.filter(c => {
+    if (insertAutoIncrement.value[c]) return false
+    // Server-side expression defaults (CURRENT_TIMESTAMP, SYSDATE, getdate()…)
+    // cannot be sent as bound values — omit them untouched so the server
+    // default applies; include only when the user typed a value or set NULL.
+    if (insertExpression.value[c]) {
+      return (insertValues.value[c] ?? '') !== '' || insertNulls.value[c]
+    }
+    return true
+  })
   const values: Record<string, any> = {}
   for (const col of includedCols) {
     values[col] = insertNulls.value[col] ? null : (insertValues.value[col] ?? '')
@@ -1255,6 +1267,23 @@ function getColumnNullable(colName: string): boolean {
 function getColumnPlaceholder(colName: string): string {
   const val = props.tableColumns?.find(c => c.name === colName)?.defaultVal ?? ''
   return val === "''" ? '' : val
+}
+
+// Providers report defaults in raw dictionary form. A quoted literal (plus an
+// optional PG ::cast suffix, e.g. 'pending'::character varying) unwraps to the
+// plain value; expression defaults (CURRENT_TIMESTAMP, SYSDATE, getdate()…)
+// cannot be bound as text and are handled via insertExpression instead.
+function defaultInputValue(def: string): string {
+  const m = /^'(.*)'\s*(::[A-Za-z0-9_ ()]+)?$/.exec(def.trim())
+  if (m) return m[1]
+  return def.trim()
+}
+
+function isExpressionDefault(def: string): boolean {
+  const d = def.trim()
+  if (!d) return false
+  if (/^[A-Za-z_][A-Za-z0-9_]*\(.*\)$/.test(d)) return true // function call
+  return /^(CURRENT_(DATE|TIME|TIMESTAMP)|SYSDATE|SYSTIMESTAMP|UTC_TIMESTAMP|SQLSRV_)/i.test(d)
 }
 
 const editingRow = ref(false)

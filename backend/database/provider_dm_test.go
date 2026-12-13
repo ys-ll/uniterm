@@ -38,7 +38,7 @@ func TestDMDSN(t *testing.T) {
 
 func TestDMQuote(t *testing.T) {
 	p := &dmProvider{}
-	if got, want := p.Quote(`na"me`), `"na""me"`; got != want {
+	if got, want := p.Dialect().Quote(`na"me`), `"na""me"`; got != want {
 		t.Errorf("Quote = %q, want %q", got, want)
 	}
 }
@@ -48,10 +48,10 @@ func TestDMTextCastAndPaging(t *testing.T) {
 		t.Errorf("textCast(dm) = %q, want %q", got, want)
 	}
 	p := &dmProvider{}
-	if got, want := p.PagedTableQuery("", "t", 10, 20), `SELECT * FROM "t" LIMIT 10 OFFSET 20`; got != want {
+	if got, want := p.Dialect().PagedTableQuery("", "t", 10, 20), `SELECT * FROM "t" LIMIT 10 OFFSET 20`; got != want {
 		t.Errorf("PagedTableQuery = %q, want %q", got, want)
 	}
-	if got, want := p.DefaultTableQuery("", "t", 10, 0), `SELECT * FROM "t" LIMIT 10`; got != want {
+	if got, want := p.Dialect().DefaultTableQuery("", "t", 10, 0), `SELECT * FROM "t" LIMIT 10`; got != want {
 		t.Errorf("DefaultTableQuery = %q, want %q", got, want)
 	}
 }
