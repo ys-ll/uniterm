@@ -1005,6 +1005,9 @@ const categories = computed(() => CATEGORY_ORDER.map(key => ({
 // Enabled JDBC plugins register database types at runtime (dbType
 // "jdbc_<id>"); the form appends them to the SQL "more" grid.
 const jdbcPlugins = ref<{ dbType: string; name: string; defaultPort?: number; enabled: boolean }[]>([])
+// In server mode the form hides plugin management surfaces (jars are
+// provisioned on the host by the operator); pre-configured plugin types above
+// stay selectable. `webServerMode` is declared near the top of setup.
 
 // Enabled JDBC plugins are re-fetched every time this dialog opens: the
 // form component stays mounted for the app lifetime, so an onMounted-only
@@ -1138,13 +1141,16 @@ const sqlMoreSubTypes = computed(() => {
     .filter(st => q === '' || st.label.toLowerCase().includes(q) || (st.dbType || '').toLowerCase().includes(q))
     .sort((a, b) => a.label.localeCompare(b.label))
   // Sentinel action entry (not a selectable type): opens the database plugin
-  // settings so JDBC-driver-only databases can be added from here.
-  list.push({
-    type: 'add-database',
-    label: t('db.addDatabase'),
-    icon: Plus,
-    pinned: false,
-  })
+  // settings so JDBC-driver-only databases can be added from here. Hidden in
+  // server mode — plugin management lives on the host, not in the UI.
+  if (!webServerMode.value) {
+    list.push({
+      type: 'add-database',
+      label: t('db.addDatabase'),
+      icon: Plus,
+      pinned: false,
+    })
+  }
   return list
 })
 

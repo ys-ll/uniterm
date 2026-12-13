@@ -1108,7 +1108,7 @@
       </div>
 
       <!-- 数据库插件 -->
-      <div v-if="settingsStore.activeCategory === 'jdbc-plugins'" class="settings-section">
+      <div v-if="settingsStore.activeCategory === 'jdbc-plugins' && !webServerMode" class="settings-section">
         <h2 class="section-title">{{ t('settings.jdbcPlugins') }}</h2>
         <p class="section-desc">{{ t('settings.jdbcPluginsDesc') }}</p>
         <div class="settings-group">
@@ -3389,8 +3389,11 @@ const categories = computed(() => {
     // Tunnels bind their forward ports on the worker host — desktop-only.
     ...(!webServerMode.value ? [{ key: 'tunnels', label: t('settings.tunnels'), icon: ArrowRightLeft, group: 'net' }] : []),
     // JDBC database plugins (databases that only ship a JDBC driver): the
-    // bridge child JVM makes no sense on mobile, so desktop-only.
-    ...(!isMobile ? [{ key: 'jdbc-plugins', label: t('settings.jdbcPlugins'), icon: DatabaseCheck, group: 'net' }] : []),
+    // bridge child JVM makes no sense on mobile, so desktop-only. Hidden in
+    // server mode too: the operator provisions plugins on the host, and
+    // loading tenant-supplied jars inside the multi-tenant container is not
+    // exposed through the UI.
+    ...(!isMobile && !webServerMode.value ? [{ key: 'jdbc-plugins', label: t('settings.jdbcPlugins'), icon: DatabaseCheck, group: 'net' }] : []),
     // Local data (data dir / encryption / master password) and cloud sync both
     // manage where configuration lives, so they share a group. The local-data
     // tab is desktop-only: on mobile the data dir is OS-managed and keychain
