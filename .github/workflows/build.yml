@@ -76,7 +76,10 @@ jobs:
           UPX_VER="5.2.0"
           curl -sSfL -o /tmp/upx.zip "https://github.com/upx/upx/releases/download/v${UPX_VER}/upx-${UPX_VER}-win64.zip"
           sha256sum /tmp/upx.zip
-          unzip -o /tmp/upx.zip -d /tmp/upx > /dev/null
+          # windows-latest no longer ships unzip in the bash environment;
+          # use the system bsdtar, which handles zip archives just fine.
+          mkdir -p /tmp/upx
+          /c/Windows/System32/tar.exe -xf /tmp/upx.zip -C /tmp/upx
           mv -f /tmp/upx/upx-*/upx.exe "$NSIS_BIN/upx.exe"
           upx --version
 
