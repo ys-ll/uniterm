@@ -18,7 +18,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/ys-ll/uniterm/backend/log"
 )
@@ -110,7 +109,7 @@ func DetectJava() JavaEnv {
 			}
 		}
 		probe := exec.Command(c, "-version")
-		probe.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		probe.SysProcAttr = hideWindowProcAttr()
 		out, err := probe.CombinedOutput()
 		first := strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
 		if err != nil {
