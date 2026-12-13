@@ -234,6 +234,14 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
 .group-header.focused {
   background: var(--accent-subtle);
 }
+.group-header.focused .group-name {
+  /* Same accent text as a selected connection row. */
+  color: var(--accent);
+}
+/* Selected ring only in background-image mode (see SidebarPanels). */
+.app-container.has-bg .group-header.focused {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 /* Insertion line for reordering (siblings) */
 .group-header,
 .connection-item {

@@ -197,6 +197,11 @@ const (
 // RiskClass is the coarse command classification used by the policy engine.
 type RiskClass int
 
+// String implements fmt.Stringer via riskLabel, so string conversions and
+// %v formatting yield the stable frontend label ("read"/"write"/"dangerous")
+// instead of a rune of the int value.
+func (r RiskClass) String() string { return riskLabel(r) }
+
 const (
 	RiskRead RiskClass = iota
 	RiskWrite

@@ -582,7 +582,9 @@ body {
   font-family: var(--font-ui);
   font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 1;
+  /* Slightly above 1: overflow:hidden (the ellipsis clip) would otherwise
+     cut the descenders of g/j/p/… in long paths — seen in editor titles. */
+  line-height: 1.35;
   /* Keep long titles clear of the floating close control / mac dot while
      staying visually centred (symmetric margins) */
   margin: 0 1.5rem;

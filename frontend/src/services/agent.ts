@@ -634,11 +634,14 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
   const runGeneration = activeGeneration
   const isCurrent = () => runGeneration === activeGeneration && store.currentSessionId === sessionId
     && store.contextRevision === revision && store.stopRevision === stoppedAt
-  const unwatchRun = watch(() => [store.currentSessionId, store.contextRevision, store.stopRevision], () => {
+  const unwatchRun = watch(() => [store.currentSessionId, store.contextRevision, store.stopRevision], (next, prev) => {
     if (isCurrent()) return
     if (requestId) CancelAIRequest(requestId).catch(() => {})
     if (runGeneration === activeGeneration) {
       store.clearFailedRequest()
+      // A Stop (stopRevision bump) must KEEP the interrupted-retry notice
+      // stop() just captured; only a session/context switch clears it.
+      if (next[0] !== prev[0] || next[1] !== prev[1]) store.clearInterruptedRetry()
       store.isRunning = false
       store.retryStatus = null
     }
@@ -747,7 +750,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       system: resume?.system || buildSystemPrompt(),
       messages: [],
       tools: mergedTools,
-      onRetry: (status: { retryNumber: number; maxRetries: number; delaySeconds: number }) => {
+      onRetry: (status: { retryNumber: number; maxRetries: number; delaySeconds: number; error?: string }) => {
         if (!isCurrent()) return
         store.retryStatus = status
         store.status = 'retrying'
@@ -766,6 +769,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
     try {
       store.status = 'thinking'
       store.retryStatus = null
+      store.clearInterruptedRetry()
       const prepared: Awaited<ReturnType<typeof prepareAgentContext>> = resume ? { messages: resume.messages, failed: false }
         : await prepareAgentContext(chatOptions.system, mergedTools, compactionFailed, isCurrent, configuration?.model)
       resume = undefined

@@ -67,6 +67,10 @@ defineEmits(['minimise', 'maximise', 'close'])
   /* nudge right of the header padding so the dots sit clear of the
      window's rounded corners, matching the native macOS inset */
   margin-left: 0.375rem;
+  /* The header aligns items to the bottom (flush seam); without this the
+     12px dots hang off the bottom edge instead of sitting in the standard
+     1.75rem header row like the tabs do. */
+  height: 1.75rem;
 }
 
 .wc-btn.mac {

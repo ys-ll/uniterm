@@ -450,20 +450,9 @@
 
     <NewGroupDialog v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
 
-    <!-- Hover details tooltip for connection rows (issue #1732). One
-         teleported singleton fed by mouseover delegation on the list —
-         hundreds of rows share it instead of each mounting a tooltip.
-         pointer-events:none keeps it from stealing the hover it reports. -->
-    <Teleport to="body">
-      <div v-if="tipVisible && tipConn" class="conn-hover-tip" :style="tipStyle">
-        <div class="tip-name">{{ tipConn.name }}</div>
-        <div v-if="tipType" class="tip-line"><span class="tip-label">{{ t('conn.type') }}</span><span class="tip-value">{{ tipType }}</span></div>
-        <div v-if="tipHost" class="tip-line"><span class="tip-label">{{ t('conn.host') }}</span><span class="tip-value">{{ tipHost }}</span></div>
-        <div v-if="tipPort" class="tip-line"><span class="tip-label">{{ t('conn.port') }}</span><span class="tip-value">{{ tipPort }}</span></div>
-        <div v-if="tipUser" class="tip-line"><span class="tip-label">{{ t('conn.user') }}</span><span class="tip-value">{{ tipUser }}</span></div>
-        <div v-if="tipConn.remark" class="tip-line"><span class="tip-label">{{ t('conn.remark') }}</span><span class="tip-value">{{ tipConn.remark }}</span></div>
-      </div>
-    </Teleport>
+    <!-- Hover details tooltip for connection rows (issue #1732), shared with
+         the start-page cards through the useConnHoverTip composable. -->
+    <ConnHoverTip />
 
   </div>
 </template>
@@ -492,6 +481,8 @@ import AISidebar from './AISidebar.vue'
 import FileSidebar from './FileSidebar.vue'
 import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
 import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
+import ConnHoverTip from './ConnHoverTip.vue'
+import { useConnHoverTip } from '../composables/useConnHoverTip'
 import { useCompanionStore } from '../stores/companionStore'
 import CustomThemeEditor from './CustomThemeEditor.vue'
 import GroupTreeItem from './GroupTreeItem.vue'
@@ -504,8 +495,7 @@ import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
-import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, CONNECTION_TYPES } from '../utils/connectionTypes'
-import { useIdentityStore } from '../stores/identityStore'
+import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
 import RenameInput from './RenameInput.vue'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
@@ -1488,78 +1478,10 @@ function onCtxRename(config: ConnectionConfig) {
 }
 
 // ── Hover details tooltip (issue #1732) ──
-// One teleported singleton; the connection-list delegates mouseover and looks
-// the row up via its data-conn-id attribute, so all four render sites (group
-// tree, favorites, ungrouped, flat) share it for free.
-const tipConn = ref<ConnectionConfig | null>(null)
-const tipVisible = ref(false)
-const tipX = ref(0)
-const tipY = ref(0)
-let tipTimer: ReturnType<typeof setTimeout> | null = null
-let tipConnId: string | null = null
-
-function hideConnTip() {
-  if (tipTimer) { clearTimeout(tipTimer); tipTimer = null }
-  tipVisible.value = false
-  tipConn.value = null
-  tipConnId = null
-}
-
-function onListMouseOver(e: MouseEvent) {
-  const target = e.target as HTMLElement
-  const row = target.closest?.('[data-conn-id]') as HTMLElement | null
-  if (!row) { hideConnTip(); return }
-  const id = row.dataset.connId
-  // Re-entering children of the same row keeps the pending/visible tooltip.
-  if (!id || id === tipConnId) return
-  hideConnTip()
-  // No tooltip while the row is being renamed in place.
-  if (renamingConnId.value === id) return
-  const conn = connectionStore.connections.find(c => c.id === id)
-  if (!conn) return
-  tipConnId = id
-  tipConn.value = conn
-  tipX.value = e.clientX + 14
-  tipY.value = e.clientY + 16
-  tipTimer = setTimeout(() => { tipVisible.value = true }, 450)
-}
-
-function tipTypeLabel(c: ConnectionConfig): string {
-  if (c.type === 'database') return c.dbType || c.type
-  if (c.type === 'container') return c.containerRuntime || c.type
-  const entry = CONNECTION_TYPES.find(i => i.type === c.type)
-  return (entry?.labelKey ? t(entry.labelKey) : undefined) ?? entry?.label ?? c.type
-}
-
-const tipType = computed(() => (tipConn.value ? tipTypeLabel(tipConn.value) : ''))
-const tipHost = computed(() => {
-  const c = tipConn.value
-  if (!c) return ''
-  if (c.type === 'local' || c.type === 'wsl') return c.shellPath ? getShellLabel(c.shellPath) : c.host
-  return c.host
-})
-// Port gets its own row (issue #1717 #1); shell-type connections carry a
-// meaningless 0.
-const tipPort = computed(() => {
-  const c = tipConn.value
-  return c?.port ? String(c.port) : ''
-})
-const tipUser = computed(() => {
-  const c = tipConn.value
-  if (!c) return ''
-  // Identity connections keep user empty; resolve the display name like the
-  // row subtitle does.
-  if (!c.user && c.authType === 'identity' && c.identityId) {
-    return useIdentityStore().identities.find(i => i.id === c.identityId)?.username || ''
-  }
-  return c.user
-})
-// Keep the tooltip on-screen near the cursor; clamped against a rough max
-// size (max-width 21rem, ~6 rows).
-const tipStyle = computed(() => ({
-  left: Math.max(0, Math.min(tipX.value, window.innerWidth - 350)) + 'px',
-  top: Math.max(0, Math.min(tipY.value, window.innerHeight - 190)) + 'px',
-}))
+// Shared singleton via composables/useConnHoverTip.ts; the connection-list
+// delegates mouseover and looks the row up via its data-conn-id attribute,
+// so all four render sites (group tree, favorites, ungrouped, flat) share it.
+const { onMouseOver: onListMouseOver, hideConnTip } = useConnHoverTip({ suppressedId: renamingConnId })
 
 
 
@@ -2090,6 +2012,16 @@ defineExpose({
 .group-header.focused {
   background: var(--accent-subtle);
 }
+.group-header.focused .group-name {
+  /* Same accent text as a selected connection row. */
+  color: var(--accent);
+}
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there;
+   normal mode keeps the plain wash. */
+.app-container.has-bg .group-header.focused {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 /* Chevron column fits the 0.875rem glyph exactly; the folder's -0.125rem
    margin keeps ~4px from the chevron (see GroupTreeItem). */
@@ -2421,48 +2353,5 @@ defineExpose({
   flex: 1;
   height: 1px;
   background: var(--border-subtle);
-}
-</style>
-
-<!-- Teleported to <body>, so the hover tooltip can't be scoped. -->
-<style>
-.conn-hover-tip {
-  position: fixed;
-  z-index: 100000;
-  max-width: 21rem;
-  padding: 0.5rem 0.625rem;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-md);
-  pointer-events: none;
-  font-family: var(--font-ui);
-  font-size: 0.6875rem;
-  color: var(--text-primary);
-}
-.conn-hover-tip .tip-name {
-  font-weight: 600;
-  font-size: 0.75rem;
-  margin-bottom: 0.25rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.conn-hover-tip .tip-line {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  margin-top: 0.125rem;
-  min-width: 0;
-}
-.conn-hover-tip .tip-label {
-  color: var(--text-disabled);
-  flex-shrink: 0;
-}
-.conn-hover-tip .tip-value {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-secondary);
 }
 </style>

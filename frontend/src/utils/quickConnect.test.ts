@@ -22,7 +22,7 @@ describe('formatConnSubtitle', () => {
 
   it('shows user@host for a plain password connection', () => {
     const cfg = { type: 'ssh', host: 'srv1', port: 22, user: 'alice', authType: 'password' } as ConnectionConfig
-    expect(formatConnSubtitle(cfg)).toBe('ssh alice@srv1')
+    expect(formatConnSubtitle(cfg)).toBe('alice@srv1')
   })
 
   it('resolves the username from the referenced identity', () => {
@@ -30,12 +30,12 @@ describe('formatConnSubtitle', () => {
     identities.identities = [{ id: 'id-1', name: 'work', username: 'bob', authType: 'key' }]
 
     const cfg = { type: 'ssh', host: 'srv1', port: 22, user: '', authType: 'identity', identityId: 'id-1' } as ConnectionConfig
-    expect(formatConnSubtitle(cfg)).toBe('ssh bob@srv1')
+    expect(formatConnSubtitle(cfg)).toBe('bob@srv1')
   })
 
   it('falls back to host-only when the identity no longer exists', () => {
     const cfg = { type: 'ssh', host: 'srv1', port: 22, user: '', authType: 'identity', identityId: 'gone' } as ConnectionConfig
-    expect(formatConnSubtitle(cfg)).toBe('ssh srv1')
+    expect(formatConnSubtitle(cfg)).toBe('srv1')
   })
 })
 

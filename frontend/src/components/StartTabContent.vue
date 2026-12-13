@@ -1,5 +1,14 @@
 <template>
-  <div ref="startTabRef" class="start-tab" :class="{ 'start-all-hidden': allSectionsHidden }">
+  <div
+    ref="startTabRef"
+    class="start-tab"
+    :class="{ 'start-all-hidden': allSectionsHidden }"
+    @mouseover="onStartMouseOver"
+    @mouseleave="hideConnTip"
+    @scroll.capture="hideConnTip"
+    @dragstart.capture="hideConnTip"
+    @click.capture="hideConnTip"
+  >
     <!-- Start-page layout settings: low-key corner gear -->
     <button
       v-if="tab.viewMode === 'home'"
@@ -90,6 +99,7 @@
             v-for="config in favoriteConfigs"
             :key="'fav:' + config.id"
             class="start-card"
+            :data-conn-id="config.id"
             :class="{ focused: isCardFocused('fav:' + config.id), selected: selectedIds.has('fav:' + config.id) }"
             @click="onCardClick(config, $event, 'fav:')"
             @dblclick="onCardDblClick(config, $event)"
@@ -122,6 +132,7 @@
             v-for="config in recentConfigs"
             :key="config.id"
             class="start-card"
+            :data-conn-id="config.id"
             :class="{ focused: isCardFocused('recent:' + config.id), selected: selectedIds.has('recent:' + config.id) }"
             @click="onCardClick(config, $event, 'recent:')"
             @dblclick="onCardDblClick(config, $event)"
@@ -348,12 +359,18 @@
       </MenuItem>
     </Menu>
 
+    <!-- Hover details tooltip on connection cards, same singleton as the
+         connection sidebar (useConnHoverTip). -->
+    <ConnHoverTip />
+
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import Menu from './Menu.vue'
+import ConnHoverTip from './ConnHoverTip.vue'
+import { useConnHoverTip, hideConnTip } from '../composables/useConnHoverTip'
 import TypeFilterMenu from './TypeFilterMenu.vue'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'
 import GroupContextMenu from './GroupContextMenu.vue'
@@ -395,6 +412,10 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// Connection-card hover tooltip: shared singleton with the connection
+// sidebar; favorites and recent cards carry data-conn-id and delegate
+// mouseover to it.
+const { onMouseOver: onStartMouseOver } = useConnHoverTip()
 // Directory cards read the folder color from the connectionTypes registry
 // ('group' category); the closed/open icon pair comes via groupIcon().
 const groupColor = connectionTypeColorOfKind('group')

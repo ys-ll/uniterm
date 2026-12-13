@@ -898,7 +898,14 @@ watch(() => props.sessionId, async (newId) => {
   transition: background 0.12s ease;
 }
 .table-item:hover { background: var(--bg-hover); }
-.table-item.selected { background: var(--bg-hover); }
+.table-item.selected {
+  background: var(--bg-hover);
+}
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there. */
+.app-container.has-bg .table-item.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .table-icon-spacer {
   /* Equal to the folder row's .db-arrow width so a leaf key's icon sits in
      the same column as its folder's arrow/icon — indentation is then purely

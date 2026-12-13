@@ -139,6 +139,11 @@ function groupIcon(_g: ResourceGroup) {
 .db-header.selected {
   background: var(--bg-hover);
 }
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there. */
+.app-container.has-bg .db-header.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .db-arrow {
   width: 0.75rem;
   flex-shrink: 0;
@@ -174,6 +179,10 @@ function groupIcon(_g: ResourceGroup) {
 }
 .table-item.selected {
   background: var(--bg-hover);
+}
+/* Selected ring only in background-image mode (see .db-header.selected). */
+.app-container.has-bg .table-item.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 /* 二级行（分组下的资源项）：基础 padding 0.5rem + 每层 1.125rem（18px，
    对齐 RedisTabContent 的 per-depth pad），使缩进比一级深一层 */

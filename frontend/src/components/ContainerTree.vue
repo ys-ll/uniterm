@@ -60,6 +60,11 @@ const items = [
 .table-item.selected {
   background: var(--bg-hover);
 }
+/* Selected ring only in background-image mode: the translucent wash reads
+   faintly over the wallpaper, so the frame carries the selection there. */
+.app-container.has-bg .table-item.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
 .table-icon {
   flex-shrink: 0;
   color: var(--text-muted);
