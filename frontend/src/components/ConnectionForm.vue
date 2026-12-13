@@ -1049,16 +1049,20 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
     })
   }
   // Enabled JDBC plugins appear as extra SQL subtypes (Database icon, SQL
-  // category) once configured in settings.
-  for (const pl of jdbcPlugins.value) {
-    if (!pl.enabled) continue
-    groups.sql.push({
-      type: 'database',
-      dbType: pl.dbType,
-      label: pl.name,
-      icon: Database,
-      pinned: false,
-    })
+  // category) once configured in settings. Mobile skips them entirely: the
+  // JVM bridge child process never runs there, so plugin connections could
+  // never be opened.
+  if (!isMobilePlatform()) {
+    for (const pl of jdbcPlugins.value) {
+      if (!pl.enabled) continue
+      groups.sql.push({
+        type: 'database',
+        dbType: pl.dbType,
+        label: pl.name,
+        icon: Database,
+        pinned: false,
+      })
+    }
   }
   return groups
 })
@@ -1141,9 +1145,10 @@ const sqlMoreSubTypes = computed(() => {
     .filter(st => q === '' || st.label.toLowerCase().includes(q) || (st.dbType || '').toLowerCase().includes(q))
     .sort((a, b) => a.label.localeCompare(b.label))
   // Sentinel action entry (not a selectable type): opens the database plugin
-  // settings so JDBC-driver-only databases can be added from here. Hidden in
-  // server mode — plugin management lives on the host, not in the UI.
-  if (!webServerMode.value) {
+  // settings so JDBC-driver-only databases can be added from here. Hidden on
+  // mobile (no JVM bridge) and in server mode — plugin management lives on
+  // the host, not in the UI.
+  if (!isMobilePlatform() && !webServerMode.value) {
     list.push({
       type: 'add-database',
       label: t('db.addDatabase'),
