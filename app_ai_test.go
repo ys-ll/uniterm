@@ -235,7 +235,9 @@ func TestCopilotUsesConfiguredOverallTimeout(t *testing.T) {
 				defer server.Close()
 				defer close(release)
 				app := copilotTimeoutTestApp(t, server.URL)
-				request := `{"messages":[{"role":"user","content":"test"}],"request_timeout_seconds":1}`
+				// retry_count 0: the deadline is per attempt, so default retries
+				// would stretch the measured time well past one second.
+				request := `{"messages":[{"role":"user","content":"test"}],"request_timeout_seconds":1,"retry_count":0}`
 				begin := time.Now()
 				var err error
 				if summary {
