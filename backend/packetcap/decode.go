@@ -492,8 +492,10 @@ func decodeDHCP(payload []byte, base int) FieldNode {
 		}
 		children = append(children, fn("客户端硬件地址 (Client MAC)", mac, base+28, int(hlen)))
 	}
-	if len(payload) >= 172 {
+	if len(payload) >= 108 {
 		children = append(children, fn("服务器主机名 (Server host name)", dhcpStr(payload[44:108]), base+44, 64))
+	}
+	if len(payload) >= 236 {
 		children = append(children, fn("启动文件名 (Boot file name)", dhcpStr(payload[108:236]), base+108, 128))
 	}
 	// Magic cookie 应为 0x63825363
