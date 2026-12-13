@@ -1,5 +1,119 @@
 # Changelog
 
+## v2.2.0
+
+### What's Changed
+
+**New Features**
+
+- Database: JDBC database plugins — databases that only ship a JDBC driver (no native Go driver) can be added in Settings → Database Plugins: drop the driver jar into the program directory, pick a built-in template or let the driver class auto-fill from the jar's metadata, and the database appears in the connection form. Metadata browsing, paged queries, editing and export all work through the plugin, and SSH tunnels and proxies apply with no extra configuration.
+- Terminal: built-in command completion — an offline catalog of 300+ common commands with 600+ subcommands and options (git, docker, kubectl, package managers, network tools, database clients and more) with bilingual descriptions. Completions cover nested subcommands, options with values, literal arguments (e.g. `kubectl get <resource>`) and pipeline segments after `|` / `;` / `&&`; accepting one types the separating space and immediately offers the next level.
+- Terminal: suggestions matching improvements — history and quick commands match by prefix only, removing most irrelevant hits, and a new trigger-length setting keeps suggestions silent until N characters are typed. (part of the built-in completion work)
+- Terminal: password prompts (sudo / doas / su, and other password or passphrase prompts like mysql, psql, `docker exec`) show a small card above the terminal offering to fill it — the connection's login password for sudo-family prompts, saved identities for everything else. Nothing is typed until you confirm (Fill or Alt+Enter), and the card can be turned off in Settings → Terminal. (@Munchkin5819)
+- AI: `/compact` — summarize older context on demand while keeping the complete local chat history, so long conversations stop growing the prompt; failed model requests can be recovered from their snapshot without replaying completed tools, and retry count and interval are now configurable. (@NatureLProokie)
+- AI: messages typed while the agent is busy appear immediately as pending bubbles at the bottom of the conversation and can be withdrawn with one click; they are sent with the next turn.
+- AI/MCP: the approval dialog shows the agent's stated purpose for a command next to a locally computed risk badge (read / write / dangerous), so you can judge the intent before allowing. (@hshloveyy)
+- Monitor: usage alerts for CPU, physical memory and disk — two-level warning/danger thresholds, raised only after sustained readings so transient spikes don't flash, with plain-text hints alongside the color.
+- Container: a Registries view reads Docker registry mirrors from `/etc/docker/daemon.json`, edits them in place with per-mirror local notes, saves through a timestamped backup, and restarts Docker only on the explicit "Save and restart Docker" action. (@hshloveyy)
+- RDP (macOS): clipboard file copy/paste works bidirectionally between Finder and the remote Windows desktop. (@surenwuyuwuqiu)
+- Connections: remote distro detection — SSH sessions detect the remote OS or vendor at handshake and show its brand mark in the sidebar, tabs and start page; 64 brand icons cover Linux/BSD distros, network-device vendors, databases and container runtimes, plus local shells (PowerShell, Git Bash, bash, zsh, fish and WSL distros) and precise marks for database/container subtypes.
+- Connections: Valkey as an independent connection type with its own brand mark, sharing the Redis session and browser panel.
+- Connections sidebar: inline rename (F2 or context menu, like a file rename), hover details (host, port, user, remark) and full keyboard navigation — arrows walk groups and connections, Enter expands, F2 renames.
+- Search: pinyin and initials matching extended to quick commands, commands, note titles, skills and tunnels.
+- UI: interface fonts are configurable — UI font, fallback font and monospace font picked from the system font list with live previews, and long option dropdowns (fonts, group trees, schema switchers and more) are now searchable.
+
+**Improvements**
+
+- Files: the file panel shows per-file-type colored icons (~90 extension mappings, amber folders) and columns are reordered to name / size / modified / type with minute-precision timestamps.
+- Files: the SFTP dual-pane split is now draggable, and where it crosses the transfer panel's divider a four-way grip moves both borders in one drag.
+- Monitor: lighter polling — overview mode no longer runs a full remote `ps` every 3 seconds, process rows are diffed by PID instead of re-rendered wholesale, and on-demand panes refresh whenever their tab is entered. (@hshloveyy)
+- AI: shell-command risk classification is unified into one stricter engine shared by the MCP approval gate, the built-in assistant and batch execute — bypass shapes (`sh -c`, `base64 | sh`, command substitution) and split flags like `rm -r -f` are graded correctly everywhere.
+- UI: tab bar icons are slightly larger with a semibold active title, splitter hover highlights are unified across all panels, Windows interface text now prefers Segoe UI, and font weights are normalized.
+
+**Bug Fixes**
+
+- SSH: connections saved with password authentication now connect to hosts that only offer keyboard-interactive (PAM-only setups, appliances, network gear) — the saved password is offered through a keyboard-interactive round-trip, and the repeated "session not found" toasts after a dropped attempt are gone.
+- SSH: keyboard-interactive MFA shows the server's challenge title, instructions and multi-line option menus; selecting an MFA option no longer prints a misleading "Permission denied" before the code prompt. (@hehuang139)
+- Terminal: the terminal no longer blacks out entirely when a session prints an inline image on some WebView2/GPU setups (e.g. Intel Iris Xe) — the image layer canvas no longer uses Chromium's desynchronized overlay presentation. (@docooler)
+- Terminal: quick inputs no longer occasionally miss the suggestion popup when keystrokes are coalesced into multi-character chunks.
+- VNC (macOS): modifier key combinations (Shift+2, Ctrl+C, …) work correctly against servers using QEMU extended key events. (@surenwuyuwuqiu)
+- VNC: the remote cursor is visible again on Windows WebView2, in both windowed and fullscreen mode. (@etanman)
+- VNC: macOS account sign-in works — an optional username field on VNC connections, and Test Connection reports reachability instead of rejecting Apple's security type list. (@hehuang139)
+- FTPS: servers that require TLS session resumption on data connections (e.g. FileZilla Server) work — listing and transfers no longer fail with "Unable to build data connection". (@surenwuyuwuqiu)
+- RDP: closing a remote desktop tab no longer flashes a full-screen "connection failed" error page. (@surenwuyuwuqiu)
+- Remote desktop: the status bar and fullscreen toolbar dropdowns are restored to their compact height.
+- Mosh: connects to IPv6-only servers. (@surenwuyuwuqiu)
+- AI: PowerShell no longer hangs AI command execution on Windows hosts reached over SSH with an interactive "InputObject" prompt. (@surenwuyuwuqiu)
+- AI: chat through an HTTP proxy no longer intermittently fails with "server gave HTTP response to HTTPS client" until restart — stale proxy tunnels are retried on a fresh connection, 2 retries by default. (@yydxlv)
+- Session: Post-Login Expect sends the text and Enter as separate writes, so character-mode bastion menus accept the input instead of ringing the bell. (@arsalankhan786777)
+- Packet capture: short DHCP packets no longer crash the decoder with a slice-out-of-range panic. (@ken3ypa)
+- Monitor: switching to a visited tab no longer shows the previous host's CPU / memory / network / disk values without a loading indicator. (@hshloveyy)
+- Cloud sync: result toasts follow the UI language instead of always showing Chinese.
+- Windows: the "Open with" dialog no longer reports "The operation completed successfully" as an error. (@hshloveyy)
+- UI (Linux / WebKit): sidebar and start-page icons no longer disappear when the interface font size changes. (@hehuang139)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @hshloveyy, @surenwuyuwuqiu, @hehuang139, @Munchkin5819, @NatureLProokie, @etanman, @yydxlv, @docooler, @arsalankhan786777 and @ken3ypa for their contributions to this release.
+
+### 更新内容
+
+**新功能**
+
+- 数据库：新增 JDBC 数据库插件——只提供 JDBC 驱动（无原生 Go 驱动）的数据库也能使用：驱动 jar 放入程序目录，在「设置 → 数据库插件」中选择内置模板或由 jar 元数据自动回填驱动类，即可出现在新建连接的数据库类型中。元数据浏览、分页查询、编辑与导出全部可用，SSH 隧道与代理无需额外配置即可生效。
+- 终端：新增内置命令补全——离线收录 300+ 常用命令、600+ 子命令与选项（git、docker、kubectl、包管理器、网络工具、数据库客户端等），中英双语描述。支持多级子命令、带值选项、字面位置参数（如 `kubectl get <资源>`）与 `|` / `;` / `&&` 后的管道分段补全；接受补全自动补上空格并立即给出下一层提示。
+- 终端：建议匹配改进——历史与快捷命令改为纯前缀匹配，大幅减少无关命中；新增"触发字符数"设置，输入不足 N 个字符时建议保持静默。（属内置补全的一部分）
+- 终端：出现密码提示（sudo / doas / su，以及 mysql、psql、`docker exec` 等其他密码/口令提示）时，终端上方弹出小卡片提供填充——sudo 系提示填充连接的登录密码，其余填充已保存的凭据。确认（点击填充或 Alt+Enter）前不会输入任何内容，可在「设置 → 终端」关闭。(@Munchkin5819)
+- AI：新增 `/compact`——按需将较早上下文压缩为摘要，本地聊天记录完整保留，长对话不再无限增长提示词；失败的模型请求可从快照恢复，不重跑已完成的工具；重试次数与间隔可配置。(@NatureLProokie)
+- AI：Agent 执行期间输入的消息立即以待发送气泡显示在对话末尾，可一键撤回，下一轮自动随消息发出。
+- AI/MCP：审批弹窗显示 Agent 对命令的用途说明，并附带本地计算的风险等级徽标（读 / 写 / 危险），放行前即可判断意图。(@hshloveyy)
+- 监控：新增 CPU、物理内存与磁盘的用量告警——警告/危险两级阈值，持续超阈值才触发（瞬时尖峰不误报），颜色之外配有文字提示。
+- 容器：新增镜像仓库视图，读取 `/etc/docker/daemon.json` 中的 registry 镜像并可就地编辑，每条镜像可写本地备注；保存时生成时间戳备份，仅在明确的「保存并重启 Docker」操作下才重启 Docker。(@hshloveyy)
+- 远程桌面（macOS）：剪贴板文件复制/粘贴在 Finder 与远端 Windows 桌面之间双向可用。(@surenwuyuwuqiu)
+- 连接：SSH 会话自动识别远端操作系统/厂商，并在侧栏、标签页与开始页显示对应品牌图标；64 个品牌图标覆盖 Linux/BSD 发行版、网络设备厂商、数据库与容器 runtime，另含本地 shell（PowerShell、Git Bash、bash、zsh、fish 及 WSL 发行版）与数据库/容器子类型的精确图标。
+- 连接：Valkey 成为独立连接类型并配有专属品牌图标，复用 Redis 的会话与浏览面板。
+- 连接侧栏：支持行内改名（F2 或右键菜单，像文件重命名一样）、悬停显示详情（主机、端口、用户、备注）与完整键盘导航——方向键遍历分组与连接，Enter 展开，F2 改名。
+- 搜索：拼音与首字母匹配扩展到快捷命令、命令、笔记标题、技能与隧道。
+- 界面：界面字体可配置——界面字体、备选字体与等宽字体均可从系统字体列表选取并实时预览；长选项下拉框（字体、分组树、schema 切换等）支持输入搜索。
+
+**改进**
+
+- 文件：文件面板按类型显示彩色图标（约 90 种扩展名映射，黄色文件夹），列顺序调整为 名称 / 大小 / 修改时间 / 类型，时间精确到分钟。
+- 文件：SFTP 双栏分栏支持拖动调整；与传输面板分隔条交汇处出现四向把手，一次拖动可同时移动两条边。
+- 监控：降低轮询开销——概览模式不再每 3 秒跑一次完整远程 `ps`，进程行按 PID 差量更新而非整表重渲染，按需加载的面板每次进入标签页都会刷新。(@hshloveyy)
+- AI：命令风险分类统一为一套更严格的引擎，MCP 审批门、内置助手与批量执行共用——`sh -c`、`base64 | sh`、命令替换等绕过形态与 `rm -r -f` 这类分开写的 flag 在所有路径下都能正确评级。
+- 界面：标签栏图标略微放大、激活标题半粗；各面板分隔条 hover 高亮统一样式；Windows 界面文字优先使用 Segoe UI；字重归一为两档。
+
+**问题修复**
+
+- SSH：保存为密码认证的连接可以连接只提供 keyboard-interactive 的主机（PAM-only 配置、设备固件、网络设备）——已保存密码经 keyboard-interactive 往返送达，尝试断开后反复弹出 "session not found" 的问题也已修复。
+- SSH：键盘交互 MFA 认证显示服务端的标题、说明与多行选项菜单；选择认证方式后不再在验证码提示前误报 "Permission denied"。(@hehuang139)
+- 终端：部分 WebView2/显卡组合（如 Intel Iris Xe）下会话打印内嵌图片导致终端整片变黑的问题已修复——图片层画布不再使用 Chromium 的 desynchronized overlay 上屏。(@docooler)
+- 终端：快速输入时按键被合并为多字符数据块导致建议浮窗不出现的问题已修复。
+- 远程桌面（macOS）：针对使用 QEMU 扩展按键事件的服务端，修饰键组合（Shift+2、Ctrl+C 等）恢复正常。(@surenwuyuwuqiu)
+- 远程桌面（VNC）：Windows WebView2 下远程光标恢复可见，窗口与全屏模式均生效。(@etanman)
+- 远程桌面（VNC）：支持 macOS 账户登录——VNC 连接新增选填用户名，测试连接改为报告可达性而非直接拒绝 Apple 的安全类型列表。(@hehuang139)
+- FTPS：要求数据连接复用 TLS 会话的服务端（如 FileZilla Server）可以正常使用，列目录与传输不再报 "Unable to build data connection"。(@surenwuyuwuqiu)
+- 远程桌面（RDP）：关闭远程桌面标签页不再先闪现全屏「连接失败」错误页。(@surenwuyuwuqiu)
+- 远程桌面：状态栏与全屏工具栏下拉框恢复紧凑高度。
+- Mosh：可连接 IPv6-only 服务器。(@surenwuyuwuqiu)
+- AI：经 SSH 连接 Windows 主机时，AI 执行命令不再因 PowerShell 的 "InputObject" 交互提示卡住。(@surenwuyuwuqiu)
+- AI：经 HTTP 代理的对话不再间歇性报 "server gave HTTP response to HTTPS client" 且重启前一直失败——失效的代理隧道会在新连接上重试，默认重试 2 次。(@yydxlv)
+- 会话：登录后 Expect 的文本与回车改为两次独立写入，字符模式堡垒机菜单可正常接收，不再响铃不前进。(@arsalankhan786777)
+- 抓包：短 DHCP 报文不再令解码器以切片越界 panic 崩溃。(@ken3ypa)
+- 监控：切换到已访问过的标签页时，不再无加载提示地显示上一台主机的 CPU / 内存 / 网络 / 磁盘数值。(@hshloveyy)
+- 云同步：结果提示跟随界面语言，不再始终显示中文。
+- Windows：「打开方式」对话框不再把 "The operation completed successfully" 当作错误报出。(@hshloveyy)
+- 界面（Linux / WebKit）：侧栏与开始页图标不再消失。(@hehuang139)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @hshloveyy、@surenwuyuwuqiu、@hehuang139、@Munchkin5819、@NatureLProokie、@etanman、@yydxlv、@docooler、@arsalankhan786777 和 @ken3ypa 对本版本发布的贡献。
+
 ## v2.1.0
 
 ### What's Changed
