@@ -505,6 +505,11 @@ jobs:
         if: github.event_name == 'push' || inputs.preview == true
         uses: softprops/action-gh-release@v3
         with:
+          # The PAT is required: releases created with the default GITHUB_TOKEN
+          # fire a release.published event that is invisible to other
+          # workflows (GitHub's recursion guard), so update-homebrew.yml and
+          # update-scoop.yml never triggered on tag builds.
+          token: ${{ secrets.PAT }}
           tag_name: ${{ github.event_name == 'workflow_dispatch' && env.SNAPSHOT_TAG || github.ref_name }}
           name: ${{ github.event_name == 'workflow_dispatch' && env.SNAPSHOT_TAG || github.ref_name }}
           prerelease: ${{ env.PRERELEASE == 'true' }}
