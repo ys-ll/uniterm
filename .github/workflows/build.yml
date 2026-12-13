@@ -249,6 +249,18 @@ jobs:
           mv bin/uniTerm.apk "uniterm-android-arm64-${VERSION}.apk"
           ls -la uniterm-android-*.apk
 
+      - name: Free build caches (macOS)
+        if: startsWith(matrix.slug, 'darwin')
+        run: |
+          # The binaries are built; the caches they leave behind fill the
+          # runner's "/" volume and starve hdiutil for the dmg below ("no
+          # space left on device" dropped the amd64 dmg on v2.2.0's first
+          # build). Reclaim a few GB before packaging.
+          go clean -cache -modcache -testcache 2>/dev/null || true
+          rm -rf frontend/node_modules frontend/dist 2>/dev/null || true
+          rm -rf "$(go env GOPATH)/bin" 2>/dev/null || true
+          df -h /
+
       - name: Package (macOS)
         if: startsWith(matrix.slug, 'darwin')
         run: |
@@ -264,18 +276,24 @@ jobs:
           mkdir -p "$STAGE"
           cp -R "$APP" "$STAGE/uniTerm.app"
           ln -s /Applications "$STAGE/Applications"
-          if hdiutil create -volname uniTerm -srcfolder "$STAGE" -ov -format UDZO "uniterm-darwin-${ARCH}-${VERSION}.dmg"; then
-            echo "dmg created ($ARCH)"
-          else
-            # Same filename as the bare-binary zip above — the fallback
-            # overwrites it with a full .app, which is both manually
-            # installable and a valid in-app update payload (the updater
-            # picks the executable out of the bundle by name).
-            echo "hdiutil dmg failed ($ARCH) — shipping zipped .app instead"
-            rm -f "uniterm-darwin-${ARCH}-${VERSION}.zip"
-            ditto -c -k --sequesterRsrc --keepParent "$APP" "uniterm-darwin-${ARCH}-${VERSION}.zip"
-          fi
+          # One retry: a failed hdiutil run frees its temp image on exit, and
+          # the retry has historically fit (the sibling arch's dmg succeeded
+          # seconds after a first attempt ran out of space).
+          for attempt in 1 2; do
+            if hdiutil create -volname uniTerm -srcfolder "$STAGE" -ov -format UDZO "uniterm-darwin-${ARCH}-${VERSION}.dmg"; then
+              echo "dmg created ($ARCH, attempt $attempt)"
+              rm -rf "$STAGE"
+              exit 0
+            fi
+            echo "hdiutil dmg attempt $attempt failed ($ARCH)"
+            rm -f "uniterm-darwin-${ARCH}-${VERSION}.dmg"
+          done
+          # No silent degradation: shipping an arch without its dmg counts as
+          # a failed release build. Failing here blocks the release job
+          # (needs: [build, docker]) instead of publishing incomplete assets.
           rm -rf "$STAGE"
+          echo "ERROR: dmg creation failed for $ARCH after retries"
+          exit 1
 
       ## ---- Package (kept per-platform; v2 NSIS installer feeds the v3 binaries) ----
 
