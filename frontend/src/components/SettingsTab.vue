@@ -2231,6 +2231,8 @@ function onModeChange(val: string) {
 const setupPw = ref(''); const setupPw2 = ref('')
 const setupError = ref(''); const setupSubmitting = ref(false)
 watch(showSetupMaster, (v) => { if (v) { setupPw.value = ''; setupPw2.value = ''; setupError.value = '' } })
+// Drop a stale error (e.g. "Passwords do not match") once the user edits.
+watch([setupPw, setupPw2], () => { setupError.value = '' })
 
 async function doSetupMaster() {
   if (setupSubmitting.value) return
@@ -2285,6 +2287,9 @@ watch(showChangePassword, (v) => {
     changePwError.value = ''
   }
 })
+
+// Drop a stale error once the user edits any of the fields.
+watch([oldPw, newPw, newPw2], () => { changePwError.value = '' })
 
 async function doChangePassword() {
   if (changePwSubmitting.value) return
