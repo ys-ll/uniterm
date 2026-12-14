@@ -4,8 +4,11 @@ import { Events } from '@wailsio/runtime'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false, addEventListener: () => {} }) })
-  vi.stubGlobal('document', { createElement: () => ({}), documentElement: { dataset: {}, style: {} } })
-  vi.stubGlobal('localStorage', { setItem: () => {} })
+  vi.stubGlobal('document', {
+    createElement: () => ({}),
+    documentElement: { dataset: {}, style: { setProperty: () => {}, removeProperty: () => {} } },
+  })
+  vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {} })
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
 })
 vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn(() => () => {}) } }))

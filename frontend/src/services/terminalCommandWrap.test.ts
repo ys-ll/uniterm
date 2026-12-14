@@ -66,6 +66,10 @@ describe('verified command-input hard wraps', () => {
     const colors = vi.spyOn(t, 'setCellColorOverrides').mockImplementation(() => {})
     vi.spyOn(t, 'clearCellColorOverrides').mockImplementation(() => {})
     const highlighter = new OverlayHighlighter(t)
+    // Freeze the clock: the 3 ms refresh budget can run out on a slow machine
+    // (cold regexes) before the command rows are reached, and the deferred
+    // rest of the pass needs an animation frame this test never runs.
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now())
     highlighter.forceRefresh()
     expect(colors.mock.calls.some(([row, spans]) => row === 1 && spans?.some(s => s.color === '#e5e510'))).toBe(true)
     highlighter.dispose()
