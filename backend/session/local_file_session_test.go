@@ -116,6 +116,12 @@ func TestLocalFileSessionRemoteRoot(t *testing.T) {
 	if len(res.Files) == 0 {
 		t.Fatal("root listing is empty")
 	}
+	// Only a drive-letter root is synthetic (one dir entry per drive). A Unix
+	// "/" is the real filesystem root and may hold plain files such as
+	// Ubuntu's /swap.img.
+	if !localFileHasDrives {
+		return
+	}
 	for _, f := range res.Files {
 		if !f.IsDir {
 			t.Errorf("root entry %q should be a dir", f.Name)
