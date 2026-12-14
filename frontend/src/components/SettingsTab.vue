@@ -1,6 +1,6 @@
 <template>
   <div class="settings-tab" ref="settingsTabRef" :class="{ narrow: isNarrow }">
-    <div class="settings-sidebar" :class="{ collapsed: sidebarCollapsed, 'no-anim': !sidebarAnimReady }">
+    <div class="settings-sidebar" :class="{ collapsed: sidebarCollapsed, 'no-anim': !sidebarAnimReady }" @scroll.passive="rememberScroll">
       <button
         class="sidebar-collapse-btn"
         :title="t('settings.toggleSidebar')"
@@ -23,7 +23,7 @@
       </div>
     </div>
 
-    <div class="settings-panel">
+    <div ref="settingsPanelRef" class="settings-panel" @scroll.passive="rememberScroll">
       <!-- 基础设置 -->
       <div v-if="settingsStore.activeCategory === 'basic'" class="settings-section">
         <h2 class="section-title">{{ t('settings.appearance') }}</h2>
@@ -2474,6 +2474,27 @@ onMounted(() => {
 onUnmounted(() => {
   sidebarResizeObserver?.disconnect()
   sidebarResizeObserver = null
+})
+
+// <KeepAlive> detaches the tab while another one is shown, and the browser
+// drops scroll offsets with it. The DOM is already detached by the time
+// onDeactivated runs, so record the offsets while the user scrolls.
+const settingsPanelRef = ref<HTMLElement | null>(null)
+const scrollTops = new Map<HTMLElement, number>()
+
+function rememberScroll(event: Event) {
+  const el = event.target as HTMLElement
+  scrollTops.set(el, el.scrollTop)
+}
+
+// An offset belongs to the category it was recorded in: don't carry it over
+// when the category is changed from outside while the tab is hidden.
+watch(() => settingsStore.activeCategory, () => {
+  if (settingsPanelRef.value) scrollTops.delete(settingsPanelRef.value)
+})
+
+onActivated(() => {
+  scrollTops.forEach((top, el) => { el.scrollTop = top })
 })
 
 // The tab lives inside <KeepAlive>: re-opening it re-attaches the DOM, which
