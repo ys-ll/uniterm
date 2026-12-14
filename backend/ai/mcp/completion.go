@@ -95,6 +95,9 @@ type completionScanner struct {
 }
 
 func (s *completionScanner) feed(data []byte) (cleaned []byte, code int, complete bool) {
+	if s.plain {
+		return s.feedPlain(data)
+	}
 	buf := append(s.pending, data...)
 	s.pending = nil
 	for {
@@ -132,4 +135,92 @@ func (s *completionScanner) feed(data []byte) (cleaned []byte, code int, complet
 		cleaned = append(cleaned, buf[i])
 		buf = buf[i+1:]
 	}
+}
+
+// plainLineMax bounds the bytes held back while a line could still turn out
+// to be the echo fallback's marker line (control sequences only so far).
+const plainLineMax = 4096
+
+// feedPlain matches the echo fallback's marker at the start of a line. Between
+// the newline and the marker a shell may emit carriage returns and control
+// sequences: readline ends bracketed paste with "\x1b[?2004l\r" once Enter is
+// pressed, and systemd's shell integration (Ubuntu 25.04+) adds an OSC 3008
+// command-context sequence. Visible text there disqualifies the line, so the
+// typed "echo __UT_…" still never matches. The prefix is "\n" + marker.
+func (s *completionScanner) feedPlain(data []byte) (cleaned []byte, code int, complete bool) {
+	marker := s.prefix[1:]
+	buf := append(s.pending, data...)
+	s.pending = nil
+	from := 0
+	for {
+		i := bytes.IndexByte(buf[from:], '\n')
+		if i < 0 {
+			return append(cleaned, buf[from:]...), -1, false
+		}
+		nl := from + i
+		j, more := skipControls(buf, nl+1)
+		rest := buf[j:]
+		switch {
+		case !more && bytes.HasPrefix(rest, marker):
+			// The marker line's own newline stays in the output.
+			return append(cleaned, buf[from:nl+1]...), -1, true
+		case (more || bytes.HasPrefix(marker, rest)) && len(buf)-nl <= plainLineMax:
+			// Not decidable yet: hold the line back until more arrives.
+			s.pending = append([]byte(nil), buf[nl:]...)
+			return append(cleaned, buf[from:nl]...), -1, false
+		}
+		cleaned = append(cleaned, buf[from:nl+1]...)
+		from = nl + 1
+	}
+}
+
+// skipControls returns the index of the first byte at or after i that is not
+// a carriage return or part of a complete escape sequence. more reports that
+// buf ends inside an escape sequence.
+func skipControls(buf []byte, i int) (int, bool) {
+	for i < len(buf) {
+		switch buf[i] {
+		case '\r':
+			i++
+			continue
+		case 0x1b:
+		default:
+			return i, false
+		}
+		if i+1 >= len(buf) {
+			return i, true
+		}
+		switch k := i + 2; buf[i+1] {
+		case '[': // CSI: parameters/intermediates, then a final byte
+			for k < len(buf) && (buf[k] < 0x40 || buf[k] > 0x7e) {
+				k++
+			}
+			if k >= len(buf) {
+				return i, true
+			}
+			i = k + 1
+		case ']', 'P', '_', '^': // OSC/DCS/APC/PM: up to BEL or ST
+			for ; k < len(buf); k++ {
+				if buf[k] == 0x07 && buf[i+1] == ']' {
+					break
+				}
+				if buf[k] == 0x1b && k+1 < len(buf) && buf[k+1] == '\\' {
+					k++
+					break
+				}
+			}
+			if k >= len(buf) {
+				return i, true
+			}
+			i = k + 1
+		default: // ESC, intermediates (0x20-0x2f), final byte
+			for k = i + 1; k < len(buf) && buf[k] >= 0x20 && buf[k] <= 0x2f; k++ {
+			}
+			if k >= len(buf) {
+				return i, true
+			}
+			i = k + 1
+		}
+	}
+	return i, false
 }

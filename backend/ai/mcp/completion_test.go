@@ -263,3 +263,43 @@ func TestUnknownShellWaitsForTimeoutDespitePromptAndForeignMarker(t *testing.T) 
 	waitState(t, j, StateTimeout)
 	_ = r.Interrupt(j.ID)
 }
+
+// Bash 5.1+ ends bracketed paste with ESC[?2004l CR after Enter, and systemd's
+// shell integration (Ubuntu 25.04+) emits an OSC 3008 context sequence before
+// each command's output, so the marker line does not start right after the
+// newline. Bytes captured from an SSH session to Ubuntu (bash 5.3).
+func TestEchoFallbackToleratesControlSequencesAtLineStart(t *testing.T) {
+	osc := "\x1b]3008;start=359178d1;type=command;user=envuser;cwd=/home/envuser\x1b\\"
+	wire := "$ echo __UT_fg-x__\r\n\x1b[?2004l\r" + osc + "__UT_fg-x__\r\n\x1b[?2004h$ "
+	for split := 0; split <= len(wire); split++ {
+		sc := &completionScanner{prefix: []byte("\n__UT_fg-x__"), plain: true}
+		a, code, done := sc.feed([]byte(wire[:split]))
+		if !done {
+			b, status, finished := sc.feed([]byte(wire[split:]))
+			a = append(a, b...)
+			code, done = status, finished
+		}
+		if !done || code != -1 || string(a) != "$ echo __UT_fg-x__\r\n" {
+			t.Fatalf("split %d: %q %d %v", split, a, code, done)
+		}
+	}
+	// BEL-terminated OSC and a charset designation are skipped too.
+	sc := &completionScanner{prefix: []byte("\n__UT_fg-x__"), plain: true}
+	if _, _, done := sc.feed([]byte("out\n\x1b]0;title\x07\x1b(B__UT_fg-x__\r\n")); !done {
+		t.Fatal("BEL OSC / ESC ( B not skipped")
+	}
+	// Visible text between the newline and the marker disqualifies the line,
+	// even behind control sequences: the typed echo never completes the job.
+	sc = &completionScanner{prefix: []byte("\n__UT_fg-x__"), plain: true}
+	out, _, done := sc.feed([]byte("x\n\x1b[?2004h\x1b[01;32m$\x1b[0m echo __UT_fg-x__\r\nmore"))
+	if done || string(out) != "x\n\x1b[?2004h\x1b[01;32m$\x1b[0m echo __UT_fg-x__\r\nmore" {
+		t.Fatalf("typed echo: done=%v out=%q", done, out)
+	}
+	// An endless escape sequence is not held back forever.
+	sc = &completionScanner{prefix: []byte("\n__UT_fg-x__"), plain: true}
+	junk := "\n\x1b]" + strings.Repeat("a", plainLineMax+10)
+	out, _, done = sc.feed([]byte(junk))
+	if done || string(out) != junk {
+		t.Fatalf("unbounded hold-back: done=%v len=%d", done, len(out))
+	}
+}
