@@ -12,6 +12,24 @@
 
 - Database: JDBC plugins are enabled as soon as they are saved — the per-plugin enable switch is gone (previously disabled plugins become active; remove them instead if unwanted).
 
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+### 更新内容
+
+**问题修复**
+
+- 数据库：JDBC 插件目录从程序目录移到应用数据目录下——安装到 Program Files 等位置后打开插件目录不再报 "Access is denied"，无需管理员权限即可放入驱动 jar；已有的 jar 会自动迁移到新位置。
+
+**改进**
+
+- 数据库：JDBC 插件保存后立即启用——去掉了每个插件的启用开关（之前停用的插件会变为启用，不需要的可直接删除）。
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
 ## v2.2.0
 
 ### What's Changed
