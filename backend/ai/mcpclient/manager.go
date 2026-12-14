@@ -80,7 +80,11 @@ func (m *Manager) defaultDial(ctx context.Context, cfg store.MCPClientConfig) (S
 	var transport mcp.Transport
 	switch cfg.Transport {
 	case store.MCPTransportStdio:
-		cmd := exec.CommandContext(ctx, cfg.Command, cfg.Args...)
+		// Not CommandContext: ctx only bounds the connect handshake (callers
+		// cancel it as soon as dial returns), and tying the subprocess to it
+		// killed every stdio server right after connecting. The session's
+		// Close terminates the process.
+		cmd := exec.Command(cfg.Command, cfg.Args...)
 		if len(cfg.Env) > 0 {
 			cmd.Env = append(cmd.Environ(), envPairs(cfg.Env)...)
 		}
