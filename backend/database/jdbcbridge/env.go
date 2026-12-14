@@ -25,32 +25,78 @@ import (
 //go:embed bridge.jar
 var bridgeJar []byte
 
-// dirLayout under the app data dir: jdbc/ holds the extracted bridge jar and
-// jdbc/drivers/ is the user-managed driver jar directory.
+// dirLayout under the app data dir: jdbc/ holds only the extracted bridge
+// jar (kept out of sight of the user); drivers/ is the user-managed driver
+// jar directory.
 var (
-	baseDir    string
-	jarPath    string
-	driversDir string
+	baseDir string
+	jarPath string
 )
 
 // SetDataDir points the bridge at the app data dir and extracts the embedded
-// jar next to it. Call once at startup (desktop builds only; Android cannot
+// jar into jdbc/. Call once at startup (desktop builds only; Android cannot
 // spawn a JVM process and never calls this).
 func SetDataDir(dataDir string) {
 	baseDir = filepath.Join(dataDir, "jdbc")
 	jarPath = filepath.Join(baseDir, "JDBCBridge.jar")
-	driversDir = filepath.Join(baseDir, "drivers")
+	pluginJarDir = filepath.Join(dataDir, "drivers")
+	// The legacy exe-side plugin dir: older builds stored driver jars next to
+	// the executable, which is unwritable for installed layouts (Program
+	// Files) — migrate any jars from there into the data dir.
 	if exe, err := os.Executable(); err == nil {
-		pluginJarDir = filepath.Join(filepath.Dir(exe), "plugins", "jdbc")
+		legacyPluginJarDir = filepath.Join(filepath.Dir(exe), "plugins", "jdbc")
+		migrateLegacyJars()
 	} else {
 		log.Writef("[jdbcbridge] resolve exe dir: %v", err)
 	}
-	if err := os.MkdirAll(driversDir, 0o755); err != nil {
-		log.Writef("[jdbcbridge] mkdir drivers: %v", err)
+	if err := os.MkdirAll(baseDir, 0o755); err != nil {
+		log.Writef("[jdbcbridge] mkdir bridge dir: %v", err)
 		return
 	}
 	if err := extractJar(); err != nil {
 		log.Writef("[jdbcbridge] extract jar: %v", err)
+	}
+}
+
+// migrateLegacyJars copies plugin jars from the legacy exe-side plugins/jdbc
+// dir into the data-dir location. Runs once per start; skipped when the
+// destination already holds jars so a jar deleted in the new location is not
+// resurrected from the old one. The legacy dir itself is left untouched (it
+// sits next to the executable and may not be writable).
+func migrateLegacyJars() {
+	if legacyPluginJarDir == "" || pluginJarDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(legacyPluginJarDir)
+	if err != nil {
+		return // legacy dir absent (fresh install) — nothing to migrate
+	}
+	if err := os.MkdirAll(pluginJarDir, 0o755); err != nil {
+		log.Writef("[jdbcbridge] mkdir plugin dir: %v", err)
+		return
+	}
+	destEntries, err := os.ReadDir(pluginJarDir)
+	if err == nil {
+		for _, e := range destEntries {
+			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".jar") {
+				return // already migrated or actively managed
+			}
+		}
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".jar") {
+			continue
+		}
+		src := filepath.Join(legacyPluginJarDir, e.Name())
+		dst := filepath.Join(pluginJarDir, e.Name())
+		data, err := os.ReadFile(src)
+		if err != nil {
+			log.Writef("[jdbcbridge] migrate %s: %v", e.Name(), err)
+			continue
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			log.Writef("[jdbcbridge] migrate %s: %v", e.Name(), err)
+		}
 	}
 }
 
@@ -70,10 +116,6 @@ func extractJar() error {
 	}
 	return os.Rename(tmp, jarPath)
 }
-
-// DriversDir returns the user-managed driver jar directory ("" until
-// SetDataDir ran).
-func DriversDir() string { return driversDir }
 
 // JavaEnv describes the detected Java runtime for the plugin-management UI.
 type JavaEnv struct {
@@ -141,36 +183,8 @@ type DriverJar struct {
 	Error   string   `json:"error,omitempty"`
 }
 
-// ListDriverJars scans the drivers directory and reports, for each jar, the
-// JDBC driver classes declared in META-INF/services/java.sql.Driver.
-func ListDriverJars() []DriverJar {
-	if driversDir == "" {
-		return nil
-	}
-	entries, err := os.ReadDir(driversDir)
-	if err != nil {
-		return nil
-	}
-	var out []DriverJar
-	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".jar") {
-			continue
-		}
-		full := filepath.Join(driversDir, e.Name())
-		dj := DriverJar{File: e.Name(), Path: full}
-		if fi, err := e.Info(); err == nil {
-			dj.Size = fi.Size()
-		}
-		classes, err := driverClassesInJar(full)
-		if err != nil {
-			dj.Error = err.Error()
-		}
-		dj.Classes = classes
-		out = append(out, dj)
-	}
-	return out
-}
-
+// driverClassesInJar extracts the driver classes a jar declares through
+// META-INF/services/java.sql.Driver.
 func driverClassesInJar(path string) ([]string, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
@@ -204,25 +218,18 @@ func driverClassesInJar(path string) ([]string, error) {
 	return nil, nil
 }
 
-// EnsureDriversDir creates the drivers directory if needed and returns it.
-func EnsureDriversDir() (string, error) {
-	if driversDir == "" {
-		return "", errNotInitialized
-	}
-	if err := os.MkdirAll(driversDir, 0o755); err != nil {
-		return "", err
-	}
-	return driversDir, nil
-}
-
 var errNotInitialized = fmt.Errorf("jdbc bridge data dir not set")
 
-// pluginJarDir is <exeDir>/plugins/jdbc — the program-directory location the
-// user drops driver jars into (same pattern as the bundled plugins/ binaries).
-var pluginJarDir string
+// pluginJarDir is <dataDir>/drivers — the per-user, always-writable location
+// the user drops driver jars into. The bridge jar lives separately in
+// <dataDir>/jdbc (out of the user's sight). The legacy exe-side plugins/jdbc
+// dir is only read once for migration.
+var (
+	pluginJarDir       string
+	legacyPluginJarDir string
+)
 
-// PluginJarDir returns the executable-side plugin jar directory ("" until
-// SetDataDir computed the exe path).
+// PluginJarDir returns the plugin jar directory ("" until SetDataDir ran).
 func PluginJarDir() string { return pluginJarDir }
 
 // EnsurePluginJarDir creates (if needed) and returns the plugin jar dir.
@@ -252,7 +259,20 @@ func CheckPluginJar(path string) error {
 	return nil
 }
 
-// ListPluginJars scans <exeDir>/plugins/jdbc for driver jars.
+// RemapLegacyJarPath maps a jar path under the legacy exe-side plugin dir to
+// the data-dir plugin jar location (same file name). ok=false when the path
+// is not inside the legacy dir — such configs are left untouched.
+func RemapLegacyJarPath(p string) (string, bool) {
+	if legacyPluginJarDir == "" || p == "" {
+		return "", false
+	}
+	if !strings.EqualFold(filepath.Dir(p), legacyPluginJarDir) {
+		return "", false
+	}
+	return filepath.Join(pluginJarDir, filepath.Base(p)), true
+}
+
+// ListPluginJars scans the plugin jar directory for driver jars.
 func ListPluginJars() []DriverJar {
 	dir := pluginJarDir
 	if dir == "" {

@@ -441,11 +441,12 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	database.SetupJDBC(dataDir)
 
 	// Load the JDBC plugin registry and register every ENABLED plugin as a
-	// database type (plugins/ under the exe dir holds the driver jars).
+	// database type (drivers/ under the data dir holds the driver jars).
 	if jps, err := store.NewJDBCPluginStore(dataDir); err != nil {
 		log.Writef("Failed to init jdbc plugin store: %v", err)
 	} else {
 		a.jdbcPluginStore = jps
+		migrateLegacyJdbcJarPaths(jps)
 		a.registerJDBCPlugins()
 	}
 

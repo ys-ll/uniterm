@@ -23,8 +23,10 @@ import (
 // DDL to a family provider running plain SQL through *sql.DB.
 
 // JDBCPluginConfig is one configured plugin (persisted in
-// jdbc_plugins.json). Disabled by default; only enabled plugins register a
-// database type and appear in the connection form.
+// jdbc_plugins.json). Every configured plugin registers a database type and
+// appears in the connection form — there is no enable/disable switch
+// anymore; Enabled is kept for configs written by older builds and always
+// forced true on save.
 type JDBCPluginConfig struct {
 	DBType        string `json:"dbType"`      // "jdbc_<id>", the registered type key
 	Name          string `json:"name"`        // display name
@@ -306,14 +308,22 @@ func NewJDBCProviderFor(dbType string, db *sql.DB) (Provider, error) {
 }
 
 // SetupJDBC points the bridge at the app data dir (extracts the embedded
-// jar; the plugin jar directory lives next to the executable).
+// jar into <dataDir>/jdbc; the user driver jar dir is <dataDir>/drivers,
+// migrated from the old exe-side plugins/jdbc when jars are still there).
 func SetupJDBC(dataDir string) {
 	jdbcbridge.SetDataDir(dataDir)
 }
 
-// JDBCPluginJarDir returns the executable-side plugin jar directory.
+// JDBCPluginJarDir returns the plugin jar directory (<dataDir>/drivers).
 func JDBCPluginJarDir() string {
 	return jdbcbridge.PluginJarDir()
+}
+
+// JDBCRemapLegacyJarPath maps a jar path under the legacy exe-side plugin
+// dir to the data-dir plugin jar location; ok=false when the path is not in
+// the legacy dir.
+func JDBCRemapLegacyJarPath(p string) (string, bool) {
+	return jdbcbridge.RemapLegacyJarPath(p)
 }
 
 // JDBCEnsurePluginJarDir creates (if needed) and returns the plugin jar dir.
@@ -326,7 +336,7 @@ func JDBCDetectJava() jdbcbridge.JavaEnv {
 	return jdbcbridge.DetectJava()
 }
 
-// JDBCListPluginJars scans plugins/jdbc for driver jars.
+// JDBCListPluginJars scans the plugin jar directory for driver jars.
 func JDBCListPluginJars() []jdbcbridge.DriverJar {
 	return jdbcbridge.ListPluginJars()
 }

@@ -70,7 +70,6 @@ interface JdbcPluginConfig {
   urlTemplate: string
   dialect: string
   defaultPort?: number
-  enabled: boolean
 }
 
 const props = defineProps<{ visible: boolean; plugin: JdbcPluginConfig | null; jars: JdbcDriverJar[]; existingDbTypes?: string[] }>()
@@ -161,7 +160,7 @@ const jarFile = ref('')
 const form = reactive<JdbcPluginConfig>(newJDBCPluginForm())
 
 function newJDBCPluginForm(): JdbcPluginConfig {
-  return { dbType: '', name: '', jar: '', driverClass: '', urlTemplate: '', dialect: '', defaultPort: 0, enabled: false }
+  return { dbType: '', name: '', jar: '', driverClass: '', urlTemplate: '', dialect: '', defaultPort: 0 }
 }
 
 watch(() => props.visible, (v) => {
@@ -173,7 +172,7 @@ watch(() => props.visible, (v) => {
 })
 
 // The jar select carries file names only; the absolute path is rebuilt from
-// the scanned jar list (files live in plugins/jdbc).
+// the scanned jar list (files live in the drivers dir under the app data dir).
 const jarsByFile = computed(() => {
   const m = new Map<string, JdbcDriverJar>()
   for (const j of props.jars || []) m.set(j.file, j)
@@ -235,7 +234,7 @@ async function save() {
     emit('saved')
     emit('update:visible', false)
   } catch (e: any) {
-    // Enable-time validation failures land here (incomplete config).
+    // Save-time validation failures land here (incomplete config).
     ElMessage.error(backendError(e))
   }
 }

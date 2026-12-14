@@ -12,6 +12,7 @@ import (
 	"github.com/ys-ll/uniterm/backend/database/jdbcbridge"
 	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/session"
+	"github.com/ys-ll/uniterm/backend/store"
 )
 
 // ── Database methods ──
@@ -935,13 +936,15 @@ func openInFileManager(dir string) error {
 }
 
 // ── JDBC plugin management (settings) ───────────────────────────────────
-// Plugins live in <exeDir>/plugins/jdbc/*.jar; their configs (name, driver
+// Plugins live in <dataDir>/drivers/*.jar; their configs (name, driver
 // class, URL template, dialect, enabled flag) persist in the data dir.
 // Disabled plugins never register a database type, so they stay invisible in
 // the connection form until enabled — and enabling validates the config.
 
-// registerJDBCPlugins (re)registers every enabled plugin from the store.
-// Called at startup and after every config change.
+// registerJDBCPlugins (re)registers every plugin from the store as a
+// database type — plugins are always enabled once added (there is no
+// enable/disable switch anymore). Called at startup and after every config
+// change.
 func (a *App) registerJDBCPlugins() {
 	if a.jdbcPluginStore == nil {
 		return
@@ -951,17 +954,39 @@ func (a *App) registerJDBCPlugins() {
 		log.Writef("[jdbc] load plugins: %v", err)
 		return
 	}
-	// Unregister everything first so disabled/deleted plugins disappear.
+	// Unregister everything first so deleted plugins disappear.
 	for _, pl := range plugins {
 		database.UnregisterJDBCPlugin(pl.DBType)
 	}
 	for _, pl := range plugins {
-		if !pl.Enabled {
-			continue
-		}
 		if err := database.RegisterJDBCPlugin(pl); err != nil {
 			log.Writef("[jdbc] register plugin %s: %v", pl.DBType, err)
 		}
+	}
+}
+
+// migrateLegacyJdbcJarPaths rewrites jar paths in jdbc_plugins.json that
+// still point into the legacy exe-side plugins/jdbc dir to the new data-dir
+// location. The jars themselves were already copied by SetupJDBC at startup
+// (jdbcbridge.migrateLegacyJars); this only fixes up the stored config so
+// enabled plugins keep connecting without manual repair.
+func migrateLegacyJdbcJarPaths(jps *store.JDBCPluginStore) {
+	plugins, err := jps.Load()
+	if err != nil || len(plugins) == 0 {
+		return
+	}
+	changed := false
+	for i := range plugins {
+		if np, ok := database.JDBCRemapLegacyJarPath(plugins[i].Jar); ok {
+			plugins[i].Jar = np
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	if err := jps.Save(plugins); err != nil {
+		log.Writef("[jdbc] rewrite legacy jar paths: %v", err)
 	}
 }
 
@@ -977,7 +1002,8 @@ func (a *App) JdbcGetEnv() map[string]any {
 	}
 }
 
-// JdbcListJars scans plugins/jdbc for driver jars (file, size, SPI classes).
+// JdbcListJars scans the plugin jar directory for driver jars (file, size,
+// SPI classes).
 func (a *App) JdbcListJars() []jdbcbridge.DriverJar {
 	return database.JDBCListPluginJars()
 }
@@ -990,18 +1016,20 @@ func (a *App) JdbcGetPlugins() ([]database.JDBCPluginConfig, error) {
 	return a.jdbcPluginStore.Load()
 }
 
-// JdbcSavePlugin upserts one plugin config. Enabling validates the config
-// completeness first (jar exists, dialect known, URL template routable,
-// driver class set); a failed validation keeps the previous state.
+// JdbcSavePlugin upserts one plugin config. The config is always validated
+// for completeness first (jar exists, dialect known, URL template routable,
+// driver class set) — plugins are enabled the moment they are saved, so an
+// incomplete config is rejected up front.
 func (a *App) JdbcSavePlugin(pl database.JDBCPluginConfig) error {
 	if a.jdbcPluginStore == nil {
 		return fmt.Errorf("jdbc plugin store not initialized")
 	}
-	if pl.Enabled {
-		if err := database.ValidateJDBCPlugin(pl); err != nil {
-			return err
-		}
+	if err := database.ValidateJDBCPlugin(pl); err != nil {
+		return err
 	}
+	// No enable/disable switch anymore: every saved plugin is active. The
+	// field is forced so configs written by older builds read consistently.
+	pl.Enabled = true
 	plugins, err := a.jdbcPluginStore.Load()
 	if err != nil {
 		return err
@@ -1047,8 +1075,9 @@ func (a *App) JdbcDeletePlugin(dbType string) error {
 	return nil
 }
 
-// JdbcOpenPluginDir opens <exeDir>/plugins/jdbc in the OS file manager,
-// creating it first so users always land in a working folder.
+// JdbcOpenPluginDir opens the plugin jar directory (<dataDir>/drivers) in
+// the OS file manager, creating it first so users always land in a working
+// folder.
 func (a *App) JdbcOpenPluginDir() error {
 	dir, err := database.JDBCEnsurePluginJarDir()
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 )
@@ -27,11 +28,15 @@ func TestJDBCBridgeMySQL(t *testing.T) {
 	// be removed at test end.
 	t.Cleanup(Shutdown)
 	if jar != "" {
+		pdir, err := EnsurePluginJarDir()
+		if err != nil {
+			t.Fatalf("stage test jar: %v", err)
+		}
 		data, err := os.ReadFile(jar)
 		if err != nil {
 			t.Fatalf("read test jar: %v", err)
 		}
-		if err := os.WriteFile(driversDir+"/"+"test-driver.jar", data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(pdir, "test-driver.jar"), data, 0o644); err != nil {
 			t.Fatalf("stage test jar: %v", err)
 		}
 	}
