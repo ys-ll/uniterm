@@ -277,6 +277,7 @@ import { useConnectionStore } from './stores/connectionStore'
 import { useTabStore } from './stores/tabStore'
 import { usePanelStore } from './stores/panelStore'
 import { useSessionStore } from './stores/sessionStore'
+import { useMcpSessionStore } from './stores/mcpSessionStore'
 import { useAIStore } from './stores/aiStore'
 import { useCompanionStore } from './stores/companionStore'
 import { useSettingsStore } from './stores/settingsStore'
@@ -305,7 +306,7 @@ import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBa
 import { waitForTerminalSize } from './services/terminalManager'
 import { msg } from './services/message'
 import { unregisterTransferRoute } from './services/transferTaskCenter'
-import type { ConnectionConfig } from './types/session'
+import type { ConnectionConfig, SessionStatus } from './types/session'
 import type { PanelType } from './types/workspace'
 import { Application, Clipboard, Events } from '@wailsio/runtime'
 import { parseQuickConnect } from './utils/quickConnect'
@@ -379,6 +380,7 @@ const tabAreaFrameless = computed(() => {
 })
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
+const mcpSessionStore = useMcpSessionStore()
 
 // ── Mobile key bar (app-level) ──
 // Soft keyboards lack Esc/Tab/arrows/Ctrl combos. The bar floats at the bottom
@@ -629,6 +631,7 @@ const mcpApprovalVisible = ref(false)
 const mcpApprovalRequest = ref<MCPApprovalRequest | null>(null)
 let unsubMcpApproval: (() => void) | null = null
 let unsubMcpSessionCreated: (() => void) | null = null
+let unsubMcpSessionStatus: (() => void) | null = null
 
 function onMcpApprovalResolve(approved: boolean, reason: string) {
   const req = mcpApprovalRequest.value
@@ -658,6 +661,20 @@ async function onMcpSessionCreated(payload: {
     if (!sessionStore.sessions.has(payload.sessionId)) sessionStore.initSession(payload.sessionId)
     const tab = tabStore.createMcpTab(panel.title, panel.id)
     panelStore.movePanelToTab(panel.id, tab.id)
+    const status = sessionStore.getStatus(payload.sessionId)
+    mcpSessionStore.onCreated({
+      sessionId: payload.sessionId,
+      tabId: tab.id,
+      name: title,
+      host: payload.host,
+      type: payload.type,
+      status
+    })
+    // A fast disconnect can beat the creation event. Reconcile here so the
+    // just-created hidden tab is reclaimed instead of leaking forever.
+    if (status === 'disconnected' || status === 'error') {
+      void autoCleanupMcpSession(payload.sessionId)
+    }
     return
   }
 
@@ -1122,6 +1139,17 @@ onMounted(async () => {
   unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
     void onMcpSessionCreated(ev.data)
   })
+  // Keep the MCP status view in sync with the authoritative backend state.
+  // Status can arrive before mcp:session-created; onCreated reconciles that
+  // case, so an unknown id here is simply not a tracked MCP session.
+  unsubMcpSessionStatus = Events.On('session:status', (ev) => {
+    const payload: { id?: string; status?: SessionStatus } = ev.data || {}
+    if (!payload.id || !payload.status) return
+    mcpSessionStore.onStatus(payload.id, payload.status)
+    if (payload.status === 'disconnected' || payload.status === 'error') {
+      void autoCleanupMcpSession(payload.id)
+    }
+  })
   // Remember every terminal session's last reported cwd (OSC 7) regardless of
   // the file sidebar's follow toggle — enabling follow or opening an SFTP view
   // jumps straight to this directory.
@@ -1460,6 +1488,7 @@ onUnmounted(() => {
   unsubDeepLink?.()
   unsubMcpApproval?.()
   unsubMcpSessionCreated?.()
+  unsubMcpSessionStatus?.()
   unsubTerminalCwd?.()
   settingsStore.dispose?.()
   connectionStore.dispose?.()
@@ -1692,6 +1721,24 @@ async function disconnectMcpSession(tabId: string) {
     unregisterTransferRoute(sessionId)
     sessionStore.removeSession(sessionId)
   }
+  panelStore.removeTransferTasks(tab.panelId)
+  panelStore.removePanel(tab.panelId)
+}
+
+// A background MCP session is invisible once it disconnects: its tab has no
+// renderable output and the agent can no longer use it. Reclaim the panel and
+// buffered data automatically so the header status list cannot accumulate
+// dead entries. This mirrors the manual teardown without the confirm prompt.
+async function autoCleanupMcpSession(sessionId: string) {
+  const tab = [...tabStore.mcpTabs].find(t => panelStore.getPanel(t.panelId)?.sessionId === sessionId)
+  if (!tab) return
+  if (panelStore.getPanel(tab.panelId)?.sessionId !== sessionId) return
+  if (!tabStore.removeMcpTab(tab.id)) return
+  mcpSessionStore.remove(sessionId)
+  await CloseSession(sessionId).catch(() => {})
+  await companionStore.disposeForPanel(tab.panelId).catch(() => {})
+  unregisterTransferRoute(sessionId)
+  sessionStore.removeSession(sessionId)
   panelStore.removeTransferTasks(tab.panelId)
   panelStore.removePanel(tab.panelId)
 }

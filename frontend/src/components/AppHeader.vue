@@ -47,34 +47,31 @@
       />
     </div>
 
+    <!-- Online MCP sessions only. Disconnected entries are removed at the
+         source (see mcpSessionStore), so this list can never pile up. -->
     <button
       v-if="mcpSessions.length"
       class="header-btn mcp-sessions-btn"
-      :class="{ active: !!tabStore.activeMcpTab }"
       :aria-expanded="mcpSessionsVisible"
-      :title="tabStore.activeMcpTab?.name || t('mcp.sessions.title')"
+      :title="t('mcp.sessions.title')"
       @click.stop="mcpSessionsMenu?.toggle($event.currentTarget as HTMLElement)"
     >
       {{ t('mcp.sessions.title') }} ({{ mcpSessions.length }})
     </button>
     <Menu ref="mcpSessionsMenu" v-model:visible="mcpSessionsVisible" align="end">
       <MenuSubmenu
-        v-for="{ tab, status } in mcpSessions"
-        :key="tab.id"
-        :label="`${tab.name} · ${t('mcp.sessions.' + status)}`"
+        v-for="session in mcpSessions"
+        :key="session.sessionId"
+        class="mcp-session-row"
+        :class="session.status"
+        :label="`${session.name}${session.host ? ' · ' + session.host : ''} · ${session.type}`"
       >
-        <MenuItem v-if="tab.id === tabStore.activeTabId" @click="tabStore.hideMcpTab(tab.id); mcpSessionsVisible = false">
-          {{ t('mcp.sessions.hide') }}
-        </MenuItem>
-        <MenuItem v-else @click="tabStore.showMcpTab(tab.id); mcpSessionsVisible = false">
-          {{ t('mcp.sessions.show') }}
-        </MenuItem>
         <MenuItem
-          :class="{ disabled: status === 'connecting' }"
-          :aria-disabled="status === 'connecting'"
-          @click="disconnectMcpSession(tab.id, status)"
+          :class="{ disabled: session.status === 'connecting' }"
+          :aria-disabled="session.status === 'connecting'"
+          @click="disconnectMcpSession(session.tabId, session.status)"
         >
-          {{ status === 'connected' || status === 'connecting' ? t('mcp.sessions.disconnect') : t('common.close') }}
+          {{ t('mcp.sessions.disconnect') }}
         </MenuItem>
       </MenuSubmenu>
     </Menu>
@@ -289,6 +286,7 @@ import { useI18n } from '../i18n'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useSessionStore } from '../stores/sessionStore'
+import { useMcpSessionStore } from '../stores/mcpSessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatKeyBinding } from '../composables/useKeyboardShortcuts'
 import { isWebServerMode } from '../services/webSftpBridge'
@@ -316,13 +314,10 @@ const { t } = useI18n()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
+const mcpSessionStore = useMcpSessionStore()
 const mcpSessionsMenu = ref<InstanceType<typeof Menu> | null>(null)
 const mcpSessionsVisible = ref(false)
-const mcpSessions = computed(() => tabStore.mcpTabs.map(tab => {
-  const sessionId = panelStore.getPanel(tab.panelId)?.sessionId
-  const status = sessionId ? sessionStore.getStatus(sessionId) : 'disconnected'
-  return { tab, status }
-}))
+const mcpSessions = computed(() => mcpSessionStore.sessions)
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
 
@@ -826,4 +821,20 @@ onUnmounted(() => {
   --wails-draggable: no-drag;
 }
 
+</style>
+
+<!-- The MCP menu is teleported to <body>, so its status dots cannot be
+     reached from the scoped block above. Class names are unique to this menu. -->
+<style>
+.conn-context-menu .menu-item.mcp-session-row::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.conn-context-menu .menu-item.mcp-session-row.connected::before {
+  background: var(--success);
+}
 </style>
