@@ -7,6 +7,9 @@
 **Bug Fixes**
 
 - Database: the JDBC plugin directory now lives under the app data directory instead of the program directory — installed copies (e.g. under Program Files) no longer fail with "Access is denied" when opening the plugin directory, and driver jars can be added without administrator rights. Existing jars are migrated to the new location automatically.
+- Encryption: the "Passwords do not match" message in the master-password setup and change-password dialogs clears as soon as you edit the fields, instead of lingering until you click Confirm again. (@docooler)
+- Terminal: the command-suggestion trigger-length setting (Settings → Terminal) is saved again — it used to silently revert to the default after a restart. (@docooler)
+- AI/MCP: stdio-based MCP servers keep running after a session connects — their server process used to be terminated right after connect, so the tools they provided stopped working. (@docooler)
 
 **Improvements**
 
@@ -16,11 +19,16 @@
 
 - As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
 
+Thanks to @docooler for their contribution to this release.
+
 ### 更新内容
 
 **问题修复**
 
 - 数据库：JDBC 插件目录从程序目录移到应用数据目录下——安装到 Program Files 等位置后打开插件目录不再报 "Access is denied"，无需管理员权限即可放入驱动 jar；已有的 jar 会自动迁移到新位置。
+- 加密：主密码设置和修改密码对话框中的“两次密码不一致”提示会在编辑输入框后立即消失，不再一直停留到再次点击确认。 (@docooler)
+- 终端：命令建议触发长度设置（设置 → 终端）能正常保存了——之前重启后会静默恢复为默认值。 (@docooler)
+- AI/MCP：stdio 类型的 MCP 服务器在会话连接后保持运行——之前连接完成后其服务进程会被终止，导致它提供的工具不可用。 (@docooler)
 
 **改进**
 
@@ -29,6 +37,8 @@
 **说明**
 
 - 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @docooler 对本版本发布的贡献。
 
 ## v2.2.0
 
