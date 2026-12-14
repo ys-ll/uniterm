@@ -141,7 +141,10 @@ func TestChatCompletionUsesConfiguredOverallRequestTimeout(t *testing.T) {
 				defer app.httpClient.CloseIdleConnections()
 
 				begin := time.Now()
-				_, err := app.ChatCompletion("key", server.URL, "model", `{"messages":[],"request_timeout_seconds":1}`, protocol, "test", "system", "session", "")
+				// retry_count 0: timeouts are retryable, and the default two retries
+				// (2s apart) would stretch this to ~7s. This test is about the
+				// per-attempt timeout only.
+				_, err := app.ChatCompletion("key", server.URL, "model", `{"messages":[],"request_timeout_seconds":1,"retry_count":0}`, protocol, "test", "system", "session", "")
 				if err == nil || !strings.Contains(err.Error(), "AI_REQUEST_TIMEOUT") {
 					t.Fatalf("expected configured request timeout, got %v", err)
 				}
