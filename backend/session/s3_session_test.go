@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -129,8 +131,8 @@ func TestS3DownloadChunkSizeFor(t *testing.T) {
 		size int64
 		want int64
 	}{
-		{16 * mb, 16 * mb},                 // at the multipart threshold
-		{100 * mb, 16 * mb},                // comfortably under the request budget
+		{16 * mb, 16 * mb},                  // at the multipart threshold
+		{100 * mb, 16 * mb},                 // comfortably under the request budget
 		{100 << 30, (100<<30 + 999) / 1000}, // 100 GB: grow chunks to stay under 1000
 	}
 	for _, c := range cases {
@@ -278,4 +280,58 @@ func bytesEqual(a, b []byte) bool {
 		}
 	}
 	return true
+}
+
+// TestS3GetShareLink checks the presigned-URL share link: objects get a signed
+// GET URL with the requested expiry, non-objects (bucket root, directories)
+// error out, and the expiry is clamped to the SigV4 7-day ceiling. Presigning
+// is a local HMAC computation, so no object store is needed.
+func TestS3GetShareLink(t *testing.T) {
+	s := NewS3Session("test")
+	s.s3 = simples3.New("us-east-1", "ak", "sk")
+	s.bucket = "bkt"
+
+	// No bucket open (the bucket-list root): nothing to share.
+	s.bucket = ""
+	if _, err := s.GetShareLink("/bkt/file.bin", 3600); err == nil {
+		t.Error("expected error at the bucket root")
+	}
+	s.bucket = "bkt"
+
+	// Directories are key prefixes, not objects.
+	for _, p := range []string{"/", "/bkt", "/bkt/dir/"} {
+		if _, err := s.GetShareLink(p, 3600); err == nil {
+			t.Errorf("expected error for directory %q", p)
+		}
+	}
+
+	for _, c := range []struct {
+		name    string
+		expiry  int
+		wantExp string
+	}{
+		{"default expiry", 0, "3600"},
+		{"requested expiry", 900, "900"},
+		{"clamped to sigv4 ceiling", 999999999, "604800"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			urlStr, err := s.GetShareLink("/bkt/dir/file.bin", c.expiry)
+			if err != nil {
+				t.Fatalf("GetShareLink: %v", err)
+			}
+			u, err := url.Parse(urlStr)
+			if err != nil {
+				t.Fatalf("presigned URL %q does not parse: %v", urlStr, err)
+			}
+			if got := u.Query().Get("X-Amz-Expires"); got != c.wantExp {
+				t.Errorf("X-Amz-Expires = %q, want %q", got, c.wantExp)
+			}
+			if sig := u.Query().Get("X-Amz-Signature"); sig == "" {
+				t.Error("presigned URL carries no signature")
+			}
+			if !strings.HasSuffix(u.Path, "/dir/file.bin") {
+				t.Errorf("URL path %q does not end with the object key", u.Path)
+			}
+		})
+	}
 }

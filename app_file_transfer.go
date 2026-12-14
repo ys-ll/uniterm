@@ -69,6 +69,28 @@ type transferRetry interface {
 	DismissTransfer(taskID string) error
 }
 
+// shareLinker is implemented by backends that can mint a time-limited share
+// URL for a remote file (S3 presigned URLs). Optional, like transferRetry, so
+// protocols without share-link semantics don't have to implement it.
+type shareLinker interface {
+	GetShareLink(remotePath string, expirySeconds int) (string, error)
+}
+
+// SftpGetShareLink returns a time-limited share URL for a remote file (a
+// presigned URL on S3). Protocols without link support error out; the frontend
+// hides the entry for them.
+func (a *App) SftpGetShareLink(sessionID, remotePath string, expirySeconds int) (string, error) {
+	fs, err := a.getSftp(sessionID)
+	if err != nil {
+		return "", err
+	}
+	l, ok := fs.(shareLinker)
+	if !ok {
+		return "", fmt.Errorf("share link not supported for this protocol")
+	}
+	return l.GetShareLink(remotePath, expirySeconds)
+}
+
 // SftpRetryTransfer re-runs a failed transfer, skipping files the frontend
 // reports as already completed.
 func (a *App) SftpRetryTransfer(sessionID string, spec session.TransferSpec, skipCompleted []string) (string, error) {

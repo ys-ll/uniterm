@@ -181,6 +181,9 @@
             <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
             <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
           </MenuSubmenu>
+          <!-- Share link: only for backends with presigned-URL semantics (S3)
+               and only for files — directories are key prefixes, not objects. -->
+          <MenuItem v-if="supportsShareLink" @click="doShareLink">{{ t('sftp.shareLink') }}</MenuItem>
           <MenuDivider />
           <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
           <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
@@ -337,6 +340,9 @@ const props = withDefaults(defineProps<{
   /** Show the "copy path to terminal" context-menu entry — sidebar hosts only:
    *  the dual-pane tab has no terminal beside it to receive the path. */
   showCopyPathToTerminal?: boolean
+  /** Show the "share link" context-menu entry (single files only) — only for
+   *  backends that can mint presigned URLs (S3). */
+  supportsShareLink?: boolean
   breadcrumbMode?: 'local' | 'remote'
   breadcrumbPath?: string
   breadcrumbSavedPaths?: string[]
@@ -388,6 +394,7 @@ const emit = defineEmits<{
   forward: []
   up: []
   copyPathToTerminal: [text: string]
+  shareLink: [item: FileItem]
 }>()
 
 const { t, locale } = useI18n()
@@ -885,6 +892,7 @@ async function doCopyPathToTerminal() {
 function doRename() { emit('rename', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doDelete() { emit('delete', [...selectedItems.value]); ctxMenuVisible.value = false }
 function doChmod() { emit('chmod', selectedItems.value[0]); ctxMenuVisible.value = false }
+function doShareLink() { emit('shareLink', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doEdit() { emit('edit', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doEditExternal() { emit('editExternal', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doOpenWithSystem() { emit('openWithSystem', selectedItems.value[0]); ctxMenuVisible.value = false }

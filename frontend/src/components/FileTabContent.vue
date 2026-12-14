@@ -99,6 +99,8 @@
           @mkdir="onMkdir"
           @symlink="onSymlink"
           :supports-symlink="remoteSupportsSymlink"
+          :supports-share-link="remoteSupportsShareLink"
+          @share-link="onShareLink"
           @chmod="(item: FileItem) => onChmod(item, 'remote')"
           @upload="onUpload"
           @download-to="onDownloadTo"
@@ -176,6 +178,9 @@
       @resolve="onConflictResolve"
     />
 
+    <!-- Share-link dialog (S3 presigned URLs) -->
+    <FileShareLinkDialog ref="shareLinkRef" v-model:visible="shareLinkVisible" />
+
   </div>
 </template>
 
@@ -200,6 +205,7 @@ import FileChmodDialog from './FileChmodDialog.vue'
 import FileEditorDialog from './FileEditorDialog.vue'
 import FileGenericDialog from './FileGenericDialog.vue'
 import FileConflictDialog from './FileConflictDialog.vue'
+import FileShareLinkDialog from './FileShareLinkDialog.vue'
 import type { FileItem } from './FileList.vue'
 import {
   useFilePanel, useConflictDialog, useFileDialogs, useFileListing, useChmodDialog,
@@ -207,7 +213,7 @@ import {
   resolveRemoteTarget, resolveLocalTarget, joinPath,
 } from '../composables/useFilePanel'
 import { reconnectFileTransferPanel, isPanelReconnecting } from '../composables/usePanelReconnect'
-import { isConnectionLostError, supportsRemoteSymlink } from '../utils/fileTransferUtils'
+import { isConnectionLostError, supportsRemoteSymlink, supportsShareLink } from '../utils/fileTransferUtils'
 import { bindExtEditUploadedToast } from '../composables/useFilePanel'
 import { Events } from '@wailsio/runtime'
 import { watchNewTransferTasks } from '../composables/useTransferTasks'
@@ -267,6 +273,18 @@ bindExtEditUploadedToast()
 const panel = computed(() => panelStore.getPanel(props.panelId))
 // "New link" exists only for backends with link semantics (SFTP/SCP/WSL).
 const remoteSupportsSymlink = computed(() => supportsRemoteSymlink(panel.value?.config ?? undefined))
+// "Share link" exists only for S3 (presigned URLs).
+const remoteSupportsShareLink = computed(() => supportsShareLink(panel.value?.config ?? undefined))
+
+// ── Share-link dialog (S3 presigned URL) ──
+const shareLinkRef = ref<InstanceType<typeof FileShareLinkDialog> | null>(null)
+const shareLinkVisible = ref(false)
+
+function onShareLink(item: FileItem) {
+  const sid = panel.value?.sessionId
+  if (!sid) return
+  shareLinkRef.value?.open(sid, joinPath(cwd.value, item.name))
+}
 
 const localDrives = ref<string[]>([])
 const dragOverLocal = ref(false)

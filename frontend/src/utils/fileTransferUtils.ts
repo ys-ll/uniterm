@@ -55,6 +55,14 @@ export function asSshTerminalConfig<T extends { type?: string }>(config: T): T {
   return config.type === 'ssh' ? config : { ...config, type: 'ssh' }
 }
 
+// True when a file browser may offer "share link": only S3 can mint
+// presigned URLs (time-limited credential-free download links). Other
+// remote filesystems have no native share-link semantics, so their file
+// panels hide the entry.
+export function supportsShareLink(config?: { type?: string } | null): boolean {
+  return config?.type === 's3'
+}
+
 // True when an operation failed because the transport died rather than because
 // the remote side rejected the request. Covers pkg/sftp's "connection lost"
 // (SFTP/SCP), crypto/ssh and net package wording (SMB's Stat path wraps the

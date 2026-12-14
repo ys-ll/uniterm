@@ -627,6 +627,48 @@ func (s *S3Session) Move(oldPath, newPath string) error {
 	return s.Rename(oldPath, newPath)
 }
 
+// s3MaxShareExpiry is the SigV4 ceiling for presigned URLs: AWS rejects
+// anything beyond 7 days, so the share-link expiry is clamped to it.
+const s3MaxShareExpiry = 7 * 24 * 60 * 60
+
+// GetShareLink generates a presigned GET URL for an object (the S3 share
+// link): anyone holding the URL can download the object without credentials
+// until the link expires. Directories are key prefixes, not objects, so they
+// cannot be shared. expirySeconds <= 0 falls back to one hour; values beyond
+// the 7-day SigV4 ceiling are clamped to it.
+func (s *S3Session) GetShareLink(remotePath string, expirySeconds int) (string, error) {
+	if err := s.requireClient(); err != nil {
+		return "", err
+	}
+	if s.bucket == "" {
+		return "", fmt.Errorf("cannot share an object at the S3 root: open a bucket first")
+	}
+	p, err := s.resolveRemote(remotePath)
+	if err != nil {
+		return "", err
+	}
+	key := s.s3Key(p)
+	if key == "" || strings.HasSuffix(key, "/") {
+		return "", fmt.Errorf("directories cannot be shared, only objects")
+	}
+	if expirySeconds <= 0 {
+		expirySeconds = 3600
+	}
+	if expirySeconds > s3MaxShareExpiry {
+		expirySeconds = s3MaxShareExpiry
+	}
+	urlStr := s.s3.GeneratePresignedURL(simples3.PresignedInput{
+		Bucket:        s.bucket,
+		ObjectKey:     key,
+		Method:        http.MethodGet,
+		ExpirySeconds: expirySeconds,
+	})
+	if urlStr == "" {
+		return "", fmt.Errorf("failed to generate presigned URL")
+	}
+	return urlStr, nil
+}
+
 func (s *S3Session) GetContent(remotePath string) ([]byte, error) {
 	if err := s.requireClient(); err != nil {
 		return nil, err

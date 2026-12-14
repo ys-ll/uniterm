@@ -1,5 +1,21 @@
 import { describe, it, expect } from 'vitest'
-import { fileTransferProto, fileTransferDisabled, connectFileMenuKey, supportsRemoteSymlink, canOpenSshTerminal, asSshTerminalConfig } from './fileTransferUtils'
+import { fileTransferProto, fileTransferDisabled, connectFileMenuKey, supportsRemoteSymlink, canOpenSshTerminal, asSshTerminalConfig, supportsShareLink } from './fileTransferUtils'
+
+// "Share link" exists only where the backend can mint presigned URLs — S3.
+// Every other remote filesystem has no native share-link semantics.
+describe('supportsShareLink', () => {
+  it('accepts S3 configs', () => {
+    expect(supportsShareLink({ type: 's3' })).toBe(true)
+  })
+
+  it('rejects every other file protocol', () => {
+    for (const type of ['ssh', 'sftp', 'scp', 'ftp', 'smb', 'webdav', 'wsl', 'wsl-file', 'container-file']) {
+      expect(supportsShareLink({ type })).toBe(false)
+    }
+    expect(supportsShareLink(null)).toBe(false)
+    expect(supportsShareLink(undefined)).toBe(false)
+  })
+})
 
 // "New link" must appear wherever the backend can create symbolic links. The
 // WSL dual-pane file window carries config type 'wsl-file' (the companion
