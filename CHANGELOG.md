@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.2.1
+
+### What's Changed
+
+**Bug Fixes**
+
+- Database: the JDBC plugin directory now lives under the app data directory instead of the program directory — installed copies (e.g. under Program Files) no longer fail with "Access is denied" when opening the plugin directory, and driver jars can be added without administrator rights. Existing jars are migrated to the new location automatically.
+
+**Improvements**
+
+- Database: JDBC plugins are enabled as soon as they are saved — the per-plugin enable switch is gone (previously disabled plugins become active; remove them instead if unwanted).
+
 ## v2.2.0
 
 ### What's Changed
