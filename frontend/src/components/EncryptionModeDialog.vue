@@ -97,6 +97,10 @@ watch(() => props.visible, (v) => {
   }
 })
 
+// A validation error describes the last submit; drop it once the user edits
+// the inputs so a stale "Passwords do not match" doesn't linger after fixing.
+watch([pw, pw2, mode], () => { errorMsg.value = '' })
+
 async function onConfirm() {
   errorMsg.value = ''
   if (mode.value === 'master-password') {
