@@ -1136,11 +1136,6 @@
           <el-table-column :label="t('settings.jdbcJar')" :min-width="140">
             <template #default="{ row }">{{ jarNameOf(row.jar) }}</template>
           </el-table-column>
-          <el-table-column :label="t('settings.jdbcEnabled')" :width="uiPx(90)">
-            <template #default="{ row }">
-              <el-switch :model-value="row.enabled" size="small" @change="(v: boolean) => toggleJdbcPlugin(row, v)" />
-            </template>
-          </el-table-column>
           <el-table-column :label="t('common.actions')" :width="uiPx(150)">
             <template #default="{ row }">
               <el-button size="small" @click="openJdbcDialog(row)">{{ t('common.edit') }}</el-button>
@@ -2139,7 +2134,7 @@ import DataDirDialog from './DataDirDialog.vue'
 import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import JdbcPluginEditDialog from './JdbcPluginEditDialog.vue'
-import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcSavePlugin, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { setJDBCPluginLabels } from '../utils/connectionTypes'
 // Local shape of the backend DriverJar scan result (bindings models are JS-only).
 interface JdbcDriverJar { file: string; path: string; size: number; classes: string[]; error?: string }
@@ -3324,18 +3319,6 @@ async function openJdbcDialog(pl?: any) {
   await loadJdbcPage()
   editingJdbcPlugin.value = pl ? { ...pl } : null
   jdbcDialogVisible.value = true
-}
-
-async function toggleJdbcPlugin(row: any, v: boolean) {
-  const next = { ...row, enabled: v }
-  try {
-    // Enabling runs the backend completeness validation; a failed check keeps
-    // the previous state.
-    await JdbcSavePlugin(next)
-    row.enabled = v
-  } catch (e: any) {
-    ElMessage.error(String(e?.message || e))
-  }
 }
 
 async function removeJdbcPlugin(row: any) {

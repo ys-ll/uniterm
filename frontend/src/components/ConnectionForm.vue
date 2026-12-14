@@ -1002,21 +1002,21 @@ const categories = computed(() => CATEGORY_ORDER.map(key => ({
   icon: CATEGORY_META[key].icon,
 })))
 
-// Enabled JDBC plugins register database types at runtime (dbType
+// Configured JDBC plugins register database types at runtime (dbType
 // "jdbc_<id>"); the form appends them to the SQL "more" grid.
-const jdbcPlugins = ref<{ dbType: string; name: string; defaultPort?: number; enabled: boolean }[]>([])
+const jdbcPlugins = ref<{ dbType: string; name: string; defaultPort?: number }[]>([])
 // In server mode the form hides plugin management surfaces (jars are
 // provisioned on the host by the operator); pre-configured plugin types above
 // stay selectable. `webServerMode` is declared near the top of setup.
 
-// Enabled JDBC plugins are re-fetched every time this dialog opens: the
+// JDBC plugins are re-fetched every time this dialog opens: the
 // form component stays mounted for the app lifetime, so an onMounted-only
 // fetch would never see plugins configured after launch.
 async function reloadJdbcPlugins() {
   try {
-    type JdbcPluginInfo = { dbType: string; name: string; defaultPort?: number; enabled: boolean }
+    type JdbcPluginInfo = { dbType: string; name: string; defaultPort?: number }
     const plugins = ((await JdbcGetPlugins()) || []) as JdbcPluginInfo[]
-    jdbcPlugins.value = plugins.filter(p => p.enabled)
+    jdbcPlugins.value = plugins
     setJDBCPluginLabels(plugins)
   } catch (e) {
     // Web/server deployments or older backends without the binding: skip.
@@ -1048,13 +1048,12 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
       pinned: !!info.formPinned,
     })
   }
-  // Enabled JDBC plugins appear as extra SQL subtypes (Database icon, SQL
+  // Configured JDBC plugins appear as extra SQL subtypes (Database icon, SQL
   // category) once configured in settings. Mobile skips them entirely: the
   // JVM bridge child process never runs there, so plugin connections could
   // never be opened.
   if (!isMobilePlatform()) {
     for (const pl of jdbcPlugins.value) {
-      if (!pl.enabled) continue
       groups.sql.push({
         type: 'database',
         dbType: pl.dbType,

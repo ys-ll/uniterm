@@ -124,7 +124,10 @@ func startClient() (*Client, error) {
 	}
 	cmd := exec.Command(java.Path,
 		"-Dfile.encoding=UTF-8",
-		"-Duniterm.drivers.dir="+driversDir,
+		// Fallback classpath scan dir for connections opened without an
+		// explicit jars list (never in the app flow, but keep it pointing at
+		// the real user-jar location).
+		"-Duniterm.drivers.dir="+pluginJarDir,
 		"-jar", jarPath,
 	)
 	// The JVM is a console subsystem child: on Windows it would flash a
