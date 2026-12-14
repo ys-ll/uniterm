@@ -34,6 +34,9 @@ type TerminalSettings struct {
 	InlineHint       *bool  `json:"inlineHint"`
 	AiTranscription  *bool  `json:"aiTranscription"`
 	HighlightEnabled *bool  `json:"highlightEnabled"`
+	// SuggestionMinChars: suggestions stay silent until this many characters
+	// are on the line (issue #576). 0/absent reads as 1 on the frontend.
+	SuggestionMinChars int `json:"suggestionMinChars,omitempty"`
 	// CursorBlink controls xterm.js's cursor blink. Pointer + omitempty so
 	// settings.json written by older builds (which lack this field) still
 	// load; the frontend falls back to `true` when nil, matching the
