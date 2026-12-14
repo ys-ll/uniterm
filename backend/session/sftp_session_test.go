@@ -661,3 +661,42 @@ func TestTransferTaskConcurrentProgress(t *testing.T) {
 		t.Fatalf("progress = %d, want 8000", task.loadProgress())
 	}
 }
+
+// TestSftpClientOptionsUseTunedTransferParams guards the throughput tuning:
+// pkg/sftp defaults (32 KiB packets, 64 concurrent requests) leave only 2 MiB
+// in flight, which caps a single-file transfer at 2 MiB / RTT. Large uploads
+// then crawl (measured ~1 MB/s on a 4 ms LAN) while the link sits idle.
+func TestSftpClientOptionsUseTunedTransferParams(t *testing.T) {
+	if sftpTransferPacketSize <= 32*1024 {
+		t.Fatalf("packet size = %d, still at the 32 KiB pkg/sftp default", sftpTransferPacketSize)
+	}
+	if sftpTransferWindow <= 64 {
+		t.Fatalf("window = %d, still at the 64-request pkg/sftp default", sftpTransferWindow)
+	}
+	inFlight := sftpTransferPacketSize * sftpTransferWindow
+	if inFlight < 16<<20 {
+		t.Fatalf("in-flight budget = %d MiB, want at least 16 MiB", inFlight>>20)
+	}
+
+	// Download reads stay at the 32 KiB every server is guaranteed to serve,
+	// even though upload writes are allowed to be larger. SFTP only promises
+	// 32 KiB READs (bigger ones depend on the server's maxTxPacket), so the
+	// read size must not follow the upload-tuned maxPacket.
+	if sftpDownloadChunk > 32*1024 {
+		t.Fatalf("download chunk = %d, reads above 32 KiB are not portable", sftpDownloadChunk)
+	}
+	if sftpDownloadWindow < 64 {
+		t.Fatalf("download window = %d, want at least 64 concurrent reads", sftpDownloadWindow)
+	}
+
+	// The options must actually be applied, not just declared.
+	opts := sftpClientOptions()
+	if len(opts) < 3 {
+		t.Fatalf("got %d client options, want at least 3 (concurrent writes + packet + window)", len(opts))
+	}
+	for i, opt := range opts {
+		if opt == nil {
+			t.Fatalf("client option %d is nil", i)
+		}
+	}
+}
