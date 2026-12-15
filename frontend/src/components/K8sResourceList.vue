@@ -52,6 +52,7 @@
     <!-- 常规资源列表 -->
     <el-table
       v-else
+      :key="resourceKey"
       :data="filtered"
       size="small"
       height="calc(100% - 2.5rem)"
@@ -59,18 +60,19 @@
       border
       v-loading="isLoading"
       :row-class-name="rowClassName"
+      @filter-change="onFilterChange"
       @row-click="onRowClick"
     >
       <el-table-column
         v-for="col in desc?.columns || []"
         :key="col.header"
+        :column-key="col.header"
         :label="col.header"
         :width="col.width ? uiPx(col.width) : undefined"
         sortable
         show-overflow-tooltip
         :sort-method="(a, b) => compareCells(col, a, b)"
         :filters="col.filterable ? enumFilters(col) : undefined"
-        :filter-method="col.filterable ? (val, row) => cellText(col.value(row, usageOf(row))) === val : undefined"
       >
         <template #default="{ row }">
           <template v-if="resourceKey === 'ingresses' && col.header === 'Rules'">
@@ -161,6 +163,7 @@ const resourceKey = computed(() => props.frame.kind === 'custom' ? '__crd__' : p
 const desc = computed(() => props.frame.kind === 'custom' ? undefined : getResource(props.frame.resourceKey))
 const localNs = computed(() => props.frame.namespace || '')
 const filter = ref(props.frame.kind === 'list' ? (props.frame.nameFilter || '') : '')
+const columnFilters = ref<Record<string, string[]>>({})
 
 const isNamespaceList = computed(() => props.frame.kind === 'list' && props.frame.resourceKey === 'namespaces')
 const isCrdList = computed(() => props.frame.kind === 'list' && props.frame.resourceKey === 'customresourcedefinitions')
@@ -198,11 +201,17 @@ const filtered = computed(() => {
   const cols = desc.value?.columns || []
   // 参与筛选的列：标记 searchable 的列；若资源没标记任何列，退回仅按 name。
   const searchCols = cols.filter(c => c.searchable)
+  // 表头筛选与搜索共用同一份结果，列表计数也随之更新。
+  const filters = columnFilters.value
+  const filterCols = cols.filter(c => filters[c.header]?.length)
   const matches = (o: any) => {
-    if ((o.metadata?.name || '').toLowerCase().includes(f)) return true
+    for (const c of filterCols) {
+      if (!filters[c.header].includes(cellText(c.value(o, usageOf(o))))) return false
+    }
+    if (!f || (o.metadata?.name || '').toLowerCase().includes(f)) return true
     return searchCols.some(c => cellText(c.value(o, usageOf(o))).toLowerCase().includes(f))
   }
-  const list = f ? items.value.filter(matches) : items.value.slice()
+  const list = f || filterCols.length ? items.value.filter(matches) : items.value.slice()
   // 默认按名称升序（对齐 k9s）；否则 watch 增删的项会追加到 Map 末尾，
   // 删除后重建的资源就跑到列表最下面找不到了。点表头排序仍可覆盖。
   return list.sort((a, b) => (a.metadata?.name || '').localeCompare(b.metadata?.name || ''))
@@ -280,6 +289,11 @@ function compareCells(col: any, a: any, b: any): number {
   if (na !== null) return -1
   if (nb !== null) return 1
   return ta.localeCompare(tb)
+}
+
+function onFilterChange(changed: Record<string, string[]>) {
+  // Element Plus 只报告本次变动的列，重置时该列的值为空数组。
+  Object.assign(columnFilters.value, changed)
 }
 
 function enumFilters(col: any) {
@@ -539,6 +553,9 @@ async function applySubs() {
   startMetrics()
   if (props.frame.kind === 'custom') { crdItems.value = []; await loadCrd() }
 }
+
+// 不同资源的同名列（如 Deployment 和 Pod 的 Ready）不能复用筛选和排序状态。
+watch(resourceKey, () => { columnFilters.value = {} })
 
 watch(() => props.frame, async () => {
   // frame 变化即视为打开新列表：按 nameFilter 预填过滤词（无则清空）
