@@ -2230,6 +2230,7 @@
   "mcp.approvalReasonPlaceholder": "Ablehnungsgrund (optional, wird an den Agenten zurückgesendet)",
   "mcp.approvalTimeoutHint": "Wird nach {seconds}s ohne Antwort automatisch abgelehnt",
   "mcp.approve": "Erlauben",
+  "mcp.approveAlways": "Immer erlauben (diese Verbindung)",
   "mcp.deny": "Ablehnen",
   "mcp.denyWithReason": "Mit Grund ablehnen",
   "mcp.deniedDefaultReason": "Der Benutzer hat diese Operation abgelehnt",

@@ -156,7 +156,7 @@ func newTestServerWithPolicy(t *testing.T, policy Policy) (url, token string) {
 			return []ConnectionSummary{{ID: "c1", Name: "web-01", Type: "ssh", Host: "10.0.0.1", Port: 22, User: "op"}}
 		},
 		Connect: func(id string) (string, error) { return "s-new", nil },
-		Approve: func(req ApprovalRequest) error { return nil },
+		Approve: func(req ApprovalRequest) (bool, error) { return false, nil },
 		Audit:   func(entry AuditEntry) {},
 		Policy:  func() Policy { return policy },
 	}
@@ -319,7 +319,7 @@ func TestDeniedApprovalBlocksExec(t *testing.T) {
 	env := Env{
 		Sessions:     func(id string) (SSHExecutor, bool) { return fakeExecutor{}, id == "s1" },
 		ListSessions: func() []SessionSummary { return []SessionSummary{{ID: "s1", Type: "ssh", Status: "connected"}} },
-		Approve:      func(req ApprovalRequest) error { return fmt.Errorf("denied by user: no") },
+		Approve:      func(req ApprovalRequest) (bool, error) { return false, fmt.Errorf("denied by user: no") },
 		Audit:        func(entry AuditEntry) {},
 		Policy:       func() Policy { return PolicyConfirmAll },
 	}
@@ -408,7 +408,7 @@ func TestFileTools(t *testing.T) {
 			return fakeFileExecutor{}, map[bool]error{true: nil, false: fmt.Errorf("session %s not found", id)}[id == "s1"]
 		},
 		ListSessions: func() []SessionSummary { return []SessionSummary{{ID: "s1", Type: "ssh", Status: "connected"}} },
-		Approve:      func(req ApprovalRequest) error { return nil },
+		Approve:      func(req ApprovalRequest) (bool, error) { return false, nil },
 		Audit:        func(entry AuditEntry) {},
 		Policy:       func() Policy { return PolicyConfirmAll },
 	}
@@ -689,7 +689,7 @@ func TestGateExecCarriesPurposeAndLocalRisk(t *testing.T) {
 	var got ApprovalRequest
 	s := NewServer(Env{
 		Policy:  func() Policy { return PolicyConfirmAll },
-		Approve: func(req ApprovalRequest) error { got = req; return nil },
+		Approve: func(req ApprovalRequest) (bool, error) { got = req; return false, nil },
 	})
 	err := s.gateExecWithPurpose(context.Background(), nil, "s1", "rm -rf /tmp/build", RiskDangerous, "清理构建缓存\n由用户确认")
 	if err != nil {

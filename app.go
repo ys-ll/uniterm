@@ -1750,8 +1750,15 @@ func (a *App) SaveLocalState(state store.LocalState) error {
 	if a.localStateStore == nil {
 		return fmt.Errorf("local state store not initialized")
 	}
+	// A policy change must invalidate remembered "always allow" decisions:
+	// a decision made under a looser policy cannot carry over to a stricter
+	// one, and vice versa. Capture the old value before saving.
+	oldPolicy := a.mcpPolicy()
 	err := a.localStateStore.Save(state)
 	if err == nil {
+		if a.mcpPolicy() != oldPolicy && a.mcpServer != nil {
+			a.mcpServer.ClearApprovalCache()
+		}
 		// MCP endpoint follows the enabled switch / port without a restart.
 		if mcpErr := a.StartMCP(); mcpErr != nil {
 			log.Writef("mcp: restart after local state save failed: %v", mcpErr)

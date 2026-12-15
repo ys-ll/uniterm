@@ -2230,6 +2230,7 @@
   "mcp.approvalReasonPlaceholder": "거부 사유(선택 사항, 에이전트에 전달됨)",
   "mcp.approvalTimeoutHint": "{seconds}초 동안 응답이 없으면 자동으로 거부됩니다",
   "mcp.approve": "허용",
+  "mcp.approveAlways": "항상 허용 (이 연결)",
   "mcp.deny": "거부",
   "mcp.denyWithReason": "사유와 함께 거부",
   "mcp.deniedDefaultReason": "사용자가 이 작업을 거부했습니다",

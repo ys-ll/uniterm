@@ -632,11 +632,11 @@ let unsubMcpApproval: (() => void) | null = null
 let unsubMcpSessionCreated: (() => void) | null = null
 let unsubMcpSessionStatus: (() => void) | null = null
 
-function onMcpApprovalResolve(approved: boolean, reason: string) {
+function onMcpApprovalResolve(approved: boolean, always: boolean, reason: string) {
   const req = mcpApprovalRequest.value
   mcpApprovalVisible.value = false
   mcpApprovalRequest.value = null
-  if (req) ResolveMCPApproval(req.id, approved, reason).catch(() => {})
+  if (req) ResolveMCPApproval(req.id, approved, always, reason).catch(() => {})
 }
 
 async function onMcpSessionCreated(payload: {

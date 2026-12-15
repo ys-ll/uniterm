@@ -2230,6 +2230,7 @@
   "mcp.approvalReasonPlaceholder": "拒否理由（省略可、エージェントに返送されます）",
   "mcp.approvalTimeoutHint": "{seconds} 秒間応答がない場合は自動的に拒否されます",
   "mcp.approve": "許可",
+  "mcp.approveAlways": "常に許可（この接続）",
   "mcp.deny": "拒否",
   "mcp.denyWithReason": "理由を付けて拒否",
   "mcp.deniedDefaultReason": "ユーザーがこの操作を拒否しました",

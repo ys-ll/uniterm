@@ -2230,6 +2230,7 @@
   "mcp.approvalReasonPlaceholder": "Lý do từ chối (tùy chọn, gửi lại cho tác nhân)",
   "mcp.approvalTimeoutHint": "Tự động từ chối sau {seconds}s không có phản hồi",
   "mcp.approve": "Cho phép",
+  "mcp.approveAlways": "Luôn cho phép (kết nối này)",
   "mcp.deny": "Từ chối",
   "mcp.denyWithReason": "Từ chối kèm lý do",
   "mcp.deniedDefaultReason": "Người dùng đã từ chối thao tác này",

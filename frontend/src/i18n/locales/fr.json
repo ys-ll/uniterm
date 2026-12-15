@@ -2230,6 +2230,7 @@
   "mcp.approvalReasonPlaceholder": "Motif du refus (facultatif, renvoyé à l’agent)",
   "mcp.approvalTimeoutHint": "Refusé automatiquement après {seconds}s sans réponse",
   "mcp.approve": "Autoriser",
+  "mcp.approveAlways": "Toujours autoriser (cette connexion)",
   "mcp.deny": "Refuser",
   "mcp.denyWithReason": "Refuser avec motif",
   "mcp.deniedDefaultReason": "L’utilisateur a refusé cette opération",
