@@ -196,6 +196,7 @@
     />
 
     <SyncConflictDialog />
+    <UpdateNotice />
     <UpdateDialog />
     <WorkspaceSaveDialog />
     <MultilinePasteDialog />
@@ -263,6 +264,7 @@ import SyncConflictDialog from './components/SyncConflictDialog.vue'
 import WorkspaceSaveDialog from './components/WorkspaceSaveDialog.vue'
 import MultilinePasteDialog from './components/MultilinePasteDialog.vue'
 import UpdateDialog from './components/UpdateDialog.vue'
+import UpdateNotice from './components/UpdateNotice.vue'
 import DataDirDialog from './components/DataDirDialog.vue'
 import EncryptionModeDialog from './components/EncryptionModeDialog.vue'
 import CredentialUnlockDialog from './components/CredentialUnlockDialog.vue'
