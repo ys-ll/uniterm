@@ -54,7 +54,11 @@ function setup() {
     terminalInput: input,
     suggestions: { isVisible: () => false, close: () => {} },
     // The inline hint is driven from the pipeline but has nothing to say
-    // about Backspace delivery.
+    // about Backspace delivery. Steady mode clears on each key and schedules
+    // a deferred show; neither affects Backspace forwarding.
+    clearGhostText: () => {},
+    scheduleGhostText: () => {},
+    ghostVisible: false,
     refreshGhostText: () => {},
     ghostSuggestion: () => null,
     setTimeout: () => 0,
