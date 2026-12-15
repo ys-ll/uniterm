@@ -2,13 +2,34 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"net/url"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ys-ll/uniterm/backend/log"
 )
 
-const deepLinkScheme = "uniterm"
+const (
+	deepLinkScheme = "uniterm"
+
+	// telnetConsoleScheme and gns3TelnetScheme are the console-link schemes
+	// hosted by EVE-NG and the GNS3 web UI. They are handled by the same
+	// launch path as uniterm:// (see TelnetConsole below), not by a second
+	// protocol stack: one queue, one ready handshake, one frontend event.
+	telnetConsoleScheme = "telnet"
+	gns3TelnetScheme    = "gns3+telnet"
+
+	// maxPendingDeepLinks caps the cold-start queue so a page that fires
+	// hundreds of console links while the app boots cannot grow it without
+	// bound. maxConsoleURLLen rejects oversized URLs before parsing, and
+	// maxConsoleNameRunes caps a link-supplied tab title.
+	maxPendingDeepLinks = 64
+	maxConsoleURLLen    = 2048
+	maxConsoleNameRunes = 64
+)
 
 // LaunchOptions holds parsed CLI flags and deep-link arguments from either
 // initial startup (os.Args) or a second-instance handoff.
@@ -16,20 +37,37 @@ type LaunchOptions struct {
 	StartInTray bool
 	StartMCP    bool
 	DeepLinkURL string
+	// TelnetURLs keeps every telnet:// / gns3+telnet:// link in argv order: a
+	// GNS3 page can hand over several consoles at once, and unlike the single
+	// uniterm:// action they are not mutually exclusive.
+	TelnetURLs []string
 }
 
-// DeepLinkAction is a validated, safe action decoded from a uniterm:// URL.
+// TelnetConsole is a validated telnet:// console link. Only the endpoint and
+// an optional display name (?name= / ?title=, e.g. GNS3's %d node name) are
+// kept: userinfo, path and every other query key are dropped, so an external
+// link can never carry credentials or anything else into the session.
+type TelnetConsole struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	Name string `json:"name,omitempty"`
+}
+
+// DeepLinkAction is a validated, safe action decoded from a launch URL.
 // External URLs are deliberately limited to non-destructive UI / lifecycle
 // operations: they never execute shell commands or bypass MCP approval gates.
 type DeepLinkAction struct {
-	Action       string `json:"action"` // "start" | "mcp-start" | "open" | "settings"
+	Action       string `json:"action"` // "start" | "mcp-start" | "open" | "settings" | "telnet-open"
 	ConnectionID string `json:"connectionId,omitempty"`
 	Section      string `json:"section,omitempty"`
 	Tray         bool   `json:"tray,omitempty"`
+	// Telnet carries the endpoint for "telnet-open" and is empty otherwise.
+	Telnet *TelnetConsole `json:"telnet,omitempty"`
 }
 
-// parseLaunchArgs extracts supported CLI flags and the first uniterm:// URL
-// from a raw argument slice (os.Args[1:] or SecondInstanceData.Args).
+// parseLaunchArgs extracts supported CLI flags, the first uniterm:// URL and
+// every console URL from a raw argument slice (os.Args[1:] or
+// SecondInstanceData.Args).
 func parseLaunchArgs(args []string) LaunchOptions {
 	var opts LaunchOptions
 	for _, raw := range args {
@@ -44,12 +82,126 @@ func parseLaunchArgs(args []string) LaunchOptions {
 		case "--start-mcp", "--mcp":
 			opts.StartMCP = true
 		default:
+			if isConsoleScheme(arg) {
+				if len(opts.TelnetURLs) < maxPendingDeepLinks {
+					opts.TelnetURLs = append(opts.TelnetURLs, arg)
+				}
+				continue
+			}
 			if opts.DeepLinkURL == "" && strings.HasPrefix(lower, deepLinkScheme+"://") {
 				opts.DeepLinkURL = arg
 			}
 		}
 	}
 	return opts
+}
+
+// isConsoleScheme reports whether raw starts with one of the console-link
+// schemes. Cheaper than url.Parse and used to route an argument before any
+// validation happens.
+func isConsoleScheme(raw string) bool {
+	i := strings.Index(raw, "://")
+	if i <= 0 {
+		return false
+	}
+	scheme := raw[:i]
+	return strings.EqualFold(scheme, telnetConsoleScheme) ||
+		strings.EqualFold(scheme, gns3TelnetScheme)
+}
+
+// parseTelnetConsole validates a telnet://host[:port] console link. Anything
+// a browser or a page could smuggle in beyond the endpoint is either rejected
+// (bad host, bad port, oversized URL) or dropped (path, userinfo, extra query
+// keys).
+func parseTelnetConsole(raw string) (DeepLinkAction, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return DeepLinkAction{}, fmt.Errorf("empty console URL")
+	}
+	if len(trimmed) > maxConsoleURLLen {
+		return DeepLinkAction{}, fmt.Errorf("console URL exceeds %d bytes", maxConsoleURLLen)
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return DeepLinkAction{}, fmt.Errorf("invalid console URL: %w", err)
+	}
+	if !strings.EqualFold(u.Scheme, telnetConsoleScheme) &&
+		!strings.EqualFold(u.Scheme, gns3TelnetScheme) {
+		return DeepLinkAction{}, fmt.Errorf("unsupported console scheme %q", u.Scheme)
+	}
+	host := u.Hostname() // strips the brackets of an IPv6 literal
+	if !validConsoleHost(host) {
+		return DeepLinkAction{}, fmt.Errorf("invalid console host %q", host)
+	}
+	port := 23
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 {
+			return DeepLinkAction{}, fmt.Errorf("invalid console port %q", p)
+		}
+		port = n
+	}
+	q := u.Query()
+	name := q.Get("name")
+	if name == "" {
+		name = q.Get("title")
+	}
+	return DeepLinkAction{
+		Action: "telnet-open",
+		Telnet: &TelnetConsole{Host: host, Port: port, Name: sanitizeConsoleName(name)},
+	}, nil
+}
+
+// sanitizeConsoleName drops control characters, collapses whitespace and caps
+// the length of a link-supplied tab title.
+func sanitizeConsoleName(s string) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range strings.Join(strings.Fields(s), " ") {
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			continue
+		}
+		if n >= maxConsoleNameRunes {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// validConsoleHost accepts an IP literal (IPv6 optionally zoned) or a plain
+// DNS-style hostname. Names are checked label by label so path-like or
+// degenerate hosts ("..", ".", "a..b") are rejected rather than turned into
+// a dial target.
+func validConsoleHost(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	if strings.Contains(h, ":") {
+		addr := h
+		if i := strings.IndexByte(h, '%'); i >= 0 {
+			addr = h[:i]
+		}
+		return net.ParseIP(addr) != nil
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			switch {
+			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
+				r == '-', r == '_':
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // parseDeepLink validates and normalizes a uniterm:// URL into a safe action.
@@ -116,6 +268,16 @@ func parseDeepLink(raw string) (DeepLinkAction, error) {
 	}
 }
 
+// parseLaunchURL routes a launch URL to the parser for its scheme. Both the
+// uniterm:// actions and the console links share the queue and the
+// app:deeplink event, so callers only ever deal with a DeepLinkAction.
+func parseLaunchURL(raw string) (DeepLinkAction, error) {
+	if isConsoleScheme(strings.TrimSpace(raw)) {
+		return parseTelnetConsole(raw)
+	}
+	return parseDeepLink(raw)
+}
+
 func isTruthyQueryParam(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "yes":
@@ -125,7 +287,7 @@ func isTruthyQueryParam(v string) bool {
 	}
 }
 
-// applyLaunchOptions applies cold-start CLI flags and deep-link URLs to App
+// applyLaunchOptions applies cold-start CLI flags and launch URLs to App
 // before the Wails window is created and stores are initialized.
 func (a *App) applyLaunchOptions(opts LaunchOptions) {
 	if opts.StartInTray {
@@ -134,39 +296,116 @@ func (a *App) applyLaunchOptions(opts LaunchOptions) {
 	if opts.StartMCP {
 		a.forceStartMCP = true
 	}
-	if opts.DeepLinkURL == "" {
-		return
+
+	var queued []DeepLinkAction
+	if opts.DeepLinkURL != "" {
+		action, err := parseDeepLink(opts.DeepLinkURL)
+		if err != nil {
+			log.Writef("deeplink: ignoring launch URL %q: %v", opts.DeepLinkURL, err)
+		} else {
+			log.Writef("deeplink: cold-start action=%s connId=%s section=%s tray=%v",
+				action.Action, action.ConnectionID, action.Section, action.Tray)
+			if action.Tray {
+				a.startHidden = true
+			}
+			switch action.Action {
+			case "mcp-start":
+				a.forceStartMCP = true
+			case "open", "settings":
+				a.startHidden = false
+				queued = append(queued, action)
+			}
+		}
 	}
-	action, err := parseDeepLink(opts.DeepLinkURL)
-	if err != nil {
-		log.Writef("deeplink: ignoring launch URL %q: %v", opts.DeepLinkURL, err)
-		return
-	}
-	log.Writef("deeplink: cold-start action=%s connId=%s section=%s tray=%v",
-		action.Action, action.ConnectionID, action.Section, action.Tray)
-	if action.Tray {
-		a.startHidden = true
-	}
-	switch action.Action {
-	case "mcp-start":
-		a.forceStartMCP = true
-	case "open", "settings":
+	// Console links always surface the window: the user clicked a device in
+	// EVE-NG or GNS3 and expects its tab, not a tray icon.
+	for _, raw := range opts.TelnetURLs {
+		action, err := parseTelnetConsole(raw)
+		if err != nil {
+			log.Writef("deeplink: ignoring console URL %q: %v", raw, err)
+			continue
+		}
+		log.Writef("deeplink: cold-start console %s:%d name=%q",
+			action.Telnet.Host, action.Telnet.Port, action.Telnet.Name)
 		a.startHidden = false
-		a.deepLinkMu.Lock()
-		a.pendingDeepLink = &action
-		a.deepLinkMu.Unlock()
+		queued = append(queued, action)
 	}
+	argvURLs := make([]string, 0, len(opts.TelnetURLs)+1)
+	argvURLs = append(argvURLs, opts.DeepLinkURL)
+	argvURLs = append(argvURLs, opts.TelnetURLs...)
+	a.noteArgvURLs(argvURLs...)
+
+	if len(queued) == 0 {
+		return
+	}
+	a.deepLinkMu.Lock()
+	a.pendingDeepLinks = appendDeepLink(a.pendingDeepLinks, queued...)
+	a.deepLinkMu.Unlock()
 }
 
-// handleSecondInstance routes CLI flags and uniterm:// URLs forwarded by a
+// appendDeepLink appends actions to a queue, dropping the oldest entries once
+// maxPendingDeepLinks is reached so a flood of links cannot grow it without
+// bound. Callers hold deepLinkMu.
+func appendDeepLink(pending []DeepLinkAction, actions ...DeepLinkAction) []DeepLinkAction {
+	pending = append(pending, actions...)
+	if over := len(pending) - maxPendingDeepLinks; over > 0 {
+		pending = append([]DeepLinkAction(nil), pending[over:]...)
+	}
+	return pending
+}
+
+// noteArgvURLs remembers the launch URLs parsed from argv so the identical
+// ApplicationLaunchedWithUrl that Windows and Linux deliver for a single URL
+// argument (Wails emits it whenever os.Args has exactly one "://" argument)
+// is recognized as an echo of the same click rather than a second one.
+func (a *App) noteArgvURLs(raws ...string) {
+	var urls []string
+	for _, raw := range raws {
+		if raw = strings.TrimSpace(raw); raw != "" {
+			urls = append(urls, raw)
+		}
+	}
+	if len(urls) == 0 {
+		return
+	}
+	a.launchEchoMu.Lock()
+	if a.launchEcho == nil {
+		a.launchEcho = make(map[string]struct{}, len(urls))
+	}
+	for _, u := range urls {
+		a.launchEcho[u] = struct{}{}
+	}
+	a.launchEchoMu.Unlock()
+}
+
+// isArgvEcho reports whether raw was already handled from argv during cold
+// start, consuming the entry either way.
+func (a *App) isArgvEcho(raw string) bool {
+	a.launchEchoMu.Lock()
+	defer a.launchEchoMu.Unlock()
+	if _, ok := a.launchEcho[raw]; !ok {
+		return false
+	}
+	delete(a.launchEcho, raw)
+	return true
+}
+
+// handleSecondInstance routes CLI flags and launch URLs forwarded by a
 // second GUI launch through Wails' SingleInstance lock.
 func (a *App) handleSecondInstance(args []string) {
 	opts := parseLaunchArgs(args)
 	if opts.StartMCP {
 		go a.ensureMCPRunningAsync()
 	}
-	if opts.DeepLinkURL != "" {
-		a.handleDeepLinkURL(opts.DeepLinkURL)
+	if opts.DeepLinkURL != "" || len(opts.TelnetURLs) > 0 {
+		// Each link is independent: a console link must not swallow the
+		// uniterm:// action that happened to share the same argv.
+		if opts.DeepLinkURL != "" {
+			a.handleDeepLinkURL(opts.DeepLinkURL)
+		}
+		for _, raw := range opts.TelnetURLs {
+			a.handleDeepLinkURL(raw)
+		}
 		return
 	}
 	if !opts.StartInTray {
@@ -174,10 +413,14 @@ func (a *App) handleSecondInstance(args []string) {
 	}
 }
 
-// handleDeepLinkURL executes a uniterm:// URL received while the app is
-// already running (via SingleInstance or ApplicationLaunchedWithUrl).
+// handleDeepLinkURL executes a launch URL received while the app is already
+// running (via SingleInstance or ApplicationLaunchedWithUrl).
 func (a *App) handleDeepLinkURL(raw string) {
-	action, err := parseDeepLink(raw)
+	if a.isArgvEcho(strings.TrimSpace(raw)) {
+		log.Writef("deeplink: ignoring argv echo of %q", raw)
+		return
+	}
+	action, err := parseLaunchURL(raw)
 	if err != nil {
 		log.Writef("deeplink: ignoring URL %q: %v", raw, err)
 		return
@@ -195,7 +438,7 @@ func (a *App) handleDeepLinkURL(raw string) {
 		if !action.Tray {
 			showMainWindow(a.window)
 		}
-	case "open", "settings":
+	case "open", "settings", "telnet-open":
 		showMainWindow(a.window)
 		a.dispatchDeepLinkToFrontend(action)
 	}
@@ -211,8 +454,7 @@ func (a *App) ensureMCPRunningAsync() {
 func (a *App) dispatchDeepLinkToFrontend(action DeepLinkAction) {
 	a.deepLinkMu.Lock()
 	if !a.deepLinkReady {
-		cp := action
-		a.pendingDeepLink = &cp
+		a.pendingDeepLinks = appendDeepLink(a.pendingDeepLinks, action)
 		a.deepLinkMu.Unlock()
 		return
 	}
@@ -221,14 +463,21 @@ func (a *App) dispatchDeepLinkToFrontend(action DeepLinkAction) {
 }
 
 // markDeepLinkReady is invoked once the frontend has mounted its app:deeplink
-// listener and loaded connections, flushing any queued cold-start action.
+// listener and loaded connections, flushing any queued cold-start actions in
+// arrival order.
 func (a *App) markDeepLinkReady() {
 	a.deepLinkMu.Lock()
 	a.deepLinkReady = true
-	pending := a.pendingDeepLink
-	a.pendingDeepLink = nil
+	pending := a.pendingDeepLinks
+	a.pendingDeepLinks = nil
 	a.deepLinkMu.Unlock()
-	if pending != nil {
-		a.emit("app:deeplink", *pending)
+	// Every argv URL has been turned into a queued action by now, so any echo
+	// still outstanding will arrive as a duplicate: stop matching them, or a
+	// link clicked later with the same endpoint would be swallowed.
+	a.launchEchoMu.Lock()
+	a.launchEcho = nil
+	a.launchEchoMu.Unlock()
+	for _, action := range pending {
+		a.emit("app:deeplink", action)
 	}
 }

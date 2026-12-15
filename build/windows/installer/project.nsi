@@ -79,6 +79,44 @@ Function CheckAndCloseProcess
   Abort
 FunctionEnd
 
+; telnet:// console links (EVE-NG devices, GNS3 nodes). These schemes are
+; normally already owned by whatever telnet client the user installed
+; (PuTTY, SecureCRT, Tera Term, the GNS3 WebClient Pack), so a scheme is only
+; claimed when it has no handler yet — silently stealing it would break links
+; those users rely on. UniTermHandler marks the schemes this installer did
+; claim, so the uninstaller removes only its own.
+Function RegisterConsoleSchemes
+  ReadRegStr $0 HKCR "telnet\shell\open\command" ""
+  StrCmp $0 "" 0 telnet_kept
+  WriteRegStr HKCR "telnet" "" "URL:Telnet Protocol"
+  WriteRegStr HKCR "telnet" "URL Protocol" ""
+  WriteRegStr HKCR "telnet\DefaultIcon" "" '"$INSTDIR\${BINARY}",0'
+  WriteRegStr HKCR "telnet\shell\open\command" "" '"$INSTDIR\${BINARY}" "%1"'
+  WriteRegStr HKCR "telnet" "UniTermHandler" "1"
+  telnet_kept:
+
+  ReadRegStr $0 HKCR "gns3+telnet\shell\open\command" ""
+  StrCmp $0 "" 0 gns3_kept
+  WriteRegStr HKCR "gns3+telnet" "" "URL:GNS3 Telnet Console"
+  WriteRegStr HKCR "gns3+telnet" "URL Protocol" ""
+  WriteRegStr HKCR "gns3+telnet\DefaultIcon" "" '"$INSTDIR\${BINARY}",0'
+  WriteRegStr HKCR "gns3+telnet\shell\open\command" "" '"$INSTDIR\${BINARY}" "%1"'
+  WriteRegStr HKCR "gns3+telnet" "UniTermHandler" "1"
+  gns3_kept:
+FunctionEnd
+
+Function un.UnregisterConsoleSchemes
+  ReadRegStr $0 HKCR "telnet" "UniTermHandler"
+  StrCmp $0 "1" 0 telnet_keep
+  DeleteRegKey HKCR "telnet"
+  telnet_keep:
+
+  ReadRegStr $0 HKCR "gns3+telnet" "UniTermHandler"
+  StrCmp $0 "1" 0 gns3_keep
+  DeleteRegKey HKCR "gns3+telnet"
+  gns3_keep:
+FunctionEnd
+
 Section "Install"
   SetOutPath "$INSTDIR"
 !ifdef ARG_WAILS_AMD64_BINARY
@@ -106,6 +144,8 @@ Section "Install"
   WriteRegStr HKCR "uniterm" "URL Protocol" ""
   WriteRegStr HKCR "uniterm\DefaultIcon" "" '"$INSTDIR\${BINARY}",0'
   WriteRegStr HKCR "uniterm\shell\open\command" "" '"$INSTDIR\${BINARY}" "%1"'
+  ; Register telnet:// and gns3+telnet:// console handlers (claim-if-free).
+  Call RegisterConsoleSchemes
 SectionEnd
 
 Section "Uninstall"
@@ -120,4 +160,6 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
   DeleteRegKey HKCR "uniterm"
+  ; Remove telnet:// / gns3+telnet:// only if this install claimed them.
+  Call un.UnregisterConsoleSchemes
 SectionEnd
