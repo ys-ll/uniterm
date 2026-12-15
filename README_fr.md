@@ -110,6 +110,7 @@ Gestion des connexions, volets divisés, synchronisation cloud, thèmes et i18n 
 | Base de données | rqlite | Base de données distribuée légère construite sur SQLite avec consensus Raft |
 | Base de données | DM (Dameng) | Connexions DM8 via un pilote Go pur |
 | Base de données | GBase 8s | Connexions GBase 8s via un pilote Go pur |
+| Base de données | Plugin de base de données JDBC | Connexion à toute base de données disposant d'un driver JDBC, avec modèles intégrés pour les plus courantes |
 | Base de données | Redis | Magasin clé-valeur en mémoire avec navigation et édition visuelle des clés |
 | Base de données | MongoDB | Base de données documentaire avec navigation arborescente, éditeur de requêtes et édition en ligne |
 | Base de données | Elasticsearch | Moteur de recherche et d'analyse distribué avec gestion des index et des documents |

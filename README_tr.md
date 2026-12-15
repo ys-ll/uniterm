@@ -110,6 +110,7 @@ Bağlantı yönetimi, bölünmüş bölmeler, bulut eşitleme, temalar ve çoklu
 | Veritabanı | rqlite | Raft mutabakatı ile SQLite üzerine kurulu hafif dağıtık veritabanı |
 | Veritabanı | DM (Dameng) | Saf Go sürücüsü üzerinden DM8 bağlantıları |
 | Veritabanı | GBase 8s | Saf Go sürücüsü üzerinden GBase 8s bağlantıları |
+| Veritabanı | JDBC veritabanı eklentisi | JDBC sürücüsü olan herhangi bir veritabanına bağlanın, yaygın veritabanları için yerleşik şablonlar |
 | Veritabanı | Redis | Görsel anahtar tarama ve düzenleme ile bellek içi anahtar-değer deposu |
 | Veritabanı | MongoDB | Ağaç görünümü, sorgu düzenleyici ve satır içi düzenleme ile belge veritabanı |
 | Veritabanı | Elasticsearch | Dizin ve belge yönetimli dağıtık arama ve analitik motoru |

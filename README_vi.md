@@ -110,6 +110,7 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 | Cơ sở dữ liệu | rqlite | Cơ sở dữ liệu phân tán nhẹ được xây dựng trên SQLite với đồng thuận Raft |
 | Cơ sở dữ liệu | DM (Dameng) | Kết nối DM8 qua driver thuần Go |
 | Cơ sở dữ liệu | GBase 8s | Kết nối GBase 8s qua driver thuần Go |
+| Cơ sở dữ liệu | Plugin cơ sở dữ liệu JDBC | Kết nối mọi cơ sở dữ liệu có driver JDBC, kèm mẫu sẵn cho các cơ sở dữ liệu phổ biến |
 | Cơ sở dữ liệu | Redis | Kho key-value trong bộ nhớ với duyệt và chỉnh sửa key trực quan |
 | Cơ sở dữ liệu | MongoDB | Cơ sở dữ liệu tài liệu với duyệt dạng cây, trình soạn thảo truy vấn và chỉnh sửa trực tiếp |
 | Cơ sở dữ liệu | Elasticsearch | Công cụ tìm kiếm và phân tích phân tán với quản lý index và tài liệu |

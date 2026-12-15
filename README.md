@@ -110,6 +110,7 @@ Connection management, split panes, cloud sync, themes & i18n — your terminal,
 | Database | rqlite | Lightweight distributed DB built on SQLite with Raft consensus |
 | Database | DM (Dameng) | DM8 connections through a pure Go driver |
 | Database | GBase 8s | GBase 8s connections through a pure Go driver |
+| Database | JDBC database plugin | Connect to any database with a JDBC driver, with built-in templates for common databases |
 | Database | Redis | In-memory key-value store with visual key browsing and editing |
 | Database | MongoDB | Document database with tree browsing, query editor, and inline editing |
 | Database | Elasticsearch | Distributed search and analytics engine with index and document management |

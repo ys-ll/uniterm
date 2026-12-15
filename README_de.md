@@ -110,6 +110,7 @@ Verbindungsverwaltung, geteilte Bereiche, Cloud-Sync, Themes & Internationalisie
 | Datenbank | rqlite | Leichtgewichtige verteilte DB auf SQLite-Basis mit Raft-Konsens |
 | Datenbank | DM (Dameng) | DM8-Verbindungen über einen reinen Go-Treiber |
 | Datenbank | GBase 8s | GBase-8s-Verbindungen über einen reinen Go-Treiber |
+| Datenbank | JDBC-Datenbank-Plugin | Verbindung zu jeder Datenbank über einen JDBC-Treiber, mit Vorlagen für gängige Datenbanken |
 | Datenbank | Redis | In-Memory-Schlüssel-Wert-Speicher mit visueller Schlüsselverwaltung und -bearbeitung |
 | Datenbank | MongoDB | Dokumentendatenbank mit Baumansicht, Abfrage-Editor und Inline-Bearbeitung |
 | Datenbank | Elasticsearch | Verteilte Such- und Analyse-Engine mit Index- und Dokumentenverwaltung |
