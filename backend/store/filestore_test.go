@@ -358,7 +358,11 @@ func TestAtomicWrite_NotPartialOnCrash(t *testing.T) {
 
 	newJSON := []byte(`{"theme":"light","fontFamily":"Menlo","fontSize":16}`)
 	stop := make(chan struct{})
+	started := make(chan struct{}) // closed after the reader's first read
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
+		first := true
 		for {
 			select {
 			case <-stop:
@@ -377,8 +381,15 @@ func TestAtomicWrite_NotPartialOnCrash(t *testing.T) {
 			default:
 				sawPartial.Store(true)
 			}
+			if first {
+				first = false
+				close(started)
+			}
 		}
 	}()
+	// Write only once the reader is running: a fast write could otherwise
+	// finish before the goroutine reads at all, failing the check below.
+	<-started
 
 	// On Windows an open handle blocks os.Rename, so the polling reader
 	// above can make the rename fail spuriously. Retry briefly — the
@@ -392,11 +403,11 @@ func TestAtomicWrite_NotPartialOnCrash(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	close(stop)
+	<-done
 	if writeErr != nil {
-		close(stop)
 		t.Fatalf("atomicWriteFile: %v", writeErr)
 	}
-	close(stop)
 
 	if sawPartial.Load() {
 		t.Fatalf("observed partial file content during atomic write — kill -9 mid-save would corrupt user data")
