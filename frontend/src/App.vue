@@ -35,7 +35,6 @@
               v-if="activeTab.type === 'terminal'"
               :key="activeTab.id"
               :tab="activeTab"
-              :mcp-session="!!tabStore.activeMcpTab"
               @close="closeTab"
             />
             <SettingsTabContent
@@ -1558,7 +1557,6 @@ function openLocalServices() {
 }
 
 async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
-  if (tabStore.hideMcpTab(tabId)) return
   // Close session before removing panel to clean up Go-side resources
   const tab = tabStore.tabs.find(t => t.id === tabId)
   if (tab?.locked) return
@@ -1715,14 +1713,24 @@ async function disconnectMcpSession(tabId: string) {
     }
   }
   if (panelStore.getPanel(tab.panelId)?.sessionId !== sessionId || !tabStore.removeMcpTab(tabId)) return
-  if (sessionId) await CloseSession(sessionId).catch(() => {})
-  await companionStore.disposeForPanel(tab.panelId).catch(() => {})
+  await releaseMcpSession(tab.panelId, sessionId)
+}
+
+// Shared teardown for a background MCP session: close the backend session and
+// release its companion/transfer/panel state. The header status entry is
+// dropped explicitly so it cannot linger if no status event follows.
+async function releaseMcpSession(panelId: string, sessionId?: string | null) {
+  if (sessionId) {
+    mcpSessionStore.remove(sessionId)
+    await CloseSession(sessionId).catch(() => {})
+  }
+  await companionStore.disposeForPanel(panelId).catch(() => {})
   if (sessionId) {
     unregisterTransferRoute(sessionId)
     sessionStore.removeSession(sessionId)
   }
-  panelStore.removeTransferTasks(tab.panelId)
-  panelStore.removePanel(tab.panelId)
+  panelStore.removeTransferTasks(panelId)
+  panelStore.removePanel(panelId)
 }
 
 // A background MCP session is invisible once it disconnects: its tab has no
@@ -1734,13 +1742,7 @@ async function autoCleanupMcpSession(sessionId: string) {
   if (!tab) return
   if (panelStore.getPanel(tab.panelId)?.sessionId !== sessionId) return
   if (!tabStore.removeMcpTab(tab.id)) return
-  mcpSessionStore.remove(sessionId)
-  await CloseSession(sessionId).catch(() => {})
-  await companionStore.disposeForPanel(tab.panelId).catch(() => {})
-  unregisterTransferRoute(sessionId)
-  sessionStore.removeSession(sessionId)
-  panelStore.removeTransferTasks(tab.panelId)
-  panelStore.removePanel(tab.panelId)
+  await releaseMcpSession(tab.panelId, sessionId)
 }
 
 // Batch close (close left/right/others). Consolidate the "has connected

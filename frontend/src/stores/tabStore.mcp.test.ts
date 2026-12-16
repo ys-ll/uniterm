@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useTabStore } from './tabStore'
-import { usePanelStore } from './panelStore'
 
 describe('background MCP tabs', () => {
   afterEach(() => {
@@ -26,26 +25,15 @@ describe('background MCP tabs', () => {
     expect(store.mcpTabs).toEqual([first, second])
   })
 
-  it('restores the previous tab and reopens the same panel and session', () => {
+  it('removes a background tab without touching the normal tab state', () => {
     setActivePinia(createPinia())
     const store = useTabStore()
-    const panels = usePanelStore()
     const home = store.createStartTab()
-    const panel = panels.createPanel(null)
-    panel.sessionId = 'mcp-session-a'
-    const first = store.createMcpTab('Fixture A', panel.id)
+    const first = store.createMcpTab('Fixture A', 'mcp-panel-a')
     const second = store.createMcpTab('Fixture B', 'mcp-panel-b')
 
-    store.showMcpTab(first.id)
-    expect(store.getActivePanelId()).toBe(panel.id)
-    store.showMcpTab(second.id)
-    expect(store.hideMcpTab(second.id)).toBe(true)
-    expect(store.activeTab).toEqual(home)
-
-    store.showMcpTab(first.id)
-    expect(store.activeTab).toEqual(first)
-    expect(panels.getPanel(store.getActivePanelId()!)?.sessionId).toBe('mcp-session-a')
     expect(store.removeMcpTab(first.id)).toEqual(first)
+    expect(store.removeMcpTab(first.id)).toBeUndefined()
     expect(store.activeTab).toEqual(home)
     expect(store.mcpTabs).toEqual([second])
   })

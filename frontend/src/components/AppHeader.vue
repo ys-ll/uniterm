@@ -64,7 +64,7 @@
         :key="session.sessionId"
         class="mcp-session-row"
         :class="session.status"
-        :label="`${session.name}${session.host ? ' · ' + session.host : ''} · ${session.type}`"
+        :label="mcpSessionLabel(session)"
       >
         <MenuItem
           :class="{ disabled: session.status === 'connecting' }"
@@ -318,6 +318,14 @@ const mcpSessionStore = useMcpSessionStore()
 const mcpSessionsMenu = ref<InstanceType<typeof Menu> | null>(null)
 const mcpSessionsVisible = ref(false)
 const mcpSessions = computed(() => mcpSessionStore.sessions)
+// Skip the host when the connection name already carries it, so rows like
+// "prod-db · prod-db · ssh" stay compact.
+function mcpSessionLabel(session: { name: string; host?: string; type: string }): string {
+  const host = session.host && !session.name.toLowerCase().includes(session.host.toLowerCase())
+    ? ` · ${session.host}`
+    : ''
+  return `${session.name}${host} · ${session.type}`
+}
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
 
