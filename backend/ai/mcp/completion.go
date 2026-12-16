@@ -95,6 +95,9 @@ type completionScanner struct {
 }
 
 func (s *completionScanner) feed(data []byte) (cleaned []byte, code int, complete bool) {
+	if s.plain {
+		return s.feedPlain(data)
+	}
 	buf := append(s.pending, data...)
 	s.pending = nil
 	for {
@@ -112,11 +115,6 @@ func (s *completionScanner) feed(data []byte) (cleaned []byte, code int, complet
 			return
 		}
 		cleaned = append(cleaned, buf[:i]...)
-		if s.plain {
-			// The echo fallback cannot report an exit code. The anchor newline
-			// is the marker line's own line break — keep it in the output.
-			return append(cleaned, '\n'), -1, true
-		}
 		rest := buf[i+len(s.prefix):]
 		end := bytes.Index(rest, []byte("__"))
 		if end < 0 && len(rest) <= 16 {
@@ -132,4 +130,115 @@ func (s *completionScanner) feed(data []byte) (cleaned []byte, code int, complet
 		cleaned = append(cleaned, buf[i])
 		buf = buf[i+1:]
 	}
+}
+
+// plainLineMax bounds the bytes held back while a line could still turn out
+// to be the echo fallback's marker line (control sequences only so far).
+const plainLineMax = 4096
+
+// feedPlain matches the echo fallback's marker at the start of a line. Between
+// the newline and the marker a shell may emit carriage returns and control
+// sequences: readline ends bracketed paste with "\x1b[?2004l\r" once Enter is
+// pressed, and systemd's shell integration (Ubuntu 25.04+) adds an OSC 3008
+// command-context sequence. Visible text there disqualifies the line, so the
+// typed "echo __UT_…" still never matches. The prefix is "\n" + marker.
+func (s *completionScanner) feedPlain(data []byte) (cleaned []byte, code int, complete bool) {
+	marker := s.prefix[1:]
+	buf := append(s.pending, data...)
+	s.pending = nil
+	from := 0
+	for {
+		i := bytes.IndexByte(buf[from:], '\n')
+		if i < 0 {
+			return append(cleaned, buf[from:]...), -1, false
+		}
+		nl := from + i
+		j, more := skipControls(buf, nl+1)
+		rest := buf[j:]
+		switch {
+		case !more && bytes.HasPrefix(rest, marker):
+			// The marker line's own newline stays in the output.
+			return append(cleaned, buf[from:nl+1]...), -1, true
+		case (more || bytes.HasPrefix(marker, rest)) && len(buf)-nl <= plainLineMax:
+			// Not decidable yet: hold the line back until more arrives.
+			s.pending = append([]byte(nil), buf[nl:]...)
+			return append(cleaned, buf[from:nl]...), -1, false
+		}
+		cleaned = append(cleaned, buf[from:nl+1]...)
+		from = nl + 1
+	}
+}
+
+// skipControls returns the index of the first byte at or after i that is not
+// a carriage return or part of a complete escape sequence. more reports that
+// buf ends inside an escape sequence. A malformed sequence stops the skip at
+// its ESC so the caller can resync on the next newline: a broken or
+// unterminated sequence must not swallow following lines.
+func skipControls(buf []byte, i int) (int, bool) {
+	for i < len(buf) {
+		switch buf[i] {
+		case '\r':
+			i++
+			continue
+		case 0x1b:
+		default:
+			return i, false
+		}
+		if i+1 >= len(buf) {
+			return i, true
+		}
+		switch kind := buf[i+1]; kind {
+		case '[': // CSI: parameter/intermediate bytes, then a final byte
+			k := i + 2
+			for k < len(buf) && buf[k] >= 0x20 && buf[k] <= 0x3f {
+				k++
+			}
+			if k >= len(buf) {
+				return i, true
+			}
+			if buf[k] < 0x40 || buf[k] > 0x7e {
+				return i, false
+			}
+			i = k + 1
+		case ']', 'P', '_', '^': // OSC/DCS/APC/PM: up to BEL or ST
+			k := i + 2
+			for {
+				if k >= len(buf) {
+					return i, true
+				}
+				b := buf[k]
+				if b == '\n' || b == '\r' {
+					return i, false
+				}
+				if b == 0x07 && kind == ']' {
+					i = k + 1
+					break
+				}
+				if b == 0x1b {
+					if k+1 >= len(buf) {
+						return i, true
+					}
+					if buf[k+1] != '\\' {
+						return i, false
+					}
+					i = k + 2
+					break
+				}
+				k++
+			}
+		default: // ESC + intermediates (0x20-0x2f) + final byte (0x30-0x7e)
+			k := i + 1
+			for k < len(buf) && buf[k] >= 0x20 && buf[k] <= 0x2f {
+				k++
+			}
+			if k >= len(buf) {
+				return i, true
+			}
+			if buf[k] < 0x30 || buf[k] > 0x7e {
+				return i, false
+			}
+			i = k + 1
+		}
+	}
+	return i, false
 }
