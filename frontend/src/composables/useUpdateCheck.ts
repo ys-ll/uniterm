@@ -113,9 +113,10 @@ function closeUpdateDialog() {
   updatePhase.value = 'idle'
 }
 
-function showUpdateNotification(info: UpdateInfo) {
-  // The user chose "later" for this version in the current session.
-  if (readDismissedVersion() === info.latest) return
+function showUpdateNotification(info: UpdateInfo, force = false) {
+  // The user chose "later" for this version in the current session, unless
+  // they explicitly asked to check for updates again.
+  if (!force && readDismissedVersion() === info.latest) return
   updateNoticeVisible.value = true
 }
 
@@ -181,7 +182,7 @@ async function checkForUpdate(showStatus = false): Promise<UpdateInfo | null> {
     ])
     updateInfo.value = info
     if (info.hasUpdate) {
-      showUpdateNotification(info)
+      showUpdateNotification(info, showStatus)
     } else {
       updateNoticeVisible.value = false
       if (showStatus) {

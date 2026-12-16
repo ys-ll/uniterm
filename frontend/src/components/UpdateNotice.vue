@@ -36,7 +36,12 @@
         <button type="button" class="update-notice-btn" @click="updateCheck.dismissUpdateNotice()">
           {{ t('settings.updateLater') }}
         </button>
-        <button type="button" class="update-notice-btn primary" @click="updateCheck.openUpdateDialog()">
+        <button
+          v-if="canInstall"
+          type="button"
+          class="update-notice-btn primary"
+          @click="updateCheck.openUpdateDialog()"
+        >
           {{ t('settings.updateInstall') }}
         </button>
       </footer>
@@ -45,11 +50,14 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { useI18n } from '../i18n'
 
 const { t } = useI18n()
 const updateCheck = useUpdateCheck()
+// Only offer the install flow when the release has an asset for this platform.
+const canInstall = computed(() => (updateCheck.updateInfo?.assets.length ?? 0) > 0)
 </script>
 
 <style scoped>
