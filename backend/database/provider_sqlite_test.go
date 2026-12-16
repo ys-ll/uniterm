@@ -52,10 +52,10 @@ func TestSQLiteSchemaAndCRUD(t *testing.T) {
 	}
 	defer db.Close()
 
-	if err := p.CreateTable(db, "main", "items"); err != nil {
+	if err := CreateTable(p, db, "main", "items"); err != nil {
 		t.Fatalf("CreateTable: %v", err)
 	}
-	if err := p.AddColumn(db, "main", "items", ColumnDef{Name: "name", Type: "TEXT", Nullable: true}); err != nil {
+	if err := AddColumn(p, db, "main", "items", ColumnDef{Name: "name", Type: "TEXT", Nullable: true}); err != nil {
 		t.Fatalf("AddColumn: %v", err)
 	}
 	if err := execCRUD(t, db, "main", p, func(d Dialect) (string, []any, error) {
@@ -129,7 +129,7 @@ func TestSQLiteGetTablePage(t *testing.T) {
 	defer db.Close()
 
 	for _, name := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
-		if err := p.CreateTable(db, "main", name); err != nil {
+		if err := CreateTable(p, db, "main", name); err != nil {
 			t.Fatalf("CreateTable %s: %v", name, err)
 		}
 	}

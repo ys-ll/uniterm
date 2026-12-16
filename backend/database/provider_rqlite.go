@@ -167,46 +167,22 @@ func (p *rqliteProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (*
 	return &SchemaResult{Columns: columns, Indexes: indexes}, nil
 }
 
-// ── DDL: Database ──
+// QualifyTable matches Quote: tables never arrive schema-qualified in this
+// dialect (the schema-grouped tree encoding is SQL Server-specific).
 
-func (p *rqliteProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	return fmt.Errorf("rqlite does not support CREATE DATABASE")
+// GetSchemas: this dialect has no inner-schema concept (or, for Oracle,
+// the tree node itself is the schema), so the tree stays single-level.
+func (p *rqliteProvider) GetSchemas(db *sql.DB, dbName string) ([]string, error) {
+	return nil, nil
 }
 
-func (p *rqliteProvider) DropDatabase(db *sql.DB, dbName string) error {
-	return fmt.Errorf("rqlite does not support DROP DATABASE")
-}
+// ── DDL hooks ──
 
-// ── DDL: Table ──
-
-func (p *rqliteProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	q := p.Dialect().Quote
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id INTEGER PRIMARY KEY AUTOINCREMENT)", q(tableName)))
-	return err
-}
-
-func (p *rqliteProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	q := p.Dialect().Quote
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", q(tableName)))
-	return err
-}
-
-func (p *rqliteProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	q := p.Dialect().Quote
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", q(viewName)))
-	return err
-}
-
-func (p *rqliteProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	q := p.Dialect().Quote
-	_, err := db.Exec(fmt.Sprintf("DELETE FROM %s", q(tableName)))
-	return err
-}
-
-// CopyTable has no native clone in SQLite/rqlite; replay the DumpTable output
-// (structure + INSERTs) with the destination name substituted for the source.
-func (p *rqliteProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
-	dump, err := p.DumpTable(db, dbName, tableName, DumpOptions{Structure: true, Data: true})
+// ReplayTableCopy implements the scriptTableCopier hook: rqlite has no
+// native clone statement, so the DumpTable output (structure + INSERTs) is
+// replayed with the destination name substituted for the source.
+func (p *rqliteProvider) ReplayTableCopy(db *sql.DB, dbName, tableName, newTableName string) error {
+	dump, err := DumpTable(p, db, dbName, tableName, DumpOptions{Structure: true, Data: true})
 	if err != nil {
 		return err
 	}
@@ -228,8 +204,8 @@ func (p *rqliteProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName s
 	return nil
 }
 
-// renameLeadingTableRef rewrites the quoted source table name that follows the
-// leading CREATE TABLE / INSERT INTO keyword of a dump statement.
+// renameLeadingTableRef rewrites the quoted source table name that follows
+// the leading CREATE TABLE / INSERT INTO keyword of a dump statement.
 func renameLeadingTableRef(stmt, oldName, newName string) string {
 	q := strings.Index(stmt, `"`)
 	if q >= 0 {
@@ -239,243 +215,4 @@ func renameLeadingTableRef(stmt, oldName, newName string) string {
 		}
 	}
 	return stmt
-}
-
-// ── DDL: Column ──
-
-func (p *rqliteProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	if col.DefaultType == "auto" {
-		return fmt.Errorf("rqlite only supports AUTOINCREMENT on INTEGER PRIMARY KEY columns at table creation time; use CREATE TABLE instead")
-	}
-	q := p.Dialect().Quote
-	var parts []string
-	parts = append(parts, q(col.Name), col.Type)
-
-	if col.Nullable {
-		parts = append(parts, "NULL")
-	} else {
-		parts = append(parts, "NOT NULL")
-	}
-
-	switch col.DefaultType {
-	case "null":
-		parts = append(parts, "DEFAULT NULL")
-	case "value":
-		if col.DefaultVal != "" {
-			parts = append(parts, "DEFAULT "+col.DefaultVal)
-		} else {
-			parts = append(parts, "DEFAULT ''")
-		}
-	}
-
-	sql := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", q(tableName), strings.Join(parts, " "))
-	_, err := db.Exec(sql)
-	return err
-}
-
-func (p *rqliteProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	return fmt.Errorf("rqlite does not support MODIFY COLUMN; rebuild the table instead")
-}
-
-func (p *rqliteProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	q := p.Dialect().Quote
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", q(tableName), q(colName)))
-	return err
-}
-
-// ── DDL: Index ──
-
-func (p *rqliteProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	q := p.Dialect().Quote
-	if idx.IsPrimary {
-		return fmt.Errorf("rqlite does not support adding PRIMARY KEY after table creation")
-	}
-	uniqueStr := ""
-	if idx.Unique {
-		uniqueStr = "UNIQUE "
-	}
-	cols := make([]string, len(idx.Columns))
-	for i, c := range idx.Columns {
-		cols[i] = q(c)
-	}
-	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, q(idx.Name), q(tableName), strings.Join(cols, ", ")))
-	return err
-}
-
-func (p *rqliteProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	if isPrimary {
-		return fmt.Errorf("rqlite does not support dropping PRIMARY KEY")
-	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Dialect().Quote(idxName)))
-	return err
-}
-
-var rqliteTypes = []string{
-	"INTEGER", "INT", "BIGINT", "SMALLINT", "TINYINT",
-	"REAL", "DOUBLE", "FLOAT",
-	"DECIMAL", "DECIMAL(10,2)",
-	"NUMERIC", "NUMERIC(10,2)",
-	"CHAR", "CHAR(1)",
-	"VARCHAR", "VARCHAR(255)",
-	"TEXT", "BLOB",
-	"DATE", "DATETIME", "TIMESTAMP", "TIME",
-	"BOOLEAN", "JSON",
-}
-
-var rqliteIntTypes = []string{
-	"INT", "INTEGER", "BIGINT", "SMALLINT", "TINYINT",
-}
-
-func (p *rqliteProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error) {
-	ctx := context.Background()
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer conn.Close()
-
-	var b strings.Builder
-	quotedTable := p.Dialect().Quote(tableName)
-
-	if opts.Structure {
-		var createSQL string
-		kind := tableKindSQLite(conn, tableName)
-		err := conn.QueryRowContext(ctx,
-			"SELECT sql FROM sqlite_master WHERE type=? AND name=? AND name NOT LIKE 'sqlite_%' LIMIT 1",
-			kind, tableName).Scan(&createSQL)
-		if err != nil && err != sql.ErrNoRows {
-			return "", err
-		}
-		if createSQL != "" {
-			b.WriteString("--\n-- Structure for ")
-			b.WriteString(tableName)
-			b.WriteString("\n--\nDROP ")
-			if kind == "view" {
-				b.WriteString("VIEW")
-			} else {
-				b.WriteString("TABLE")
-			}
-			b.WriteString(" IF EXISTS ")
-			b.WriteString(quotedTable)
-			b.WriteString(";\n")
-			b.WriteString(createSQL)
-			if !strings.HasSuffix(createSQL, ";") {
-				b.WriteByte(';')
-			}
-			b.WriteString("\n\n")
-		}
-	}
-
-	if opts.Data {
-		cols, derr := sqliteTableColumns(conn, tableName, quotedTable)
-		if derr != nil {
-			return "", derr
-		}
-		if len(cols) > 0 {
-			b.WriteString("--\n-- Data for ")
-			b.WriteString(tableName)
-			b.WriteString("\n--\n")
-			colList := make([]string, len(cols))
-			for i, c := range cols {
-				colList[i] = p.Dialect().Quote(c)
-			}
-			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
-
-			rows, err := conn.QueryContext(ctx, "SELECT "+strings.Join(colList, ", ")+" FROM "+quotedTable)
-			if err != nil {
-				return "", err
-			}
-			defer rows.Close()
-
-			for rows.Next() {
-				vals := make([]any, len(cols))
-				ptrs := make([]any, len(cols))
-				for i := range vals {
-					ptrs[i] = &vals[i]
-				}
-				if err := rows.Scan(ptrs...); err != nil {
-					return "", err
-				}
-				b.WriteString(prefix)
-				b.WriteByte('(')
-				for i, v := range vals {
-					if i > 0 {
-						b.WriteString(", ")
-					}
-					b.WriteString(dumpRqliteValue(v))
-				}
-				b.WriteString(");\n")
-			}
-			if err := rows.Err(); err != nil {
-				return "", err
-			}
-			b.WriteByte('\n')
-		}
-	}
-
-	return b.String(), nil
-}
-
-// tableKindSQLite returns "table" or "view" from sqlite_master.
-func tableKindSQLite(conn *sql.Conn, tableName string) string {
-	var t string
-	err := conn.QueryRowContext(context.Background(),
-		"SELECT type FROM sqlite_master WHERE name=? AND name NOT LIKE 'sqlite_%' LIMIT 1", tableName).Scan(&t)
-	if err == nil && t == "view" {
-		return "view"
-	}
-	return "table"
-}
-
-// sqliteTableColumns returns column names via PRAGMA table_info.
-func sqliteTableColumns(conn *sql.Conn, tableName, quotedTable string) ([]string, error) {
-	rows, err := conn.QueryContext(context.Background(), "PRAGMA table_info("+quotedTable+")")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var cols []string
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull int
-		var dflt sql.NullString
-		var pk int
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return nil, err
-		}
-		cols = append(cols, name)
-	}
-	return cols, rows.Err()
-}
-
-// dumpRqliteValue renders a scanned cell as a SQLite literal. Blobs become
-// x'..' hex literals; booleans and numbers pass through; everything else is
-// a quoted string.
-func dumpRqliteValue(v any) string {
-	if v == nil {
-		return "NULL"
-	}
-	switch val := v.(type) {
-	case []byte:
-		return "x'" + hexLower(val) + "'"
-	case string:
-		return quotedString(val)
-	case bool:
-		if val {
-			return "1"
-		}
-		return "0"
-	default:
-		return scanToString(v)
-	}
-}
-
-// QualifyTable matches Quote: tables never arrive schema-qualified in this
-// dialect (the schema-grouped tree encoding is SQL Server-specific).
-
-// GetSchemas: this dialect has no inner-schema concept (or, for Oracle,
-// the tree node itself is the schema), so the tree stays single-level.
-func (p *rqliteProvider) GetSchemas(db *sql.DB, dbName string) ([]string, error) {
-	return nil, nil
 }

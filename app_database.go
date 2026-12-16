@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"os/exec"
 	"runtime"
@@ -141,7 +140,7 @@ func (a *App) CreateDatabase(sessionID string, dbName string) error {
 	if err != nil {
 		return err
 	}
-	return p.CreateDatabase(ds.DB(), dbName)
+	return database.CreateDatabase(p, ds.DB(), dbName)
 }
 
 func (a *App) DropDatabase(sessionID string, dbName string) error {
@@ -149,27 +148,17 @@ func (a *App) DropDatabase(sessionID string, dbName string) error {
 	if err != nil {
 		return err
 	}
-	return p.DropDatabase(ds.DB(), dbName)
+	return database.DropDatabase(p, ds.DB(), dbName)
 }
 
-// schemaDropper is implemented by providers that manage schemas inside a
-// database (SQL Server's composite "db.schema" tree nodes).
-type schemaDropper interface {
-	DropSchema(db *sql.DB, dbName string) error
-}
-
-// DropSchema drops the schema part of a composite node name. Providers
-// without a schema concept report unsupported.
+// DropSchema drops the schema part of a composite node name; dialects
+// without schema management report unsupported.
 func (a *App) DropSchema(sessionID string, dbName string) error {
 	ds, p, err := a.dbProvider(sessionID)
 	if err != nil {
 		return err
 	}
-	sp, ok := p.(schemaDropper)
-	if !ok {
-		return fmt.Errorf("schema management not supported for %s", ds.DBType())
-	}
-	return sp.DropSchema(ds.DB(), dbName)
+	return database.DropSchema(p, ds.DB(), dbName)
 }
 
 func (a *App) CreateTable(sessionID string, dbName string, tableName string) error {
@@ -177,7 +166,7 @@ func (a *App) CreateTable(sessionID string, dbName string, tableName string) err
 	if err != nil {
 		return err
 	}
-	return p.CreateTable(ds.DB(), dbName, tableName)
+	return database.CreateTable(p, ds.DB(), dbName, tableName)
 }
 
 func (a *App) DropTable(sessionID string, dbName string, tableName string) error {
@@ -185,7 +174,7 @@ func (a *App) DropTable(sessionID string, dbName string, tableName string) error
 	if err != nil {
 		return err
 	}
-	return p.DropTable(ds.DB(), dbName, tableName)
+	return database.DropTable(p, ds.DB(), dbName, tableName)
 }
 
 func (a *App) DropView(sessionID string, dbName string, viewName string) error {
@@ -193,7 +182,7 @@ func (a *App) DropView(sessionID string, dbName string, viewName string) error {
 	if err != nil {
 		return err
 	}
-	return p.DropView(ds.DB(), dbName, viewName)
+	return database.DropView(p, ds.DB(), dbName, viewName)
 }
 
 func (a *App) TruncateTable(sessionID string, dbName string, tableName string) error {
@@ -201,7 +190,7 @@ func (a *App) TruncateTable(sessionID string, dbName string, tableName string) e
 	if err != nil {
 		return err
 	}
-	return p.TruncateTable(ds.DB(), dbName, tableName)
+	return database.TruncateTable(p, ds.DB(), dbName, tableName)
 }
 
 func (a *App) ExecuteQuery(sessionID string, dbName string, sql string) (*database.QueryResult, error) {
@@ -269,7 +258,7 @@ func (a *App) DumpTable(sessionID string, dbName string, tableName string, withS
 	if err != nil {
 		return "", err
 	}
-	return p.DumpTable(ds.DB(), dbName, tableName, database.DumpOptions{Structure: withStructure, Data: withData})
+	return database.DumpTable(p, ds.DB(), dbName, tableName, database.DumpOptions{Structure: withStructure, Data: withData})
 }
 
 func (a *App) CopyTable(sessionID string, dbName string, tableName string, newTableName string) error {
@@ -277,7 +266,7 @@ func (a *App) CopyTable(sessionID string, dbName string, tableName string, newTa
 	if err != nil {
 		return err
 	}
-	return p.CopyTable(ds.DB(), dbName, tableName, newTableName)
+	return database.CopyTable(p, ds.DB(), dbName, tableName, newTableName)
 }
 
 func (a *App) DBInsertRow(sessionID string, dbName string, tableName string, values map[string]any) error {
@@ -372,7 +361,7 @@ func (a *App) AddColumn(sessionID string, dbName string, tableName string, col d
 	if err != nil {
 		return err
 	}
-	return p.AddColumn(ds.DB(), dbName, tableName, col)
+	return database.AddColumn(p, ds.DB(), dbName, tableName, col)
 }
 
 func (a *App) ModifyColumn(sessionID string, dbName string, tableName string, col database.ColumnDef) error {
@@ -380,7 +369,7 @@ func (a *App) ModifyColumn(sessionID string, dbName string, tableName string, co
 	if err != nil {
 		return err
 	}
-	return p.ModifyColumn(ds.DB(), dbName, tableName, col)
+	return database.ModifyColumn(p, ds.DB(), dbName, tableName, col)
 }
 
 func (a *App) DropColumn(sessionID string, dbName string, tableName string, colName string) error {
@@ -388,7 +377,7 @@ func (a *App) DropColumn(sessionID string, dbName string, tableName string, colN
 	if err != nil {
 		return err
 	}
-	return p.DropColumn(ds.DB(), dbName, tableName, colName)
+	return database.DropColumn(p, ds.DB(), dbName, tableName, colName)
 }
 
 func (a *App) AddIndex(sessionID string, dbName string, tableName string, idx database.IndexDef) error {
@@ -396,7 +385,7 @@ func (a *App) AddIndex(sessionID string, dbName string, tableName string, idx da
 	if err != nil {
 		return err
 	}
-	return p.AddIndex(ds.DB(), dbName, tableName, idx)
+	return database.AddIndex(p, ds.DB(), dbName, tableName, idx)
 }
 
 func (a *App) DropIndexOp(sessionID string, dbName string, tableName string, idxName string, isPrimary bool, autoIncCols []string) error {
@@ -404,7 +393,7 @@ func (a *App) DropIndexOp(sessionID string, dbName string, tableName string, idx
 	if err != nil {
 		return err
 	}
-	return p.DropIndex(ds.DB(), dbName, tableName, idxName, isPrimary, autoIncCols)
+	return database.DropIndex(p, ds.DB(), dbName, tableName, idxName, isPrimary, autoIncCols)
 }
 
 func (a *App) GetDBCapabilities(sessionID string) (database.DBCapabilities, error) {

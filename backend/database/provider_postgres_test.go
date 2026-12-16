@@ -32,21 +32,24 @@ func TestPostgresQualifyTable(t *testing.T) {
 	}
 }
 
-func TestPostgresQualifyWithNodeSchema(t *testing.T) {
+func TestPostgresQualifiedTableWithNodeSchema(t *testing.T) {
+	// CREATE-like DDL resolves table names through QualifiedTable: a
+	// composite "db.schema" node qualifies the table with the node's schema
+	// so the object lands inside the schema the user opened.
 	cases := []struct {
 		dbName    string
 		tableName string
 		want      string
 	}{
-		{"shop.sales", "newtbl", "sales.newtbl"},
-		{"shop.sales", "dbo.explicit", "dbo.explicit"},
-		{"shop", "newtbl", "newtbl"},
-		{"", "newtbl", "newtbl"},
+		{"shop.sales", "newtbl", `"sales"."newtbl"`},
+		{"shop.sales", "dbo.explicit", `"dbo"."explicit"`},
+		{"shop", "newtbl", `"newtbl"`},
+		{"", "newtbl", `"newtbl"`},
 	}
 	p := &postgresProvider{}
 	for _, tc := range cases {
-		if got := p.qualifyWithNodeSchema(tc.dbName, tc.tableName); got != tc.want {
-			t.Errorf("qualifyWithNodeSchema(%q, %q) = %q, want %q",
+		if got := p.Dialect().QualifiedTable(tc.dbName, tc.tableName); got != tc.want {
+			t.Errorf("QualifiedTable(%q, %q) = %q, want %q",
 				tc.dbName, tc.tableName, got, tc.want)
 		}
 	}
@@ -320,7 +323,7 @@ func TestPostgresCRUDQualifiesSchemaTable(t *testing.T) {
 		{
 			name: "drop_view",
 			run: func(db *sql.DB, table string) error {
-				return p.DropView(db, "shop", table)
+				return DropView(p, db, "shop", table)
 			},
 			wantSQL: func(ident string) string {
 				return `DROP VIEW ` + ident

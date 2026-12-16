@@ -75,8 +75,8 @@ func TestGbase8sColTypeName(t *testing.T) {
 		{41, 0, "BOOLEAN"},
 	}
 	for _, tt := range tests {
-		if got, ok := gbase8sColTypeName(tt.code, tt.collength); !ok || got != tt.want {
-			t.Errorf("gbase8sColTypeName(%d, %d) = %q, %v; want %q", tt.code, tt.collength, got, ok, tt.want)
+		if got, ok := informixColTypeName(tt.code, tt.collength); !ok || got != tt.want {
+			t.Errorf("informixColTypeName(%d, %d) = %q, %v; want %q", tt.code, tt.collength, got, ok, tt.want)
 		}
 	}
 }
@@ -150,7 +150,7 @@ func TestGbase8sLive(t *testing.T) {
 	}
 	rows.Close()
 
-	dump, err := p.DumpTable(db, "testdb", tbl, DumpOptions{Structure: true, Data: true})
+	dump, err := DumpTable(p, db, "testdb", tbl, DumpOptions{Structure: true, Data: true})
 	if err != nil {
 		t.Fatalf("DumpTable: %v", err)
 	}

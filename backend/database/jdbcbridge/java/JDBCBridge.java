@@ -273,16 +273,20 @@ public class JDBCBridge {
             }
             respond(resp);
         } catch (Throwable t) {
+            // Serialize the error BEFORE closing the loader: drivers like the
+            // Db2 JCC resolve message-text classes lazily through the
+            // connection's classloader, and a closed loader turns
+            // getMessage() into NoClassDefFoundError, masking the real error.
+            Map<String, Object> e = err(id, t);
+            if (t instanceof ClassNotFoundException) {
+                e.put("hint", "driver class not found; put the driver jar into the drivers/ directory and check driverClass");
+            }
             if (loader != null) {
                 try {
                     loader.close();
                 } catch (IOException ignore) {
                     // best effort
                 }
-            }
-            Map<String, Object> e = err(id, t);
-            if (t instanceof ClassNotFoundException) {
-                e.put("hint", "driver class not found; put the driver jar into the drivers/ directory and check driverClass");
             }
             respond(e);
         }
@@ -554,7 +558,18 @@ public class JDBCBridge {
                 rs = md.getCatalogs();
                 break;
             case "schemas":
-                rs = md.getSchemas();
+                // Catalog-aware overload (JDBC 4.1) filters drivers that host
+                // schemas per catalog (Trino, SQL Server); older drivers lacking
+                // the method or rejecting the catalog fall back to the plain form.
+                if (catalog != null) {
+                    try {
+                        rs = md.getSchemas(catalog, schemaPattern);
+                    } catch (SQLException | AbstractMethodError | UnsupportedOperationException e) {
+                        rs = md.getSchemas();
+                    }
+                } else {
+                    rs = md.getSchemas();
+                }
                 break;
             case "tables":
                 rs = md.getTables(catalog, schemaPattern, namePattern == null ? "%" : namePattern,

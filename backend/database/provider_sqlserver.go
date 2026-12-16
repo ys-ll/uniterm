@@ -1,13 +1,11 @@
 package database
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	_ "github.com/microsoft/go-mssqldb"
 )
@@ -90,21 +88,6 @@ func splitDbNode(dbName string) (db, schema string) {
 // ("sales.employees" from the schema-grouped tree) or bare ("employees" from
 // the degraded flat listing). Dialects whose tables are never qualified keep
 // the Provider-interface default of plain Quote.
-
-// qualifyWithNodeSchema qualifies a bare table name with the schema carried
-// by a composite "db.schema" node name. CREATE-like operations (CreateTable,
-// CopyTable's target) must land inside the schema node the user opened, not
-// the login's default schema.
-func (p *sqlserverProvider) qualifyWithNodeSchema(dbName, tableName string) string {
-	_, nodeSchema := splitDbNode(dbName)
-	if nodeSchema == "" {
-		return tableName // bare database node: legacy default-schema behavior
-	}
-	if schema, _ := splitQualifiedName(tableName); schema != "" {
-		return tableName // already qualified
-	}
-	return nodeSchema + "." + tableName
-}
 
 func (p *sqlserverProvider) PrepareExec(db execer, dbName string) error {
 	return sqlserverDialectInstance.PrepareConn(db, dbName)
@@ -415,204 +398,6 @@ func (p *sqlserverProvider) GetTableSchema(db *sql.DB, dbName, tableName string)
 	return &SchemaResult{Columns: columns, Indexes: indexes}, nil
 }
 
-// ── DDL: Database ──
-
-// CreateDatabase accepts a composite "db.schema" name from the new-database
-// dialog: the schema part is optional and created inside the
-// new database; empty means "use the login's default schema" (usually dbo),
-// which the tree resolves via SCHEMA_NAME() on the next refresh. The dialog
-// always sends "name.schema" — a trailing dot when the schema is empty — so
-// the last segment is unambiguously the schema and dot-named database names
-// ("my.db") stay legal. A pre-existing database is tolerated when a schema
-// is requested: only the missing schema is created; both already present is
-// reported as a duplicate.
-func (p *sqlserverProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	useDb, schema := splitDbNode(dbName)
-	var dbCount int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sys.databases WHERE name = @p1`, useDb).Scan(&dbCount); err != nil {
-		return err
-	}
-	if dbCount == 0 {
-		if _, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s", p.Dialect().Quote(useDb))); err != nil {
-			return err
-		}
-	} else if schema == "" {
-		return fmt.Errorf("database %s already exists", useDb)
-	}
-	if schema == "" {
-		return nil
-	}
-	if dbCount > 0 {
-		// Pre-existing database: is the requested schema already there?
-		var schemaCount int
-		if err := db.QueryRow(p.withUse(useDb, `SELECT COUNT(*) FROM sys.schemas WHERE name = @p1`), schema).Scan(&schemaCount); err != nil {
-			return err
-		}
-		if schemaCount > 0 {
-			return fmt.Errorf("schema %s already exists in database %s", schema, useDb)
-		}
-	}
-	// CREATE SCHEMA must be the only statement in its batch and must run
-	// inside the database — execPrepared pins USE + CREATE SCHEMA to one
-	// pooled connection so the schema cannot land in master.
-	return execPrepared(p, db, useDb, fmt.Sprintf("CREATE SCHEMA %s", p.Dialect().Quote(schema)), nil)
-}
-
-// DropSchema drops the schema part of a composite "db.schema" node name.
-// T-SQL refuses to drop a schema that still owns objects; that driver error
-// is surfaced as-is so the user knows to empty the schema first.
-func (p *sqlserverProvider) DropSchema(db *sql.DB, dbName string) error {
-	useDb, schema := splitDbNode(dbName)
-	if schema == "" {
-		return fmt.Errorf("node %q carries no schema qualifier", dbName)
-	}
-	return execPrepared(p, db, useDb, fmt.Sprintf("DROP SCHEMA %s", p.Dialect().Quote(schema)), nil)
-}
-
-func (p *sqlserverProvider) DropDatabase(db *sql.DB, dbName string) error {
-	// The tree hands out composite "db.schema" node names; a database can
-	// only be dropped by its bare name.
-	useDb, _ := splitDbNode(dbName)
-	_, _ = db.Exec(fmt.Sprintf("ALTER DATABASE %s SET SINGLE_USER WITH ROLLBACK IMMEDIATE", p.Dialect().Quote(useDb)))
-	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Dialect().Quote(useDb)))
-	return err
-}
-
-// ── DDL: Table ──
-
-func (p *sqlserverProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	// A new table created inside a "db.schema" node must land in that
-	// schema, not the login's default schema.
-	name := p.qualifyWithNodeSchema(dbName, tableName)
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("CREATE TABLE %s (id INT IDENTITY(1,1) PRIMARY KEY)", p.Dialect().QualifyTable(name))))
-	return err
-}
-
-func (p *sqlserverProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("DROP TABLE %s", p.qualifiedTable(tableName))))
-	return err
-}
-
-func (p *sqlserverProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("DROP VIEW %s", p.qualifiedTable(viewName))))
-	return err
-}
-
-func (p *sqlserverProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("TRUNCATE TABLE %s", p.qualifiedTable(tableName))))
-	return err
-}
-
-// CopyTable clones structure and data via SELECT INTO (no indexes/constraints).
-// The clone lands in the same schema node the source lives in.
-func (p *sqlserverProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
-	target := p.qualifyWithNodeSchema(dbName, newTableName)
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("SELECT * INTO %s FROM %s", p.Dialect().QualifyTable(target), p.Dialect().QualifyTable(tableName))))
-	return err
-}
-
-// ── DDL: Column ──
-
-func (p *sqlserverProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	_, err := db.Exec(p.withUse(dbName, p.buildColumnSQL("ADD", tableName, col)))
-	return err
-}
-
-func (p *sqlserverProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	q := p.qualifiedTable
-	stmts := []string{}
-
-	stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s %s",
-		q(tableName), p.Dialect().Quote(col.Name), col.Type))
-
-	if col.Nullable {
-		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s %s NULL",
-			q(tableName), p.Dialect().Quote(col.Name), col.Type))
-	} else {
-		stmts = append(stmts, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s %s NOT NULL",
-			q(tableName), p.Dialect().Quote(col.Name), col.Type))
-	}
-
-	for _, s := range stmts {
-		if _, err := db.Exec(p.withUse(dbName, s)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (p *sqlserverProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	// Drop any default constraint bound to the column first.
-	rows, err := db.Query(p.withUse(dbName, `
-		SELECT dc.name
-		FROM sys.default_constraints dc
-		JOIN sys.columns c ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
-		JOIN sys.tables t ON c.object_id = t.object_id
-		WHERE t.name = @p1 AND c.name = @p2`), tableName, colName)
-	if err != nil {
-		return fmt.Errorf("find default constraints: %w", err)
-	}
-	defer rows.Close()
-
-	var constraints []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return err
-		}
-		constraints = append(constraints, name)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	qt := p.qualifiedTable(tableName)
-	for _, name := range constraints {
-		if _, err := db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", qt, p.Dialect().Quote(name)))); err != nil {
-			return fmt.Errorf("drop default constraint %s: %w", name, err)
-		}
-	}
-
-	_, err = db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", qt, p.Dialect().Quote(colName))))
-	return err
-}
-
-// ── DDL: Index ──
-
-func (p *sqlserverProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	q := p.Dialect().Quote
-	qt := p.qualifiedTable
-	if idx.IsPrimary {
-		cols := make([]string, len(idx.Columns))
-		for i, c := range idx.Columns {
-			cols[i] = q(c)
-		}
-		_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s)", qt(tableName), strings.Join(cols, ", "))))
-		return err
-	}
-	uniqueStr := ""
-	if idx.Unique {
-		uniqueStr = "UNIQUE "
-	}
-	cols := make([]string, len(idx.Columns))
-	for i, c := range idx.Columns {
-		cols[i] = q(c)
-	}
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)", uniqueStr, q(idx.Name), qt(tableName), strings.Join(cols, ", "))))
-	return err
-}
-
-func (p *sqlserverProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	q := p.Dialect().Quote
-	qt := p.qualifiedTable
-	if isPrimary {
-		_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", qt(tableName), q(idxName))))
-		return err
-	}
-	_, err := db.Exec(p.withUse(dbName, fmt.Sprintf("DROP INDEX %s ON %s", q(idxName), qt(tableName))))
-	return err
-}
-
 // ── Helpers ──
 
 // withUse prepends a USE [dbName] statement to the query so that it
@@ -631,31 +416,8 @@ func (p *sqlserverProvider) withUse(dbName, query string) string {
 	return fmt.Sprintf("USE %s;\n%s", p.Dialect().Quote(useDb), query)
 }
 
-func (p *sqlserverProvider) buildColumnSQL(action, tableName string, col ColumnDef) string {
-	q := p.Dialect().Quote
-	parts := []string{q(col.Name), col.Type}
-
-	if col.Nullable {
-		parts = append(parts, "NULL")
-	} else {
-		parts = append(parts, "NOT NULL")
-	}
-
-	switch col.DefaultType {
-	case "null":
-		parts = append(parts, "DEFAULT NULL")
-	case "value":
-		if col.DefaultVal != "" {
-			parts = append(parts, fmt.Sprintf("DEFAULT '%s'", strings.ReplaceAll(col.DefaultVal, "'", "''")))
-		} else {
-			parts = append(parts, "DEFAULT ''")
-		}
-	case "auto":
-		parts = append(parts, "IDENTITY(1,1)")
-	}
-
-	return fmt.Sprintf("ALTER TABLE %s %s %s", p.qualifiedTable(tableName), action, strings.Join(parts, " "))
-}
+// (buildColumnSQL moved to dialect_sqlserver.go — DDL assembly lives on the
+// dialect layer)
 
 func sqlserverFormatType(dataType, charMaxLen, numericPrecision, numericScale string) string {
 	switch strings.ToUpper(dataType) {
@@ -690,198 +452,34 @@ var sqlserverIntTypes = []string{
 	"TINYINT", "SMALLINT", "INT", "BIGINT",
 }
 
-func (p *sqlserverProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error) {
-	ctx := context.Background()
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return "", err
+// ── DDL hooks ──
+
+// ProbeCreateDatabase implements the createDatabaseProber hook: a
+// pre-existing database is tolerated when only the requested schema is
+// missing; the schema probe runs inside the database the node names.
+func (p *sqlserverProvider) ProbeCreateDatabase(db *sql.DB, dbName string) (bool, bool, error) {
+	useDb, schema := splitDbNode(dbName)
+	var dbCount int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sys.databases WHERE name = @p1`, useDb).Scan(&dbCount); err != nil {
+		return false, false, err
 	}
-	defer conn.Close()
-
-	if err := p.PrepareExec(conn, dbName); err != nil {
-		return "", err
+	if dbCount == 0 {
+		return false, false, nil
 	}
-
-	var b strings.Builder
-	quotedTable := p.Dialect().QualifyTable(tableName)
-	// INFORMATION_SCHEMA.TABLE_SCHEMA is the schema, not the database. The
-	// old code passed dbName here, which never matched and silently produced
-	// An empty CREATE TABLE / zero-column INSERT dump.
-	dumpSchema, dumpTable := splitQualifiedName(tableName)
-
-	if opts.Structure {
-		createSQL, derr := sqlserverCreateTableSQL(conn, dumpSchema, dumpTable, quotedTable)
-		if derr != nil {
-			return "", derr
-		}
-		b.WriteString("--\n-- Structure for ")
-		b.WriteString(tableName)
-		b.WriteString("\n--\nDROP TABLE IF EXISTS ")
-		b.WriteString(quotedTable)
-		b.WriteString(";\n")
-		b.WriteString(createSQL)
-		if !strings.HasSuffix(createSQL, ";") {
-			b.WriteByte(';')
-		}
-		b.WriteString("\n\n")
+	if schema == "" {
+		return true, false, nil
 	}
-
-	if opts.Data {
-		cols, colTypes, derr := sqlserverTableColumns(conn, dumpSchema, dumpTable)
-		if derr != nil {
-			return "", derr
-		}
-		if len(cols) > 0 {
-			b.WriteString("--\n-- Data for ")
-			b.WriteString(tableName)
-			b.WriteString("\n--\n")
-			colList := make([]string, len(cols))
-			for i, c := range cols {
-				colList[i] = p.Dialect().Quote(c)
-			}
-			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
-
-			rows, err := conn.QueryContext(ctx, "SELECT "+strings.Join(colList, ", ")+" FROM "+quotedTable)
-			if err != nil {
-				return "", err
-			}
-			defer rows.Close()
-
-			for rows.Next() {
-				vals := make([]any, len(cols))
-				ptrs := make([]any, len(cols))
-				for i := range vals {
-					ptrs[i] = &vals[i]
-				}
-				if err := rows.Scan(ptrs...); err != nil {
-					return "", err
-				}
-				b.WriteString(prefix)
-				b.WriteByte('(')
-				for i, v := range vals {
-					if i > 0 {
-						b.WriteString(", ")
-					}
-					b.WriteString(dumpSqlserverValue(v, colTypes[i]))
-				}
-				b.WriteString(");\n")
-			}
-			if err := rows.Err(); err != nil {
-				return "", err
-			}
-			b.WriteByte('\n')
-		}
+	var schemaCount int
+	if err := db.QueryRow(p.withUse(useDb, `SELECT COUNT(*) FROM sys.schemas WHERE name = @p1`), schema).Scan(&schemaCount); err != nil {
+		return true, false, err
 	}
-
-	return b.String(), nil
+	return true, schemaCount > 0, nil
 }
 
-// sqlserverCreateTableSQL builds a CREATE TABLE statement from INFORMATION_SCHEMA.
-// schema is the TABLE_SCHEMA filter ("" = no filter, legacy flat listing).
-func sqlserverCreateTableSQL(conn *sql.Conn, schema, tableName, quotedTable string) (string, error) {
-	// go-mssqldb does not translate "?": placeholders must be @pN
-	colWhere, colArgs := "WHERE TABLE_NAME = @p1", []any{tableName}
-	if schema != "" {
-		colWhere += " AND TABLE_SCHEMA = @p2"
-		colArgs = append(colArgs, schema)
-	}
-	rows, err := conn.QueryContext(context.Background(), `
-		SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT,
-		       CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE
-		FROM INFORMATION_SCHEMA.COLUMNS
-		`+colWhere+`
-		ORDER BY ORDINAL_POSITION`, colArgs...)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-
-	var b strings.Builder
-	b.WriteString("CREATE TABLE ")
-	b.WriteString(quotedTable)
-	b.WriteString(" (\n")
-	first := true
-	for rows.Next() {
-		var name, dataType, isNullable string
-		var colDefault sql.NullString
-		var charMaxLen, numPrec, numScale sql.NullString
-		if err := rows.Scan(&name, &dataType, &isNullable, &colDefault, &charMaxLen, &numPrec, &numScale); err != nil {
-			return "", err
-		}
-		if !first {
-			b.WriteString(",\n")
-		}
-		first = false
-		b.WriteString("  [")
-		b.WriteString(name)
-		b.WriteString("] ")
-		b.WriteString(sqlserverFormatType(dataType, charMaxLen.String, numPrec.String, numScale.String))
-		if colDefault.Valid && colDefault.String != "" {
-			b.WriteString(" DEFAULT ")
-			b.WriteString(colDefault.String)
-		}
-		if strings.ToUpper(isNullable) == "NO" {
-			b.WriteString(" NOT NULL")
-		} else {
-			b.WriteString(" NULL")
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	b.WriteString("\n)")
-	return b.String(), nil
-}
-
-// sqlserverTableColumns returns column names and raw type tokens.
-func sqlserverTableColumns(conn *sql.Conn, schema, tableName string) ([]string, []string, error) {
-	// go-mssqldb does not translate "?": placeholders must be @pN
-	colWhere, colArgs := "WHERE TABLE_NAME = @p1", []any{tableName}
-	if schema != "" {
-		colWhere += " AND TABLE_SCHEMA = @p2"
-		colArgs = append(colArgs, schema)
-	}
-	rows, err := conn.QueryContext(context.Background(), `
-		SELECT COLUMN_NAME, DATA_TYPE
-		FROM INFORMATION_SCHEMA.COLUMNS
-		`+colWhere+`
-		ORDER BY ORDINAL_POSITION`, colArgs...)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
-	var names, types []string
-	for rows.Next() {
-		var name, ty string
-		if err := rows.Scan(&name, &ty); err != nil {
-			return nil, nil, err
-		}
-		names = append(names, name)
-		types = append(types, strings.ToUpper(ty))
-	}
-	return names, types, rows.Err()
-}
-
-// dumpSqlserverValue renders a scanned cell as a T-SQL literal. Unicode text
-// uses the N'..' prefix so nvarchar columns keep non-ASCII; varbinary becomes
-// a bare 0x.. literal (T-SQL has no _binary keyword).
-func dumpSqlserverValue(v any, typeToken string) string {
-	if v == nil {
-		return "NULL"
-	}
-	switch val := v.(type) {
-	case []byte:
-		return "0x" + hexLower(val)
-	case string:
-		return "N'" + strings.ReplaceAll(val, "'", "''") + "'"
-	case bool:
-		if val {
-			return "1"
-		}
-		return "0"
-	case time.Time:
-		return "'" + val.Format("2006-01-02 15:04:05.999999") + "'"
-	default:
-		return scanToString(v)
-	}
+// RunDropDatabase implements the dropDatabaseRunner hook: the single-user
+// takeover is best-effort — its failure must not stop the drop.
+func (p *sqlserverProvider) RunDropDatabase(db *sql.DB, dbName string, stmts []string) error {
+	_, _ = db.Exec(stmts[0])
+	_, err := db.Exec(stmts[1])
+	return err
 }

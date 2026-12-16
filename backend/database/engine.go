@@ -237,8 +237,8 @@ func openClickHouseWithDial(dsn string, dialFunc DialContextFunc) (*sql.DB, erro
 // (gitee.com/travelliu/dm v1.8.11192), so dm gets a bare background context;
 // the driver is not context-aware anyway and ConnMaxLifetime still bounds
 // stalled connections.
-func dbCtx(db *sql.DB, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if driverNameOf(db) == "dm" {
+func dbCtx(db execer, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if d, ok := db.(*sql.DB); ok && driverNameOf(d) == "dm" {
 		return context.Background(), func() {}
 	}
 	return context.WithTimeout(context.Background(), timeout)
@@ -270,7 +270,7 @@ func dbDriverName(dbType string) string {
 }
 
 // queryStrings executes a SQL query and returns all rows as []map[string]string.
-func queryStrings(db *sql.DB, query string, args ...any) ([]map[string]string, error) {
+func queryStrings(db execer, query string, args ...any) ([]map[string]string, error) {
 	ctx, cancel := dbCtx(db, schemaTimeout)
 	defer cancel()
 	rows, err := db.QueryContext(ctx, query, args...)

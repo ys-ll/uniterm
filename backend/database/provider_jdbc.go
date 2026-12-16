@@ -40,65 +40,9 @@ type JDBCPluginConfig struct {
 	Enabled       bool   `json:"enabled"`
 }
 
-// Dialect presets are derived from the provider registry itself: every
-// provider declares its Dialect() family (rqlite → sqlite, tidb → mysql,
-// …), so the JDBC plugin's dialect dropdown and validation follow the same
-// table the native connections register into — one source of truth, no
-// hand-maintained name list.
-
-// knownJDBCDialectNames collects the distinct dialect families across all
-// registered providers (JDBC plugin dbTypes excluded), sorted for stable
-// UI/validation ordering.
-func knownJDBCDialectNames() []string {
-	seen := map[string]bool{}
-	var out []string
-	for dbType := range providers {
-		if IsJDBCPluginType(dbType) {
-			continue
-		}
-		d := providers[dbType].Dialect().Name()
-		if !seen[d] {
-			seen[d] = true
-			out = append(out, d)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func isKnownJDBCDialect(name string) bool {
-	for _, d := range knownJDBCDialectNames() {
-		if d == name {
-			return true
-		}
-	}
-	return false
-}
-
-// familyProviderInstance resolves a dialect family to one of the family
-// providers that implement it (deterministic: lowest dbType wins); unknown
-// families fall back to the SQLite provider.
-func familyProviderInstance(name string) Provider {
-	var best string
-	for dbType, pr := range providers {
-		if IsJDBCPluginType(dbType) || pr.Dialect().Name() != name {
-			continue
-		}
-		if best == "" || dbType < best {
-			best = dbType
-		}
-	}
-	if best != "" {
-		return providers[best]
-	}
-	return &sqliteProvider{}
-}
-
-// dialectProviderInstance resolves a dialect family to its SQL-assembly
-// object (via the family provider).
-func dialectProviderInstance(name string) Dialect {
-	return familyProviderInstance(name).Dialect()
-}
+// Dialect presets come from the independent dialect registry (dialect.go):
+// DialectNames() feeds the JDBC plugin's dialect dropdown and validation —
+// one source of truth shared with per-session dialect resolution.
 
 // IsJDBCPluginType reports whether a database type belongs to a JDBC plugin.
 func IsJDBCPluginType(dbType string) bool {
@@ -112,16 +56,11 @@ func RegisterJDBCPlugin(def JDBCPluginConfig) error {
 	if err := ValidateJDBCPlugin(def); err != nil {
 		return err
 	}
-	if !isKnownJDBCDialect(def.Dialect) {
-		return fmt.Errorf("unknown jdbc dialect: %s", def.Dialect)
-	}
-	family := familyProviderInstance(def.Dialect)
 	jdbcMu.Lock()
 	defer jdbcMu.Unlock()
 	Register(def.DBType, &jdbcProvider{
-		Provider: family,
-		dialect:  family.Dialect(),
-		def:      def,
+		dialect: dialects[def.Dialect],
+		def:     def,
 	})
 	return nil
 }
@@ -142,7 +81,7 @@ func ValidateJDBCPlugin(def JDBCPluginConfig) error {
 	if err := jdbcbridge.CheckPluginJar(def.Jar); err != nil {
 		return err
 	}
-	if !isKnownJDBCDialect(def.Dialect) {
+	if _, ok := dialectByName(def.Dialect); !ok {
 		return fmt.Errorf("unknown jdbc dialect: %s", def.Dialect)
 	}
 	if def.URLTemplate == "" {
@@ -164,8 +103,12 @@ func UnregisterJDBCPlugin(dbType string) {
 	delete(providers, dbType)
 }
 
-// jdbcProvider adapts one plugin: dialect methods are promoted from the
-// embedded family provider, DSN/DriverName come from the plugin definition.
+// jdbcProvider adapts one plugin: browsing always goes through JDBC
+// DatabaseMetaData, SQL assembly rides the dialect object (which also
+// assembles DDL when it implements DDLAssembler — dialect-only presets like
+// db2 have no family), and the embedded family provider remains only as the
+// DDL fallback for family dialects. DSN/DriverName come from the plugin
+// definition.
 type jdbcProvider struct {
 	Provider // family provider: DDL execution, dumps, per-family session setup
 	// dialect: pure SQL assembly (quoting, paging, CRUD builders). Kept as a
@@ -292,16 +235,14 @@ func NewJDBCProviderFor(dbType string, db *sql.DB) (Provider, error) {
 	jdbcDialectsMu.Unlock()
 	if ok {
 		def, _ := lookupJDBCPluginConfig(dbType)
-		family := familyProviderInstance(entry.dialect)
 		return &jdbcProvider{
-			// family provider handles DDL execution/dumps; browsing (the five
-			// Get* methods) is overridden on jdbcProvider via JDBC metadata,
-			// SQL assembly rides the dialect object
-			Provider: family,
-			dialect:  family.Dialect(),
-			def:      def,
-			session:  entry.session,
-			cache:    entry.cache,
+			// browsing (the five Get* methods) runs over JDBC metadata; SQL
+			// assembly rides the dialect object, DDL executes dialect text
+			// over the JDBC connection
+			dialect: dialects[entry.dialect],
+			def:     def,
+			session: entry.session,
+			cache:   entry.cache,
 		}, nil
 	}
 	return NewProvider(dbType)
@@ -422,26 +363,30 @@ func (p *jdbcProvider) meta(kind string, params map[string]any) ([][]driver.Valu
 //   - a bare schema (oracle-family: catalog ignored, schema is the
 //     namespace) → catalog attempt returns empty, retried as schemaPattern.
 func (p *jdbcProvider) metaTryCatalog(kind string, dbName string, extra map[string]any) ([][]driver.Value, []string, error) {
-	// A composite "db.schema" name is unambiguous (catalog + schema, no
-	// fallback): legitimate empty results (e.g. SQL Server fixed-role
-	// schemas with no user tables) must stay empty — falling back would
-	// re-query with the composite as a bare pattern and error out.
-	qualifier, schema := splitQualifiedName(dbName)
-	params := map[string]any{"catalog": qualifier}
+	db, schema := splitDbNode(dbName)
+	params := map[string]any{}
 	if schema != "" {
+		// composite "catalog.schema" node
+		params["catalog"] = db
 		params["schemaPattern"] = schema
+	} else if db != "" {
+		switch TreeModel(p.dialect) {
+		case TreeModelSchema, TreeModelUser:
+			// bare schema/user node (db2/hive/oracle families)
+			params["schemaPattern"] = db
+		default:
+			// bare catalog node (mysql/sqlite/informix families)
+			params["catalog"] = db
+			if v, _ := p.dialect.GetCapabilities()["metadataSchemaPatternAll"].(bool); v {
+				// Some drivers (Informix JDBC) return nothing for a null
+				// schemaPattern while "%" matches every owner schema.
+				params["schemaPattern"] = "%"
+			}
+		}
 	}
 	for k, v := range extra {
 		params[k] = v
 	}
-	rows, cols, err := p.meta(kind, params)
-	if err != nil || len(rows) > 0 || schema != "" || dbName == "" {
-		return rows, cols, err
-	}
-	// bare name came back empty: oracle-family semantics — the value is a
-	// SCHEMA, not a catalog
-	params["schemaPattern"] = dbName
-	delete(params, "catalog")
 	return p.meta(kind, params)
 }
 
@@ -462,34 +407,56 @@ func (p *jdbcProvider) metaStrings(kind string, params map[string]any) ([]string
 }
 
 func (p *jdbcProvider) Dialect() Dialect {
-	// resolve by name through the dialect registry (sqlite fallback covers
-	// unknown preset names)
-	return dialectProviderInstance(p.def.Dialect)
+	return p.dialect
 }
 
 func (p *jdbcProvider) GetDatabases(db *sql.DB) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	// Per-family browse semantics (families disagree about catalogs):
-	// - postgres: connection pinned to one database — expose only it;
-	// - oracle-family: catalogs do not exist, the login user is the default
-	//   schema — expose the user as the single tree root (mirrors the native
-	//   provider, which shows the current schema first);
-	// - catalog-based families (mysql/sqlite/sqlserver): full list.
-	switch p.dialect.Name() {
-	case "postgres":
-		if cat := p.session.Catalog(ctx); cat != "" {
-			return []string{cat}, nil
+	// Per-dialect browse semantics (dialects disagree about catalogs), keyed
+	// by the dialect's declared tree model instead of dialect names:
+	// - TreeModelPinned: connection pinned to one database — expose only it;
+	// - TreeModelUser:   catalogs do not exist, the login user is the default
+	//   schema — expose the user as the single tree root;
+	// - TreeModelSchema: the driver reports a null catalog and rejects catalog
+	//   filters — the schema list IS the tree root level (db2);
+	// - TreeModelCatalog: full catalog list (default).
+	switch TreeModel(p.dialect) {
+	case TreeModelSchema:
+		if v, ok := p.cache.getCatalogs(); ok {
+			return v, nil
 		}
-	case "oracle":
-		if usr := p.session.User(ctx); usr != "" {
-			return []string{usr}, nil
+		v, err := p.metaStrings("schemas", nil)
+		if err != nil {
+			return nil, err
 		}
-	case "clickhouse":
+		// System namespaces carry no user tables; keep the tree readable
+		// (mirrors the native providers' system-schema filters).
+		sys := systemNamespaceSet(p.dialect)
+		filtered := make([]string, 0, len(v))
+		for _, s := range v {
+			if !sys[strings.ToUpper(s)] {
+				filtered = append(filtered, s)
+			}
+		}
+		sort.Strings(filtered)
+		if len(filtered) == 0 {
+			// Degenerate drivers: the login user's schema is the only root.
+			if usr := p.session.User(ctx); usr != "" {
+				filtered = []string{usr}
+			}
+		}
+		p.cache.putCatalogs(filtered)
+		return filtered, nil
+	case TreeModelPinned:
 		// some CH JDBC versions return an empty catalog list; the connection's
 		// database is the only meaningful root
 		if cat := p.session.Catalog(ctx); cat != "" {
 			return []string{cat}, nil
+		}
+	case TreeModelUser:
+		if usr := p.session.User(ctx); usr != "" {
+			return []string{usr}, nil
 		}
 	}
 	if v, ok := p.cache.getCatalogs(); ok {
@@ -498,6 +465,15 @@ func (p *jdbcProvider) GetDatabases(db *sql.DB) ([]string, error) {
 	v, err := p.metaStrings("catalogs", nil)
 	if err != nil {
 		return nil, err
+	}
+	if sys := systemNamespaceSet(p.dialect); len(sys) > 0 {
+		kept := make([]string, 0, len(v))
+		for _, c := range v {
+			if !sys[strings.ToUpper(c)] {
+				kept = append(kept, c)
+			}
+		}
+		v = kept
 	}
 	// Degenerate drivers (e.g. YashanDB mysql mode) report no catalogs at all:
 	// the connection's own database is then the only meaningful tree root, and
@@ -512,9 +488,9 @@ func (p *jdbcProvider) GetDatabases(db *sql.DB) ([]string, error) {
 }
 
 func (p *jdbcProvider) GetSchemas(db *sql.DB, dbName string) ([]string, error) {
-	// oracle-family: the schema IS the tree's database level (GetDatabases
-	// above) — no second level, mirroring the native provider.
-	if p.dialect.Name() == "oracle" {
+	// user/schema tree models: the schema IS the tree's database level
+	// (GetDatabases above) — no second level.
+	if tm := TreeModel(p.dialect); tm == TreeModelUser || tm == TreeModelSchema {
 		return nil, nil
 	}
 	return p.metaStrings("schemas", map[string]any{"catalog": dbName})
@@ -636,16 +612,24 @@ func (p *jdbcProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (*Sc
 	columns := make([]ColumnInfo, 0, len(colRows))
 	for _, r := range colRows {
 		defVal := get(r, "COLUMN_DEF")
+		nullable := !strings.EqualFold(get(r, "IS_NULLABLE"), "NO")
 		defaultType := "none"
 		if defVal == "" {
-			defaultType = "null"
-			defVal = "NULL"
+			// JDBC reports COLUMN_DEF as null when the column has no default —
+			// that is not the same as a DEFAULT NULL clause. Only a nullable
+			// column counts as implicitly DEFAULT NULL (matches the native
+			// providers); a NOT NULL column without a default must stay "none",
+			// otherwise the insert-row dialog locks the value behind a NULL
+			// checkbox that never renders.
+			if nullable {
+				defaultType = "null"
+				defVal = "NULL"
+			}
 		} else if strings.EqualFold(defVal, "NULL") {
 			defaultType = "null"
 		} else {
 			defaultType = "value"
 		}
-		nullable := !strings.EqualFold(get(r, "IS_NULLABLE"), "NO")
 		if strings.EqualFold(get(r, "IS_AUTOINCREMENT"), "YES") {
 			defaultType = "auto"
 		}
@@ -774,86 +758,4 @@ func (p *jdbcProvider) columnsViaInformationSchema(db *sql.DB, dbName, tableName
 		})
 	}
 	return columns, rows.Err()
-}
-
-// DumpTable for JDBC plugins exports the DATA via a plain SELECT over the
-// metadata column list — it does not depend on the family's catalog tables
-// (sqlite_master/information_schema), which some JDBC drivers don't expose.
-// The DDL structure section is best-effort from the family provider.
-func (p *jdbcProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error) {
-	schema, err := p.GetTableSchema(db, dbName, tableName)
-	if err != nil {
-		return "", fmt.Errorf("dump %s: %w", tableName, err)
-	}
-	if len(schema.Columns) == 0 {
-		return "", fmt.Errorf("dump %s: no columns", tableName)
-	}
-	colNames := make([]string, 0, len(schema.Columns))
-	for _, c := range schema.Columns {
-		colNames = append(colNames, c.Name)
-	}
-	qualified := p.Dialect().QualifiedTable(dbName, tableName)
-	colList := make([]string, len(colNames))
-	for i, c := range colNames {
-		colList[i] = p.Dialect().Quote(c)
-	}
-
-	var b strings.Builder
-	if opts.Structure {
-		b.WriteString("--\n-- Structure for " + tableName + " (JDBC: DDL not available)\n--\n")
-	}
-
-	if opts.Data {
-		b.WriteString("--\n-- Data for " + tableName + "\n--\n")
-		prefix := "INSERT INTO " + qualified + " (" + strings.Join(colList, ", ") + ") VALUES "
-		rows, err := db.Query("SELECT " + strings.Join(colList, ", ") + " FROM " + qualified)
-		if err != nil {
-			return "", err
-		}
-		defer rows.Close()
-		raw := make([]any, len(colNames))
-		ptrs := make([]any, len(colNames))
-		for i := range ptrs {
-			ptrs[i] = &raw[i]
-		}
-		for rows.Next() {
-			if err := rows.Scan(ptrs...); err != nil {
-				return "", err
-			}
-			b.WriteString(prefix)
-			b.WriteByte('(')
-			for i, v := range raw {
-				if i > 0 {
-					b.WriteString(", ")
-				}
-				b.WriteString(dumpJdbcValue(v))
-			}
-			b.WriteString(");\n")
-		}
-		if err := rows.Err(); err != nil {
-			return "", err
-		}
-		b.WriteString("\n")
-	}
-	return b.String(), nil
-}
-
-// dumpJdbcValue renders a scanned cell as a generic SQL literal.
-func dumpJdbcValue(v any) string {
-	if v == nil {
-		return "NULL"
-	}
-	switch val := v.(type) {
-	case []byte:
-		return "x'" + hexLower(val) + "'"
-	case string:
-		return quotedString(val)
-	case bool:
-		if val {
-			return "1"
-		}
-		return "0"
-	default:
-		return scanToString(val)
-	}
 }
