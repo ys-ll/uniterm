@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
-	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
+	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 )
@@ -794,9 +794,11 @@ func (a *App) mcpApprove(req mcp.ApprovalRequest) error {
 
 	a.emit("mcp:approval-request", map[string]interface{}{
 		"id":         req.ID,
+		"kind":       req.Kind,
 		"client":     req.Client,
 		"connection": a.mcpConnectionLabel(req.Connection),
 		"command":    req.Command,
+		"target":     req.Target,
 		"purpose":    req.Purpose,
 		"risk":       req.Risk,
 		"createdAt":  req.CreatedAt,

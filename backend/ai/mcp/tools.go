@@ -331,7 +331,7 @@ func (s *Server) gateExecWithPurpose(ctx context.Context, req *mcp.CallToolReque
 	if !needsDialog {
 		return nil
 	}
-	return s.requestApproval(ctx, req, sessionID, command, purpose, riskLabel(risk))
+	return s.requestApproval(ctx, req, sessionID, command, purpose, riskLabel(risk), ApprovalKindExec)
 }
 
 func (s *Server) gateConnect(ctx context.Context, req *mcp.CallToolRequest, connectionID string) error {
@@ -340,19 +340,23 @@ func (s *Server) gateConnect(ctx context.Context, req *mcp.CallToolRequest, conn
 	if s.env.Policy() == PolicyBypass {
 		return nil
 	}
-	return s.requestApproval(ctx, req, connectionID, "", "", "")
+	return s.requestApproval(ctx, req, connectionID, "", "", "", ApprovalKindConnect)
 }
 
-func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, target, command, purpose, risk string) error {
+func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, target, command, purpose, risk, kind string) error {
 	id := uuid.New().String()
 	areq := ApprovalRequest{
 		ID:         id,
+		Kind:       kind,
 		Client:     s.clientLabel(ctx, req),
 		Connection: target,
 		Command:    command,
 		Purpose:    normalizePurpose(purpose),
 		Risk:       risk,
 		CreatedAt:  time.Now().UnixMilli(),
+	}
+	if kind == ApprovalKindConnect {
+		areq.Target = s.approvalTarget(target)
 	}
 	err := s.env.Approve(areq)
 	approved := err == nil
@@ -409,6 +413,43 @@ func riskLabel(risk RiskClass) string {
 	}
 }
 
+// approvalTarget resolves a connection target into safe, structured details
+// for the connect dialog. Saved profiles are looked up by id; synthetic
+// targets produced by open_terminal for local and WSL terminals are decoded
+// directly. Unknown ids simply omit the card.
+func (s *Server) approvalTarget(target string) *ApprovalTarget {
+	if target == "" {
+		return nil
+	}
+	if strings.HasPrefix(target, "local:") {
+		return &ApprovalTarget{Name: "Local terminal", Type: "local"}
+	}
+	if strings.HasPrefix(target, "wsl:") {
+		distro := strings.TrimPrefix(target, "wsl:")
+		distro = strings.TrimPrefix(distro, "wsl://")
+		name := "WSL"
+		if distro != "" {
+			name = "WSL · " + distro
+		}
+		return &ApprovalTarget{Name: name, Type: "wsl"}
+	}
+	if s.env.ListConnections == nil {
+		return nil
+	}
+	for _, c := range s.env.ListConnections() {
+		if c.ID == target {
+			return &ApprovalTarget{
+				Name: c.Name,
+				Type: c.Type,
+				Host: c.Host,
+				Port: c.Port,
+				User: c.User,
+			}
+		}
+	}
+	return nil
+}
+
 // clientLabel names the calling agent for dialogs: the token name injected by
 // the auth middleware, or the MCP clientInfo as fallback.
 func (s *Server) clientLabel(ctx context.Context, req *mcp.CallToolRequest) string {
@@ -449,11 +490,13 @@ func (s *Server) auditApproval(req *mcp.CallToolRequest, areq ApprovalRequest, a
 		return
 	}
 	s.env.Audit(AuditEntry{
-		Time:     time.Now().Format(time.RFC3339),
-		Token:    areq.Client,
-		Tool:     "approval",
-		Command:  areq.Command,
-		Approved: &approved,
+		Time:       time.Now().Format(time.RFC3339),
+		Token:      areq.Client,
+		Tool:       "approval",
+		Kind:       areq.Kind,
+		Connection: areq.Connection,
+		Command:    areq.Command,
+		Approved:   &approved,
 	})
 }
 
