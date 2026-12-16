@@ -1169,6 +1169,8 @@ func classifySSHVendor(software string) string {
 // Linux map to the generic "linux" id.
 func normalizeDistroID(value string) string {
 	v := strings.ToLower(strings.TrimSpace(value))
+	// The probe used to emit "ID=<id>"; accept that form too.
+	v = strings.TrimSpace(strings.TrimPrefix(v, "id="))
 	switch {
 	case v == "":
 		return ""
@@ -1178,17 +1180,39 @@ func normalizeDistroID(value string) string {
 		return "windows"
 	case v == "freebsd" || strings.Contains(v, "freebsd"):
 		return "freebsd"
+	case v == "openbsd" || strings.Contains(v, "openbsd"):
+		return "openbsd"
+	case v == "netbsd" || strings.Contains(v, "netbsd"):
+		return "netbsd"
+	case v == "dragonfly" || v == "dragonflybsd" || strings.Contains(v, "dragonfly"):
+		return "dragonflybsd"
+	case v == "solaris" || v == "sunos" || v == "illumos" ||
+		strings.Contains(v, "solaris") || strings.Contains(v, "illumos"):
+		return "solaris"
 	case v == "ubuntu" || strings.Contains(v, "ubuntu"):
 		return "ubuntu"
 	case v == "debian" || strings.Contains(v, "debian"):
 		return "debian"
+	case strings.Contains(v, "opencloudos"):
+		// OpenCloudOS announces ID="opencloudos".
+		return "opencloudos"
+	case strings.Contains(v, "tencentos") || strings.Contains(v, "tlinux"):
+		// TencentOS Server / Tiny use ID="tencentos" (older releases "tlinux").
+		// Must precede the generic CentOS rule: "tencentos" contains "centos".
+		return "tencentos"
+	case strings.Contains(v, "keyarch") || v == "kos" || strings.HasPrefix(v, "kos-") || strings.HasPrefix(v, "kos "):
+		// Inspur KeyarchOS; must precede the generic Arch rule ("keyarch" contains "arch").
+		return "keyarchos"
 	case v == "centos" || strings.Contains(v, "centos"):
 		return "centos"
 	case v == "rocky" || v == "rockylinux" || strings.Contains(v, "rocky"):
 		return "rocky"
 	case v == "fedora" || strings.Contains(v, "fedora"):
 		return "fedora"
-	case v == "arch" || strings.Contains(v, "arch") || strings.Contains(v, "manjaro"):
+	case strings.Contains(v, "manjaro"):
+		// Manjaro has its own mark; keep it out of the generic Arch rule.
+		return "manjaro"
+	case v == "arch" || strings.Contains(v, "arch"):
 		return "arch"
 	case v == "alpine" || strings.Contains(v, "alpine"):
 		return "alpine"
@@ -1207,6 +1231,12 @@ func normalizeDistroID(value string) string {
 		return "kali"
 	case strings.Contains(v, "openeuler"):
 		return "openeuler"
+	case strings.Contains(v, "euleros"):
+		// Huawei EulerOS shares the openEuler mark on the frontend.
+		return "euleros"
+	case v == "hce" || v == "hceos":
+		// Huawei Cloud EulerOS (ID="hce") shares the openEuler mark.
+		return "hce"
 	case strings.Contains(v, "alinux") || strings.Contains(v, "aliyun") || strings.Contains(v, "alibaba cloud"):
 		// Alibaba Cloud Linux: os-release ID is "alinux" (older branding
 		// "aliyun"). Must precede the generic "linux" fallback —
@@ -1222,6 +1252,9 @@ func normalizeDistroID(value string) string {
 		// NeoKylin ships its own os-release ID and brand mark — map it before
 		// the generic Kylin family rule below.
 		return "neokylin"
+	case strings.Contains(v, "kylinsec"):
+		// KylinSec must precede the generic Kylin rule: "kylinsec" contains "kylin".
+		return "kylinsec"
 	case strings.Contains(v, "kylin"):
 		// KylinOS / openKylin carry "kylin" in their os-release IDs — one
 		// brand mark covers the family.
@@ -1232,6 +1265,45 @@ func normalizeDistroID(value string) string {
 		// NFS China 方德 desktop/server OS announces ID="nfsdesktop"
 		// (Debian-based, ID_LIKE=debian).
 		return "nfsdesktop"
+	case strings.Contains(v, "ctyunos") || v == "ctyun":
+		// CTyunOS (China Telecom Cloud).
+		return "ctyunos"
+	case strings.Contains(v, "clearlinux") || strings.Contains(v, "clear-linux"):
+		// Clear Linux OS announces ID="clear-linux-os". Must precede the
+		// generic "linux" fallback.
+		return "clearlinux"
+	case strings.Contains(v, "redflag") || strings.Contains(v, "red flag") || strings.Contains(v, "asianux"):
+		// Red Flag / Asianux Linux.
+		return "redflag"
+	case v == "newstart" || strings.Contains(v, "newstart") || v == "cgsl" || strings.Contains(v, "cgsl"):
+		// NewStart CGSL.
+		return "newstart"
+	case v == "linx" || strings.Contains(v, "linxos") || strings.HasPrefix(v, "linx-") || strings.HasPrefix(v, "linx "):
+		// LinxOS (Lingsi / 凝思).
+		return "linxos"
+	case strings.Contains(v, "loongnix") || strings.Contains(v, "loongos"):
+		// Loongnix / LoongOS — detected for completeness; the frontend has no
+		// standalone mark and falls back to the default SSH icon.
+		return "loongnix"
+	case strings.Contains(v, "linuxmint") || strings.Contains(v, "linux mint"):
+		// Linux Mint announces ID="linuxmint" (or "linuxmint" in uname -v).
+		// Must precede the generic "linux" fallback.
+		return "linuxmint"
+	case v == "pop" || strings.Contains(v, "popos") || strings.Contains(v, "pop!_os") || strings.Contains(v, "pop os"):
+		// Pop!_OS announces ID="pop".
+		return "popos"
+	case strings.Contains(v, "elementary"):
+		return "elementary"
+	case strings.Contains(v, "gentoo"):
+		return "gentoo"
+	case v == "nixos" || strings.Contains(v, "nixos"):
+		return "nixos"
+	case v == "void" || strings.Contains(v, "voidlinux") || strings.Contains(v, "void linux"):
+		return "voidlinux"
+	case strings.Contains(v, "slackware"):
+		return "slackware"
+	case v == "photon" || strings.Contains(v, "photon"):
+		return "photon"
 	// Network-device vendor ids may arrive here from banner detection — keep them.
 	case v == "cisco", v == "juniper", v == "huawei", v == "h3c", v == "hpe",
 		v == "mikrotik", v == "fortinet", v == "paloalto", v == "zyxel", v == "ruijie":
@@ -1250,7 +1322,7 @@ func probeRemoteDistro(ctx context.Context, client *ssh.Client) string {
 	// os-release covers Linux distributions; everything non-Linux answers via
 	// uname -s (Darwin → macOS, FreeBSD → FreeBSD).
 	out, err := runCwdExec(ctx, client,
-		`. /etc/os-release 2>/dev/null && printf 'ID=%s\n' "$ID" || uname -s`)
+		`. /etc/os-release 2>/dev/null && printf '%s\n' "$ID" || uname -s`)
 	if err != nil {
 		return ""
 	}

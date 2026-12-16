@@ -44,6 +44,29 @@ import BrandValkey from '../components/icons/brand/BrandValkey.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
+import BrandClearlinux from '../components/icons/brand/BrandClearlinux.vue'
+import BrandCtyunos from '../components/icons/brand/BrandCtyunos.vue'
+import BrandDragonflybsd from '../components/icons/brand/BrandDragonflybsd.vue'
+import BrandElementary from '../components/icons/brand/BrandElementary.vue'
+import BrandGentoo from '../components/icons/brand/BrandGentoo.vue'
+import BrandKylinsec from '../components/icons/brand/BrandKylinsec.vue'
+import BrandLinuxmint from '../components/icons/brand/BrandLinuxmint.vue'
+import BrandLinxos from '../components/icons/brand/BrandLinxos.vue'
+import BrandManjaro from '../components/icons/brand/BrandManjaro.vue'
+import BrandNetbsd from '../components/icons/brand/BrandNetbsd.vue'
+import BrandNewstart from '../components/icons/brand/BrandNewstart.vue'
+import BrandNixos from '../components/icons/brand/BrandNixos.vue'
+import BrandOpenbsd from '../components/icons/brand/BrandOpenbsd.vue'
+import BrandOpencloudos from '../components/icons/brand/BrandOpencloudos.vue'
+import BrandOpeneuler from '../components/icons/brand/BrandOpeneuler.vue'
+import BrandPhoton from '../components/icons/brand/BrandPhoton.vue'
+import BrandPopos from '../components/icons/brand/BrandPopos.vue'
+import BrandRedflag from '../components/icons/brand/BrandRedflag.vue'
+import BrandRuijie from '../components/icons/brand/BrandRuijie.vue'
+import BrandSlackware from '../components/icons/brand/BrandSlackware.vue'
+import BrandSolaris from '../components/icons/brand/BrandSolaris.vue'
+import BrandTencentos from '../components/icons/brand/BrandTencentos.vue'
+import BrandVoidlinux from '../components/icons/brand/BrandVoidlinux.vue'
 import { Boxes, Database } from '@lucide/vue'
 
 describe('connectionTypes registry', () => {
@@ -159,6 +182,35 @@ describe('connectionTypes registry', () => {
     // distros without their own mark use the generic Linux mark
     expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'amazon' })).toBe(BrandLinux)
     expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'nfsdesktop' })).toBe(BrandNfsdesktop)
+    // newly added OS/distro/vendor marks
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'ruijie' })).toBe(BrandRuijie)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'opencloudos' })).toBe(BrandOpencloudos)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'tencentos' })).toBe(BrandTencentos)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'kylinsec' })).toBe(BrandKylinsec)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'ctyunos' })).toBe(BrandCtyunos)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'clearlinux' })).toBe(BrandClearlinux)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'linuxmint' })).toBe(BrandLinuxmint)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'popos' })).toBe(BrandPopos)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'elementary' })).toBe(BrandElementary)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'manjaro' })).toBe(BrandManjaro)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'gentoo' })).toBe(BrandGentoo)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'nixos' })).toBe(BrandNixos)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'voidlinux' })).toBe(BrandVoidlinux)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'slackware' })).toBe(BrandSlackware)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'photon' })).toBe(BrandPhoton)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'openbsd' })).toBe(BrandOpenbsd)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'netbsd' })).toBe(BrandNetbsd)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'dragonflybsd' })).toBe(BrandDragonflybsd)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'solaris' })).toBe(BrandSolaris)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'redflag' })).toBe(BrandRedflag)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'newstart' })).toBe(BrandNewstart)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'linxos' })).toBe(BrandLinxos)
+    // EulerOS and Huawei Cloud EulerOS share the openEuler mark
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'euleros' })).toBe(BrandOpeneuler)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'hce' })).toBe(BrandOpeneuler)
+    // detected distros without a standalone mark fall back to the default SSH icon
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'keyarchos' })).toBe(connectionTypeInfo('ssh')!.icon)
+    expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'loongnix' })).toBe(connectionTypeInfo('ssh')!.icon)
     // live distro wins over the persisted value
     expect(connectionDisplayIcon({ type: 'ssh', detectedOS: 'ubuntu' }, 'windows')).toBe(BrandWindows11)
     // unknown distro / non-ssh types keep the registry icon
