@@ -208,32 +208,53 @@ const (
 	RiskDangerous
 )
 
+// Approval request kinds. The frontend renders a distinct dialog for each:
+// "connect" is a trust-establishing action, "exec" is a one-off command.
+const (
+	ApprovalKindConnect = "connect"
+	ApprovalKindExec    = "exec"
+)
+
+// ApprovalTarget is the safe, structured detail of the connection an agent
+// wants to open. It mirrors ConnectionSummary and never carries credentials.
+type ApprovalTarget struct {
+	Name string `json:"name"`
+	Type string `json:"type,omitempty"`
+	Host string `json:"host,omitempty"`
+	Port int    `json:"port,omitempty"`
+	User string `json:"user,omitempty"`
+}
+
 // ApprovalRequest is one confirmation dialog.
 type ApprovalRequest struct {
-	ID         string `json:"id"`
-	Client     string `json:"client"` // token name of the calling agent
-	Connection string `json:"connection"`
-	Command    string `json:"command"`
-	Cwd        string `json:"cwd,omitempty"`
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`   // ApprovalKindConnect or ApprovalKindExec
+	Client     string          `json:"client"` // token name of the calling agent
+	Connection string          `json:"connection"`
+	Command    string          `json:"command"`
+	Target     *ApprovalTarget `json:"target,omitempty"`
+	Cwd        string          `json:"cwd,omitempty"`
 	// Purpose is the agent's own explanation of why it wants to run this.
 	// It is informational only — the risk class below is always computed
 	// locally from the command, never from this text.
-	Purpose    string `json:"purpose,omitempty"`
-	Risk       string `json:"risk,omitempty"` // read | write | dangerous; empty for connect
-	Timeout    int    `json:"timeout"`
-	CreatedAt  int64  `json:"createdAt"`
+	Purpose   string `json:"purpose,omitempty"`
+	Risk      string `json:"risk,omitempty"` // read | write | dangerous; empty for connect
+	Timeout   int    `json:"timeout"`
+	CreatedAt int64  `json:"createdAt"`
 }
 
 // AuditEntry is one JSONL line in mcp-audit.log.
 type AuditEntry struct {
-	Time     string `json:"time"`
-	Token    string `json:"token"`
-	Tool     string `json:"tool"`
-	Session  string `json:"session,omitempty"`
-	Command  string `json:"command,omitempty"`
-	ExitCode int    `json:"exitCode,omitempty"`
-	Approved *bool  `json:"approved,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Time       string `json:"time"`
+	Token      string `json:"token"`
+	Tool       string `json:"tool"`
+	Kind       string `json:"kind,omitempty"`
+	Connection string `json:"connection,omitempty"`
+	Session    string `json:"session,omitempty"`
+	Command    string `json:"command,omitempty"`
+	ExitCode   int    `json:"exitCode,omitempty"`
+	Approved   *bool  `json:"approved,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // Server is the uniTerm MCP server: HTTP listener + SDK server + token auth.
