@@ -38,7 +38,7 @@
       </el-form-item>
       <el-form-item :label="t('settings.jdbcDialect')" required>
         <el-select v-model="form.dialect" style="width: 100%">
-          <el-option v-for="d in dialects" :key="d" :value="d" :label="dialectLabel(d)" />
+          <el-option v-for="d in dialects" :key="d" :value="d" :label="d" />
         </el-select>
         <div class="field-hint">{{ t('settings.jdbcDialectHint') }}</div>
       </el-form-item>
@@ -76,7 +76,7 @@ const props = defineProps<{ visible: boolean; plugin: JdbcPluginConfig | null; j
 const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'saved'): void }>()
 const { t } = useI18n()
 
-const dialects = ['sqlite', 'mysql', 'postgres', 'sqlserver', 'oracle', 'dm', 'gbase8s', 'clickhouse']
+const dialects = ['sqlite', 'mysql', 'postgres', 'sqlserver', 'oracle', 'dm', 'informix', 'clickhouse', 'db2', 'trino', 'hive', 'sybase']
 
 // Built-in templates for common JDBC-only databases. Fields prefill the form;
 // every value stays editable (dialect presets are best-effort matches for the
@@ -93,8 +93,8 @@ const templates: JdbcTemplate[] = [
   // YashanDB is dual-dialect (official JDBC doc): compatVector is a URL
   // parameter — jdbc:yasdb://host:1688/db?compatVector=mysql. Default mode is
   // Oracle-compatible ("yashan", no config needed); one template per mode
-  // since the dialect preset is fixed per plugin.{ name: 'Amazon Redshift', driverClass: 'com.amazon.redshift.jdbc.Driver', urlTemplate: 'jdbc:redshift://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5439 },{ name: 'Apache Hive', driverClass: 'org.apache.hive.jdbc.HiveDriver', urlTemplate: 'jdbc:hive2://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 10000 },
-{ name: 'Apache Impala', driverClass: 'com.cloudera.impala.jdbc.Driver', urlTemplate: 'jdbc:impala://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 21050 },
+  // since the dialect preset is fixed per plugin.{ name: 'Amazon Redshift', driverClass: 'com.amazon.redshift.jdbc.Driver', urlTemplate: 'jdbc:redshift://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5439 },{ name: 'Apache Hive', driverClass: 'org.apache.hive.jdbc.HiveDriver', urlTemplate: 'jdbc:hive2://{host}:{port}/{db}', dialect: 'hive', defaultPort: 10000 },
+{ name: 'Apache Impala', driverClass: 'com.cloudera.impala.jdbc.Driver', urlTemplate: 'jdbc:impala://{host}:{port}/{db}', dialect: 'hive', defaultPort: 21050 },
 { name: 'ClickHouse', driverClass: 'com.clickhouse.jdbc.ClickHouseDriver', urlTemplate: 'jdbc:clickhouse://{host}:{port}/{db}', dialect: 'clickhouse', defaultPort: 8123 },
 { name: 'Cloudberry', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
 { name: 'CockroachDB', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 26257 },
@@ -104,15 +104,15 @@ const templates: JdbcTemplate[] = [
 { name: 'Firebird', driverClass: 'org.firebirdsql.jdbc.FBDriver', urlTemplate: 'jdbc:firebirdsql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 3050 },
 { name: 'GBase 8a', driverClass: 'com.gbase.jdbc.Driver', urlTemplate: 'jdbc:gbase://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 5258 },
 { name: 'GBase 8c', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
-{ name: 'GBase 8s', driverClass: 'com.gbasedbt.jdbc.Driver', urlTemplate: 'jdbc:gbasedbt-sqli://{host}:{port}/{db}', dialect: 'gbase8s' },
+{ name: 'GBase 8s', driverClass: 'com.gbasedbt.jdbc.Driver', urlTemplate: 'jdbc:gbasedbt-sqli://{host}:{port}/{db}:DELIMIDENT=y', dialect: 'informix' },
 { name: 'GoldenDB', driverClass: 'com.mysql.cj.jdbc.Driver', urlTemplate: 'jdbc:mysql://{host}:{port}/{db}?useSSL=false&allowPublicKeyRetrieval=true', dialect: 'mysql', defaultPort: 3306 },
 { name: 'GreatSQL', driverClass: 'com.mysql.cj.jdbc.Driver', urlTemplate: 'jdbc:mysql://{host}:{port}/{db}?useSSL=false&allowPublicKeyRetrieval=true', dialect: 'mysql', defaultPort: 3306 },
 { name: 'Greenplum', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
 { name: 'H2', driverClass: 'org.h2.Driver', urlTemplate: 'jdbc:h2:tcp://{host}:{port}/{db}', dialect: 'postgres' },
 { name: 'HighGo', driverClass: 'com.highgo.jdbc.Driver', urlTemplate: 'jdbc:highgo://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5866 },
 { name: 'HSQLDB', driverClass: 'org.hsqldb.jdbc.JDBCDriver', urlTemplate: 'jdbc:hsqldb:hsql://{host}:{port}/{db}', dialect: 'postgres' },
-{ name: 'IBM Db2', driverClass: 'com.ibm.db2.jcc.DB2Driver', urlTemplate: 'jdbc:db2://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 50000 },
-{ name: 'Informix', driverClass: 'com.informix.jdbc.IfxDriver', urlTemplate: 'jdbc:informix-sqli://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 9088 },
+{ name: 'IBM Db2', driverClass: 'com.ibm.db2.jcc.DB2Driver', urlTemplate: 'jdbc:db2://{host}:{port}/{db}', dialect: 'db2', defaultPort: 50000 },
+{ name: 'Informix', driverClass: 'com.informix.jdbc.IfxDriver', urlTemplate: 'jdbc:informix-sqli://{host}:{port}/{db}:DELIMIDENT=y', dialect: 'informix', defaultPort: 9088 },
 { name: 'KingbaseES', driverClass: 'com.kingbase8.Driver', urlTemplate: 'jdbc:kingbase8://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 54321 },
 { name: 'MariaDB', driverClass: 'org.mariadb.jdbc.Driver', urlTemplate: 'jdbc:mariadb://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 3306 },
 { name: 'MySQL', driverClass: 'com.mysql.cj.jdbc.Driver', urlTemplate: 'jdbc:mysql://{host}:{port}/{db}?useSSL=false&allowPublicKeyRetrieval=true', dialect: 'mysql', defaultPort: 3306 },
@@ -120,19 +120,20 @@ const templates: JdbcTemplate[] = [
 { name: 'openGauss', driverClass: 'org.opengauss.Driver', urlTemplate: 'jdbc:opengauss://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
 { name: 'Oracle', driverClass: 'oracle.jdbc.OracleDriver', urlTemplate: 'jdbc:oracle:thin:@//{host}:{port}/{db}', dialect: 'oracle', defaultPort: 1521 },
 { name: 'PostgreSQL', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
-{ name: 'PrestoDB', driverClass: 'com.facebook.presto.jdbc.PrestoDriver', urlTemplate: 'jdbc:presto://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 8080 },
+{ name: 'PrestoDB', driverClass: 'com.facebook.presto.jdbc.PrestoDriver', urlTemplate: 'jdbc:presto://{host}:{port}/{db}', dialect: 'trino', defaultPort: 8080 },
 { name: 'QuestDB', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 8812 },
 { name: 'rqlite', driverClass: 'org.rqlite.jdbc.RqliteDriver', urlTemplate: 'jdbc:rqlite://{host}:{port}/{db}', dialect: 'sqlite', defaultPort: 4001 },
+{ name: 'SAP ASE (Sybase ASE)', driverClass: 'com.sybase.jdbc4.jdbc.SybDriver', urlTemplate: 'jdbc:sybase:Tds://{host}:{port}/{db}', dialect: 'sybase', defaultPort: 4100 },
 { name: 'SAP HANA', driverClass: 'com.sap.db.jdbc.Driver', urlTemplate: 'jdbc:sap://{host}:{port}', dialect: 'postgres', defaultPort: 30015 },
 { name: 'SingleStore', driverClass: 'com.mysql.cj.jdbc.Driver', urlTemplate: 'jdbc:mysql://{host}:{port}/{db}?useSSL=false&allowPublicKeyRetrieval=true', dialect: 'mysql', defaultPort: 3306 },
 { name: 'Snowflake', driverClass: 'net.snowflake.client.jdbc.SnowflakeDriver', urlTemplate: 'jdbc:snowflake://{host}:{port}/?db={db}', dialect: 'postgres', defaultPort: 443 },
+{ name: 'Spark SQL', driverClass: 'org.apache.hive.jdbc.HiveDriver', urlTemplate: 'jdbc:hive2://{host}:{port}/{db}', dialect: 'hive', defaultPort: 10000 },
 { name: 'SQL Server', driverClass: 'com.microsoft.sqlserver.jdbc.SQLServerDriver', urlTemplate: 'jdbc:sqlserver://{host}:{port};databaseName={db};encrypt=false', dialect: 'sqlserver', defaultPort: 1433 },
 { name: 'StarRocks', driverClass: 'com.mysql.cj.jdbc.Driver', urlTemplate: 'jdbc:mysql://{host}:{port}/{db}?useSSL=false&allowPublicKeyRetrieval=true', dialect: 'mysql', defaultPort: 9030 },
-{ name: 'Sybase ASE', driverClass: 'com.sybase.jdbc4.jdbc.SybDriver', urlTemplate: 'jdbc:sybase:Tds://{host}:{port}/{db}', dialect: 'sqlserver', defaultPort: 4100 },
 { name: 'Teradata', driverClass: 'com.teradata.jdbc.TeraDriver', urlTemplate: 'jdbc:teradata://{host}/DBS_PORT={port}/DATABASE={db}', dialect: 'postgres' },
 { name: 'TiDB', driverClass: 'com.mysql.cj.jdbc.Driver', urlTemplate: 'jdbc:mysql://{host}:{port}/{db}?useSSL=false&allowPublicKeyRetrieval=true', dialect: 'mysql', defaultPort: 4000 },
 { name: 'TimescaleDB', driverClass: 'org.postgresql.Driver', urlTemplate: 'jdbc:postgresql://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
-{ name: 'Trino', driverClass: 'io.trino.jdbc.TrinoDriver', urlTemplate: 'jdbc:trino://{host}:{port}/{db}', dialect: 'mysql', defaultPort: 8080 },
+{ name: 'Trino', driverClass: 'io.trino.jdbc.TrinoDriver', urlTemplate: 'jdbc:trino://{host}:{port}/{db}', dialect: 'trino', defaultPort: 8080 },
 { name: 'Vastbase', driverClass: 'com.vastbase.jdbc.Driver', urlTemplate: 'jdbc:vastbase://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5432 },
 { name: 'Vertica', driverClass: 'com.vertica.jdbc.Driver', urlTemplate: 'jdbc:vertica://{host}:{port}/{db}', dialect: 'postgres', defaultPort: 5433 },
 { name: 'YashanDB (mysql 模式)', driverClass: 'com.yashandb.jdbc.Driver', urlTemplate: 'jdbc:yasdb://{host}:{port}/{db}?compatVector=mysql', dialect: 'mysql', defaultPort: 1688 },
@@ -202,10 +203,6 @@ const driverPlaceholder = computed(() =>
   jarsByFile.value.get(jarFile.value)?.classes?.length
     ? t('settings.jdbcDriverClassPick')
     : t('settings.jdbcDriverClassPlaceholder'))
-
-function dialectLabel(d: string): string {
-  return t(`settings.jdbcDialect_${d}`)
-}
 
 async function save() {
   if (!form.name.trim()) { ElMessage.error(t('settings.jdbcNameRequired')); return }

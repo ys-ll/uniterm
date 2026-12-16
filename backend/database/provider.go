@@ -22,6 +22,7 @@ func sortedKeys(m map[string]any) []string {
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // DumpOptions controls what a DumpTable export includes.
@@ -30,7 +31,8 @@ type DumpOptions struct {
 	Data      bool // include INSERT statements for rows
 }
 
-// errDumpUnsupported is returned by providers that do not implement export yet.
+// errDumpUnsupported is returned by the dump facade when the provider's
+// dialect declares "supportsDump": false (clickhouse).
 type errDumpUnsupported struct{ dbType string }
 
 func (e *errDumpUnsupported) Error() string { return "export not supported for " + e.dbType }
@@ -67,33 +69,12 @@ type Provider interface {
 	GetTablePage(db *sql.DB, dbName string, query string, offset, limit int) ([]TableInfo, int, error)
 	GetTableSchema(db *sql.DB, dbName, tableName string) (*SchemaResult, error)
 
-	// DumpTable produces SQL text for a table: its CREATE statement and/or
-	// INSERT statements for all rows. Used for the "export as .sql" feature.
-	DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error)
-
-	// DDL: Database
-	CreateDatabase(db *sql.DB, dbName string) error
-	DropDatabase(db *sql.DB, dbName string) error
-
-	// DDL: Table
-	CreateTable(db *sql.DB, dbName, tableName string) error
-	DropTable(db *sql.DB, dbName, tableName string) error
-	DropView(db *sql.DB, dbName, viewName string) error
-	TruncateTable(db *sql.DB, dbName, tableName string) error
-
-	// CopyTable creates a new table as a copy of an existing one (structure
-	// plus data where the dialect supports it). Only plain tables are offered
-	// this in the UI; views are not passed here.
-	CopyTable(db *sql.DB, dbName, tableName, newTableName string) error
-
-	// DDL: Column
-	AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error
-	ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error
-	DropColumn(db *sql.DB, dbName, tableName string, colName string) error
-
-	// DDL: Index
-	AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error
-	DropIndex(db *sql.DB, dbName, tableName string, idxName string, isPrimary bool, autoIncCols []string) error
+	// DDL lives on the DDL facade (ddl.go) and table dumps on the dump facade
+	// (dump.go): both assemble SQL through the provider's declared dialect
+	// and execute it, calling optional provider hooks (createDatabaseProber,
+	// dropDatabaseRunner, scriptTableCopier, tableSchemaCacheInvalidator)
+	// where a family needs pre-checks or post-DDL cache drops. Providers keep
+	// connections and browsing — they never call the dialect themselves.
 }
 
 // AggregateStateRewriter is an optional capability for providers whose driver

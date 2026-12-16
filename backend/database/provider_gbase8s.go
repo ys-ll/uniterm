@@ -1,7 +1,6 @@
 package database
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
 	"net"
@@ -70,7 +69,7 @@ func (p *gbase8sProvider) DSN(host string, port int, user, password, dbName stri
 }
 
 func (p *gbase8sProvider) Dialect() Dialect {
-	return gbase8sDialectInstance
+	return informixDialectInstance
 }
 
 func (p *gbase8sProvider) DriverName() string {
@@ -82,7 +81,7 @@ func (p *gbase8sProvider) DriverName() string {
 // databases mid-connection, so every statement aimed at a tree node's
 // database (including its catalog tables) needs db:object qualification.
 func (p *gbase8sProvider) qualifyDb(dbName, object string) string {
-	return gbase8sDialectInstance.QualifyDb(dbName, object)
+	return informixDialectInstance.QualifyDb(dbName, object)
 }
 
 // PrepareExec is a no-op: the tree's database level maps to the DSN database,
@@ -182,16 +181,16 @@ func gbase8sTableInfos(results []map[string]string) []TableInfo {
 	return infos
 }
 
-// gbase8sBaseType strips the NOT NULL flag bit (0x100) from syscolumns.coltype
+// informixBaseType strips the NOT NULL flag bit (0x100) from syscolumns.coltype
 // and returns the base type code.
-func gbase8sBaseType(coltype int) int {
+func informixBaseType(coltype int) int {
 	return coltype & 0x00FF
 }
 
-// gbase8sColTypeName maps a syscolumns coltype code to a display type name,
+// informixColTypeName maps a syscolumns coltype code to a display type name,
 // using collength for sized/precision types. Returns ok=false for exotic
 // types (collections, ROW types) where the caller shows the raw code.
-func gbase8sColTypeName(code, collength int) (name string, ok bool) {
+func informixColTypeName(code, collength int) (name string, ok bool) {
 	switch code {
 	case 0: // CHAR
 		return fmt.Sprintf("CHAR(%d)", collength), true
@@ -264,7 +263,7 @@ func (p *gbase8sProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (
 		return nil, fmt.Errorf("get columns: %w", err)
 	}
 
-	pkCols, err := gbase8sPrimaryColumns(db, dbName, tableName)
+	pkCols, err := informixPrimaryColumns(db, dbName, tableName)
 	if err != nil {
 		return nil, fmt.Errorf("get primary keys: %w", err)
 	}
@@ -273,10 +272,10 @@ func (p *gbase8sProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (
 	for _, row := range colRows {
 		coltype, _ := strconv.Atoi(row["COLTYPE"])
 		collength, _ := strconv.Atoi(row["COLLENGTH"])
-		code := gbase8sBaseType(coltype)
+		code := informixBaseType(coltype)
 		nullable := coltype == code // 0x100 flag set means NOT NULL
 
-		name, known := gbase8sColTypeName(code, collength)
+		name, known := informixColTypeName(code, collength)
 		if !known {
 			name = fmt.Sprintf("TYPE(%d)", code)
 		}
@@ -306,9 +305,9 @@ func (p *gbase8sProvider) GetTableSchema(db *sql.DB, dbName, tableName string) (
 	return &SchemaResult{Columns: columns, Indexes: indexes}, nil
 }
 
-// gbase8sPrimaryColumns resolves PK column names via sysconstraints →
+// informixPrimaryColumns resolves PK column names via sysconstraints →
 // sysindexes (idx1..idx16 hold colno positions, negative = descending).
-func gbase8sPrimaryColumns(db *sql.DB, dbName, tableName string) (map[string]bool, error) {
+func informixPrimaryColumns(db execer, dbName, tableName string) (map[string]bool, error) {
 	sysT, sysC, sysK, sysI := "systables", "syscolumns", "sysconstraints", "sysindexes"
 	if dbName != "" {
 		q := func(n string) string { return dbName + ":" + n }
@@ -425,314 +424,13 @@ func gbase8sIndexes(db *sql.DB, dbName, tableName string) ([]IndexInfo, error) {
 	return indexes, nil
 }
 
-// ── DDL: Database ──
-
-func (p *gbase8sProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s WITH LOG", p.Dialect().Quote(dbName)))
-	return err
-}
-
-func (p *gbase8sProvider) DropDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Dialect().Quote(dbName)))
-	return err
-}
-
-// ── DDL: Table ──
-
-func (p *gbase8sProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id SERIAL PRIMARY KEY)", p.Dialect().Quote(tableName)))
-	return err
-}
-
-func (p *gbase8sProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Dialect().Quote(tableName)))
-	return err
-}
-
-func (p *gbase8sProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Dialect().Quote(viewName)))
-	return err
-}
-
-func (p *gbase8sProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Dialect().Quote(tableName)))
-	return err
-}
-
-// CopyTable clones structure and data via CREATE TABLE AS SELECT (no
-// constraints/indexes, like the other providers' quick copies).
-func (p *gbase8sProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM %s", p.Dialect().Quote(newTableName), p.Dialect().Quote(tableName)))
-	return err
-}
-
-// ── DDL: Column ──
-
-func (p *gbase8sProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD (%s)", p.Dialect().Quote(tableName), p.columnDefSQL(col)))
-	return err
-}
-
-func (p *gbase8sProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s MODIFY (%s)", p.Dialect().Quote(tableName), p.columnDefSQL(col)))
-	return err
-}
-
-func (p *gbase8sProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP (%s)", p.Dialect().Quote(tableName), p.Dialect().Quote(colName)))
-	return err
-}
-
-// columnDefSQL renders one column definition for ALTER TABLE ADD/MODIFY.
-// Informix takes defaults inside the parenthesized column list.
-func (p *gbase8sProvider) columnDefSQL(col ColumnDef) string {
-	var parts []string
-	parts = append(parts, p.Dialect().Quote(col.Name), col.Type)
-
-	if col.Nullable {
-		parts = append(parts, "NULL")
-	} else {
-		parts = append(parts, "NOT NULL")
-	}
-
-	switch col.DefaultType {
-	case "null":
-		parts = append(parts, "DEFAULT NULL")
-	case "value":
-		parts = append(parts, "DEFAULT "+gbase8sDefaultValue(col.DefaultVal))
-	}
-
-	return strings.Join(parts, " ")
-}
-
-// ── DDL: Index ──
-
-func (p *gbase8sProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	cols := make([]string, len(idx.Columns))
-	for i, c := range idx.Columns {
-		cols[i] = p.Dialect().Quote(c)
-	}
-	if idx.IsPrimary {
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT PRIMARY KEY (%s)",
-			p.Dialect().Quote(tableName), strings.Join(cols, ", ")))
-		return err
-	}
-	uniqueStr := ""
-	if idx.Unique {
-		uniqueStr = "UNIQUE "
-	}
-	_, err := db.Exec(fmt.Sprintf("CREATE %sINDEX %s ON %s (%s)",
-		uniqueStr, p.Dialect().Quote(idx.Name), p.Dialect().Quote(tableName), strings.Join(cols, ", ")))
-	return err
-}
-
-func (p *gbase8sProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	if isPrimary {
-		// Informix drops PKs by constraint name; the grid passes the
-		// constraint/index name shown in the tree.
-		_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", p.Dialect().Quote(tableName), p.Dialect().Quote(idxName)))
-		return err
-	}
-	_, err := db.Exec(fmt.Sprintf("DROP INDEX %s", p.Dialect().Quote(idxName)))
-	return err
-}
-
 // ── SQL builders ──
 
-func gbase8sDefaultValue(defaultVal string) string {
+func informixDefaultValue(defaultVal string) string {
 	upper := strings.ToUpper(strings.TrimSpace(defaultVal))
 	switch upper {
 	case "CURRENT", "TODAY":
 		return upper
 	}
 	return "'" + strings.ReplaceAll(defaultVal, "'", "''") + "'"
-}
-
-var gbase8sColumnTypes = []string{
-	"SMALLINT", "INTEGER", "BIGINT", "INT8",
-	"SERIAL", "SERIAL8", "BIGSERIAL",
-	"DECIMAL(10,2)", "MONEY(16,2)", "FLOAT", "SMALLFLOAT",
-	"BOOLEAN",
-	"CHAR(10)", "VARCHAR(255)", "NCHAR(10)", "NVARCHAR(255)", "LVARCHAR",
-	"TEXT", "BYTE",
-	"DATE", "DATETIME YEAR TO SECOND", "INTERVAL DAY(3) TO SECOND",
-}
-
-var gbase8sIntTypes = []string{
-	"SMALLINT", "INTEGER", "BIGINT", "INT8",
-}
-
-// ── Dump ──
-
-func (p *gbase8sProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error) {
-	ctx := context.Background()
-
-	var b strings.Builder
-	quotedTable := p.Dialect().Quote(tableName)
-
-	if opts.Structure {
-		createSQL, err := gbase8sCreateTableSQL(db, p, dbName, tableName)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString("--\n-- Structure for ")
-		b.WriteString(tableName)
-		b.WriteString("\n--\nDROP TABLE IF EXISTS " + quotedTable + ";\n")
-		b.WriteString(createSQL)
-		b.WriteString(";\n\n")
-	}
-
-	if opts.Data {
-		colRows, err := queryStrings(db, `
-			SELECT c.colname FROM `+p.qualifyDb(dbName, "systables")+` t
-			JOIN `+p.qualifyDb(dbName, "syscolumns")+` c ON c.tabid = t.tabid
-			WHERE t.tabname = ? AND t.tabid >= 100
-			ORDER BY c.colno`, tableName)
-		if err != nil {
-			return "", err
-		}
-		if len(colRows) > 0 {
-			b.WriteString("--\n-- Data for ")
-			b.WriteString(tableName)
-			b.WriteString("\n--\n")
-			colList := make([]string, len(colRows))
-			for i, r := range colRows {
-				colList[i] = p.Dialect().Quote(r["COLNAME"])
-			}
-			prefix := "INSERT INTO " + quotedTable + " (" + strings.Join(colList, ", ") + ") VALUES "
-
-			rows, err := db.QueryContext(ctx, "SELECT "+strings.Join(colList, ", ")+" FROM "+p.qualifyDb(dbName, tableName))
-			if err != nil {
-				return "", err
-			}
-			defer rows.Close()
-
-			for rows.Next() {
-				vals := make([]any, len(colRows))
-				ptrs := make([]any, len(colRows))
-				for i := range vals {
-					ptrs[i] = &vals[i]
-				}
-				if err := rows.Scan(ptrs...); err != nil {
-					return "", err
-				}
-				b.WriteString(prefix)
-				b.WriteByte('(')
-				for i, v := range vals {
-					if i > 0 {
-						b.WriteString(", ")
-					}
-					b.WriteString(dumpGbase8sValue(v))
-				}
-				b.WriteString(");\n")
-			}
-			if err := rows.Err(); err != nil {
-				return "", err
-			}
-			b.WriteByte('\n')
-		}
-	}
-
-	return b.String(), nil
-}
-
-// gbase8sCreateTableSQL rebuilds a CREATE TABLE statement from the catalog
-// (Informix dialects have no GET_DDL equivalent).
-func gbase8sCreateTableSQL(db *sql.DB, p *gbase8sProvider, dbName, tableName string) (string, error) {
-	colRows, err := queryStrings(db, `
-		SELECT c.colname, c.coltype, c.collength
-		FROM `+p.qualifyDb(dbName, "systables")+` t
-		JOIN `+p.qualifyDb(dbName, "syscolumns")+` c ON c.tabid = t.tabid
-		WHERE t.tabname = ? AND t.tabid >= 100
-		ORDER BY c.colno`, tableName)
-	if err != nil {
-		return "", err
-	}
-	if len(colRows) == 0 {
-		return "", fmt.Errorf("table %s not found", tableName)
-	}
-
-	// Serial columns and explicit defaults come from sysdefaults; PK/serial
-	// NOT NULL flags mirror GetTableSchema.
-	pk, err := gbase8sPrimaryColumns(db, dbName, tableName)
-	if err != nil {
-		return "", err
-	}
-
-	defRows, err := queryStrings(db, `
-		SELECT d.colno, d.type, d."default", d.class
-		FROM `+p.qualifyDb(dbName, "systables")+` t
-		JOIN `+p.qualifyDb(dbName, "sysdefaults")+` d ON d.tabid = t.tabid
-		WHERE t.tabname = ? AND t.tabid >= 100`, tableName)
-	if err != nil {
-		return "", err
-	}
-	defaults := make(map[int]string, len(defRows))
-	for _, r := range defRows {
-		colno, _ := strconv.Atoi(r["COLNO"])
-		dclass := strings.ToUpper(strings.TrimSpace(r["CLASS"]))
-		switch dclass {
-		case "C":
-			defaults[colno] = "CURRENT"
-		case "T":
-			defaults[colno] = "TODAY"
-		default:
-			if lit := strings.TrimSpace(r["DEFAULT"]); lit != "" {
-				defaults[colno] = "'" + strings.ReplaceAll(lit, "'", "''") + "'"
-			}
-		}
-	}
-
-	var pkCols []string
-	lines := make([]string, 0, len(colRows)+1)
-	for i, row := range colRows {
-		coltype, _ := strconv.Atoi(row["COLTYPE"])
-		collength, _ := strconv.Atoi(row["COLLENGTH"])
-		code := gbase8sBaseType(coltype)
-		nullable := coltype == code
-
-		tname, known := gbase8sColTypeName(code, collength)
-		if !known {
-			tname = fmt.Sprintf("LVARCHAR")
-		}
-		line := p.Dialect().Quote(row["COLNAME"]) + " " + tname
-		if !nullable {
-			line += " NOT NULL"
-		}
-		if expr, ok := defaults[i+1]; ok { // colno is 1-based, rows ordered by colno
-			line += " DEFAULT " + expr
-		}
-		if pk[row["COLNAME"]] {
-			pkCols = append(pkCols, row["COLNAME"])
-		}
-		lines = append(lines, line)
-	}
-	if len(pkCols) > 0 {
-		quoted := make([]string, len(pkCols))
-		for i, c := range pkCols {
-			quoted[i] = p.Dialect().Quote(c)
-		}
-		lines = append(lines, "PRIMARY KEY ("+strings.Join(quoted, ", ")+")")
-	}
-
-	return fmt.Sprintf("CREATE TABLE %s (\n  %s\n)", p.Dialect().Quote(tableName), strings.Join(lines, ",\n  ")), nil
-}
-
-// dumpGbase8sValue renders one scanned value as a SQL literal.
-func dumpGbase8sValue(v any) string {
-	switch x := v.(type) {
-	case nil:
-		return "NULL"
-	case []byte:
-		return "'" + strings.ReplaceAll(string(x), "'", "''") + "'"
-	case string:
-		return "'" + strings.ReplaceAll(x, "'", "''") + "'"
-	case bool:
-		if x {
-			return "'t'"
-		}
-		return "'f'"
-	default:
-		return fmt.Sprintf("%v", x)
-	}
 }

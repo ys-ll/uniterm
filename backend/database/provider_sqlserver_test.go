@@ -183,22 +183,23 @@ func TestSqlserverQualifyTableIsDefaultForOtherProviders(t *testing.T) {
 	}
 }
 
-func TestSqlserverQualifyWithNodeSchema(t *testing.T) {
-	// New tables created inside a "db.schema" node must land in that schema.
+func TestSqlserverQualifiedTableWithNodeSchema(t *testing.T) {
+	// New tables created inside a "db.schema" node must land in that schema;
+	// CREATE-like DDL resolves names through QualifiedTable.
 	cases := []struct {
 		dbName    string
 		tableName string
 		want      string
 	}{
-		{"shop.sales", "newtbl", "sales.newtbl"},
-		{"shop.sales", "dbo.explicit", "dbo.explicit"}, // already qualified wins
-		{"shop", "newtbl", "newtbl"},                   // bare db: legacy behavior
-		{"", "newtbl", "newtbl"},
+		{"shop.sales", "newtbl", "[sales].[newtbl]"},
+		{"shop.sales", "dbo.explicit", "[dbo].[explicit]"}, // already qualified wins
+		{"shop", "newtbl", "[newtbl]"},                     // bare db: legacy behavior
+		{"", "newtbl", "[newtbl]"},
 	}
 	p := &sqlserverProvider{}
 	for _, tc := range cases {
-		if got := p.qualifyWithNodeSchema(tc.dbName, tc.tableName); got != tc.want {
-			t.Errorf("qualifyWithNodeSchema(%q, %q) = %q, want %q",
+		if got := p.Dialect().QualifiedTable(tc.dbName, tc.tableName); got != tc.want {
+			t.Errorf("QualifiedTable(%q, %q) = %q, want %q",
 				tc.dbName, tc.tableName, got, tc.want)
 		}
 	}
@@ -255,6 +256,10 @@ func (f *fakeExecer) ExecContext(_ context.Context, q string, _ ...any) (sql.Res
 
 func (f *fakeExecer) QueryContext(_ context.Context, _ string, _ ...any) (*sql.Rows, error) {
 	return nil, errors.New("not implemented")
+}
+
+func (f *fakeExecer) QueryRowContext(_ context.Context, _ string, _ ...any) *sql.Row {
+	return nil
 }
 
 func TestSqlserverPrepareExecCompositeDbName(t *testing.T) {

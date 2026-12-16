@@ -13,6 +13,8 @@ type clickHouseDialect struct{}
 
 var clickHouseDialectInstance clickHouseDialect = clickHouseDialect{}
 
+func init() { dialects["clickhouse"] = clickHouseDialectInstance }
+
 func (d clickHouseDialect) Name() string { return "clickhouse" }
 
 func (d clickHouseDialect) PingQuery() string { return "SELECT 1" }
@@ -160,7 +162,135 @@ func (d clickHouseDialect) GetCapabilities() DBCapabilities {
 		"supportsModifyColumn":   true,
 		"supportsSchemas":        false,
 		"supportsCreateDatabase": true,
+		"supportsDump":           false,
 		"columnTypes":            clickHouseTypes,
 		"intTypes":               clickHouseIntTypes,
+		"treeModel":              TreeModelPinned,
 	}
+}
+
+// ── DDL text assembly ─────────────────────────────────────────────────────
+
+func (d clickHouseDialect) BuildCreateDatabase(dbName string) ([]string, error) {
+	return []string{"CREATE DATABASE " + d.Quote(dbName)}, nil
+}
+
+func (d clickHouseDialect) BuildDropDatabase(dbName string) ([]string, error) {
+	return []string{"DROP DATABASE " + d.Quote(dbName)}, nil
+}
+
+// BuildCreateTable creates a minimal MergeTree table; ClickHouse requires an
+// engine, and a tuple() sort key keeps the stub neutral.
+func (d clickHouseDialect) BuildCreateTable(dbName, tableName string) string {
+	return fmt.Sprintf("CREATE TABLE %s (id UInt32) ENGINE = MergeTree ORDER BY tuple()",
+		d.QualifyTable(tableName))
+}
+
+// BuildCopyTable clones structure and data via CREATE TABLE ... AS SELECT
+// with the MergeTree engine the clone needs.
+func (d clickHouseDialect) BuildCopyTable(dbName, tableName, newTableName string) []string {
+	return []string{fmt.Sprintf(
+		"CREATE TABLE %s ENGINE = MergeTree ORDER BY tuple() AS SELECT * FROM %s",
+		d.QualifyTable(newTableName), d.QualifyTable(tableName))}
+}
+
+func (d clickHouseDialect) BuildDropTable(dbName, tableName string) string {
+	return "DROP TABLE " + d.QualifyTable(tableName)
+}
+
+func (d clickHouseDialect) BuildDropView(dbName, viewName string) string {
+	return "DROP VIEW " + d.QualifyTable(viewName)
+}
+
+func (d clickHouseDialect) BuildTruncateTable(dbName, tableName string) string {
+	return "TRUNCATE TABLE " + d.QualifyTable(tableName)
+}
+
+// BuildAddColumn adds a column. Nullability lives inside the ClickHouse type
+// (Nullable(T)), so the nullable flag only suppresses NOT NULL.
+func (d clickHouseDialect) BuildAddColumn(dbName, tableName string, col ColumnDef) ([]string, error) {
+	var parts []string
+	parts = append(parts, d.Quote(col.Name), col.Type)
+	if !col.Nullable {
+		parts = append(parts, "NOT NULL")
+	}
+	if col.DefaultType == "value" {
+		def, err := SafeDefaultLiteral(col.DefaultVal)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, "DEFAULT "+def)
+	}
+	return []string{fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s",
+		d.QualifyTable(tableName), strings.Join(parts, " "))}, nil
+}
+
+func (d clickHouseDialect) BuildModifyColumn(db execer, dbName, tableName string, col ColumnDef) ([]string, error) {
+	stmt := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s",
+		d.QualifyTable(tableName), d.Quote(col.Name), col.Type)
+	if col.DefaultType == "value" {
+		def, err := SafeDefaultLiteral(col.DefaultVal)
+		if err != nil {
+			return nil, err
+		}
+		stmt += " DEFAULT " + def
+	}
+	return []string{stmt}, nil
+}
+
+func (d clickHouseDialect) BuildDropColumn(db execer, dbName, tableName, colName string) ([]string, error) {
+	return []string{fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", d.QualifyTable(tableName), d.Quote(colName))}, nil
+}
+
+// Index DDL is disabled via capabilities; these stay as explicit errors.
+func (d clickHouseDialect) BuildAddIndex(dbName, tableName string, idx IndexDef) (string, error) {
+	return "", fmt.Errorf("index management is not supported for this database type")
+}
+
+func (d clickHouseDialect) BuildDropIndex(db execer, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) (string, error) {
+	return "", fmt.Errorf("index management is not supported for this database type")
+}
+
+// BuildDropSchema drops the schema part of a composite "db.schema" node
+// name; this family has no schema management — the facade surfaces the
+// unsupported error.
+func (d clickHouseDialect) BuildDropSchema(dbName string) (string, error) {
+	return "", fmt.Errorf("%s does not support schema management", d.Name())
+}
+
+var clickHouseTypes = []string{
+	"UInt8", "UInt16", "UInt32", "UInt64",
+	"Int8", "Int16", "Int32", "Int64",
+	"Float32", "Float64",
+	"Decimal(10,2)",
+	"Bool",
+	"String", "FixedString(16)", "LowCardinality(String)",
+	"UUID",
+	"Date", "Date32", "DateTime", "DateTime64(3)",
+	"Enum8('a' = 1)", "Enum16('a' = 1)",
+}
+
+var clickHouseIntTypes = []string{
+	"UInt8", "UInt16", "UInt32", "UInt64", "Int8", "Int16", "Int32", "Int64",
+}
+
+// ── Dump text assembly ─────────────────────────────────────────────────────
+// ClickHouse export is unsupported (capabilities declare "supportsDump":
+// false and the dump facade refuses before reaching these methods); the
+// methods exist to satisfy the Dialect interface.
+
+func (d clickHouseDialect) DumpTableRef(dbName, tableName string) string {
+	return d.QualifyTable(tableName)
+}
+
+func (d clickHouseDialect) BuildDumpStructure(db execer, dbName, tableName string) (string, error) {
+	return "", nil
+}
+
+func (d clickHouseDialect) BuildDumpColumns(db execer, dbName, tableName string) ([]string, []string, error) {
+	return nil, nil, nil
+}
+
+func (d clickHouseDialect) BuildDumpValue(colType string, v any) string {
+	return genericDumpValue(v)
 }

@@ -50,7 +50,6 @@ func (p *clickHouseProvider) DriverName() string {
 	return "clickhouse"
 }
 
-
 // QualifyTable quotes a table identifier that may arrive database-qualified.
 
 // PrepareExec points the session at dbName before each execution. ClickHouse
@@ -60,7 +59,6 @@ func (p *clickHouseProvider) DriverName() string {
 func (p *clickHouseProvider) PrepareExec(db execer, dbName string) error {
 	return clickHouseDialectInstance.PrepareConn(db, dbName)
 }
-
 
 // DefaultTableQueryWithList is DefaultTableQuery with an explicit SELECT
 // list; an empty list keeps SELECT *.
@@ -74,7 +72,6 @@ func (p *clickHouseProvider) DefaultTableQueryWithList(dbName, tableName, select
 	}
 	return fmt.Sprintf("SELECT %s FROM %s LIMIT %d", columns, p.Dialect().QualifyTable(tableName), limit)
 }
-
 
 // PagedTableQueryWithList is PagedTableQuery with an explicit SELECT list;
 // an empty list keeps SELECT *.
@@ -317,110 +314,4 @@ func (p *clickHouseProvider) whereClause(where map[string]any) ([]string, []any)
 	return parts, args
 }
 
-// ── DDL ──
-
-func (p *clickHouseProvider) CreateDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE DATABASE %s", p.Dialect().Quote(dbName)))
-	return err
-}
-
-func (p *clickHouseProvider) DropDatabase(db *sql.DB, dbName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP DATABASE %s", p.Dialect().Quote(dbName)))
-	return err
-}
-
-// CreateTable creates a minimal MergeTree table; ClickHouse requires an
-// engine, and a tuple() sort key keeps the stub neutral.
-func (p *clickHouseProvider) CreateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("CREATE TABLE %s (id UInt32) ENGINE = MergeTree ORDER BY tuple()", p.Dialect().QualifyTable(tableName)))
-	return err
-}
-
-func (p *clickHouseProvider) DropTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP TABLE %s", p.Dialect().QualifyTable(tableName)))
-	return err
-}
-
-func (p *clickHouseProvider) DropView(db *sql.DB, dbName, viewName string) error {
-	_, err := db.Exec(fmt.Sprintf("DROP VIEW %s", p.Dialect().QualifyTable(viewName)))
-	return err
-}
-
-func (p *clickHouseProvider) TruncateTable(db *sql.DB, dbName, tableName string) error {
-	_, err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s", p.Dialect().QualifyTable(tableName)))
-	return err
-}
-
-func (p *clickHouseProvider) CopyTable(db *sql.DB, dbName, tableName, newTableName string) error {
-	_, err := db.Exec(fmt.Sprintf(
-		"CREATE TABLE %s ENGINE = MergeTree ORDER BY tuple() AS SELECT * FROM %s",
-		p.Dialect().QualifyTable(newTableName), p.Dialect().QualifyTable(tableName)))
-	return err
-}
-
-// AddColumn adds a column. Nullability lives inside the ClickHouse type
-// (Nullable(T)), so the nullable flag only suppresses NOT NULL.
-func (p *clickHouseProvider) AddColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	var parts []string
-	parts = append(parts, p.Dialect().Quote(col.Name), col.Type)
-	if !col.Nullable {
-		parts = append(parts, "NOT NULL")
-	}
-	if col.DefaultType == "value" {
-		def, err := SafeDefaultLiteral(col.DefaultVal)
-		if err != nil {
-			return err
-		}
-		parts = append(parts, "DEFAULT "+def)
-	}
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", p.Dialect().QualifyTable(tableName), strings.Join(parts, " ")))
-	return err
-}
-
-func (p *clickHouseProvider) ModifyColumn(db *sql.DB, dbName, tableName string, col ColumnDef) error {
-	q := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s", p.Dialect().QualifyTable(tableName), p.Dialect().Quote(col.Name), col.Type)
-	if col.DefaultType == "value" {
-		def, err := SafeDefaultLiteral(col.DefaultVal)
-		if err != nil {
-			return err
-		}
-		q += " DEFAULT " + def
-	}
-	_, err := db.Exec(q)
-	return err
-}
-
-func (p *clickHouseProvider) DropColumn(db *sql.DB, dbName, tableName, colName string) error {
-	_, err := db.Exec(fmt.Sprintf("ALTER TABLE %s DROP COLUMN %s", p.Dialect().QualifyTable(tableName), p.Dialect().Quote(colName)))
-	return err
-}
-
-// Index DDL is disabled via capabilities; these stay as explicit errors.
-func (p *clickHouseProvider) AddIndex(db *sql.DB, dbName, tableName string, idx IndexDef) error {
-	return fmt.Errorf("index management is not supported for this database type")
-}
-
-func (p *clickHouseProvider) DropIndex(db *sql.DB, dbName, tableName, idxName string, isPrimary bool, autoIncCols []string) error {
-	return fmt.Errorf("index management is not supported for this database type")
-}
-
 // DumpTable export is not implemented yet.
-func (p *clickHouseProvider) DumpTable(db *sql.DB, dbName, tableName string, opts DumpOptions) (string, error) {
-	return "", &errDumpUnsupported{dbType: "clickhouse"}
-}
-
-var clickHouseTypes = []string{
-	"UInt8", "UInt16", "UInt32", "UInt64",
-	"Int8", "Int16", "Int32", "Int64",
-	"Float32", "Float64",
-	"Decimal(10,2)",
-	"Bool",
-	"String", "FixedString(16)", "LowCardinality(String)",
-	"UUID",
-	"Date", "Date32", "DateTime", "DateTime64(3)",
-	"Enum8('a' = 1)", "Enum16('a' = 1)",
-}
-
-var clickHouseIntTypes = []string{
-	"UInt8", "UInt16", "UInt32", "UInt64", "Int8", "Int16", "Int32", "Int64",
-}

@@ -11,12 +11,12 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	_ "embed"
-	"runtime"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/ys-ll/uniterm/backend/log"
