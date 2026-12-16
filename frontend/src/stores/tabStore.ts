@@ -8,7 +8,6 @@ import { t } from '../i18n'
 const tabState = reactive<{
   tabs: Tab[]
   mcpTabs: Map<string, TerminalTab>
-  previousTabId: string | null
   activeTabId: string | null
   // Id of the tab currently being dragged (set at dragstart, cleared at
   // dragend). dataTransfer.getData is unavailable outside the drop event, so
@@ -29,7 +28,6 @@ const tabState = reactive<{
 }>({
   tabs: [],
   mcpTabs: new Map<string, TerminalTab>(),
-  previousTabId: null,
   activeTabId: null,
   draggingTabId: null,
   draggingPanelId: null,
@@ -61,9 +59,8 @@ export const useTabStore = defineStore('tab', () => {
   const draggingTabId = computed(() => tabState.draggingTabId)
   const draggingPanelId = computed(() => tabState.draggingPanelId)
   const renamingTabId = computed(() => tabState.renamingTabId)
-  const activeMcpTab = computed(() => tabState.mcpTabs.get(tabState.activeTabId ?? ''))
   const activeTab = computed(() =>
-    activeMcpTab.value ?? tabState.tabs.find(t => t.id === tabState.activeTabId) ?? null
+    tabState.tabs.find(t => t.id === tabState.activeTabId) ?? null
   )
   const aiLockedPanelId = computed(() => {
     const ids = [...tabState.aiLockedPanelIds]
@@ -224,27 +221,9 @@ export const useTabStore = defineStore('tab', () => {
     return tab
   }
 
-  function showMcpTab(id: string) {
-    if (!tabState.mcpTabs.has(id)) return
-    if (!activeMcpTab.value) tabState.previousTabId = tabState.activeTabId
-    setActiveTab(id)
-  }
-
-  function hideMcpTab(id: string): boolean {
-    if (!tabState.mcpTabs.has(id)) return false
-    if (tabState.activeTabId === id) {
-      const previous = tabState.tabs.find(tab => tab.id === tabState.previousTabId)
-      const fallback = previous ?? tabState.tabs[tabState.tabs.length - 1] ?? createStartTab()
-      setActiveTab(fallback.id)
-      tabState.previousTabId = null
-    }
-    return true
-  }
-
   function removeMcpTab(id: string): TerminalTab | undefined {
     const tab = tabState.mcpTabs.get(id)
     if (!tab) return
-    hideMcpTab(id)
     tabState.mcpTabs.delete(id)
     tabState.aiLockedPanelIds.delete(tab.panelId)
     tabState.broadcastPanelIds.delete(tab.panelId)
@@ -399,10 +378,6 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function nextTab() {
-    if (activeMcpTab.value) {
-      hideMcpTab(activeMcpTab.value.id)
-      return
-    }
     const idx = tabState.tabs.findIndex(t => t.id === tabState.activeTabId)
     if (idx < 0) return
     const next = tabState.tabs[(idx + 1) % tabState.tabs.length]
@@ -410,10 +385,6 @@ export const useTabStore = defineStore('tab', () => {
   }
 
   function prevTab() {
-    if (activeMcpTab.value) {
-      hideMcpTab(activeMcpTab.value.id)
-      return
-    }
     const idx = tabState.tabs.findIndex(t => t.id === tabState.activeTabId)
     if (idx < 0) return
     const next = tabState.tabs[(idx - 1 + tabState.tabs.length) % tabState.tabs.length]
@@ -942,10 +913,7 @@ export const useTabStore = defineStore('tab', () => {
   return {
     tabs,
     mcpTabs,
-    activeMcpTab,
     createMcpTab,
-    showMcpTab,
-    hideMcpTab,
     removeMcpTab,
     activeTabId,
     draggingTabId,
