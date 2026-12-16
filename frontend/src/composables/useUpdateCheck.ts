@@ -1,5 +1,4 @@
-import { reactive, ref, watch, h } from 'vue'
-import { ElMessage } from 'element-plus'
+import { reactive, ref, watch } from 'vue'
 import { msg } from '../services/message'
 import { CheckForUpdate, GetAppInfo, DownloadUpdate, ApplyUpdate } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useI18n, locale } from '../i18n'
@@ -10,8 +9,26 @@ import { Events } from '@wailsio/runtime'
 import type { UpdateInfo } from '../types/settings'
 
 const CHECK_TIMEOUT = 15000
+// Session-scoped dismissal: "later" hides the notice only for this app session
+// and only for the specific version, never writing to persisted settings.
+const DISMISSED_VERSION_KEY = 'uniterm.updateNotice.dismissedVersion'
+
+function readDismissedVersion(): string {
+  try {
+    return sessionStorage.getItem(DISMISSED_VERSION_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function writeDismissedVersion(version: string) {
+  try {
+    sessionStorage.setItem(DISMISSED_VERSION_KEY, version)
+  } catch { /* storage may be unavailable */ }
+}
 
 const updateInfo = ref<UpdateInfo | null>(null)
+const updateNoticeVisible = ref(false)
 const checking = ref(false)
 const autoCheck = ref(true)
 // Update source preference: "auto" resolves from the UI language, or is
@@ -82,6 +99,7 @@ async function startUpdate() {
 }
 
 function openUpdateDialog() {
+  updateNoticeVisible.value = false
   updatePhase.value = 'idle'
   updateError.value = ''
   updateDialogVisible.value = true
@@ -95,28 +113,18 @@ function closeUpdateDialog() {
   updatePhase.value = 'idle'
 }
 
-function showUpdateNotification(info: UpdateInfo) {
-  const { t } = useI18n()
-  const canInstall = info.assets.length > 0
-  const linkStyle = { color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }
-  ElMessage({
-    message: h('div', null, [
-      h('span', null, `${t('settings.foundNewVersion')}: ${info.latest}`),
-      canInstall ? h('span', null, ' · ') : null,
-      canInstall ? h('a', {
-        href: '#',
-        style: linkStyle,
-        onClick: (e: Event) => {
-          e.preventDefault()
-          openUpdateDialog()
-        },
-      }, t('settings.updateInstall')) : null,
-    ]),
-    type: 'success',
-    duration: 0,
-    showClose: true,
-    offset: 50,
-  })
+function showUpdateNotification(info: UpdateInfo, force = false) {
+  // The user chose "later" for this version in the current session, unless
+  // they explicitly asked to check for updates again.
+  if (!force && readDismissedVersion() === info.latest) return
+  updateNoticeVisible.value = true
+}
+
+function dismissUpdateNotice() {
+  if (updateInfo.value) {
+    writeDismissedVersion(updateInfo.value.latest)
+  }
+  updateNoticeVisible.value = false
 }
 
 let timer: ReturnType<typeof setInterval> | null = null
@@ -174,10 +182,13 @@ async function checkForUpdate(showStatus = false): Promise<UpdateInfo | null> {
     ])
     updateInfo.value = info
     if (info.hasUpdate) {
-      showUpdateNotification(info)
-    } else if (showStatus) {
-      const { t } = useI18n()
-      msg.success(t('settings.upToDate'))
+      showUpdateNotification(info, showStatus)
+    } else {
+      updateNoticeVisible.value = false
+      if (showStatus) {
+        const { t } = useI18n()
+        msg.success(t('settings.upToDate'))
+      }
     }
     return info
   } catch {
@@ -257,6 +268,9 @@ const state = reactive({
   setSource,
   initAutoCheck,
   dispose,
+  // update notice flow
+  updateNoticeVisible,
+  dismissUpdateNotice,
   // update dialog flow
   updateDialogVisible,
   updatePhase,
