@@ -357,7 +357,9 @@ let ghostText: GhostText | null = null
 // never re-slice stale candidates against a moving line buffer on each key.
 const GHOST_SHOW_DELAY = 300
 let ghostTimer: ReturnType<typeof setTimeout> | null = null
-let ghostVisible = false
+// The candidate currently drawn in the overlay. Right-arrow accepts exactly
+// this candidate, never a re-computed one the user has not seen.
+let ghostShown: SuggestionItem | null = null
 let processTerminalData: (data: string) => void = () => {}
 // Input methods can deliver a rewrite's delete and its replacement out of
 // order; this restores the intent before anything downstream sees it.
@@ -785,15 +787,14 @@ function clearGhostText() {
     clearTimeout(ghostTimer)
     ghostTimer = null
   }
-  ghostVisible = false
+  ghostShown = null
   ghostText?.set('')
 }
 
-// Show the hint only once typing has paused. When the timer fires it reads the
-// freshest items and line buffer, so candidate updates do not need to touch
-// the hint at all.
+// Show the hint only once typing has paused. Drop any previously drawn hint
+// immediately so a moving line buffer never leaves stale text behind.
 function scheduleGhostText() {
-  if (ghostTimer) clearTimeout(ghostTimer)
+  clearGhostText()
   ghostTimer = setTimeout(() => {
     ghostTimer = null
     refreshGhostText()
@@ -801,18 +802,27 @@ function scheduleGhostText() {
 }
 
 function refreshGhostText() {
-  if (!ghostText) return
+  if (!ghostText) {
+    ghostShown = null
+    return
+  }
   const item = ghostSuggestion()
   const typedLength = terminalInput?.lineBuffer.value.length ?? 0
   const suffix = item ? item.value.slice(typedLength) : ''
+  ghostShown = suffix ? item : null
   ghostText.set(suffix)
-  ghostVisible = !!suffix
 }
 
 // The popup keeps its pre-hint behaviour: it opens on its own when items
-// arrive. The inline hint is deliberately decoupled — candidate updates no
-// longer refresh it (which re-sliced stale items on each keystroke). Only a
-// pause in typing or an explicit line resync shows the hint now.
+// arrive. The inline hint is deliberately decoupled — candidate updates do
+// not refresh it (which showed stale matches before the typing pause). Only
+// drop it when the candidate currently drawn is gone (popup closed, item
+// removed), so the overlay cannot linger.
+watch(() => suggestions.state.value.items, (items) => {
+  if (ghostShown && !items.includes(ghostShown)) {
+    clearGhostText()
+  }
+})
 
 // One keystroke stream out, whether this panel is alone or broadcasting.
 function writeToSessions(data: string) {
@@ -839,10 +849,16 @@ function syncLineTo(value: string) {
 // already on the line, so there is nothing to erase. The extra bytes are
 // indistinguishable from typing the rest of the command.
 function acceptGhostSuggestion(item: SuggestionItem) {
-  if (!terminalInput) return
-  const suffix = item.value.slice(terminalInput.lineBuffer.value.length)
-  if (!suffix) return
-  writeToSessions(suffix)
+  if (!terminalInput) {
+    clearGhostText()
+    return
+  }
+  const typed = terminalInput.lineBuffer.value
+  if (!item.value.startsWith(typed) || item.value.length <= typed.length) {
+    clearGhostText()
+    return
+  }
+  writeToSessions(item.value.slice(typed.length))
   syncLineTo(item.value)
   clearGhostText()
   suggestions.close()
@@ -863,6 +879,7 @@ function replaceLineWith(value: string) {
 
 async function applySuggestion(item: ReturnType<typeof suggestions.getSelectedItem>) {
   if (!item || !terminal || !terminalInput) return
+  clearGhostText()
 
   if (item.type === 'ai-preview') {
     // Step 1: Generate AI suggestion
@@ -1722,18 +1739,12 @@ onMounted(() => {
         terminalInput.handleInput(data)
         // Steady-state hint: a keystroke drops the hint at once and re-shows
         // it only after typing pauses. No re-slicing on every key.
-        // Right arrow accepts the inline hint, fish-style — but only one the
-        // user could actually see. Capture visibility before clearing, since
-        // an unseen candidate must not be applied on a bare arrow press.
-        const acceptWithArrow = data === '\x1b[C' && ghostVisible
-        clearGhostText()
-
-        if (acceptWithArrow) {
-          const ghost = ghostSuggestion()
-          if (ghost) {
-            acceptGhostSuggestion(ghost)
-            return
-          }
+        // Right arrow accepts exactly the hint currently drawn, never a
+        // re-computed candidate the user has not seen.
+        const displayedGhost = data === '\x1b[C' ? ghostShown : null
+        if (displayedGhost) {
+          acceptGhostSuggestion(displayedGhost)
+          return
         }
         scheduleGhostText()
 
@@ -2356,7 +2367,7 @@ watch(() => props.sessionId, (newId, oldId) => {
           suggestions.resetSuppress()
         },
         onLineResync: () => {
-          refreshGhostText()
+          scheduleGhostText()
         },
       })
       suggestions.loadHistory()

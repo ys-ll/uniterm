@@ -37,7 +37,13 @@ const executable = ts.transpile(
   { target: ts.ScriptTarget.ES2022 },
 )
 
-function setup() {
+interface SetupOverrides {
+  ghostShown?: unknown
+  acceptGhostSuggestion?: (item: unknown) => void
+  scheduleGhostText?: () => void
+}
+
+function setup(overrides: SetupOverrides = {}) {
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => {})
   const input = useTerminalInput(null, { mode: 'ssh', sessionId: 'test' })
@@ -56,11 +62,9 @@ function setup() {
     // The inline hint is driven from the pipeline but has nothing to say
     // about Backspace delivery. Steady mode clears on each key and schedules
     // a deferred show; neither affects Backspace forwarding.
-    clearGhostText: () => {},
-    scheduleGhostText: () => {},
-    ghostVisible: false,
-    refreshGhostText: () => {},
-    ghostSuggestion: () => null,
+    scheduleGhostText: overrides.scheduleGhostText ?? (() => {}),
+    acceptGhostSuggestion: overrides.acceptGhostSuggestion ?? (() => {}),
+    ghostShown: overrides.ghostShown ?? null,
     setTimeout: () => 0,
     writeTerminalInput: (data: string, inAlt: boolean) => {
       const filtered = filterTerminalInput(data, inAlt)
@@ -113,5 +117,32 @@ describe('BaseTerminal Backspace delivery', () => {
     input.handleSessionData('\x1b[?1049h')
     onData('\x7f')
     expect(writes).toEqual(['\x7f'])
+  })
+})
+
+describe('BaseTerminal inline hint acceptance', () => {
+  it('accepts exactly the displayed hint on ArrowRight', () => {
+    const shown = { type: 'history', label: 'git status', value: 'git status' }
+    const accepted: unknown[] = []
+    let scheduled = 0
+    const { writes, onData } = setup({
+      ghostShown: shown,
+      acceptGhostSuggestion: item => accepted.push(item),
+      scheduleGhostText: () => { scheduled++ },
+    })
+    onData('\x1b[C')
+    expect(accepted).toEqual([shown])
+    expect(writes).toEqual([])
+    expect(scheduled).toBe(0)
+  })
+
+  it('forwards ArrowRight and schedules a refresh when no hint is shown', () => {
+    let scheduled = 0
+    const { writes, onData } = setup({
+      scheduleGhostText: () => { scheduled++ },
+    })
+    onData('\x1b[C')
+    expect(writes).toEqual(['\x1b[C'])
+    expect(scheduled).toBe(1)
   })
 })
