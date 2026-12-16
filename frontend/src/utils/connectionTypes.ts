@@ -272,21 +272,26 @@ import BrandArchlinux from '../components/icons/brand/BrandArchlinux.vue'
 import BrandBash from '../components/icons/brand/BrandBash.vue'
 import BrandCentos from '../components/icons/brand/BrandCentos.vue'
 import BrandCisco from '../components/icons/brand/BrandCisco.vue'
+import BrandClearlinux from '../components/icons/brand/BrandClearlinux.vue'
 import BrandClickhouse from '../components/icons/brand/BrandClickhouse.vue'
 import BrandCloudberry from '../components/icons/brand/BrandCloudberry.vue'
 import BrandCockroachdb from '../components/icons/brand/BrandCockroachdb.vue'
 import BrandContainerd from '../components/icons/brand/BrandContainerd.vue'
+import BrandCtyunos from '../components/icons/brand/BrandCtyunos.vue'
 import BrandDameng from '../components/icons/brand/BrandDameng.vue'
 import BrandDebian from '../components/icons/brand/BrandDebian.vue'
 import BrandDeepin from '../components/icons/brand/BrandDeepin.vue'
 import BrandDocker from '../components/icons/brand/BrandDocker.vue'
+import BrandDragonflybsd from '../components/icons/brand/BrandDragonflybsd.vue'
 import BrandElasticsearch from '../components/icons/brand/BrandElasticsearch.vue'
+import BrandElementary from '../components/icons/brand/BrandElementary.vue'
 import BrandFedora from '../components/icons/brand/BrandFedora.vue'
 import BrandFish from '../components/icons/brand/BrandFish.vue'
 import BrandFortinet from '../components/icons/brand/BrandFortinet.vue'
 import BrandFreebsd from '../components/icons/brand/BrandFreebsd.vue'
 import BrandGitbash from '../components/icons/brand/BrandGitbash.vue'
 import BrandGbase from '../components/icons/brand/BrandGbase.vue'
+import BrandGentoo from '../components/icons/brand/BrandGentoo.vue'
 import BrandGoldendb from '../components/icons/brand/BrandGoldendb.vue'
 import BrandGreatsql from '../components/icons/brand/BrandGreatsql.vue'
 import BrandGreenplum from '../components/icons/brand/BrandGreenplum.vue'
@@ -299,35 +304,52 @@ import BrandKalilinux from '../components/icons/brand/BrandKalilinux.vue'
 import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
 import BrandKubernetes from '../components/icons/brand/BrandKubernetes.vue'
 import BrandKylinos from '../components/icons/brand/BrandKylinos.vue'
+import BrandKylinsec from '../components/icons/brand/BrandKylinsec.vue'
 import BrandLinux from '../components/icons/brand/BrandLinux.vue'
+import BrandLinuxmint from '../components/icons/brand/BrandLinuxmint.vue'
+import BrandLinxos from '../components/icons/brand/BrandLinxos.vue'
+import BrandManjaro from '../components/icons/brand/BrandManjaro.vue'
 import BrandMariadb from '../components/icons/brand/BrandMariadb.vue'
 import BrandMikrotik from '../components/icons/brand/BrandMikrotik.vue'
 import BrandMongodb from '../components/icons/brand/BrandMongodb.vue'
 import BrandMysql from '../components/icons/brand/BrandMysql.vue'
 import BrandNeokylin from '../components/icons/brand/BrandNeokylin.vue'
+import BrandNetbsd from '../components/icons/brand/BrandNetbsd.vue'
+import BrandNewstart from '../components/icons/brand/BrandNewstart.vue'
 import BrandNfsdesktop from '../components/icons/brand/BrandNfsdesktop.vue'
+import BrandNixos from '../components/icons/brand/BrandNixos.vue'
 import BrandOceanbase from '../components/icons/brand/BrandOceanbase.vue'
+import BrandOpenbsd from '../components/icons/brand/BrandOpenbsd.vue'
+import BrandOpencloudos from '../components/icons/brand/BrandOpencloudos.vue'
 import BrandOpeneuler from '../components/icons/brand/BrandOpeneuler.vue'
 import BrandOpengauss from '../components/icons/brand/BrandOpengauss.vue'
 import BrandOpensearch from '../components/icons/brand/BrandOpensearch.vue'
 import BrandOpensuse from '../components/icons/brand/BrandOpensuse.vue'
 import BrandOracle from '../components/icons/brand/BrandOracle.vue'
 import BrandPaloalto from '../components/icons/brand/BrandPaloalto.vue'
+import BrandPhoton from '../components/icons/brand/BrandPhoton.vue'
 import BrandPodman from '../components/icons/brand/BrandPodman.vue'
+import BrandPopos from '../components/icons/brand/BrandPopos.vue'
 import BrandPowershell from '../components/icons/brand/BrandPowershell.vue'
 import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
+import BrandRedflag from '../components/icons/brand/BrandRedflag.vue'
 import BrandRedhat from '../components/icons/brand/BrandRedhat.vue'
 import BrandRedis from '../components/icons/brand/BrandRedis.vue'
 import BrandRockylinux from '../components/icons/brand/BrandRockylinux.vue'
 import BrandRqlite from '../components/icons/brand/BrandRqlite.vue'
+import BrandRuijie from '../components/icons/brand/BrandRuijie.vue'
+import BrandSlackware from '../components/icons/brand/BrandSlackware.vue'
+import BrandSolaris from '../components/icons/brand/BrandSolaris.vue'
 import BrandSqlite from '../components/icons/brand/BrandSqlite.vue'
 import BrandSqlserver from '../components/icons/brand/BrandSqlserver.vue'
 import BrandStarrocks from '../components/icons/brand/BrandStarrocks.vue'
+import BrandTencentos from '../components/icons/brand/BrandTencentos.vue'
 import BrandTidb from '../components/icons/brand/BrandTidb.vue'
 import BrandUbuntu from '../components/icons/brand/BrandUbuntu.vue'
 import BrandUos from '../components/icons/brand/BrandUos.vue'
 import BrandValkey from '../components/icons/brand/BrandValkey.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
+import BrandVoidlinux from '../components/icons/brand/BrandVoidlinux.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
 import BrandZsh from '../components/icons/brand/BrandZsh.vue'
@@ -346,6 +368,10 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   macos: BrandApple,
   linux: BrandLinux,
   freebsd: BrandFreebsd,
+  openbsd: BrandOpenbsd,
+  netbsd: BrandNetbsd,
+  dragonflybsd: BrandDragonflybsd,
+  solaris: BrandSolaris, // Solaris / illumos (os-release ID=solaris or uname SunOS)
   // Linux distributions
   ubuntu: BrandUbuntu,
   debian: BrandDebian,
@@ -361,6 +387,8 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   kali: BrandKalilinux,
   deepin: BrandDeepin,
   openeuler: BrandOpeneuler,
+  euleros: BrandOpeneuler, // EulerOS — shares the openEuler mark
+  hce: BrandOpeneuler,     // Huawei Cloud EulerOS (ID=hce)
   alinux: BrandAlinux,
   amazon: BrandLinux, // Amazon Linux — no square brand mark, generic Linux
   // Kylin families. The two vendor marks (traced from their published brand
@@ -368,9 +396,28 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   // brush-stroke qilin — so they keep separate marks.
   kylin: BrandKylinos,     // KylinOS / openKylin
   neokylin: BrandNeokylin, // NeoKylin
+  kylinsec: BrandKylinsec, // KylinSec (ID=kylinsec)
+  opencloudos: BrandOpencloudos,
+  tencentos: BrandTencentos,
+  ctyunos: BrandCtyunos,
+  clearlinux: BrandClearlinux,
   anolis: BrandAnolis,     // Anolis OS
   uos: BrandUos,           // UnionTech OS (UOS)
   nfsdesktop: BrandNfsdesktop, // NFS China 方德 (os-release ID=nfsdesktop)
+  redflag: BrandRedflag,   // Red Flag / Asianux (ID=redflag, asianux)
+  newstart: BrandNewstart, // NewStart CGSL (ID=newstart, cgsl)
+  linxos: BrandLinxos,     // LinxOS (ID=linx, linxos)
+  // keyarchos and loongnix are detected but have no standalone mark; they
+  // intentionally fall back to the default SSH icon.
+  linuxmint: BrandLinuxmint,
+  popos: BrandPopos,
+  elementary: BrandElementary,
+  manjaro: BrandManjaro,
+  gentoo: BrandGentoo,
+  nixos: BrandNixos,
+  voidlinux: BrandVoidlinux,
+  slackware: BrandSlackware,
+  photon: BrandPhoton,
   // Network-device vendors
   cisco: BrandCisco,
   juniper: BrandJuniper,
@@ -381,6 +428,7 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   fortinet: BrandFortinet,
   paloalto: BrandPaloalto,
   zyxel: BrandZyxel,
+  ruijie: BrandRuijie,
 }
 
 // Dedicated per-shell marks for local terminals (monochrome, currentColor).
