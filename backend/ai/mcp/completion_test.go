@@ -302,4 +302,17 @@ func TestEchoFallbackToleratesControlSequencesAtLineStart(t *testing.T) {
 	if done || string(out) != junk {
 		t.Fatalf("unbounded hold-back: done=%v len=%d", done, len(out))
 	}
+	// A malformed CSI or an unterminated OSC must not swallow the newline that
+	// starts the marker line; the scanner resyncs on the next line.
+	for _, wire := range []string{
+		"x\n\x1b[12\n__UT_fg-x__\r\n",
+		"x\n\x1b]0;title\n__UT_fg-x__\r\n",
+		"x\n\x1b]0;ti\x1btle\n__UT_fg-x__\r\n",
+	} {
+		sc = &completionScanner{prefix: []byte("\n__UT_fg-x__"), plain: true}
+		out, _, done = sc.feed([]byte(wire))
+		if !done {
+			t.Fatalf("malformed control sequence blocked completion: %q", wire)
+		}
+	}
 }

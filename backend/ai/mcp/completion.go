@@ -115,11 +115,6 @@ func (s *completionScanner) feed(data []byte) (cleaned []byte, code int, complet
 			return
 		}
 		cleaned = append(cleaned, buf[:i]...)
-		if s.plain {
-			// The echo fallback cannot report an exit code. The anchor newline
-			// is the marker line's own line break — keep it in the output.
-			return append(cleaned, '\n'), -1, true
-		}
 		rest := buf[i+len(s.prefix):]
 		end := bytes.Index(rest, []byte("__"))
 		if end < 0 && len(rest) <= 16 {
@@ -176,7 +171,9 @@ func (s *completionScanner) feedPlain(data []byte) (cleaned []byte, code int, co
 
 // skipControls returns the index of the first byte at or after i that is not
 // a carriage return or part of a complete escape sequence. more reports that
-// buf ends inside an escape sequence.
+// buf ends inside an escape sequence. A malformed sequence stops the skip at
+// its ESC so the caller can resync on the next newline: a broken or
+// unterminated sequence must not swallow following lines.
 func skipControls(buf []byte, i int) (int, bool) {
 	for i < len(buf) {
 		switch buf[i] {
@@ -190,34 +187,55 @@ func skipControls(buf []byte, i int) (int, bool) {
 		if i+1 >= len(buf) {
 			return i, true
 		}
-		switch k := i + 2; buf[i+1] {
-		case '[': // CSI: parameters/intermediates, then a final byte
-			for k < len(buf) && (buf[k] < 0x40 || buf[k] > 0x7e) {
+		switch kind := buf[i+1]; kind {
+		case '[': // CSI: parameter/intermediate bytes, then a final byte
+			k := i + 2
+			for k < len(buf) && buf[k] >= 0x20 && buf[k] <= 0x3f {
 				k++
 			}
 			if k >= len(buf) {
 				return i, true
 			}
+			if buf[k] < 0x40 || buf[k] > 0x7e {
+				return i, false
+			}
 			i = k + 1
 		case ']', 'P', '_', '^': // OSC/DCS/APC/PM: up to BEL or ST
-			for ; k < len(buf); k++ {
-				if buf[k] == 0x07 && buf[i+1] == ']' {
+			k := i + 2
+			for {
+				if k >= len(buf) {
+					return i, true
+				}
+				b := buf[k]
+				if b == '\n' || b == '\r' {
+					return i, false
+				}
+				if b == 0x07 && kind == ']' {
+					i = k + 1
 					break
 				}
-				if buf[k] == 0x1b && k+1 < len(buf) && buf[k+1] == '\\' {
-					k++
+				if b == 0x1b {
+					if k+1 >= len(buf) {
+						return i, true
+					}
+					if buf[k+1] != '\\' {
+						return i, false
+					}
+					i = k + 2
 					break
 				}
+				k++
+			}
+		default: // ESC + intermediates (0x20-0x2f) + final byte (0x30-0x7e)
+			k := i + 1
+			for k < len(buf) && buf[k] >= 0x20 && buf[k] <= 0x2f {
+				k++
 			}
 			if k >= len(buf) {
 				return i, true
 			}
-			i = k + 1
-		default: // ESC, intermediates (0x20-0x2f), final byte
-			for k = i + 1; k < len(buf) && buf[k] >= 0x20 && buf[k] <= 0x2f; k++ {
-			}
-			if k >= len(buf) {
-				return i, true
+			if buf[k] < 0x30 || buf[k] > 0x7e {
+				return i, false
 			}
 			i = k + 1
 		}
