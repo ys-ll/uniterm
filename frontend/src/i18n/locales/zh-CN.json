@@ -2247,6 +2247,7 @@
   "mcp.approvalReasonPlaceholder": "拒绝理由（可选，会回传给 Agent）",
   "mcp.approvalTimeoutHint": "{seconds} 秒内未响应将自动拒绝",
   "mcp.approve": "允许",
+  "mcp.approveAlways": "始终允许（本次连接）",
   "mcp.deny": "拒绝",
   "mcp.denyWithReason": "拒绝并说明",
   "mcp.deniedDefaultReason": "用户拒绝了此操作",

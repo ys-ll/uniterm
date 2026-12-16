@@ -22,9 +22,9 @@ func approvalEnv(captured *ApprovalRequest, audit *AuditEntry) Env {
 		OpenTerminal: func(connectionID, terminalType, shellPath string) (string, error) {
 			return "s-new", nil
 		},
-		Approve: func(req ApprovalRequest) error {
+		Approve: func(req ApprovalRequest) (bool, error) {
 			*captured = req
-			return nil
+			return false, nil
 		},
 		Audit: func(entry AuditEntry) {
 			if audit != nil {

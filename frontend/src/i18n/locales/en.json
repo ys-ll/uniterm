@@ -2247,6 +2247,7 @@
   "mcp.approvalReasonPlaceholder": "Rejection reason (optional, sent back to the agent)",
   "mcp.approvalTimeoutHint": "Auto-denied after {seconds}s without response",
   "mcp.approve": "Allow",
+  "mcp.approveAlways": "Always allow (this connection)",
   "mcp.deny": "Deny",
   "mcp.denyWithReason": "Deny with reason",
   "mcp.deniedDefaultReason": "The user denied this operation",

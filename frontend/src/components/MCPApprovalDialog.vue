@@ -80,6 +80,7 @@
     </div>
     <template #footer>
       <el-button @click="onDeny">{{ isConnect ? t('mcp.denyConnect') : t('mcp.deny') }}</el-button>
+      <el-button v-if="canRemember" @click="onApproveAlways">{{ t('mcp.approveAlways') }}</el-button>
       <el-button type="primary" @click="onApprove">
         {{ isConnect ? t('mcp.approveConnect') : t('mcp.approve') }}
       </el-button>
@@ -117,7 +118,7 @@ const riskTagType = computed(() => {
 })
 
 const emit = defineEmits<{
-  (e: 'resolve', approved: boolean, reason: string): void
+  (e: 'resolve', approved: boolean, always: boolean, reason: string): void
 }>()
 
 // Explicit backend kind wins; legacy payloads infer connect from empty command.
@@ -141,6 +142,10 @@ const targetMeta = computed(() => {
   return parts.join(' · ')
 })
 
+// Only command approvals on a resolvable connection can be remembered;
+// connection approvals carry no command and are never cached.
+const canRemember = computed(() => !!props.request?.cacheable && !!props.request?.command)
+
 const reason = ref('')
 // Mirrors the backend's 110s approval timeout; hitting zero resolves the
 // request as denied (matching what the backend would do anyway).
@@ -163,7 +168,7 @@ watch(() => props.visible, v => {
       remaining.value--
       if (remaining.value <= 0) {
         stopTimer()
-        emit('resolve', false, reason.value)
+        emit('resolve', false, false, reason.value)
       }
     }, 1000)
   } else {
@@ -174,13 +179,17 @@ watch(() => props.visible, v => {
 onBeforeUnmount(stopTimer)
 
 function onApprove() {
-  emit('resolve', true, '')
+  emit('resolve', true, false, '')
+}
+
+function onApproveAlways() {
+  emit('resolve', true, true, '')
 }
 
 function onDeny() {
   // The reason textarea is the single source of truth: filled = deny with
   // reason, empty = plain deny (backend substitutes its default text).
-  emit('resolve', false, reason.value)
+  emit('resolve', false, false, reason.value)
 }
 </script>
 

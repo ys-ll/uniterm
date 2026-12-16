@@ -2247,6 +2247,7 @@
   "mcp.approvalReasonPlaceholder": "拒絕原因（選填，會回傳給代理）",
   "mcp.approvalTimeoutHint": "{seconds} 秒內未回應將自動拒絕",
   "mcp.approve": "允許",
+  "mcp.approveAlways": "永遠允許（此連線）",
   "mcp.deny": "拒絕",
   "mcp.denyWithReason": "附原因拒絕",
   "mcp.deniedDefaultReason": "使用者拒絕了此操作",

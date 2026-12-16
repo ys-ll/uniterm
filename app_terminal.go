@@ -81,6 +81,9 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	if setter, ok := s.(interface{ SetLogIdentity(string, string) }); ok {
 		setter.SetLogIdentity(config.Name, config.Host)
 	}
+	if setter, ok := s.(interface{ SetConnectionProfileID(string) }); ok {
+		setter.SetConnectionProfileID(config.ID)
+	}
 	log.Writef("[CreateSession] session created, id=%s", s.ID())
 	// Record the LogOnConnect preference synchronously so the frontend's
 	// subsequent RegisterSessionForPanel can consult it — the actual
@@ -471,6 +474,7 @@ func (a *App) DuplicateSSHChannel(sourceSessionID string, config session.Connect
 
 	s := session.NewSSHChannelSession(uuid.New().String(), srcSSH)
 	s.SetLogIdentity(config.Name, config.Host)
+	s.SetConnectionProfileID(config.ID)
 	s.SetLogOnConnect(config.LogOnConnect)
 	if config.InitialCols > 0 && config.InitialRows > 0 {
 		s.SetPendingSize(config.InitialCols, config.InitialRows)

@@ -2230,6 +2230,7 @@
   "mcp.approvalReasonPlaceholder": "Причина отказа (необязательно, будет отправлена агенту)",
   "mcp.approvalTimeoutHint": "Будет автоматически отклонено через {seconds} с без ответа",
   "mcp.approve": "Разрешить",
+  "mcp.approveAlways": "Всегда разрешать (это подключение)",
   "mcp.deny": "Отклонить",
   "mcp.denyWithReason": "Отклонить с указанием причины",
   "mcp.deniedDefaultReason": "Пользователь отклонил эту операцию",

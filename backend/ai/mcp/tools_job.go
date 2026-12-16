@@ -270,7 +270,7 @@ func (s *Server) toolUnitermExecBg(ctx context.Context, req *mcp.CallToolRequest
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
-	if err := s.gateExecWithPurpose(ctx, req, in.SessionID, in.Command, risk, in.Purpose); err != nil {
+	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_exec:background", in.Command), in.Command, risk, in.Purpose); err != nil {
 		return nil, unitermExecOut{}, err
 	}
 	return s.execBackground(ctx, req, in.SessionID, in.Command, in.TimeoutMs, in.HardLimitMs)
@@ -284,7 +284,7 @@ func (s *Server) toolUnitermExecFg(ctx context.Context, req *mcp.CallToolRequest
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
-	if err := s.gateExecWithPurpose(ctx, req, in.SessionID, in.Command, risk, in.Purpose); err != nil {
+	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_exec:foreground", in.Command), in.Command, risk, in.Purpose); err != nil {
 		return nil, unitermExecOut{}, err
 	}
 	if err := validateLineLimits(in.HeadLines, in.TailLines); err != nil {
@@ -452,7 +452,7 @@ func (s *Server) toolUnitermCapture(ctx context.Context, req *mcp.CallToolReques
 	}
 	// Read-only, but still gated: confirm_all users want to see every access,
 	// and the screen may hold secrets.
-	if err := s.gateExec(ctx, req, in.SessionID, "uniterm_capture", RiskRead); err != nil {
+	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_capture"), "uniterm_capture", RiskRead, ""); err != nil {
 		return nil, unitermCaptureOut{}, err
 	}
 	if in.TailLines <= 0 {
@@ -487,10 +487,12 @@ func (s *Server) toolUnitermSendKey(ctx context.Context, req *mcp.CallToolReques
 	if in.Control != "" {
 		desc = fmt.Sprintf("[control:%s]", in.Control)
 	}
-	if err := s.gateExec(ctx, req, in.SessionID, "send-key: "+desc, RiskWrite); err != nil {
+	sendEnter := in.SendEnter == nil || *in.SendEnter
+	op := newApprovalCacheOp("uniterm_send_key", in.Input, in.Control, fmt.Sprintf("%t", sendEnter))
+	if err := s.gateExecOp(ctx, req, in.SessionID, op, "send-key: "+desc, RiskWrite, ""); err != nil {
 		return nil, unitermSendKeyOut{}, err
 	}
-	err := s.env.SendKey(in.SessionID, in.Input, in.Control, in.SendEnter == nil || *in.SendEnter)
+	err := s.env.SendKey(in.SessionID, in.Input, in.Control, sendEnter)
 	s.audit(ctx, req, "uniterm_send_key", in.SessionID, desc, nil, err)
 	if err != nil {
 		return nil, unitermSendKeyOut{}, err
@@ -512,7 +514,7 @@ func (s *Server) toolUnitermCollect(ctx context.Context, req *mcp.CallToolReques
 	if s.env.Collect == nil {
 		return nil, unitermExecOut{}, fmt.Errorf("output collection is unavailable")
 	}
-	if err := s.gateExec(ctx, req, in.SessionID, "uniterm_collect_output", RiskRead); err != nil {
+	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_collect_output"), "uniterm_collect_output", RiskRead, ""); err != nil {
 		return nil, unitermExecOut{}, err
 	}
 	if in.TimeoutMs <= 0 {
