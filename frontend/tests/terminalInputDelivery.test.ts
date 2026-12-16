@@ -42,6 +42,7 @@ function setup() {
   vi.stubGlobal('cancelAnimationFrame', () => {})
   const input = useTerminalInput(null, { mode: 'ssh', sessionId: 'test' })
   const writes: string[] = []
+  const recorded: string[] = []
   // The real buffer, not a pass-through: a backspace with no rewrite in flight
   // takes its immediate path, so these assertions stay synchronous.
   let pipe: (data: string) => void = () => {}
@@ -52,7 +53,14 @@ function setup() {
     replySuppressUntil: 0, isMobileTouch: false, retryOnEnter: false,
     props: { mode: 'ssh', sessionId: 'test' },
     terminalInput: input,
-    suggestions: { isVisible: () => false, close: () => {} },
+    terminal: null,
+    stampCommandLine: () => {},
+    passwordOffer: { recordCommand: () => {} },
+    suggestions: {
+      isVisible: () => false,
+      close: () => {},
+      addHistoryCommand: (command: string) => recorded.push(command),
+    },
     // The inline hint is driven from the pipeline but has nothing to say
     // about Backspace delivery.
     refreshGhostText: () => {},
@@ -64,7 +72,7 @@ function setup() {
     },
   }) as { onData: (data: string) => void; processTerminalData: (data: string) => void }
   pipe = createKeystrokeReorder(data => extracted.processTerminalData(data)).push
-  return { input, writes, onData: extracted.onData }
+  return { input, writes, recorded, onData: extracted.onData }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -109,5 +117,29 @@ describe('BaseTerminal Backspace delivery', () => {
     input.handleSessionData('\x1b[?1049h')
     onData('\x7f')
     expect(writes).toEqual(['\x7f'])
+  })
+})
+
+describe('BaseTerminal history capture', () => {
+  it('records what was actually sent to the terminal on Enter', () => {
+    const { writes, recorded, onData } = setup()
+    onData('git status')
+    onData('\r')
+    expect(writes.join('').endsWith('\r')).toBe(true)
+    expect(recorded).toEqual(['git status'])
+  })
+
+  it('does not record typed text before Enter is sent', () => {
+    const { recorded, onData } = setup()
+    onData('git status')
+    expect(recorded).toEqual([])
+  })
+
+  it('does not record in an alternate-screen application', () => {
+    const { input, recorded, onData } = setup()
+    input.handleSessionData('\x1b[?1049h')
+    onData('ls')
+    onData('\r')
+    expect(recorded).toEqual([])
   })
 })

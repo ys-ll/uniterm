@@ -778,6 +778,8 @@
   "settings.endpointPayAsYouGo": "Pay-as-you-go",
   "settings.historySearchPlaceholder": "Pesquisar comandos do histórico...",
   "settings.historyEmpty": "Nenhum registro no histórico",
+  "settings.historyClearAll": "Limpar histórico",
+  "settings.historyClearAllConfirm": "Limpar todo o histórico de comandos? Isso não pode ser desfeito.",
   "importExport.import": "Importar",
   "importExport.export": "Exportar",
   "importExport.exportTitle": "Exportar conexões",

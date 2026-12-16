@@ -796,6 +796,8 @@
   "settings.endpointPayAsYouGo": "Pay-as-you-go",
   "settings.historySearchPlaceholder": "Search history commands...",
   "settings.historyEmpty": "No history records",
+  "settings.historyClearAll": "Clear history",
+  "settings.historyClearAllConfirm": "Clear all command history? This cannot be undone.",
   "importExport.import": "Import",
   "importExport.export": "Export",
   "importExport.exportTitle": "Export Connections",

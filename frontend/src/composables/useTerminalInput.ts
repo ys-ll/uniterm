@@ -9,10 +9,8 @@ export interface CursorPosition {
 export interface UseTerminalInputOptions {
   mode: 'ssh' | 'sftp' | 'local'
   sessionId: string | null | undefined
-  onHistoryExtract?: (command: string) => void
   onResetSuppress?: () => void
   onLineResync?: () => void
-  enableHistory?: boolean
 }
 
 export function useTerminalInput(terminal: Terminal | null, options: UseTerminalInputOptions) {
@@ -41,11 +39,12 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
   let isPasswordPrompt = false
   let cursorPosRAF: number | null = null
 
-  // Set when Tab is let through to the shell. The shell's completion echo
-  // never passes through handleInput, so without a resync the local line model
-  // would stay at the pre-Tab keystrokes. handleSessionData consumes the flag.
-  let pendingTabResync = false
-  let tabResyncTimer: ReturnType<typeof setTimeout> | null = null
+  // Set when Tab or Up/Down redraws the line through the shell (completion
+  // echo or history recall). That echo never passes through handleInput, so
+  // without a resync the local line model would stay at the pre-key text.
+  // handleSessionData consumes the flag.
+  let pendingLineResync = false
+  let lineResyncTimer: ReturnType<typeof setTimeout> | null = null
 
   function stripAnsi(str: string): string {
     return str
@@ -60,49 +59,96 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
   }
 
   const MAX_COMMAND_LENGTH = 200
+  const MAX_PROMPT_LENGTH = 160
 
+  // Prompt symbols in the order shells/themes use them. `]` is deliberately
+  // absent: log prefixes like "[nio-8080-exec-4]" would otherwise split a
+  // log row into a fake prompt + command.
+  const PROMPT_END = '[$#%>❯➜→»λ]'
+
+  // True only for text that can plausibly be a prompt body. The old check
+  // accepted any text as long as it contained one of the symbols, which
+  // turned program output (stack traces, access logs, docker build rows)
+  // into history entries whenever Enter was pressed on an empty prompt.
+  function looksLikePrompt(prompt: string, symbol: string): boolean {
+    const p = prompt.trim()
+    if (!p || p.length > MAX_PROMPT_LENGTH) return false
+    if (/[\x00-\x1f]/.test(p)) return false
+    // Log / build output that happens to carry one of the symbols.
+    if (/(?:^|\s)(?:GET|POST|PUT|DELETE|PATCH|HTTP\/\d|INFO|WARN|ERROR|DEBUG)\b/i.test(p)) return false
+    if (/\.java:\d+|->|\b\d+ms\b|=>/.test(p)) return false
+    if (/^[([{]/.test(p) && !/@/.test(p)) return false
+    // user@host[:path], [user@host path], (venv) user@host:dir
+    if (/[\w.-]+@[\w.-]+/.test(p)) return true
+    // PowerShell / cmd prompts: PS C:\dir, C:\Users\EDY
+    if (/^(?:PS\s+)?(?:[A-Za-z]:\\|\\\\)/.test(p)) return true
+    // Powerline / starship glyphs: a short, log-free prefix ending in the
+    // glyph ("~/src ❯", "host dir ❯").
+    if ('❯➜→»λ'.includes(symbol)) {
+      return /^[^\[\](){}|<>:;]*$/.test(p)
+    }
+    // Short host/user prompts: "bash-5.1$", "host:dir#", "root%".
+    if (/^[\w.:~/-]+$/.test(p)) {
+      // A percentage in output ("50% done") is not a prompt.
+      if (symbol === '%' && /^\d+$/.test(p)) return false
+      return true
+    }
+    return false
+  }
+
+  // Splits one screen row into prompt + typed command, or null when the row
+  // is not a prompt row. Returns { command: '' } for an idle prompt so the
+  // caller stops there instead of scanning older output rows.
+  function parsePromptRow(text: string): { command: string } | null {
+    const attached = text.match(new RegExp(`^(.+?)(${PROMPT_END})(?:\\s+|$)(.*)$`))
+    if (attached && looksLikePrompt(attached[1], attached[2])) {
+      return { command: attached[3].trim() }
+    }
+    // Bare "$ cmd" / "% cmd" prompt (no user@host prefix). `#` is left out:
+    // "# comment" is a shell comment, not a root prompt.
+    const bare = text.match(/^([$%])(?:\s+|$)(.*)$/)
+    if (bare) return { command: bare[2].trim() }
+    return null
+  }
+
+  // Reads the command from the input row under the cursor. Only the row that
+  // starts with a real prompt (plus its wrapped continuation rows) is read —
+  // never arbitrary rows above it, which belong to program output.
   function getCurrentCommandFromTerminal(): string | null {
     if (!terminal) return null
     try {
       const buffer = (terminal as any).buffer?.active
       if (!buffer) return null
-      // Prompt endings: $ # > ] plus common zsh/oh-my-zsh/powerline glyphs.
-      //
-      // `%` is zsh's default on macOS ("user@Mac dir %"), so local sessions
-      // recorded nothing without it. It only counts when a space precedes it —
-      // otherwise every line of output containing "50% done" would be read as a
-      // prompt and "done" filed away as a command.
-      const PROMPT_RE = /(.+?(?:[$#>\]❯➜→»λ]|\s%))(?:\s+|$)(.*)/
-      const rows = (terminal as any).rows || 24
-      // Scan visible area from bottom to top — always finds the latest
-      // prompt regardless of cursor position. (Cursor-based scanning was
-      // tried in e4d31b7 but proved unreliable for prompt detection.)
-      const bottomY = (buffer.baseY ?? 0) + rows - 1
-      for (let dy = 0; dy < rows; dy++) {
-        const y = bottomY - dy
-        if (y < 0) break
-        const line = buffer.getLine(y)
-        if (!line) continue
-        const rawText = line.translateToString().trim()
-        if (!rawText) continue
-        const cleanText = stripAnsi(rawText)
-        const match = cleanText.match(PROMPT_RE)
-        if (!match) continue
-        const command = match[2].trim()
-        if (!command || command.includes('__AI_DONE_')) continue
-        // A long command that overflows the panel width wraps onto the rows
-        // below the prompt. Walk down while each row is marked as a wrapped
-        // continuation (isWrapped) and append it so the full command is
-        // captured instead of being truncated at the wrap point (issue 639).
-        let full = command
-        for (let cy = y + 1; cy < bottomY; cy++) {
-          const cont = buffer.getLine(cy)
-          if (!cont || typeof cont.isWrapped !== 'function' || !cont.isWrapped()) break
-          full += stripAnsi(cont.translateToString().trim())
-        }
-        if (full.length > MAX_COMMAND_LENGTH) continue
-        return full
+      const baseY = buffer.baseY ?? 0
+      const relY = typeof buffer.cursorY === 'number' ? buffer.cursorY : buffer.y
+      if (typeof relY !== 'number') return null
+      const cursorRow = baseY + relY
+      const cursorLine = buffer.getLine(cursorRow)
+      if (!cursorLine) return null
+      const cursorText = stripAnsi(cursorLine.translateToString().trim())
+      if (!cursorText) return null
+
+      // Walk up across wrapped continuation rows to the row holding the prompt.
+      let top = cursorRow
+      for (let step = 0; step < 50 && top > 0; step++) {
+        const line = buffer.getLine(top)
+        if (!line || typeof line.isWrapped !== 'function' || !line.isWrapped()) break
+        top--
       }
+      const topLine = buffer.getLine(top)
+      if (!topLine) return null
+      const parsed = parsePromptRow(stripAnsi(topLine.translateToString().trim()))
+      if (!parsed) return null
+
+      let full = parsed.command
+      for (let y = top + 1; y <= cursorRow; y++) {
+        const cont = buffer.getLine(y)
+        if (!cont || typeof cont.isWrapped !== 'function' || !cont.isWrapped()) break
+        full += stripAnsi(cont.translateToString().trim())
+      }
+      if (!full || full.includes('__AI_DONE_')) return null
+      if (full.length > MAX_COMMAND_LENGTH) return null
+      return full
     } catch {
       // Ignore errors
     }
@@ -170,22 +216,23 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
       const char = data[i]
       const code = data.charCodeAt(i)
       if (char === '\r' || char === '\n') {
-        // Save command to history before clearing.
-        // Always prefer terminal buffer (has server echo + tab completion),
-        // only fall back to local lineBuffer if terminal buffer is unreadable.
-        if (options.enableHistory !== false && !isPasswordPrompt) {
-          const command = getCurrentCommandFromTerminal()
-          if (command && options.onHistoryExtract) {
-            options.onHistoryExtract(command)
-          }
-        }
+        // History is recorded by the caller only when the keystroke is
+        // actually written to the session (suggestion popups can consume
+        // Enter, and alternate-screen apps must not record anything).
         if (isPasswordPrompt) {
           isPasswordPrompt = false
         }
-        lineChars.value = []
-        cursorIndex.value = 0
-        pendingTabResync = false
+        clearBuffer()
         // Reset suggestion suppress on new command
+        if (options.onResetSuppress) {
+          options.onResetSuppress()
+        }
+      } else if (code === 3) {
+        // Ctrl+C aborts the current line; the shell draws a fresh prompt.
+        // Drop the model so an aborted command is not read back on the next
+        // Enter (nothing is recorded because nothing was submitted).
+        isPasswordPrompt = false
+        clearBuffer()
         if (options.onResetSuppress) {
           options.onResetSuppress()
         }
@@ -232,6 +279,10 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
           } else if (finalChar === 'C') {
             // Right arrow
             if (cursorIndex.value < lineChars.value.length) cursorIndex.value++
+          } else if (finalChar === 'A' || finalChar === 'B') {
+            // Up/Down recall from the shell's own history. The recalled text
+            // never passes through handleInput; resync from the echo.
+            noteLineResync()
           } else if (finalChar === 'H' && param === '') {
             // Home
             cursorIndex.value = 0
@@ -274,9 +325,9 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
   }
 
   // Re-read the input line from the terminal buffer after a shell completion
-  // echo. getCurrentCommandFromTerminal parses the prompt line the same way
-  // the Enter history capture does; returning null (prompt not recognised,
-  // multi-line input) keeps the current estimate — no worse than before.
+  // echo or history recall. getCurrentCommandFromTerminal parses the input
+  // row the same way the Enter fallback does; returning null keeps the
+  // current estimate — no worse than before.
   function syncFromTerminal() {
     if (isPasswordPrompt) return
     const command = getCurrentCommandFromTerminal()
@@ -286,14 +337,32 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     updateToken()
   }
 
-  // Arm the post-Tab resync. The echo may arrive split across several chunks
-  // and always after this point, so each chunk re-arms a short timer; when it
-  // finally fires, xterm has applied the writes and the buffer holds the
-  // completed line. onLineResync lets the caller refresh the inline hint.
-  function noteTabPress() {
+  // Arm a post-key resync once the shell's redraw echo has settled. The echo
+  // may arrive split across several chunks and always after this point, so
+  // each chunk re-arms a short timer; when it finally fires, xterm has
+  // applied the writes and the buffer holds the redrawn line.
+  // onLineResync lets the caller refresh the inline hint.
+  function noteLineResync() {
     if (!tracksShellInput || inAlternateScreen) return
-    pendingTabResync = true
-    if (tabResyncTimer !== null) clearTimeout(tabResyncTimer)
+    pendingLineResync = true
+    if (lineResyncTimer !== null) clearTimeout(lineResyncTimer)
+  }
+
+  // What the user is about to submit, captured before handleInput clears the
+  // line model. Prefers the tracked input: it is exactly what gets sent.
+  // Falls back to the terminal row only when no keystrokes were tracked
+  // (e.g. a recall still in flight), and then only for a real prompt row.
+  function getSubmittedCommand(): string | null {
+    if (!tracksShellInput || isPasswordPrompt) return null
+    const typed = lineChars.value.join('')
+    if (typed.length > 0) {
+      const command = typed.trim()
+      if (!command || command.length > MAX_COMMAND_LENGTH) return null
+      return command
+    }
+    const command = getCurrentCommandFromTerminal()
+    if (!command || command.includes('__AI_DONE_')) return null
+    return command
   }
 
   function handleSessionData(data: string) {
@@ -302,21 +371,21 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     // Detect alternate screen buffer enter/exit (vim, k9s, less, etc.)
     if (data.includes('\x1b[?1049h') || data.includes('\x1b[?47h')) {
       inAlternateScreen = true
-      pendingTabResync = false
+      pendingLineResync = false
       return
     }
     if (data.includes('\x1b[?1049l') || data.includes('\x1b[?47l')) {
       inAlternateScreen = false
     }
 
-    if (pendingTabResync && !inAlternateScreen) {
+    if (pendingLineResync && !inAlternateScreen) {
       // Each arriving chunk re-arms the timer — completion echoes can arrive
       // split across several writes, and the buffer is only complete once the
       // stream has gone quiet.
-      if (tabResyncTimer !== null) clearTimeout(tabResyncTimer)
-      tabResyncTimer = setTimeout(() => {
-        tabResyncTimer = null
-        pendingTabResync = false
+      if (lineResyncTimer !== null) clearTimeout(lineResyncTimer)
+      lineResyncTimer = setTimeout(() => {
+        lineResyncTimer = null
+        pendingLineResync = false
         syncFromTerminal()
         options.onLineResync?.()
       }, 50)
@@ -328,10 +397,10 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     cursorIndex.value = 0
     currentToken.value = ''
     currentTokenRaw.value = ''
-    pendingTabResync = false
-    if (tabResyncTimer !== null) {
-      clearTimeout(tabResyncTimer)
-      tabResyncTimer = null
+    pendingLineResync = false
+    if (lineResyncTimer !== null) {
+      clearTimeout(lineResyncTimer)
+      lineResyncTimer = null
     }
   }
 
@@ -352,7 +421,8 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     isAtLineEnd,
     handleInput,
     handleSessionData,
-    noteTabPress,
+    noteLineResync,
+    getSubmittedCommand,
     clearBuffer,
     isInAlternateScreen,
     isPasswordMode,

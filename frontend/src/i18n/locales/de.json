@@ -778,6 +778,8 @@
   "settings.endpointPayAsYouGo": "Pay-as-you-go",
   "settings.historySearchPlaceholder": "Befehlsverlauf durchsuchen...",
   "settings.historyEmpty": "Keine Verlaufseinträge",
+  "settings.historyClearAll": "Verlauf leeren",
+  "settings.historyClearAllConfirm": "Gesamten Befehlsverlauf löschen? Dies kann nicht rückgängig gemacht werden.",
   "importExport.import": "Importieren",
   "importExport.export": "Exportieren",
   "importExport.exportTitle": "Verbindungen exportieren",
