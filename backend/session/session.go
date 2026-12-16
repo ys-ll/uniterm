@@ -578,6 +578,10 @@ type baseSession struct {
 	logOnConnect   bool
 	logSessionName string
 	logHost        string
+	// connectionProfileID is the saved connection profile id this session
+	// belongs to; empty for ad-hoc terminals. Used as a stable scope for
+	// per-connection decisions that must survive reconnects.
+	connectionProfileID string
 	// idleSignal is sent-to (non-blocking) every time RecordReadActivity
 	// runs. waitIdle subscribes to this channel to avoid the busy-loop
 	// that previously woke every 50ms; see F-017. idleSignalOnce makes
@@ -1007,6 +1011,20 @@ func (s *baseSession) LogIdentity() (name, host string) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.logSessionName, s.logHost
+}
+
+// SetConnectionProfileID records the saved connection profile id this session
+// belongs to. Empty for ad-hoc terminals. It is called before Connect.
+func (s *baseSession) SetConnectionProfileID(id string) {
+	s.mu.Lock()
+	s.connectionProfileID = id
+	s.mu.Unlock()
+}
+
+func (s *baseSession) ConnectionProfileID() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.connectionProfileID
 }
 
 func (s *baseSession) SetPendingSize(cols, rows int) {

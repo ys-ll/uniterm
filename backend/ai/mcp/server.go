@@ -290,19 +290,27 @@ type Server struct {
 	foregroundOutput map[string]terminalOutputOptions
 
 	// approvalCache remembers "always allow" decisions in memory only.
-	// Keyed by client + connection scope + command + risk + policy; every
-	// component must match for a hit so a decision never leaks to another
-	// client, another connection or a stricter policy.
+	// Keyed by client + connection scope + operation identity + risk + policy;
+	// every component must match for a hit so a decision never leaks to
+	// another client, another connection, another tool or a stricter policy.
 	approvalCache map[approvalCacheKey]time.Time
+}
+
+// approvalCacheOp identifies an approved operation independently of the
+// human-readable dialog text. kind names the tool/execution mode and args is
+// an unambiguous encoding of the operation's inputs.
+type approvalCacheOp struct {
+	kind string
+	args string
 }
 
 // approvalCacheKey is the exact identity of a remembered decision.
 type approvalCacheKey struct {
-	client    string
-	scope     string
-	command   string
-	risk      RiskClass
-	policy    Policy
+	client string
+	scope  string
+	op     approvalCacheOp
+	risk   RiskClass
+	policy Policy
 }
 
 const (

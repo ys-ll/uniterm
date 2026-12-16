@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -241,7 +242,7 @@ func (s *Server) toolExecCommand(ctx context.Context, req *mcp.CallToolRequest, 
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
-	if err := s.gateExecWithPurpose(ctx, req, in.SessionID, in.Command, risk, in.Purpose); err != nil {
+	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("exec_command", in.Command), in.Command, risk, in.Purpose); err != nil {
 		return nil, execOut{}, err
 	}
 
@@ -301,6 +302,19 @@ func (s *Server) toolInterruptCommand(ctx context.Context, req *mcp.CallToolRequ
 }
 
 // ── Approval gating ──────────────────────────────────────────────
+
+// newApprovalCacheOp builds a structured operation identity for the approval
+// cache. Fields are length-prefixed so different field splits can never
+// produce the same args string.
+func newApprovalCacheOp(kind string, fields ...string) approvalCacheOp {
+	var b strings.Builder
+	for _, field := range fields {
+		b.WriteString(strconv.Itoa(len(field)))
+		b.WriteByte(':')
+		b.WriteString(field)
+	}
+	return approvalCacheOp{kind: kind, args: b.String()}
+}
 
 // approvalCacheLookup checks a remembered "always allow" decision. A hit also
 // refreshes its expiry so a command in active use does not suddenly start
@@ -368,13 +382,19 @@ func (s *Server) ClearApprovalCache() {
 // Callers without an agent-supplied purpose use this wrapper; the purpose
 // never affects the policy decision.
 func (s *Server) gateExec(ctx context.Context, req *mcp.CallToolRequest, sessionID, command string, risk RiskClass) error {
-	return s.gateExecWithPurpose(ctx, req, sessionID, command, risk, "")
+	return s.gateExecOp(ctx, req, sessionID, newApprovalCacheOp("exec", command), command, risk, "")
 }
 
 // gateExecWithPurpose is the same gate with the optional purpose text carried
 // into the dialog. Only exec tools carry a purpose; capture/send-key/file
 // tools keep their descriptive command strings and no purpose.
 func (s *Server) gateExecWithPurpose(ctx context.Context, req *mcp.CallToolRequest, sessionID, command string, risk RiskClass, purpose string) error {
+	return s.gateExecOp(ctx, req, sessionID, newApprovalCacheOp("exec", command), command, risk, purpose)
+}
+
+// gateExecOp applies the policy matrix using op as the cache identity while
+// command remains the human-readable text shown in the dialog and audit log.
+func (s *Server) gateExecOp(ctx context.Context, req *mcp.CallToolRequest, sessionID string, op approvalCacheOp, command string, risk RiskClass, purpose string) error {
 	policy := s.env.Policy()
 	needsDialog := false
 	switch policy {
@@ -393,7 +413,7 @@ func (s *Server) gateExecWithPurpose(ctx context.Context, req *mcp.CallToolReque
 	if !needsDialog {
 		return nil
 	}
-	key := s.approvalCacheKey(ctx, req, sessionID, command, risk, policy)
+	key := s.approvalCacheKey(ctx, req, sessionID, op, risk, policy)
 	if key != nil && s.approvalCacheLookup(*key) {
 		s.auditApprovalSource(ApprovalRequest{
 			Client:     s.clientLabel(ctx, req),
@@ -415,7 +435,7 @@ func (s *Server) gateExecWithPurpose(ctx context.Context, req *mcp.CallToolReque
 }
 
 // approvalCacheKey builds the cache identity. scope=="" disables caching.
-func (s *Server) approvalCacheKey(ctx context.Context, req *mcp.CallToolRequest, sessionID, command string, risk RiskClass, policy Policy) *approvalCacheKey {
+func (s *Server) approvalCacheKey(ctx context.Context, req *mcp.CallToolRequest, sessionID string, op approvalCacheOp, risk RiskClass, policy Policy) *approvalCacheKey {
 	if s.env.ApprovalScope == nil {
 		return nil
 	}
@@ -424,11 +444,11 @@ func (s *Server) approvalCacheKey(ctx context.Context, req *mcp.CallToolRequest,
 		return nil
 	}
 	return &approvalCacheKey{
-		client:  s.clientLabel(ctx, req),
-		scope:   scope,
-		command: strings.TrimSpace(command),
-		risk:    risk,
-		policy:  policy,
+		client: s.clientLabel(ctx, req),
+		scope:  scope,
+		op:     op,
+		risk:   risk,
+		policy: policy,
 	}
 }
 

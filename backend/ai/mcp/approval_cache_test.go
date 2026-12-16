@@ -94,6 +94,48 @@ func TestApprovalCacheIsolation(t *testing.T) {
 	}
 }
 
+func TestApprovalCacheOperationIsolation(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		return true, nil
+	}, &audits)
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	gate := func(op approvalCacheOp, display string, risk RiskClass) {
+		t.Helper()
+		if err := srv.gateExecOp(ctx, req, "s1", op, display, risk, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Same display text with an ambiguous path split must not share a key.
+	gate(newApprovalCacheOp("upload_file", "a → b", "c"), "upload a → b → c", RiskWrite)
+	before := approvals
+	gate(newApprovalCacheOp("upload_file", "a", "b → c"), "upload a → b → c", RiskWrite)
+	if approvals != before+1 {
+		t.Fatalf("field split collision: approvals %d → %d", before, approvals)
+	}
+
+	// Same command text from different tools must not share a key.
+	gate(newApprovalCacheOp("uniterm_capture"), "uniterm_capture", RiskRead)
+	before = approvals
+	gate(newApprovalCacheOp("exec_command", "uniterm_capture"), "uniterm_capture", RiskRead)
+	if approvals != before+1 {
+		t.Fatalf("operation kind collision: approvals %d → %d", before, approvals)
+	}
+
+	// Whitespace-only send-key inputs must remain distinct.
+	gate(newApprovalCacheOp("uniterm_send_key", " ", "", "true"), "send-key:  ", RiskWrite)
+	before = approvals
+	gate(newApprovalCacheOp("uniterm_send_key", "\t", "", "true"), "send-key: \t", RiskWrite)
+	if approvals != before+1 {
+		t.Fatalf("whitespace input collision: approvals %d → %d", before, approvals)
+	}
+}
+
 func TestApprovalCacheDangerousNeverCached(t *testing.T) {
 	var audits []AuditEntry
 	approvals := 0
@@ -158,7 +200,7 @@ func TestApprovalCacheCap(t *testing.T) {
 	for i := 0; i < ApprovalCacheMax+10; i++ {
 		key := approvalCacheKey{
 			client: "agent-x", scope: "cfg:web-01",
-			command: fmt.Sprintf("cmd-%d", i), risk: RiskRead, policy: PolicyConfirmAll,
+			op: newApprovalCacheOp("exec", fmt.Sprintf("cmd-%d", i)), risk: RiskRead, policy: PolicyConfirmAll,
 		}
 		srv.approvalCacheRemember(key)
 	}
@@ -198,7 +240,7 @@ func TestApprovalCacheTTLExpiry(t *testing.T) {
 		return true, nil
 	}, &audits)
 
-	key := approvalCacheKey{client: "agent-x", scope: "cfg:web-01", command: "uptime", risk: RiskRead, policy: PolicyConfirmAll}
+	key := approvalCacheKey{client: "agent-x", scope: "cfg:web-01", op: newApprovalCacheOp("exec", "uptime"), risk: RiskRead, policy: PolicyConfirmAll}
 	srv.approvalCacheRemember(key)
 	// Force expiry by rewriting the stored timestamp.
 	srv.mu.Lock()

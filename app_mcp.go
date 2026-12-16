@@ -784,28 +784,29 @@ func (a *App) mcpConnectionLabel(target string) string {
 // session belongs to, so a remembered decision survives reconnecting to the
 // same profile but never leaks to another host. Empty disables caching.
 func (a *App) mcpApprovalScope(sessionID string) string {
-	if a.sessionManager == nil {
+	if sessionID == "" || a.sessionManager == nil {
 		return ""
 	}
 	s, ok := a.sessionManager.Get(sessionID)
 	if !ok {
 		return ""
 	}
-	// Saved SSH profile: its config ID is stable across reconnect.
+	// Saved profiles (SSH, local, WSL, telnet, ...) carry a stable config id
+	// that survives reconnect and identifies the connection across session
+	// types.
+	if pi, ok := s.(interface{ ConnectionProfileID() string }); ok {
+		if id := pi.ConnectionProfileID(); id != "" {
+			return "cfg:" + id
+		}
+	}
 	if ssh, ok := s.(*session.SSHSession); ok {
 		if cfg := ssh.ConnectionConfig(); cfg.ID != "" {
 			return "cfg:" + cfg.ID
 		}
 	}
-	// Foreground / ad-hoc terminals have no profile id; fall back to the
-	// configured name + host recorded at connect time (also stable).
-	if li, ok := s.(interface{ LogIdentity() (name, host string) }); ok {
-		name, host := li.LogIdentity()
-		if name != "" || host != "" {
-			return "host:" + name + "|" + host
-		}
-	}
-	return ""
+	// Ad-hoc terminals have no stable profile id; scope to the live session
+	// so a remembered decision never leaks to another terminal or host.
+	return "sess:" + sessionID
 }
 
 // mcpApprove emits mcp:approval-request and blocks for the verdict via
