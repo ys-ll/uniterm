@@ -688,7 +688,7 @@
   "settings.commandSendModeBracketed": "Paste as block",
   "settings.ctrlWheelZoom": "Zoom with Ctrl/Cmd + mouse wheel",
   "settings.ctrlWheelZoomDesc": "Hold Ctrl (Cmd on macOS) and scroll the mouse wheel to adjust the terminal font size",
-  "settings.maxHistoryDesc": "Maximum output lines to keep in terminal",
+  "settings.maxHistoryDesc": "Maximum output lines to keep in terminal. Large values use significant memory",
   "settings.clearToScrollback": "Preserve History on Clear",
   "settings.clearToScrollbackDesc": "The clear command scrolls the current screen into the scrollback instead of wiping it. Turn off for a standard clear that only wipes the screen.",
   "settings.smartCompletion": "Suggestion Popup",

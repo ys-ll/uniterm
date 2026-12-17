@@ -688,7 +688,7 @@
   "settings.commandSendModeBracketed": "整块粘贴",
   "settings.ctrlWheelZoom": "使用 Ctrl/Cmd+滚轮缩放字体",
   "settings.ctrlWheelZoomDesc": "按住 Ctrl（macOS 为 Cmd）滚动鼠标滚轮调整终端字体大小",
-  "settings.maxHistoryDesc": "终端保留的最大输出行数",
+  "settings.maxHistoryDesc": "终端保留的最大输出行数，设置过大会占用较多内存",
   "settings.clearToScrollback": "clear 时保留历史",
   "settings.clearToScrollbackDesc": "执行 clear 时先将当前屏幕内容滚入滚动缓冲，不丢历史；关闭后按标准终端行为清屏",
   "settings.smartCompletion": "建议浮窗",

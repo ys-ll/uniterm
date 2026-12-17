@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "Вставить блоком",
   "settings.ctrlWheelZoom": "Масштаб Ctrl/Cmd + колесо мыши",
   "settings.ctrlWheelZoomDesc": "Удерживайте Ctrl (Cmd на macOS) и вращайте колесо мыши, чтобы изменить размер шрифта терминала",
-  "settings.maxHistoryDesc": "Максимальное количество строк вывода в терминале",
+  "settings.maxHistoryDesc": "Максимальное количество строк вывода в терминале. Большие значения потребляют много памяти",
   "settings.clearToScrollback": "Сохранять историю при очистке",
   "settings.clearToScrollbackDesc": "Команда clear прокручивает текущий экран в буфер прокрутки, а не стирает его. Выключите для стандартной очистки только экрана",
   "settings.smartCompletion": "Список подсказок",

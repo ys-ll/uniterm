@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "Dán cả khối",
   "settings.ctrlWheelZoom": "Thu phóng bằng Ctrl/Cmd + bánh xe chuột",
   "settings.ctrlWheelZoomDesc": "Giữ Ctrl (Cmd trên macOS) và cuộn bánh xe chuột để điều chỉnh cỡ chữ terminal",
-  "settings.maxHistoryDesc": "Số dòng đầu ra tối đa được giữ trong terminal",
+  "settings.maxHistoryDesc": "Số dòng đầu ra tối đa được giữ trong terminal. Giá trị lớn sẽ tốn nhiều bộ nhớ",
   "settings.clearToScrollback": "Giữ lịch sử khi xóa màn hình",
   "settings.clearToScrollbackDesc": "Lệnh clear cuộn nội dung màn hình vào bộ đệm cuộn thay vì xóa. Tắt để xóa màn hình theo cách chuẩn",
   "settings.smartCompletion": "Danh sách gợi ý",

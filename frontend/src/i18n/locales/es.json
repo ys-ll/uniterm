@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "Pegar como bloque",
   "settings.ctrlWheelZoom": "Acercar con Ctrl/Cmd + rueda del ratón",
   "settings.ctrlWheelZoomDesc": "Mantén pulsado Ctrl (Cmd en macOS) y desplázate con la rueda del ratón para ajustar el tamaño de letra del terminal",
-  "settings.maxHistoryDesc": "Máximo de líneas de salida a conservar en la terminal",
+  "settings.maxHistoryDesc": "Máximo de líneas de salida a conservar en la terminal. Los valores grandes consumen mucha memoria",
   "settings.clearToScrollback": "Conservar historial al limpiar",
   "settings.clearToScrollbackDesc": "El comando clear desplaza la pantalla actual al desplazamiento en lugar de borrarla. Desactívalo para un borrado estándar que solo limpia la pantalla",
   "settings.smartCompletion": "Lista de sugerencias",

@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "Als Block einfügen",
   "settings.ctrlWheelZoom": "Mit Strg/Cmd+Mausrad zoomen",
   "settings.ctrlWheelZoomDesc": "Halten Sie Strg (unter macOS Cmd) und scrollen Sie mit dem Mausrad, um die Terminalschriftgröße anzupassen",
-  "settings.maxHistoryDesc": "Maximale Anzahl ausgegebener Zeilen im Terminal",
+  "settings.maxHistoryDesc": "Maximale Anzahl ausgegebener Zeilen im Terminal. Große Werte benötigen viel Speicher",
   "settings.clearToScrollback": "Verlauf beim Leeren behalten",
   "settings.clearToScrollbackDesc": "Der Befehl clear schiebt den aktuellen Bildschirm in den Scrollback, statt ihn zu löschen . Aus = Standard-Verhalten, nur der Bildschirm wird geleert",
   "settings.smartCompletion": "Vorschlagsliste",
