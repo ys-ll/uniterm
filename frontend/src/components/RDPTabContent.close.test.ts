@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ConnectionConfig } from '../types/session'
+import { rememberViewport } from '../utils/rdpViewportMemory'
 
 const statusListeners: Array<(ev: { data: any }) => void> = []
 let connectResolver: ((sess: any) => void) | null = null
@@ -185,6 +186,8 @@ async function mountRdpTab(panelId = 'panel-rdp-1', sessionId = 'sess-rdp-1') {
   app.component('ElDropdownItem', stub)
   app.component('ElInput', stub)
   app.component('ElDialog', stub)
+  // jsdom has no layout; stand in for a pane another tab already measured.
+  rememberViewport(1280, 720)
   app.mount(root)
   cleanup = () => {
     app.unmount()
