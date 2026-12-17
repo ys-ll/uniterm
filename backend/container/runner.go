@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"io"
+	"strings"
 )
 
 // LineStream 是 logs -f / pull 这类流式命令的行通道。
@@ -37,4 +38,15 @@ type Runner interface {
 	RunRaw(ctx context.Context, argv []string) (RawStream, error)
 	RunStream(ctx context.Context, argv []string) (LineStream, error)
 	RunPTY(ctx context.Context, argv []string, cols, rows int) (PTYStream, error)
+}
+
+// annotateRuntimeError appends an actionable hint when the runtime CLI failed
+// because the current user cannot access the daemon socket.
+func annotateRuntimeError(msg string) string {
+	lower := strings.ToLower(msg)
+	if strings.Contains(lower, "permission denied") &&
+		(strings.Contains(lower, "docker.sock") || strings.Contains(lower, "podman.sock")) {
+		return msg + " (the current user cannot access the container socket; add the user to the docker group, or select the \"sudo\" run mode in the connection settings)"
+	}
+	return msg
 }

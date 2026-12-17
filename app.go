@@ -3766,11 +3766,23 @@ func (a *App) testContainerConnection(config session.ConnectionConfig) (string, 
 		return "", err
 	}
 	rt := container.Runtime(config.ContainerRuntime)
+	mode, err := container.ParseRunMode(config.ContainerRunMode)
+	if err != nil {
+		return "", err
+	}
 
 	if config.ContainerTransport == "local" {
+		if mode.UsesSudo() && goruntime.GOOS != "linux" {
+			return "", fmt.Errorf("sudo run mode is only supported for local container connections on Linux")
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		runner := container.NewLocalRunner()
+		runner := container.NewLocalRunnerWithMode(mode)
+		if mode.UsesSudo() {
+			if err := container.ValidateSudo(ctx, runner); err != nil {
+				return "", err
+			}
+		}
 		if err := container.ValidateRuntime(ctx, rt, runner); err != nil {
 			return "", err
 		}
@@ -3821,7 +3833,12 @@ func (a *App) testContainerConnection(config session.ConnectionConfig) (string, 
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	runner := container.NewSSHRunner(client)
+	runner := container.NewSSHRunnerWithMode(client, mode)
+	if mode.UsesSudo() {
+		if err := container.ValidateSudo(ctx, runner); err != nil {
+			return "", err
+		}
+	}
 	if err := container.ValidateRuntime(ctx, rt, runner); err != nil {
 		return "", err
 	}

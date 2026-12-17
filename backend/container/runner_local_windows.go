@@ -39,10 +39,11 @@ func windowsCommandLine(argv []string) string {
 }
 
 func (r *LocalRunner) RunPTY(_ context.Context, argv []string, cols, rows int) (PTYStream, error) {
-	if p, err := resolveBinary(argv[0]); err == nil {
-		argv[0] = p
+	prepared, err := r.prepareArgv(argv)
+	if err != nil {
+		return nil, err
 	}
-	cpty, err := conpty.Start(windowsCommandLine(argv), conpty.ConPtyDimensions(cols, rows))
+	cpty, err := conpty.Start(windowsCommandLine(prepared), conpty.ConPtyDimensions(cols, rows))
 	if err != nil {
 		return nil, err
 	}

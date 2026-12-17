@@ -3,6 +3,7 @@ package container
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"sync"
 
 	"github.com/google/uuid"
@@ -54,11 +55,23 @@ func (m *Manager) emitEvent(name string, payload any) {
 	e(name, payload)
 }
 
-func (m *Manager) ConnectLocal(id string, rt Runtime, ns string) error {
+func (m *Manager) ConnectLocal(id string, rt Runtime, ns string, mode RunMode) error {
 	if !rt.Valid() {
 		return fmt.Errorf("invalid runtime %q", rt)
 	}
-	p := NewProvider(rt, ns, NewLocalRunner())
+	mode, err := ParseRunMode(string(mode))
+	if err != nil {
+		return err
+	}
+	if mode.UsesSudo() && runtime.GOOS != "linux" {
+		return fmt.Errorf("sudo run mode is only supported for local container connections on Linux")
+	}
+	p := NewProvider(rt, ns, NewLocalRunnerWithMode(mode))
+	if mode.UsesSudo() {
+		if err := ValidateSudo(context.Background(), p.runner); err != nil {
+			return err
+		}
+	}
 	if err := ValidateRuntime(context.Background(), rt, p.runner); err != nil {
 		return err
 	}
@@ -69,15 +82,25 @@ func (m *Manager) ConnectLocal(id string, rt Runtime, ns string) error {
 	return nil
 }
 
-func (m *Manager) ConnectSSH(id string, rt Runtime, ns string, cfg session.ConnectionConfig) error {
+func (m *Manager) ConnectSSH(id string, rt Runtime, ns string, cfg session.ConnectionConfig, mode RunMode) error {
 	if !rt.Valid() {
 		return fmt.Errorf("invalid runtime %q", rt)
+	}
+	mode, err := ParseRunMode(string(mode))
+	if err != nil {
+		return err
 	}
 	client, err := session.DialSSHClient(cfg)
 	if err != nil {
 		return err
 	}
-	p := NewProvider(rt, ns, NewSSHRunner(client))
+	p := NewProvider(rt, ns, NewSSHRunnerWithMode(client, mode))
+	if mode.UsesSudo() {
+		if err := ValidateSudo(context.Background(), p.runner); err != nil {
+			client.Close()
+			return err
+		}
+	}
 	if err := ValidateRuntime(context.Background(), rt, p.runner); err != nil {
 		client.Close()
 		return err

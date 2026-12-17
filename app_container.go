@@ -248,7 +248,7 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 	rt := container.Runtime(cfg.ContainerRuntime)
 
 	if cfg.ContainerTransport == "local" {
-		return a.containerManager.ConnectLocal(connectionID, rt, "")
+		return a.containerManager.ConnectLocal(connectionID, rt, "", container.RunMode(cfg.ContainerRunMode))
 	}
 
 	var sshCfg *session.ConnectionConfig
@@ -307,7 +307,7 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 			return err
 		}
 	}
-	if err := a.containerManager.ConnectSSH(connectionID, rt, "", *sshCfg); err != nil {
+	if err := a.containerManager.ConnectSSH(connectionID, rt, "", *sshCfg, container.RunMode(cfg.ContainerRunMode)); err != nil {
 		if hasTunnel && a.tunnelService != nil {
 			a.tunnelService.Stop(connectionID) // 与其它连接一致：连接失败时回收隧道
 		}

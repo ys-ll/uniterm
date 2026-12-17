@@ -230,6 +230,7 @@ export interface ConnectionConfig {
   containerTransport?: 'ssh' | 'local'
   containerSSHConnId?: string
   containerRuntime?: 'docker' | 'podman' | 'nerdctl' | 'wslc'
+  containerRunMode?: 'user' | 'sudo'
   // Container exec terminal (container-exec panel) — 重连参数
   containerExecConnId?: string
   containerExecContainerId?: string
