@@ -211,6 +211,8 @@
     <FirewallTabContent v-if="features.enabled('firewall')" v-model:visible="firewallVisible" />
     <LocalServices v-if="features.enabled('localServices')" v-model:visible="localServicesVisible" />
     <HostKeyChangedDialog />
+    <!-- Single teleported connection hover tooltip for every view. -->
+    <ConnHoverTip />
   </div>
   </el-config-provider>
 </template>
@@ -240,6 +242,7 @@ import NetworkScanTabContent from './components/netscan/NetworkScanTabContent.vu
 import PacketCaptureTabContent from './components/packetcap/PacketCaptureTabContent.vue'
 import FirewallTabContent from './components/firewall/FirewallTabContent.vue'
 import HostKeyChangedDialog from './components/HostKeyChangedDialog.vue'
+import ConnHoverTip from './components/ConnHoverTip.vue'
 import LocalServices from './components/localsrv/LocalServices.vue'
 import WorkspaceContent from './components/WorkspaceContent.vue'
 import FileTabContent from './components/FileTabContent.vue'
