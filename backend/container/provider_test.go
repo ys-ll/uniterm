@@ -39,16 +39,16 @@ func (f *fakeRunner) RunPTY(_ context.Context, argv []string, _, _ int) (PTYStre
 }
 
 func TestProviderList(t *testing.T) {
-	fr := &fakeRunner{runOut: []byte("a1b2c3d4e5f6|nginx:latest|web|running|Up 5 days||2026-01-02 03:04:05 +0000 UTC\n")}
+	fr := &fakeRunner{runOut: []byte("a1b2c3d4e5f6|nginx:latest|web|Up 5 days||2026-01-02 03:04:05 +0000 UTC\n")}
 	p := NewProvider(RuntimeDocker, "", fr)
 	list, err := p.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Name != "web" {
+	if len(list) != 1 || list[0].Name != "web" || list[0].State != "running" {
 		t.Fatalf("got %+v", list)
 	}
-	if strings.Join(fr.lastArgv, " ") != "docker ps -a --format {{.ID}}|{{.Image}}|{{.Names}}|{{.State}}|{{.Status}}|{{.Ports}}|{{.CreatedAt}}" {
+	if strings.Join(fr.lastArgv, " ") != "docker ps -a --format {{.ID}}|{{.Image}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.CreatedAt}}" {
 		t.Fatalf("argv: %v", fr.lastArgv)
 	}
 }

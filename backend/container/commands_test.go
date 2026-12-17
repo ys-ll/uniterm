@@ -53,6 +53,26 @@ func TestImagesArgsWSLC(t *testing.T) {
 	}
 }
 
+// Docker uses explicit placeholders: `{{json .}}` yields `{}` on old CLIs (1.13).
+func TestImagesArgsDocker(t *testing.T) {
+	got := imagesArgs(RuntimeDocker, "")
+	want := []string{"docker", "images", "--format", imagesFormatDocker}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	if got[3] != "{{.ID}}|{{.Repository}}|{{.Tag}}|{{.Size}}|{{.CreatedAt}}" {
+		t.Fatalf("format: %q", got[3])
+	}
+}
+
+func TestImagesArgsNerdctlJSON(t *testing.T) {
+	got := imagesArgs(RuntimeNerdctl, "default")
+	want := []string{"nerdctl", "--namespace", "default", "images", "--format", "{{json .}}"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
 func TestStatsArgsWSLC(t *testing.T) {
 	got := statsArgs(RuntimeWSLC, "")
 	want := []string{"wslc", "stats", "--format", "json"}
@@ -60,6 +80,26 @@ func TestStatsArgsWSLC(t *testing.T) {
 		t.Fatalf("got %v want %v", got, want)
 	}
 }
+
+func TestStatsArgsDocker(t *testing.T) {
+	got := statsArgs(RuntimeDocker, "")
+	want := []string{"docker", "stats", "--no-stream", "--format", statsFormatDocker}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	if got[4] != "{{.ID}}|{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}|{{.NetIO}}|{{.BlockIO}}" {
+		t.Fatalf("format: %q", got[4])
+	}
+}
+
+func TestStatsArgsNerdctlJSON(t *testing.T) {
+	got := statsArgs(RuntimeNerdctl, "")
+	want := []string{"nerdctl", "stats", "--no-stream", "--format", "{{json .}}"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
 
 func TestActionArgsWSLCStart(t *testing.T) {
 	got, err := actionArgs(RuntimeWSLC, "", "start", "abc123")
@@ -186,6 +226,14 @@ func TestTagArgs(t *testing.T) {
 func TestHistoryArgsNoTrunc(t *testing.T) {
 	got := historyArgs(RuntimeDocker, "", "abc123")
 	want := []string{"docker", "history", "--no-trunc", "--format", "{{json .}}", "abc123"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestHistoryTableArgs(t *testing.T) {
+	got := historyTableArgs(RuntimeDocker, "", "abc123")
+	want := []string{"docker", "history", "--no-trunc", "abc123"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v want %v", got, want)
 	}

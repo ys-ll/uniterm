@@ -1,14 +1,17 @@
 package container
 
 import (
+	"bytes"
+	"fmt"
 	"os"
-"strings"
+	"strings"
 	"testing"
+	"text/tabwriter"
 )
 
 func TestParseContainersDockerTSV(t *testing.T) {
-	out := []byte("a1b2c3d4e5f6|nginx:latest|web|running|Up 5 days|0.0.0.0:8080->80/tcp|2026-01-02 03:04:05 +0000 UTC\n" +
-		"a1b2c3d4e5f7|registry.example.com/foo:1|api|exited|Exited (0) 2 hours ago||2026-01-02 03:04:06 +0000 UTC\n" +
+	out := []byte("a1b2c3d4e5f6|nginx:latest|web|Up 5 days|0.0.0.0:8080->80/tcp|2026-01-02 03:04:05 +0000 UTC\n" +
+		"a1b2c3d4e5f7|registry.example.com/foo:1|api|Exited (0) 2 hours ago||2026-01-02 03:04:06 +0000 UTC\n" +
 		"bad line without separators\n")
 	list, err := ParseContainers(RuntimeDocker, out)
 	if err != nil {
@@ -223,6 +226,78 @@ func TestParseImageLayersFromInspectErrors(t *testing.T) {
 	}
 }
 
+// Docker 1.13 compatible explicit-template output (ID|Repository|Tag|Size|CreatedAt).
+func TestParseImagesDockerDelimited(t *testing.T) {
+	out := []byte("503bc4b7440b|docker.io/kubernetesui/dashboard|v2.0.3|225MB|2020-01-02 03:04:05 +0000 UTC\n" +
+		"86262685d9ab|docker.io/kubernetesui/metrics-scraper|v1.0.4|36.9MB|2020-01-02 03:04:06 +0000 UTC\n" +
+		"4e9f801d2217|||52.8MB|2020-01-02 03:04:07 +0000 UTC\n" +
+		"bad line\n")
+	list, err := ParseImages(RuntimeDocker, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("got %d images: %+v", len(list), list)
+	}
+	if list[0].ID != "503bc4b7440b" || list[0].Repository != "docker.io/kubernetesui/dashboard" ||
+		list[0].Tag != "v2.0.3" || list[0].Size != "225MB" || list[0].CreatedAt == "" {
+		t.Fatalf("image 0: %+v", list[0])
+	}
+	if list[2].Repository != "<none>" || list[2].Tag != "<none>" {
+		t.Fatalf("image 2: %+v", list[2])
+	}
+}
+
+// docker 1.13 `stats` explicit-template output.
+func TestParseStatsDockerDelimited(t *testing.T) {
+	out := []byte("a1b2c3d4|web|0.50%|10MiB / 1GiB|1.00%|1kB / 2kB|0B / 0B\n" +
+		"e5f6a7b8|/api|1.25%|20MiB / 2GiB|2.00%|3kB / 4kB|0B / 0B\n" +
+		"short|line\n")
+	list, err := ParseStats(RuntimeDocker, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("got %d stats: %+v", len(list), list)
+	}
+	if list[0].ID != "a1b2c3d4" || list[0].Name != "web" || list[0].CPUPercent != "0.50%" ||
+		list[0].MemUsage != "10MiB / 1GiB" || list[0].MemPercent != "1.00%" ||
+		list[0].NetIO != "1kB / 2kB" || list[0].BlockIO != "0B / 0B" {
+		t.Fatalf("stats 0: %+v", list[0])
+	}
+	if list[1].Name != "api" {
+		t.Fatalf("stats 1: %+v", list[1])
+	}
+}
+
+// docker 1.13 `history` table output (no --format flag).
+func TestParseDockerHistoryTable(t *testing.T) {
+	var buf bytes.Buffer
+	w := tabwriter.NewWriter(&buf, 20, 1, 3, ' ', 0)
+	fmt.Fprintln(w, "IMAGE\tCREATED\tCREATED BY\tSIZE\tCOMMENT")
+	fmt.Fprintln(w, "503bc4b7440b\t6 years ago\t/bin/sh -c #(nop)  CMD [\"./dashboard\"]\t0B\t")
+	fmt.Fprintln(w, "<missing>\t6 years ago\t/bin/sh -c #(nop)  EXPOSE 8443/tcp\t0B\t")
+	fmt.Fprintln(w, "<missing>\t6 years ago\tCOPY /usr/local/bin/ /usr/local/bin/ # buildkit\t52.8MB\tsome comment")
+	w.Flush()
+	layers, err := ParseDockerHistoryTable(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(layers) != 3 {
+		t.Fatalf("got %d layers: %+v", len(layers), layers)
+	}
+	if layers[0].ID != "503bc4b7440b" || layers[0].CreatedAt != "6 years ago" ||
+		layers[0].CreatedBy != `/bin/sh -c #(nop)  CMD ["./dashboard"]` || layers[0].Size != "0B" {
+		t.Fatalf("layer 0: %+v", layers[0])
+	}
+	if layers[2].ID != "<missing>" || layers[2].Size != "52.8MB" {
+		t.Fatalf("layer 2: %+v", layers[2])
+	}
+	if _, err := ParseDockerHistoryTable([]byte("not a history table\n")); err == nil {
+		t.Fatal("want error for unexpected header")
+	}
+}
+
 func TestParseImagesWSLC(t *testing.T) {
 	raw, err := os.ReadFile("testdata/wslc_images.json")
 	if err != nil {
@@ -279,6 +354,10 @@ func TestNormalizeState(t *testing.T) {
 		{"", "Up 2 hours", "running"},
 		{"", "Exited (0) 5 min ago", "exited"},
 		{"", "Paused", "paused"},
+		// docker: status-only derivation (no State placeholder on 1.13)
+		{"", "Up 2 hours (Paused)", "paused"},
+		{"", "Created", "created"},
+		{"", "Restarting (1) 3 seconds ago", "restarting"},
 		// Unrecognized numeric → fall back to Status
 		{"99", "Up 1h", "running"},
 		{"99", "Exited (1)", "exited"},
