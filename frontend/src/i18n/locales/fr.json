@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "Coller en bloc",
   "settings.ctrlWheelZoom": "Zoom avec Ctrl/Cmd + molette",
   "settings.ctrlWheelZoomDesc": "Maintenez Ctrl (Cmd sous macOS) et faites défiler la molette pour ajuster la taille de la police du terminal",
-  "settings.maxHistoryDesc": "Nombre maximum de lignes de sortie conservées dans le terminal",
+  "settings.maxHistoryDesc": "Nombre maximum de lignes de sortie conservées dans le terminal. Les valeurs élevées consomment beaucoup de mémoire",
   "settings.clearToScrollback": "Conserver l'historique lors de l'effacement",
   "settings.clearToScrollbackDesc": "La commande clear fait défiler l'écran courant dans l'historique au lieu de l'effacer. Désactivez pour un effacement standard de l'écran seul",
   "settings.smartCompletion": "Liste de suggestions",

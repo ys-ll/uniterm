@@ -804,7 +804,7 @@
               <el-input-number
                 v-model="settingsStore.settings.terminal.maxHistoryLines"
                 :min="100"
-                :max="50000"
+                :max="500000"
                 :step="100"
                 controls-position="right"
                 @change="settingsStore.save()"

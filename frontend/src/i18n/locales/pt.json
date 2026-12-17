@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "Colar como bloco",
   "settings.ctrlWheelZoom": "Zoom com Ctrl/Cmd + roda do mouse",
   "settings.ctrlWheelZoomDesc": "Segure Ctrl (Cmd no macOS) e role a roda do mouse para ajustar o tamanho da fonte do terminal",
-  "settings.maxHistoryDesc": "Número máximo de linhas de saída mantidas no terminal",
+  "settings.maxHistoryDesc": "Número máximo de linhas de saída mantidas no terminal. Valores altos consomem muita memória",
   "settings.clearToScrollback": "Manter histórico ao limpar",
   "settings.clearToScrollbackDesc": "O comando clear rola a tela atual para o histórico em vez de apagá-la. Desative para uma limpeza padrão que só apaga a tela",
   "settings.smartCompletion": "Lista de sugestões",

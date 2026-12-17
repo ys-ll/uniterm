@@ -59,7 +59,7 @@ Multiple popular built-in color schemes, grouped by dark / light. You can also *
 
 ### Scrollback Lines
 
-Sets the maximum number of output lines the terminal can retain. Range 100–50,000, default 2,500. Early output beyond this limit will be discarded.
+Sets the maximum number of output lines the terminal can retain. Range 100–500,000, default 2,500. Early output beyond this limit will be discarded. Large values use significant memory.
 
 ### Selection Behavior
 

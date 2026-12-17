@@ -670,7 +670,7 @@
   "settings.commandSendModeBracketed": "ブロック貼り付け",
   "settings.ctrlWheelZoom": "Ctrl/Cmd+ホイールでズーム",
   "settings.ctrlWheelZoomDesc": "Ctrl（macOS では Cmd）を押しながらホイールを回すと、ターミナルのフォントサイズを調整できます",
-  "settings.maxHistoryDesc": "ターミナルに保持する出力行数の上限",
+  "settings.maxHistoryDesc": "ターミナルに保持する出力行数の上限。大きな値にするとメモリを多く消費します",
   "settings.clearToScrollback": "clear で履歴を保持",
   "settings.clearToScrollbackDesc": "clear 実行時、画面内容をスクロールバックに送ってから消去します。オフにすると標準的なクリア動作になります",
   "settings.smartCompletion": "候補ポップアップ",
