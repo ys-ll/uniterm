@@ -31,6 +31,49 @@ export type NativeRdpKey = {
   virtualKey?: number
 }
 
+// Toggle keys whose remote state follows the local one through RDP
+// synchronize events (TS_SYNC_EVENT) instead of forwarded key presses, as
+// mstsc does. Forwarding them let the remote NumLock drift from the local
+// LED (and the native hook reported NumLock as E0-extended, which servers
+// ignore), so the numpad produced navigation keys instead of digits.
+export const RDP_LOCK_KEY_CODES: ReadonlySet<string> = new Set(['NumLock', 'CapsLock', 'ScrollLock'])
+
+export type LockKeyState = { scroll: boolean; num: boolean; caps: boolean }
+
+export function readLockKeys(e: { getModifierState(key: string): boolean }): LockKeyState {
+  return {
+    scroll: e.getModifierState('ScrollLock'),
+    num: e.getModifierState('NumLock'),
+    caps: e.getModifierState('CapsLock'),
+  }
+}
+
+export function lockKeysSignature(s: LockKeyState): string {
+  return `${+s.scroll}${+s.num}${+s.caps}`
+}
+
+// Keys forwarded by the Windows keyboard hook never reach the DOM, so their
+// events carry no lock state. Remember the state of the last DOM input event
+// anywhere in the window (lock keys themselves pass through the hook) to sync
+// the server before such keys too.
+let lastLockKeys: LockKeyState | null = null
+let lockKeyTracking = false
+
+export function trackLockKeys(target: Pick<Window, 'addEventListener'> = window): void {
+  if (lockKeyTracking) return
+  lockKeyTracking = true
+  const remember = (e: Event) => {
+    if (typeof (e as KeyboardEvent).getModifierState === 'function') lastLockKeys = readLockKeys(e as KeyboardEvent)
+  }
+  for (const type of ['keydown', 'keyup', 'mousedown', 'mousemove']) {
+    target.addEventListener(type, remember, { capture: true, passive: true })
+  }
+}
+
+export function lastKnownLockKeys(): LockKeyState | null {
+  return lastLockKeys
+}
+
 export function isRdpPasteKey(scancode: number, ctrl: boolean, meta: boolean, shift: boolean): boolean {
   return ((ctrl || meta) && scancode === 0x2f) || (shift && scancode === 0xe052)
 }

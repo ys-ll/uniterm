@@ -172,6 +172,11 @@ func hookStructPtr(p uintptr) unsafe.Pointer {
 	return *(*unsafe.Pointer)(unsafe.Pointer(&p))
 }
 
+// isLockOrPauseVK reports VK_PAUSE, VK_CAPITAL, VK_NUMLOCK and VK_SCROLL.
+func isLockOrPauseVK(vk uint32) bool {
+	return vk == 0x13 || vk == 0x14 || vk == 0x90 || vk == 0x91
+}
+
 func (c *RDPKeyboardCapture) run(ready chan<- error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -195,7 +200,13 @@ func (c *RDPKeyboardCapture) run(ready chan<- error) {
 			if !active {
 				c.reset()
 			}
-			local := data.VKCode == 0x7b
+			// F12 stays local. Lock keys and Pause pass through too: the
+			// lock state reaches the server as a synchronize event built from
+			// the local LEDs (see RDPTabContent syncLockKeys). Forwarded as
+			// scancodes they broke the numpad — the hook reports NumLock as
+			// E0-extended (0xE045, ignored by servers) and Pause as plain
+			// 0x45, which toggled the remote NumLock instead.
+			local := data.VKCode == 0x7b || isLockOrPauseVK(data.VKCode)
 			if c.shortcutsOnly && !(c.escCapture && scan == keyScanEscape) && !c.state.shortcutKey(scan, data.Flags&0x20 != 0) {
 				local = true
 			}
