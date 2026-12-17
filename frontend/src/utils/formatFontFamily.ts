@@ -74,5 +74,18 @@ export function normalizeFontFamilyValue(value: string, knownNames: Set<string>)
   // Legacy CSS stack (has commas) — keep its first family if that's a real font.
   const first = v.split(',')[0]?.trim().replace(/^["']|["']$/g, '') || ''
   if (first && knownNames.has(first)) return first
-  return first && !/^["'\s]/.test(first) ? first : DEFAULT
+  return DEFAULT
+}
+
+/**
+ * Normalize an optional stored font value (fallback or UI font) against the
+ * available picker names. Empty stays empty; a value that isn't available is
+ * cleared so the select never keeps showing a font that isn't installed.
+ */
+export function normalizeOptionalFontFamilyValue(value: string, knownNames: Set<string>): string {
+  const v = (value || '').trim()
+  if (!v) return ''
+  if (knownNames.has(v)) return v
+  const first = v.split(',')[0]?.trim().replace(/^["']|["']$/g, '') || ''
+  return first && knownNames.has(first) ? first : ''
 }
