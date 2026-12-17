@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -95,6 +96,56 @@ func TestScreenLineTracker(t *testing.T) {
 	tr.Feed("\r\n\x1b]0;title\x07Password:")
 	if got := tr.PromptLine(); got != "Password:" {
 		t.Fatalf("after OSC = %q", got)
+	}
+}
+
+func TestScreenLineTrackerAltScreenDoesNotGrowLine(t *testing.T) {
+	var tr screenLineTracker
+	tr.Feed("\x1b[?1049h")
+	for i := 0; i < 5000; i++ {
+		tr.Feed("\x1b[10;1H\x1b[2Ksome redraw text that never emits a newline")
+		tr.Feed("\x1b(B\x1b[0m")
+	}
+	if len(tr.line) != 0 || tr.col != 0 {
+		t.Fatalf("alt screen tracked line: len=%d col=%d", len(tr.line), tr.col)
+	}
+	tr.Feed("\x1b[?1049l")
+	tr.Feed("Password: ")
+	if got := tr.PromptLine(); got != "Password: " {
+		t.Fatalf("after leaving alt screen = %q", got)
+	}
+}
+
+func TestScreenLineTrackerLineBounded(t *testing.T) {
+	var tr screenLineTracker
+	tr.Feed(strings.Repeat("x", screenLineMaxRunes*3))
+	if len(tr.line) > screenLineMaxRunes {
+		t.Fatalf("line grew past cap: %d", len(tr.line))
+	}
+	// Cursor jumps far past the cap must not pad the line to that column.
+	tr.Feed("\x1b[1;999999HA")
+	if len(tr.line) > screenLineMaxRunes || tr.col > screenLineMaxRunes {
+		t.Fatalf("cursor positioning grew line: len=%d col=%d", len(tr.line), tr.col)
+	}
+	tr.Feed("\n")
+	tr.Feed("Password: ")
+	if got := tr.PromptLine(); got != "Password: " {
+		t.Fatalf("after reset = %q", got)
+	}
+}
+
+func TestScreenLineTrackerCursorPosition(t *testing.T) {
+	var tr screenLineTracker
+	tr.Feed("abc\x1b[1;2HZ")
+	if got := string(tr.line); got != "aZc" {
+		t.Fatalf("line after cursor positioning = %q", got)
+	}
+	if tr.col != 2 || tr.PromptLine() != "" {
+		t.Fatalf("cursor mid-line: col=%d prompt=%q", tr.col, tr.PromptLine())
+	}
+	tr.Feed("\x1b[1;4H")
+	if got := tr.PromptLine(); got != "aZc" {
+		t.Fatalf("prompt after moving to end = %q", got)
 	}
 }
 
