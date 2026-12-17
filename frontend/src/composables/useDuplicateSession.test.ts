@@ -55,6 +55,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   duplicateMock.mockReset().mockImplementation(async () => ({ id: 'clone-1', type: 'ssh', title: 'bastion', status: 'connecting' }))
   sessionStartMock.mockReset().mockResolvedValue(undefined)
+  createSessionMock.mockReset().mockResolvedValue({ id: 'dup-1', type: 'ssh' })
 })
 
 describe('duplicateChannel guards (issue #983)', () => {
@@ -117,5 +118,57 @@ describe('duplicateChannel guards (issue #983)', () => {
     // CloseSession is mocked as a no-op async; the point is that the flow
     // completes without throwing and the error is logged, not propagated.
     await expect(duplicateChannel(tab)).resolves.toBeUndefined()
+  })
+})
+
+describe('splitTerminal', () => {
+  it('turns a standalone terminal tab into a workspace and splits the duplicate beside it', async () => {
+    const { panel, tab, panelStore, tabStore } = setupConnectedSSHTab()
+    const { splitTerminal } = useDuplicateSession()
+
+    await splitTerminal(tab, 'vertical')
+
+    expect(createSessionMock).toHaveBeenCalledWith('ssh', expect.objectContaining({
+      type: 'ssh',
+    }))
+    const ws = tabStore.tabs.find(t => t.type === 'workspace' && t.panelIds.includes(panel.id)) as any
+    expect(ws).toBeTruthy()
+    expect(ws.panelIds.length).toBe(2)
+    expect(ws.panelIds[0]).toBe(panel.id)
+    expect(ws.layout.root.type).toBe('split')
+    expect(ws.layout.root.direction).toBe('vertical')
+    expect(ws.layout.root.children.map((n: any) => n.panelId)).toEqual([panel.id, ws.panelIds[1]])
+    expect(ws.activePanelId).toBe(ws.panelIds[1])
+    expect(panelStore.getPanel(ws.panelIds[1])?.sessionId).toBe('dup-1')
+    expect(tabStore.tabs.find(t => t.id === tab.id)).toBeUndefined()
+    expect(sessionStartMock).toHaveBeenCalledWith('dup-1', expect.objectContaining({
+      initialCols: 100,
+      initialRows: 30,
+    }))
+  })
+
+  it('keeps the terminal tab untouched when session creation fails', async () => {
+    const { tab, tabStore } = setupConnectedSSHTab()
+    createSessionMock.mockRejectedValue(new Error('connect failed'))
+    const { splitTerminal } = useDuplicateSession()
+
+    await splitTerminal(tab, 'horizontal')
+
+    expect(tabStore.tabs.find(t => t.id === tab.id)?.type).toBe('terminal')
+    expect(sessionStartMock).not.toHaveBeenCalled()
+  })
+
+  it('ignores non-workspace host types', async () => {
+    const panelStore = usePanelStore()
+    const tabStore = useTabStore()
+    const panel = panelStore.createPanel({ type: 'sftp', host: 'h', user: 'u' } as any, 'sftp')
+    const tab = tabStore.createTerminalTab('file', panel.id)
+    panelStore.movePanelToTab(panel.id, tab.id)
+    const { splitTerminal } = useDuplicateSession()
+
+    await splitTerminal(tab, 'horizontal')
+
+    expect(createSessionMock).not.toHaveBeenCalled()
+    expect(tabStore.tabs.find(t => t.id === tab.id)?.type).toBe('terminal')
   })
 })
