@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, vi } from 'vitest'
 import { useTerminalInput } from './useTerminalInput'
 
 // handleInput schedules cursor-position reads through requestAnimationFrame
@@ -16,15 +16,16 @@ beforeAll(() => {
 })
 
 function mkTerminal(opts: {
-  cursorY?: number; lines: string[]; rows?: number; wrapped?: number[]
+  cursorY?: number; cursorX?: number; lines: string[]; rows?: number; wrapped?: number[]
 } = { lines: [] }) {
-  const { cursorY = 0, lines, rows = 24 } = opts
+  const { cursorY = 0, cursorX, lines, rows = 24 } = opts
   const wrapped = new Set(opts.wrapped ?? [])
   return {
     rows,
     buffer: {
       active: {
         y: cursorY,
+        ...(cursorX === undefined ? {} : { cursorX }),
         baseY: 0,
         getLine: (y: number) => lines[y] === undefined ? undefined : {
           translateToString: () => lines[y],
@@ -298,6 +299,54 @@ describe('useTerminalInput', () => {
       t.handleSessionData('docker ps')
       expect(t.getSubmittedCommand()).toBe('docker ps')
       t.clearBuffer()
+    })
+
+    it('keeps the real cursor column after a prefix history recall', () => {
+      vi.useFakeTimers()
+      try {
+        const lines = ['user@host:~$ git sta']
+        // Prompt is 13 cells; the typed prefix "git" ends at column 16.
+        const terminal = mkTerminal({ cursorY: 0, cursorX: 16, lines })
+        const t = makeInput(terminal)
+        t.handleInput('git')
+        t.handleInput('\x1b[A')
+        lines[0] = 'user@host:~$ git status --short'
+        t.handleSessionData('git status --short')
+        vi.advanceTimersByTime(50)
+        expect(t.lineBuffer.value).toBe('git status --short')
+        expect(t.cursorIndex.value).toBe(3)
+        expect(t.isAtLineEnd()).toBe(false)
+        t.clearBuffer()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('maps a cursor on a wrapped continuation row back to its char index', () => {
+      vi.useFakeTimers()
+      try {
+        const lines = [
+          'user@host:~$ echo aaaa',
+          'bbbbbbbbbbbbbbbbbb',
+        ]
+        // Prompt (13) + "echo aaaa" (9) = 22 cells on the first row; 5 chars
+        // into the wrapped row is column 5.
+        const terminal = mkTerminal({
+          cursorY: 1,
+          cursorX: 5,
+          lines,
+          wrapped: [1],
+        })
+        const t = makeInput(terminal)
+        t.handleInput('\x1b[A')
+        t.handleSessionData('x')
+        vi.advanceTimersByTime(50)
+        expect(t.lineBuffer.value).toBe('echo aaaabbbbbbbbbbbbbbbbbb')
+        expect(t.cursorIndex.value).toBe(14)
+        t.clearBuffer()
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 

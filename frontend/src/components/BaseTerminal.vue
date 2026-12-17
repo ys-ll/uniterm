@@ -219,7 +219,7 @@ import {
 } from '../services/terminalManager'
 import { getXtermTheme } from '../composables/useTerminal'
 import { createKeystrokeReorder } from '../utils/imeKeystrokeOrder'
-import { installGhostText, pickGhostSuggestion, type GhostText } from '../utils/terminalGhostText'
+import { cursorCellHasContent, installGhostText, pickGhostSuggestion, type GhostText } from '../utils/terminalGhostText'
 import { resolveXtermBackground, applyTerminalBgVar, resolveTerminalThemeName } from '../composables/useTerminalTheme'
 import { stripCursorBlink } from '../utils/cursor'
 import { applyBackspaceKey } from '../utils/terminalOptions'
@@ -760,8 +760,12 @@ function getSelection(): string {
 // onMounted, and a computed first read before that would cache null with no
 // reactive dependencies and never re-evaluate.
 function ghostSuggestion(): SuggestionItem | null {
-  if (!terminalInput) return null
+  if (!terminalInput || !terminal) return null
   if (!terminalInput.isAtLineEnd() || terminalInput.isPasswordMode()) return null
+  // The line model can lag behind the shell (prefix history recall keeps the
+  // cursor mid-line, shells draw their own inline suggestion at the cursor).
+  // Never paint over text the screen already holds.
+  if (cursorCellHasContent(terminal)) return null
   // The popup and the hint coexist: the list floats below (or above) the
   // cursor line, the hint draws after the cursor on the line itself, so
   // neither covers the other.
