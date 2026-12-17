@@ -192,6 +192,14 @@ func (p *Provider) ImageHistory(ctx context.Context, imageID string) ([]ImageLay
 	}
 	out, err := p.runner.Run(ctx, historyArgs(p.rt, p.ns, imageID))
 	if err != nil {
+		if p.rt == RuntimeDocker {
+			// Old docker CLIs (1.13) have no `history --format` flag; fall back
+			// to the aligned table output.
+			tableOut, tableErr := p.runner.Run(ctx, historyTableArgs(p.rt, p.ns, imageID))
+			if tableErr == nil {
+				return ParseDockerHistoryTable(tableOut)
+			}
+		}
 		return nil, err
 	}
 	return ParseImageHistory(p.rt, out)

@@ -18,10 +18,18 @@ func withNS(rt Runtime, ns string, argv ...string) []string {
 
 const jsonFormat = "{{json .}}"
 
-// psFormatDocker：显式字段模板，刻意不引用 .Size——{{json .}} 包含 Size，
-// 会让 docker CLI 向 daemon 请求逐容器文件系统统计，容器多的节点上要几十秒；
-// 不含 Size 的自定义格式与表格输出一样快。
-const psFormatDocker = "{{.ID}}|{{.Image}}|{{.Names}}|{{.State}}|{{.Status}}|{{.Ports}}|{{.CreatedAt}}"
+// Explicit field templates for the docker CLI. Two reasons to avoid `{{json .}}`:
+//   1. Docker 1.13 (and other old CLIs) has formatter contexts with only methods
+//      and no exported fields, so `json .` marshals to `{}` for images/stats.
+//   2. psFormatDocker deliberately omits .Size: `{{json .}}` includes Size and
+//      forces the CLI to query per-container filesystem usage, which can take
+//      tens of seconds on busy nodes. Custom formats are as fast as the table.
+// Field values never contain "|", so it is safe as a separator.
+const (
+	psFormatDocker     = "{{.ID}}|{{.Image}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.CreatedAt}}"
+	imagesFormatDocker = "{{.ID}}|{{.Repository}}|{{.Tag}}|{{.Size}}|{{.CreatedAt}}"
+	statsFormatDocker  = "{{.ID}}|{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}|{{.NetIO}}|{{.BlockIO}}"
+)
 
 func psArgs(rt Runtime, ns string) []string {
 	if rt == RuntimeDocker {
@@ -129,6 +137,9 @@ func statsArgs(rt Runtime, ns string) []string {
 		argv = append(argv, wslcFormat()...)
 		return withNS(rt, ns, argv...)
 	}
+	if rt == RuntimeDocker {
+		return withNS(rt, ns, "stats", "--no-stream", "--format", statsFormatDocker)
+	}
 	return withNS(rt, ns, "stats", "--no-stream", "--format", jsonFormat)
 }
 
@@ -137,6 +148,9 @@ func imagesArgs(rt Runtime, ns string) []string {
 		argv := []string{"images"}
 		argv = append(argv, wslcFormat()...)
 		return withNS(rt, ns, argv...)
+	}
+	if rt == RuntimeDocker {
+		return withNS(rt, ns, "images", "--format", imagesFormatDocker)
 	}
 	return withNS(rt, ns, "images", "--format", jsonFormat)
 }
@@ -218,6 +232,12 @@ func versionArgs(rt Runtime, ns string) []string {
 // wslc 没有 history 子命令，其层列表走 wslcImageInspectArgs。
 func historyArgs(rt Runtime, ns, imageID string) []string {
 	return withNS(rt, ns, "history", "--no-trunc", "--format", jsonFormat, imageID)
+}
+
+// historyTableArgs is the fallback for docker CLIs that reject `history --format`
+// (Docker 1.13 has no --format flag on history). Output is the aligned table.
+func historyTableArgs(rt Runtime, ns, imageID string) []string {
+	return withNS(rt, ns, "history", "--no-trunc", imageID)
 }
 
 // wslcImageInspectArgs 构造 wslc 的镜像 inspect argv：wslc 的 --format 只接受

@@ -136,9 +136,6 @@ func formatPortObjects(arr []any) string {
 //   - podman ps：CreatedAt 为空、Created 是 RFC3339
 //   - podman images：Created 是 Unix 时间戳（数字）
 func pickCreated(m map[string]any) string {
-	const outLayout = "2006-01-02 15:04:05"
-	// docker/nerdctl 的 Go 默认时间格式，含数字时区与时区名。
-	layouts := []string{time.RFC3339, "2006-01-02 15:04:05 -0700 MST", "2006-01-02 15:04:05 -0700"}
 	for _, k := range []string{"CreatedAt", "Created", "CreatedSince", "created", "createdAt", "createdSince"} {
 		v, ok := m[k]
 		if !ok || v == nil {
@@ -149,17 +146,27 @@ func pickCreated(m map[string]any) string {
 			if t == "" {
 				continue
 			}
-			for _, l := range layouts {
-				if ts, err := time.Parse(l, t); err == nil {
-					return ts.Local().Format(outLayout)
-				}
-			}
-			return t
+			return normalizeCreatedString(t)
 		case float64:
-			return time.Unix(int64(t), 0).Format(outLayout)
+			return time.Unix(int64(t), 0).Format(createdOutLayout)
 		}
 	}
 	return ""
+}
+
+const createdOutLayout = "2006-01-02 15:04:05"
+
+// normalizeCreatedString formats the docker/nerdctl Go time string as local time.
+// Older docker CLIs (1.13) use the same time.Unix(...).String() layout.
+func normalizeCreatedString(t string) string {
+	// docker/nerdctl default Go time layout, with numeric zone and zone name.
+	layouts := []string{time.RFC3339, "2006-01-02 15:04:05 -0700 MST", "2006-01-02 15:04:05 -0700"}
+	for _, l := range layouts {
+		if ts, err := time.Parse(l, t); err == nil {
+			return ts.Local().Format(createdOutLayout)
+		}
+	}
+	return t
 }
 
 // normalizeState converts OCI lowercase state names and numeric status codes
@@ -194,14 +201,20 @@ func normalizeState(state, status string) string {
 		// Unrecognized — try status-based derivation.
 	}
 	// Derive from the Status field (docker/nerdctl/podman).
+	// Old docker CLIs (1.13) have no State placeholder, and paused containers
+	// report "Up 2 hours (Paused)", so check that before the Up prefix.
 	switch {
+	case strings.Contains(status, "(Paused)"), strings.HasPrefix(status, "Paused"), strings.ToLower(status) == "paused":
+		return "paused"
+	case strings.HasPrefix(status, "Created"):
+		return "created"
+	case strings.HasPrefix(status, "Restarting"), strings.ToLower(status) == "restarting":
+		return "restarting"
 	case strings.HasPrefix(status, "Up"), status == "Running", strings.ToLower(status) == "running":
 		return "running"
 	case strings.HasPrefix(status, "Exited"), strings.ToLower(status) == "exited",
 		strings.ToLower(status) == "stopped", strings.ToLower(status) == "terminated":
 		return "exited"
-	case strings.HasPrefix(status, "Paused"), strings.ToLower(status) == "paused":
-		return "paused"
 	case status != "":
 		return "unknown"
 	}
@@ -245,10 +258,31 @@ func ParseContainers(rt Runtime, out []byte) ([]Container, error) {
 	return list, nil
 }
 
-// parseDockerPS 解析 docker ps 的竖线分隔输出（ID|Image|Names|State|Status|Ports|CreatedAt）。
-// docker 模板输出的字段值不含竖线（镜像名/状态/端口/时间均无此字符）。
+// parseDockerPS parses the pipe-delimited docker ps output
+// (ID|Image|Names|Status|Ports|CreatedAt). Field values never contain "|".
+// State is derived from Status because the old docker 1.13 ps formatter has no
+// State field (the template errors out if it is referenced).
 func parseDockerPS(out []byte) []Container {
 	var list []Container
+	for _, parts := range scanDockerRows(out, 6, "ps") {
+		status := parts[3]
+		list = append(list, Container{
+			ID:        parts[0],
+			Image:     parts[1],
+			Name:      parts[2],
+			State:     normalizeState("", status),
+			Status:    status,
+			Ports:     parts[4],
+			CreatedAt: parts[5],
+		})
+	}
+	return list
+}
+
+// scanDockerRows splits pipe-delimited docker CLI output into rows with exactly
+// n columns; malformed lines are logged and skipped.
+func scanDockerRows(out []byte, n int, kind string) [][]string {
+	var rows [][]string
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 0, 256*1024), 1024*1024)
 	for sc.Scan() {
@@ -256,22 +290,14 @@ func parseDockerPS(out []byte) []Container {
 		if line == "" {
 			continue
 		}
-		parts := strings.SplitN(line, "|", 7)
-		if len(parts) != 7 {
-			log.Writef("[container] skip bad ps line: %q", line)
+		parts := strings.SplitN(line, "|", n)
+		if len(parts) != n {
+			log.Writef("[container] skip bad %s line: %q", kind, line)
 			continue
 		}
-		list = append(list, Container{
-			ID:        parts[0],
-			Image:     parts[1],
-			Name:      parts[2],
-			State:     normalizeState(parts[3], parts[4]),
-			Status:    parts[4],
-			CreatedAt: parts[6],
-			Ports:     parts[5],
-		})
+		rows = append(rows, parts)
 	}
-	return list
+	return rows
 }
 
 // pickSize 取镜像大小。docker/nerdctl 是人类可读字符串（"192MB"）；
@@ -303,7 +329,35 @@ func humanSize(n int64) string {
 	return fmt.Sprintf("%.1f%cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
+// parseDockerImages parses the pipe-delimited docker images output
+// (ID|Repository|Tag|Size|CreatedAt). Docker 1.13 has no JSON-marshalable image
+// formatter context, so `{{json .}}` yields `{}` there; explicit placeholders work
+// on both old and new CLIs.
+func parseDockerImages(out []byte) []Image {
+	var list []Image
+	for _, parts := range scanDockerRows(out, 5, "images") {
+		repo, tag := parts[1], parts[2]
+		if repo == "" {
+			repo = "<none>"
+		}
+		if tag == "" {
+			tag = "<none>"
+		}
+		list = append(list, Image{
+			ID:         parts[0],
+			Repository: repo,
+			Tag:        tag,
+			Size:       parts[3],
+			CreatedAt:  normalizeCreatedString(parts[4]),
+		})
+	}
+	return list
+}
+
 func ParseImages(rt Runtime, out []byte) ([]Image, error) {
+	if rt == RuntimeDocker {
+		return parseDockerImages(out), nil
+	}
 	var list []Image
 	jsonLines(out, func(m map[string]any) {
 		repo := pickStr(m, "Repository", "repository")
@@ -483,6 +537,61 @@ func ParseImageHistory(rt Runtime, out []byte) ([]ImageLayer, error) {
 	return list, nil
 }
 
+// ParseDockerHistoryTable parses the aligned table output of `docker history
+// --no-trunc` from CLIs without the --format flag (Docker 1.13). Column offsets
+// are taken from the header line, which every row shares (tabwriter alignment),
+// so spaces inside CREATED BY / CREATED values are harmless.
+func ParseDockerHistoryTable(out []byte) ([]ImageLayer, error) {
+	text := strings.ReplaceAll(string(out), "\r\n", "\n")
+	lines := strings.Split(text, "\n")
+	headerIdx := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			headerIdx = i
+			break
+		}
+	}
+	if headerIdx < 0 {
+		return nil, nil
+	}
+	header := lines[headerIdx]
+	cols := []string{"IMAGE", "CREATED", "CREATED BY", "SIZE", "COMMENT"}
+	pos := make([]int, len(cols))
+	prev := -1
+	for i, name := range cols {
+		p := strings.Index(header, name)
+		if p < 0 || p <= prev {
+			return nil, fmt.Errorf("history: unexpected table header %q", header)
+		}
+		pos[i] = p
+		prev = p
+	}
+	cell := func(line string, i int) string {
+		start := pos[i]
+		if start >= len(line) {
+			return ""
+		}
+		end := len(line)
+		if i+1 < len(pos) && pos[i+1] < end {
+			end = pos[i+1]
+		}
+		return strings.TrimSpace(line[start:end])
+	}
+	var list []ImageLayer
+	for _, line := range lines[headerIdx+1:] {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		list = append(list, ImageLayer{
+			ID:        cell(line, 0),
+			CreatedBy: cell(line, 2),
+			Size:      cell(line, 3),
+			CreatedAt: cell(line, 1),
+		})
+	}
+	return list, nil
+}
+
 // ParseImageLayersFromInspect 从 image inspect 的 JSON 数组（取 [0]）构造层列表，
 // 供没有 history 子命令的运行时（WSLC）使用：其 inspect 不含 History，只有
 // RootFS.Layers 的层摘要，故每层仅能给出 ID（无 CreatedBy、无逐层大小）。
@@ -506,7 +615,28 @@ func ParseImageLayersFromInspect(raw []byte) ([]ImageLayer, error) {
 	return list, nil
 }
 
+// parseDockerStats parses the pipe-delimited docker stats output
+// (ID|Name|CPUPerc|MemUsage|MemPerc|NetIO|BlockIO).
+func parseDockerStats(out []byte) []Stats {
+	var list []Stats
+	for _, parts := range scanDockerRows(out, 7, "stats") {
+		list = append(list, Stats{
+			ID:         parts[0],
+			Name:       strings.TrimPrefix(parts[1], "/"),
+			CPUPercent: parts[2],
+			MemUsage:   parts[3],
+			MemPercent: parts[4],
+			NetIO:      parts[5],
+			BlockIO:    parts[6],
+		})
+	}
+	return list
+}
+
 func ParseStats(rt Runtime, out []byte) ([]Stats, error) {
+	if rt == RuntimeDocker {
+		return parseDockerStats(out), nil
+	}
 	var list []Stats
 	jsonLines(out, func(m map[string]any) {
 		name := pickStr(m, "Name", "name")
