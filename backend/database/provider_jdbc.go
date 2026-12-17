@@ -28,12 +28,13 @@ import (
 // anymore; Enabled is kept for configs written by older builds and always
 // forced true on save.
 type JDBCPluginConfig struct {
-	DBType        string `json:"dbType"`      // "jdbc_<id>", the registered type key
-	Name          string `json:"name"`        // display name
-	Jar           string `json:"jar"`         // absolute path of the driver jar
-	DriverClass   string `json:"driverClass"` // required (UI prefills from the jar's SPI)
-	URLTemplate   string `json:"urlTemplate"` // with {host}/{port}/{db}/{user}/{password}
-	Dialect       string `json:"dialect"`     // one of KnownJDBCDialects
+	DBType        string `json:"dbType"`         // "jdbc_<id>", the registered type key
+	Name          string `json:"name"`           // display name
+	Jar           string `json:"jar"`            // absolute path of the driver jar
+	DriverClass   string `json:"driverClass"`    // required (UI prefills from the jar's SPI)
+	URLTemplate   string `json:"urlTemplate"`    // with {host}/{port}/{db}/{user}/{password}
+	Dialect       string `json:"dialect"`        // one of KnownJDBCDialects
+	Icon          string `json:"icon,omitempty"` // brand icon key resolved by the frontend; empty falls back to the generic icon
 	DefaultPort   int    `json:"defaultPort,omitempty"`
 	InitSQL       string `json:"initSql,omitempty"`       // executed on every new connection (e.g. YashanDB COMPAT_VECTOR)
 	DefaultParams string `json:"defaultParams,omitempty"` // "k=v&k2=v2" JDBC properties preset by the plugin
