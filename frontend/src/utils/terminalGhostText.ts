@@ -64,6 +64,31 @@ export function pickGhostSuggestion<T extends GhostCandidate>(
 
 const noopGhostText: GhostText = { set() {}, dispose() {} }
 
+// Approximate terminal-cell width of one code point. The hint only needs the
+// grid for command text, but wide CJK/emoji glyphs occupy two cells and would
+// shift the rest of the tail if treated as one.
+function charCellWidth(char: string): number {
+  if (/\p{Mark}/u.test(char)) return 0
+  const cp = char.codePointAt(0) ?? 0
+  if (
+    cp >= 0x1100 && (
+      cp <= 0x115f ||
+      cp === 0x2329 || cp === 0x232a ||
+      (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f) ||
+      (cp >= 0xac00 && cp <= 0xd7a3) ||
+      (cp >= 0xf900 && cp <= 0xfaff) ||
+      (cp >= 0xfe10 && cp <= 0xfe19) ||
+      (cp >= 0xfe30 && cp <= 0xfe6f) ||
+      (cp >= 0xff00 && cp <= 0xff60) ||
+      (cp >= 0xffe0 && cp <= 0xffe6) ||
+      (cp >= 0x1f300 && cp <= 0x1f64f) ||
+      (cp >= 0x1f900 && cp <= 0x1f9ff) ||
+      (cp >= 0x20000 && cp <= 0x3fffd)
+    )
+  ) return 2
+  return 1
+}
+
 interface XtermGeometryInternals {
   buffer?: { x: number; y: number }
   _renderService?: { dimensions?: { css?: { cell?: { width: number; height: number } } } }
@@ -72,6 +97,7 @@ interface XtermGeometryInternals {
 interface CellGeometry {
   left: number
   top: number
+  width: number
   height: number
 }
 
@@ -83,8 +109,51 @@ function cellGeometry(terminal: Terminal): CellGeometry | null {
   return {
     left: buffer.x * cell.width,
     top: buffer.y * cell.height,
+    width: cell.width,
     height: cell.height,
   }
+}
+
+interface XtermCellLike {
+  getChars(): string
+}
+
+interface XtermLineLike {
+  getCell?: (x: number) => XtermCellLike | undefined
+}
+
+interface XtermActiveBufferLike {
+  type?: string
+  cursorX?: number
+  cursorY?: number
+  baseY?: number
+  cols?: number
+  getLine?: (y: number) => XtermLineLike | undefined
+}
+
+/**
+ * True when the cell at the real terminal cursor (or the one right after it)
+ * already holds text. Shells paint inline suggestions such as
+ * zsh-autosuggestions after the cursor, and prefix history recall (zsh's
+ * up-line-or-history) leaves the recalled tail after a mid-line cursor. A
+ * ghost drawn there would sit on top of existing glyphs.
+ */
+export function cursorCellHasContent(terminal: Terminal): boolean {
+  const active = (terminal as unknown as {
+    buffer?: { active?: XtermActiveBufferLike }
+  }).buffer?.active
+  if (!active || (active.type && active.type !== 'normal')) return false
+  const { cursorX, cursorY } = active
+  if (typeof cursorX !== 'number' || typeof cursorY !== 'number') return false
+  const line = active.getLine?.((active.baseY ?? 0) + cursorY)
+  if (!line || typeof line.getCell !== 'function') return false
+  const cols = active.cols ?? terminal.cols ?? 0
+  const end = cols > 0 ? Math.min(cols, cursorX + 2) : cursorX + 2
+  for (let x = cursorX; x < end; x++) {
+    const chars = line.getCell(x)?.getChars?.()
+    if (chars && chars.trim().length > 0) return true
+  }
+  return false
 }
 
 export function installGhostText(terminal: Terminal): GhostText {
@@ -104,6 +173,8 @@ export function installGhostText(terminal: Terminal): GhostText {
     'pointer-events:none',
     'user-select:none',
     'white-space:pre',
+    'font-kerning:none',
+    'font-variant-ligatures:none',
     // Dim by opacity rather than a fixed colour so the hint stays legible on
     // every theme, including the user's custom ones. 0.4 was too faint to
     // notice at an 11px terminal font; 0.55 still reads as a hint next to
@@ -114,18 +185,46 @@ export function installGhostText(terminal: Terminal): GhostText {
   ].join(';')
   screen.appendChild(element)
 
-  // The hint body and the accept cue are separate nodes so the cue can be
-  // dimmer than the body without touching it.
-  const textNode = document.createTextNode('')
-  element.appendChild(textNode)
   // Fish shows a small → after its ghost text for the same reason: without an
   // on-screen affordance there is no way to discover that → accepts the hint.
   const cue = document.createElement('span')
   cue.textContent = '→'
-  cue.style.cssText = 'margin-left:0.5em'
+  cue.style.cssText = 'display:inline-block;vertical-align:top;margin-left:0.5em'
   element.appendChild(cue)
 
   let text = ''
+  let renderedText = ''
+  let renderedCellWidth = 0
+  const textSpans: HTMLSpanElement[] = []
+
+  // Lay the tail out one character per cell instead of relying on the font's
+  // natural advance plus letter-spacing. Each glyph sits in a fixed-width
+  // inline-block sized from xterm's cell width, so the hint stays on the grid
+  // regardless of font metrics or xterm's cached spacing.
+  const rebuildText = (cellWidth: number) => {
+    for (const span of textSpans) span.remove()
+    textSpans.length = 0
+    for (const char of Array.from(text)) {
+      const width = charCellWidth(char)
+      if (width === 0 && textSpans.length > 0) {
+        // Combining mark belongs to the previous glyph's cell.
+        textSpans[textSpans.length - 1].textContent += char
+        continue
+      }
+      const span = document.createElement('span')
+      span.textContent = char
+      span.style.cssText = [
+        'display:inline-block',
+        'vertical-align:top',
+        'white-space:pre',
+        `width:${Math.max(1, width) * cellWidth}px`,
+      ].join(';')
+      element.insertBefore(span, cue)
+      textSpans.push(span)
+    }
+    renderedText = text
+    renderedCellWidth = cellWidth
+  }
 
   // Copy what the overlay cannot inherit. Left out, the hint renders as black
   // 16px Times: invisible on a dark theme, and too wide to sit on the character
@@ -135,10 +234,10 @@ export function installGhostText(terminal: Terminal): GhostText {
     element.style.fontFamily = options.fontFamily ?? 'monospace'
     element.style.fontSize = `${options.fontSize ?? 14}px`
     element.style.fontWeight = String(options.fontWeight ?? 'normal')
-    // xterm nudges letter-spacing to make characters land exactly one cell
-    // apart; without the same nudge a long hint drifts off the grid. It is an
-    // inline style, so this is a property read rather than a style recalc.
-    element.style.letterSpacing = rows?.style.letterSpacing ?? ''
+    // Do not copy rows.style.letterSpacing: xterm sets it from its WidthCache,
+    // which can measure 0 before the terminal is laid out (notably in WKWebView
+    // on macOS) and leave the row container with a full-cell-space stale value.
+    // The per-character spans place glyphs on the grid themselves.
     // getComputedStyle is the fallback only — themes normally carry an explicit
     // foreground, and the `||` keeps the style recalc out of the common path.
     element.style.color =
@@ -151,7 +250,9 @@ export function installGhostText(terminal: Terminal): GhostText {
       element.style.display = 'none'
       return
     }
-    textNode.data = text
+    if (text !== renderedText || geometry.width !== renderedCellWidth) {
+      rebuildText(geometry.width)
+    }
     applyAppearance()
     element.style.left = `${geometry.left}px`
     element.style.top = `${geometry.top}px`

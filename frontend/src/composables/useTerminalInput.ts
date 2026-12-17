@@ -96,25 +96,81 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
     return false
   }
 
+  // Approximate terminal-cell width of one code point, used to convert a
+  // screen column back into a character index in the line model.
+  function charCellWidth(char: string): number {
+    if (/\p{Mark}/u.test(char)) return 0
+    const cp = char.codePointAt(0) ?? 0
+    if (
+      cp >= 0x1100 && (
+        cp <= 0x115f ||
+        cp === 0x2329 || cp === 0x232a ||
+        (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f) ||
+        (cp >= 0xac00 && cp <= 0xd7a3) ||
+        (cp >= 0xf900 && cp <= 0xfaff) ||
+        (cp >= 0xfe10 && cp <= 0xfe19) ||
+        (cp >= 0xfe30 && cp <= 0xfe6f) ||
+        (cp >= 0xff00 && cp <= 0xff60) ||
+        (cp >= 0xffe0 && cp <= 0xffe6) ||
+        (cp >= 0x1f300 && cp <= 0x1f64f) ||
+        (cp >= 0x1f900 && cp <= 0x1f9ff) ||
+        (cp >= 0x20000 && cp <= 0x3fffd)
+      )
+    ) return 2
+    return 1
+  }
+
+  function displayCellWidth(text: string): number {
+    let cells = 0
+    for (const char of Array.from(text)) cells += charCellWidth(char)
+    return cells
+  }
+
+  function cellOffsetToCharIndex(text: string, cells: number): number {
+    if (cells <= 0) return 0
+    let used = 0
+    let index = 0
+    for (const char of Array.from(text)) {
+      const width = charCellWidth(char)
+      if (used + width > cells) break
+      used += width
+      index += char.length
+      if (used === cells) break
+    }
+    return index
+  }
+
   // Splits one screen row into prompt + typed command, or null when the row
   // is not a prompt row. Returns { command: '' } for an idle prompt so the
   // caller stops there instead of scanning older output rows.
-  function parsePromptRow(text: string): { command: string } | null {
+  function parsePromptRow(text: string): { command: string; prefixEnd: number } | null {
     const attached = text.match(new RegExp(`^(.+?)(${PROMPT_END})(?:\\s+|$)(.*)$`))
     if (attached && looksLikePrompt(attached[1], attached[2])) {
-      return { command: attached[3].trim() }
+      return {
+        command: attached[3].trim(),
+        prefixEnd: text.length - attached[3].length,
+      }
     }
     // Bare "$ cmd" / "% cmd" prompt (no user@host prefix). `#` is left out:
     // "# comment" is a shell comment, not a root prompt.
     const bare = text.match(/^([$%])(?:\s+|$)(.*)$/)
-    if (bare) return { command: bare[2].trim() }
+    if (bare) {
+      return {
+        command: bare[2].trim(),
+        prefixEnd: text.length - bare[2].length,
+      }
+    }
     return null
   }
 
   // Reads the command from the input row under the cursor. Only the row that
   // starts with a real prompt (plus its wrapped continuation rows) is read —
   // never arbitrary rows above it, which belong to program output.
-  function getCurrentCommandFromTerminal(): string | null {
+  //
+  // cursorIndex comes from the real terminal cursor, not the command length:
+  // zsh's prefix history recall (up-line-or-history) and mid-line edits leave
+  // the cursor inside the line, with real command text after it.
+  function getCurrentInputFromTerminal(): { command: string; cursorIndex: number } | null {
     if (!terminal) return null
     try {
       const buffer = (terminal as any).buffer?.active
@@ -137,7 +193,8 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
       }
       const topLine = buffer.getLine(top)
       if (!topLine) return null
-      const parsed = parsePromptRow(stripAnsi(topLine.translateToString().trim()))
+      const topText = stripAnsi(topLine.translateToString().trim())
+      const parsed = parsePromptRow(topText)
       if (!parsed) return null
 
       let full = parsed.command
@@ -148,7 +205,27 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
       }
       if (!full || full.includes('__AI_DONE_')) return null
       if (full.length > MAX_COMMAND_LENGTH) return null
-      return full
+
+      let cursorIndex = full.length
+      const cursorX = typeof buffer.cursorX === 'number' ? buffer.cursorX : null
+      if (cursorX !== null) {
+        let cellsBeforeCursor: number
+        if (top === cursorRow) {
+          const promptCells = displayCellWidth(topText.slice(0, parsed.prefixEnd))
+          cellsBeforeCursor = cursorX - promptCells
+        } else {
+          cellsBeforeCursor = displayCellWidth(parsed.command)
+          for (let y = top + 1; y < cursorRow; y++) {
+            const row = buffer.getLine(y)
+            if (!row) break
+            cellsBeforeCursor += displayCellWidth(stripAnsi(row.translateToString().trim()))
+          }
+          cellsBeforeCursor += cursorX
+        }
+        cellsBeforeCursor = Math.max(0, cellsBeforeCursor)
+        cursorIndex = Math.max(0, Math.min(full.length, cellOffsetToCharIndex(full, cellsBeforeCursor)))
+      }
+      return { command: full, cursorIndex }
     } catch {
       // Ignore errors
     }
@@ -342,15 +419,15 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
   }
 
   // Re-read the input line from the terminal buffer after a shell completion
-  // echo or history recall. getCurrentCommandFromTerminal parses the input
-  // row the same way the Enter fallback does; returning null keeps the
-  // current estimate — no worse than before.
+  // echo or history recall. getCurrentInputFromTerminal parses the input row
+  // the same way the Enter fallback does; returning null keeps the current
+  // estimate — no worse than before.
   function syncFromTerminal() {
     if (isPasswordPrompt) return
-    const command = getCurrentCommandFromTerminal()
-    if (command === null) return
-    lineChars.value = Array.from(command)
-    cursorIndex.value = command.length
+    const input = getCurrentInputFromTerminal()
+    if (input === null) return
+    lineChars.value = Array.from(input.command)
+    cursorIndex.value = input.cursorIndex
     updateToken()
   }
 
@@ -375,8 +452,8 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
   function getSubmittedCommand(): string | null {
     if (!tracksShellInput || isPasswordPrompt) return null
     if (pendingLineResync) {
-      const fromScreen = getCurrentCommandFromTerminal()
-      if (fromScreen) return fromScreen
+      const fromScreen = getCurrentInputFromTerminal()
+      if (fromScreen?.command) return fromScreen.command
     }
     const typed = lineChars.value.join('')
     if (typed.length > 0) {
@@ -384,7 +461,7 @@ export function useTerminalInput(terminal: Terminal | null, options: UseTerminal
       if (!command || command.length > MAX_COMMAND_LENGTH) return null
       return command
     }
-    const command = getCurrentCommandFromTerminal()
+    const command = getCurrentInputFromTerminal()?.command
     if (!command || command.includes('__AI_DONE_')) return null
     return command
   }

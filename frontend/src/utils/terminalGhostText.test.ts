@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickGhostSuggestion } from './terminalGhostText'
+import { cursorCellHasContent, pickGhostSuggestion } from './terminalGhostText'
 
 const history = (value: string) => ({ type: 'history', value })
 const quick = (value: string) => ({ type: 'quick-command', value })
@@ -60,5 +60,40 @@ describe('pickGhostSuggestion', () => {
 
   it('hints nothing on an empty line', () => {
     expect(pickGhostSuggestion([history('git status')], '')).toBeNull()
+  })
+})
+
+function mkTerminalWithCells(line: string[], cursorX: number) {
+  return {
+    cols: line.length,
+    buffer: {
+      active: {
+        type: 'normal',
+        cursorX,
+        cursorY: 0,
+        baseY: 0,
+        cols: line.length,
+        getLine: () => ({
+          getCell: (x: number) => x < line.length ? { getChars: () => line[x] } : undefined,
+        }),
+      },
+    },
+  } as any
+}
+
+describe('cursorCellHasContent', () => {
+  it('is false when the cells at and after the cursor are blank', () => {
+    expect(cursorCellHasContent(mkTerminalWithCells(['g', 'i', 't', ' ', ' '], 3))).toBe(false)
+  })
+
+  it('detects a recalled tail or shell inline suggestion after the cursor', () => {
+    expect(cursorCellHasContent(mkTerminalWithCells(['g', 'i', 't', ' ', 's'], 3))).toBe(true)
+  })
+
+  it('is false for the alternate screen and terminals without cell access', () => {
+    const alt = mkTerminalWithCells(['a'], 0)
+    alt.buffer.active.type = 'alternate'
+    expect(cursorCellHasContent(alt)).toBe(false)
+    expect(cursorCellHasContent({ cols: 80 } as any)).toBe(false)
   })
 })
