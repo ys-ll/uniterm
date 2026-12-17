@@ -3,6 +3,7 @@ import { SaveTerminalHistory, LoadTerminalHistory, LoadShellHistory } from '../.
 import { chat } from '../services/llm'
 import { completeBuiltin, getLocalizedText, type BuiltinCandidate } from '../services/builtinCommands'
 import { useQuickCommandStore } from '../stores/quickCommandStore'
+import { shouldSkipHistoryCommand } from '../utils/commandHistoryFilter'
 import { useI18n, locale } from '../i18n'
 
 function generateUUID(): string {
@@ -109,23 +110,7 @@ export function useSuggestions() {
   }
 
   function shouldSkipCommand(command: string): boolean {
-    const trimmed = command.trim()
-    if (!trimmed) return true
-    if (trimmed.includes('__AI_DONE_')) return true
-    if (trimmed.length > MAX_COMMAND_LENGTH) return true
-    if (trimmed.length <= 1) return true
-    // Shell comments (e.g. "# apt update")
-    if (trimmed.startsWith('#')) return true
-    // Session control commands
-    if (/^(exit|logout|clear)$/i.test(trimmed)) return true
-    // System control / dangerous commands
-    if (/^\s*(reboot|shutdown|halt|poweroff)(\s+.*)?$/i.test(trimmed)) return true
-    if (/^\s*init\s+(0|6)\b/i.test(trimmed)) return true
-    // Commands with potential sensitive info (passwords, tokens, secrets, keys)
-    if (/\b(password|passwd|token|api[_-]?key|secret|private[_-]?key)\s*[=:]\s*\S+/i.test(trimmed)) return true
-    if (/\b(-p|--password)\s+\S+/i.test(trimmed)) return true
-    if (/Authorization:\s*Bearer\s+\S+/i.test(trimmed)) return true
-    return false
+    return shouldSkipHistoryCommand(command)
   }
 
   function addHistoryCommand(command: string) {
@@ -184,6 +169,25 @@ export function useSuggestions() {
       saveDebounceTimer = null
       saveHistory(Array.from(historyCache.values()))
     }, 500)
+  }
+
+  // Clear the whole command history (the history panel's one-click action).
+  // Saves an empty snapshot immediately so the cleared state survives a
+  // restart even if the app closes within the debounce window.
+  async function clearHistory() {
+    historyCache.clear()
+    historyLoaded = true
+    syncHistoryEntries()
+    state.value.items = state.value.items.filter(item => item.type !== 'history')
+    if (state.value.selectedIndex >= state.value.items.length) {
+      state.value.selectedIndex = state.value.items.length - 1
+    }
+    if (state.value.items.length === 0) state.value.visible = false
+    if (saveDebounceTimer) {
+      clearTimeout(saveDebounceTimer)
+      saveDebounceTimer = null
+    }
+    await saveHistory([])
   }
 
   function removeHistoryCommandsById(ids: string[]) {
@@ -479,6 +483,7 @@ export function useSuggestions() {
     addHistoryCommand,
     removeHistoryCommandById,
     removeHistoryCommandsById,
+    clearHistory,
     updateSuggestions,
     generateAISuggestion,
     selectNext,

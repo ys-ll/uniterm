@@ -153,109 +153,37 @@ describe('useTerminalInput', () => {
     })
   })
 
-  describe('getCurrentCommandFromTerminal (cursor-row first scan)', () => {
-    function makeInput(terminal: any, onExtract?: (cmd: string) => void) {
+  describe('getSubmittedCommand (strict prompt row at cursor)', () => {
+    function makeInput(terminal: any) {
       return useTerminalInput(terminal, {
         mode: 'ssh',
         sessionId: 's1',
-        enableHistory: onExtract !== undefined,
-        onHistoryExtract: onExtract,
       })
     }
 
-    it('extracts the command from the cursor row when present', () => {
-      const extracted: string[] = []
-      const t = makeInput(mkTerminal({
-        cursorY: 3,
-        lines: [
-          'user@host:~$ git status',
-          'On branch main',
-          'nothing to commit, working tree clean',
-          'user@host:~$ ls',
-        ],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('ls')
-      t.handleInput('\r')
-      expect(extracted).toEqual(['ls'])
+    it('returns the tracked input, which is exactly what gets sent', () => {
+      const t = makeInput(mkTerminal({ cursorY: 0, lines: ['user@host:~$ stale'] }))
+      t.handleInput('ls -la')
+      expect(t.getSubmittedCommand()).toBe('ls -la')
     })
 
-    it('walks up from cursor row when the cursor row has no prompt', () => {
-      const extracted: string[] = []
-      const t = makeInput(mkTerminal({
-        cursorY: 5,
-        lines: [
-          'user@host:~$ git status',
-          'On branch main',
-          'Changes to be committed:',
-          '  modified: foo.ts',
-          '  modified: bar.ts',
-          'still working...',
-        ],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual(['git status'])
+    it('does not fall back to the screen for whitespace-only input', () => {
+      const t = makeInput(mkTerminal({ cursorY: 1, lines: ['my-last-command', 'user@host:~$ '] }))
+      t.handleInput('   ')
+      expect(t.getSubmittedCommand()).toBeNull()
     })
 
-    it('stops walking once a prompt is found (does not scan the full visible area)', () => {
-      const extracted: string[] = []
-      // The prompt sits two rows above the cursor, buried between non-prompt
-      // lines. The scanner must stop at the first prompt it finds, not keep
-      // walking through the rest of the viewport.
-      const t = makeInput(mkTerminal({
-        cursorY: 10,
-        lines: [
-          'filler 1',
-          '[root@node ~]# git log --oneline -5',
-          'filler 2', 'filler 3', 'filler 4', 'filler 5',
-          'filler 6', 'filler 7', 'filler 8',
-          'filler 9 (just a blank echo)',
-          '', // cursor row
-        ],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual(['git log --oneline -5'])
-    })
-
-    // zsh's default prompt on macOS. Without `%` no local session ever
-    // recorded a command, so local panels had an empty history to suggest from.
-    it('extracts from a macOS zsh "%" prompt', () => {
-      const extracted: string[] = []
-      const t = makeInput(mkTerminal({
-        cursorY: 1,
-        lines: ['dungvv@Mac src % claude', ''],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual(['claude'])
-    })
-
-    it('does not read a percentage in output as a prompt', () => {
-      const extracted: string[] = []
-      const t = makeInput(mkTerminal({
-        cursorY: 1,
-        lines: ['Downloading: 50% complete', ''],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual([])
-    })
-
-    it('returns null when no prompt is visible', () => {
-      const extracted: string[] = []
+    it('reads the prompt row under the cursor when no keystrokes were tracked', () => {
       const t = makeInput(mkTerminal({
         cursorY: 0,
-        rows: 5,
-        lines: ['no prompt here', 'just some text', 'no prompt here either'],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual([])
+        lines: ['user@host:~$ git status'],
+      }))
+      expect(t.getSubmittedCommand()).toBe('git status')
     })
 
-    it('joins wrapped continuation rows into the full command', () => {
-      const extracted: string[] = []
-      // A long command that overflows the panel width wraps onto following
-      // rows (marked isWrapped). The history must reconstruct the whole
-      // command, not just the first row's tail after the prompt.
+    it('joins wrapped continuation rows of the input line', () => {
       const t = makeInput(mkTerminal({
-        cursorY: 5,
+        cursorY: 4,
         lines: [
           'user@host:~$ echo aaaa',
           'bbbbbbbbbbbbbbbbbb',
@@ -264,29 +192,130 @@ describe('useTerminalInput', () => {
           'eeeeeeeeeeeeeeeeeeee',
         ],
         wrapped: [1, 2, 3, 4],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual([
+      }))
+      expect(t.getSubmittedCommand()).toBe(
         'echo aaaabbbbbbbbbbbbbbbbbbccccccccccccccccccccdddddddddddddddddd' +
         'eeeeeeeeeeeeeeeeeeee',
-      ])
+      )
     })
 
-    it('stops joining wrapped rows once a non-wrapped row is reached', () => {
-      const extracted: string[] = []
+    it('stops joining at a non-wrapped row', () => {
       const t = makeInput(mkTerminal({
-        cursorY: 4,
+        cursorY: 1,
         lines: [
           'user@host:~$ cat foo',
           'bar',
           'zz',
         ],
-        // row 1 is the wrap of the prompt command; row 2 is a fresh command
-        // (not wrapped) and must NOT be appended.
         wrapped: [1],
-      }), (cmd) => extracted.push(cmd))
-      t.handleInput('\r')
-      expect(extracted).toEqual(['cat foobar'])
+      }))
+      expect(t.getSubmittedCommand()).toBe('cat foobar')
+    })
+
+    it('extracts a root prompt with brackets', () => {
+      const t = makeInput(mkTerminal({
+        cursorY: 0,
+        lines: ['[root@node ~]# git log --oneline -5'],
+      }))
+      expect(t.getSubmittedCommand()).toBe('git log --oneline -5')
+    })
+
+    it('extracts from a macOS zsh "%" prompt', () => {
+      const t = makeInput(mkTerminal({
+        cursorY: 0,
+        lines: ['dungvv@Mac src % claude'],
+      }))
+      expect(t.getSubmittedCommand()).toBe('claude')
+    })
+
+    it('extracts bare "$" and "%" prompts', () => {
+      expect(makeInput(mkTerminal({ cursorY: 0, lines: ['$ ls'] })).getSubmittedCommand()).toBe('ls')
+      expect(makeInput(mkTerminal({ cursorY: 0, lines: ['% pwd'] })).getSubmittedCommand()).toBe('pwd')
+    })
+
+    it('returns null for an idle prompt instead of reading older output rows', () => {
+      const t = makeInput(mkTerminal({
+        cursorY: 1,
+        lines: [
+          'ApiAccessLogFilter - [API] GET /api/config/flags -> 200 3ms',
+          'user@host:~$ ',
+        ],
+      }))
+      expect(t.getSubmittedCommand()).toBeNull()
+    })
+
+    it.each([
+      '(com.jxzj.policy.service.impl.YangGuangInsureServiceImpl) (YangGuangInsureServiceImpl.java:617)',
+      'ApiAccessLogFilter - [API] GET /api/config/flags -> 200 3ms',
+      '[nio-8080-exec-4] c.j.p.controller.AuthController : 企微登录成功: userId=1, name=易芳妹',
+      '=> naming to docker.io/library/atom-server:latest 0.0s',
+      'e87c9a20d088',
+      '"GET / HTTP/1.1" 200 -',
+      '等待输入超时：自动注销',
+      'Downloading: 50% complete',
+      'still working...',
+    ])('does not treat an output row as a command: %s', (row) => {
+      const t = makeInput(mkTerminal({ cursorY: 0, lines: [row] }))
+      expect(t.getSubmittedCommand()).toBeNull()
+    })
+
+    it('returns null for an empty or non-prompt row', () => {
+      expect(makeInput(mkTerminal({ cursorY: 0, lines: ['no prompt here'] })).getSubmittedCommand()).toBeNull()
+      expect(makeInput(mkTerminal({ cursorY: 0, lines: [''] })).getSubmittedCommand()).toBeNull()
+    })
+
+    it('falls back to the screen after a recall with no tracked keystrokes', () => {
+      const t = makeInput(mkTerminal({ cursorY: 0, lines: ['user@host:~$ docker ps'] }))
+      expect(t.getSubmittedCommand()).toBe('docker ps')
+    })
+
+    it('drops an aborted line so Ctrl+C is not recorded on the next Enter', () => {
+      const t = makeInput(mkTerminal({ cursorY: 0, lines: ['user@host:~$ '] }))
+      t.handleInput('rm -rf tmp')
+      t.handleInput('\x03')
+      expect(t.lineBuffer.value).toBe('')
+      expect(t.getSubmittedCommand()).toBeNull()
+    })
+
+    it('prefers the redrawn prompt row while a Tab completion resync is pending', () => {
+      const lines = ['user@host:~$ git sta']
+      const t = makeInput(mkTerminal({ cursorY: 0, lines }))
+      t.handleInput('git sta')
+      t.handleInput('\t')
+      t.noteLineResync()
+      lines[0] = 'user@host:~$ git status'
+      t.handleSessionData('git status')
+      expect(t.lineBuffer.value).toBe('git sta')
+      expect(t.getSubmittedCommand()).toBe('git status')
+      t.clearBuffer()
+    })
+
+    it('prefers the redrawn prompt row while a history recall resync is pending', () => {
+      const lines = ['user@host:~$ echo old']
+      const t = makeInput(mkTerminal({ cursorY: 0, lines }))
+      t.handleInput('\x1b[A')
+      lines[0] = 'user@host:~$ docker ps'
+      t.handleSessionData('docker ps')
+      expect(t.getSubmittedCommand()).toBe('docker ps')
+      t.clearBuffer()
+    })
+  })
+
+  describe('multi-line paste capture', () => {
+    it('collects each submitted line while feeding the line model', () => {
+      const t = useTerminalInput(null, { mode: 'ssh', sessionId: 's1' })
+      const submitted: string[] = []
+      t.handleInput('echo one\necho two\n', submitted)
+      expect(submitted).toEqual(['echo one', 'echo two'])
+      expect(t.lineBuffer.value).toBe('')
+    })
+
+    it('keeps typed text before the pasted chunk in the first line', () => {
+      const t = useTerminalInput(null, { mode: 'ssh', sessionId: 's1' })
+      t.handleInput('ls ')
+      const submitted: string[] = []
+      t.handleInput('&& pwd\r', submitted)
+      expect(submitted).toEqual(['ls && pwd'])
     })
   })
 

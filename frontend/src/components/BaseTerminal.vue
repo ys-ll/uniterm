@@ -1552,11 +1552,6 @@ onMounted(() => {
     terminalInput = useTerminalInput(terminal, {
       mode: props.mode,
       sessionId: props.sessionId,
-      enableHistory: true,  // was: smartOn
-      onHistoryExtract: (command: string) => {
-        suggestions.addHistoryCommand(command)
-        passwordOffer.recordCommand(command)
-      },
       onResetSuppress: () => {
         suggestions.resetSuppress()
       },
@@ -1667,7 +1662,15 @@ onMounted(() => {
     // consistent order.
     processTerminalData = (data: string) => {
       if (props.mode === 'ssh' || props.mode === 'local') {
-      if (retryOnEnter && (data === '\r' || data === '\n')) {
+      const isEnter = data === '\r' || data === '\n'
+      // Capture what is being submitted before handleInput clears the local
+      // line model. It is recorded only once Enter is actually written to the
+      // session below: an open suggestion popup can consume Enter instead.
+      let submittedCommand: string | null = null
+      if (isEnter && terminalInput && !terminalInput.isInAlternateScreen()) {
+        submittedCommand = terminalInput.getSubmittedCommand()
+      }
+      if (retryOnEnter && isEnter) {
         retryOnEnter = false
         if (props.onSessionStatus) {
           props.onSessionStatus('retry')
@@ -1678,7 +1681,7 @@ onMounted(() => {
       // Detect rz/sz command to hint zmodem transfer direction.
       // Must happen BEFORE terminalInput.handleInput because handleInput
       // clears the line buffer on Enter.
-      if ((data === '\r' || data === '\n') && terminalInput && !terminalInput.isInAlternateScreen()) {
+      if (isEnter && terminalInput && !terminalInput.isInAlternateScreen()) {
         // Stamp the command line with the moment it was executed (timestamp
         // column). Must happen before handleInput clears the line buffer.
         if (props.sessionId) stampCommandLine(props.sessionId, Date.now())
@@ -1735,8 +1738,9 @@ onMounted(() => {
       }
 
       // Handle suggestions input (skip in alternate screen apps like vim/k9s)
+      const pastedCommands: string[] = []
       if (terminalInput && !terminalInput.isInAlternateScreen() && (props.mode === 'ssh' || props.mode === 'local')) {
-        terminalInput.handleInput(data)
+        terminalInput.handleInput(data, isEnter ? undefined : pastedCommands)
         // Steady-state hint: a keystroke drops the hint at once and re-shows
         // it only after typing pauses. No re-slicing on every key.
         // Right arrow accepts exactly the hint currently drawn, never a
@@ -1773,11 +1777,11 @@ onMounted(() => {
         // Tab always reaches the shell's own completion. Its echo never passes
         // through handleInput, so the local lineBuffer would stay at the
         // pre-Tab keystrokes and the inline hint would keep matching the
-        // un-completed input. noteTabPress arms a resync: once the completion
+        // un-completed input. noteLineResync arms a resync: once the completion
         // echo arrives, syncFromTerminal re-reads the real line from the
         // terminal buffer so hint and token match the completed text.
         if (data === '\t' && terminalInput) {
-          terminalInput.noteTabPress()
+          terminalInput.noteLineResync()
         }
 
         // Defer suggestion update/close so SessionWrite is not blocked
@@ -1813,6 +1817,15 @@ onMounted(() => {
       const sid = props.sessionId
       const inAlt = terminalInput?.isInAlternateScreen() ?? false
       if (sid) {
+        // Enter reaches the session here, after the suggestion popup and
+        // retry-on-Enter paths above had their chance to consume it. Record
+        // only what was actually sent, never text read back from the screen.
+        if (submittedCommand && isEnter) {
+          suggestions.addHistoryCommand(submittedCommand)
+        }
+        for (const command of pastedCommands) {
+          suggestions.addHistoryCommand(command)
+        }
         // The suggestion buffer is only an estimate: native paste, shell
         // completion/history, and interactive programs can bypass it. Always
         // deliver Backspace and let the remote line editor enforce its bounds.
@@ -2358,11 +2371,6 @@ watch(() => props.sessionId, (newId, oldId) => {
       terminalInput = useTerminalInput(terminal, {
         mode: props.mode,
         sessionId: newId,
-        enableHistory: true,  // was: smartOn
-        onHistoryExtract: (command: string) => {
-          suggestions.addHistoryCommand(command)
-          passwordOffer.recordCommand(command)
-        },
         onResetSuppress: () => {
           suggestions.resetSuppress()
         },

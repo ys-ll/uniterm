@@ -796,6 +796,8 @@
   "settings.endpointPayAsYouGo": "按量付费",
   "settings.historySearchPlaceholder": "搜索历史命令...",
   "settings.historyEmpty": "暂无历史记录",
+  "settings.historyClearAll": "清空历史命令",
+  "settings.historyClearAllConfirm": "确定清空所有历史命令？此操作不可撤销。",
   "importExport.import": "导入",
   "importExport.export": "导出",
   "importExport.exportTitle": "导出连接",

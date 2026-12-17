@@ -99,6 +99,34 @@ func TestTerminalHistorySaveAfterCloseNoop(t *testing.T) {
 	}
 }
 
+func TestTerminalHistorySaveEmptyClearsEntries(t *testing.T) {
+	dir := t.TempDir()
+	s := NewTerminalHistoryStore(dir)
+	defer s.Close()
+
+	if err := s.Save([]HistoryEntry{{ID: "1", Command: "ls"}}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatalf("Flush: %v", err)
+	}
+	// Clear-all persists an empty list; an empty snapshot must not be treated
+	// as "nothing to do" or the old entries survive on disk.
+	if err := s.Save([]HistoryEntry{}); err != nil {
+		t.Fatalf("Save empty: %v", err)
+	}
+	if err := s.Flush(); err != nil {
+		t.Fatalf("Flush empty: %v", err)
+	}
+	entries, err := s.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected empty history after clearing, got %+v", entries)
+	}
+}
+
 func TestTerminalHistoryDeleteByIDs(t *testing.T) {
 	dir := t.TempDir()
 	s := NewTerminalHistoryStore(dir)

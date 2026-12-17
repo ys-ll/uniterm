@@ -778,6 +778,8 @@
   "settings.endpointPayAsYouGo": "Pay-as-you-go",
   "settings.historySearchPlaceholder": "Tìm kiếm lệnh trong lịch sử...",
   "settings.historyEmpty": "Không có bản ghi lịch sử",
+  "settings.historyClearAll": "Xóa lịch sử",
+  "settings.historyClearAllConfirm": "Xóa toàn bộ lịch sử lệnh? Không thể hoàn tác.",
   "importExport.import": "Nhập",
   "importExport.export": "Xuất",
   "importExport.exportTitle": "Xuất kết nối",

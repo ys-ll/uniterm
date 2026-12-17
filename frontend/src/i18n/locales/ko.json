@@ -778,6 +778,8 @@
   "settings.endpointPayAsYouGo": "Pay-as-you-go",
   "settings.historySearchPlaceholder": "기록 명령어 검색...",
   "settings.historyEmpty": "기록이 없습니다",
+  "settings.historyClearAll": "기록 지우기",
+  "settings.historyClearAllConfirm": "모든 명령 기록을 지우시겠습니까? 이 작업은 되돌릴 수 없습니다.",
   "importExport.import": "가져오기",
   "importExport.export": "내보내기",
   "importExport.exportTitle": "연결 내보내기",

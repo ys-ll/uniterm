@@ -13,9 +13,10 @@ const terminalHistoryDebounce = 500 * time.Millisecond
 type TerminalHistoryStore struct {
 	configDir string
 
-	mu      sync.Mutex
-	pending []HistoryEntry // latest snapshot from the most recent Save call
-	timer   *time.Timer
+	mu         sync.Mutex
+	pending    []HistoryEntry
+	hasPending bool
+	timer      *time.Timer
 	stop    chan struct{}
 	done    chan struct{}
 	closed  bool
@@ -58,6 +59,7 @@ func (s *TerminalHistoryStore) Save(entries []HistoryEntry) error {
 		return nil
 	}
 	s.pending = entries
+	s.hasPending = true
 	if s.timer == nil {
 		s.timer = time.AfterFunc(terminalHistoryDebounce, s.fire)
 	} else {
@@ -90,12 +92,14 @@ func (s *TerminalHistoryStore) flush(sync bool) error {
 			s.timer.Stop()
 		}
 	}
-	if len(s.pending) == 0 {
+	if !s.hasPending {
 		s.mu.Unlock()
 		return nil
 	}
+	// Empty is a real snapshot: it is how clear-all reaches disk.
 	entries := s.pending
 	s.pending = nil
+	s.hasPending = false
 	last := s.lastSavedHash
 	s.mu.Unlock()
 	h, err := s.writeAtomic(entries, last)
@@ -203,6 +207,7 @@ func (s *TerminalHistoryStore) DeleteByIDs(ids []string) error {
 	s.lastSavedHash = h
 	if err == nil {
 		s.pending = nil
+		s.hasPending = false
 		if s.timer != nil {
 			s.timer.Stop()
 		}

@@ -778,6 +778,8 @@
   "settings.endpointPayAsYouGo": "Pay-as-you-go",
   "settings.historySearchPlaceholder": "Rechercher dans l'historique...",
   "settings.historyEmpty": "Aucun historique",
+  "settings.historyClearAll": "Effacer l'historique",
+  "settings.historyClearAllConfirm": "Effacer tout l'historique des commandes ? Cette action est irréversible.",
   "importExport.import": "Importer",
   "importExport.export": "Exporter",
   "importExport.exportTitle": "Exporter les connexions",
