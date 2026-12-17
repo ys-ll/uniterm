@@ -735,6 +735,13 @@ func (p *Proxy) rewriteHTMLBody(resp *http.Response, tgt *url.URL, payload strin
 	if resp.Request != nil && resp.Request.Method == http.MethodHead {
 		return ""
 	}
+	// Bodyless statuses often carry no Content-Type, so they would otherwise
+	// fall through to the HTML path. Injecting a script there sets a body and
+	// Content-Length on a response that must not have one; the HTTP server
+	// then refuses to write it and drops the connection.
+	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusResetContent || resp.StatusCode == http.StatusNotModified {
+		return ""
+	}
 	if ct := resp.Header.Get("Content-Type"); ct != "" && !strings.Contains(strings.ToLower(ct), "text/html") {
 		return ""
 	}
@@ -756,6 +763,12 @@ func (p *Proxy) rewriteHTMLBody(resp *http.Response, tgt *url.URL, payload strin
 		return extractTitle(head)
 	}
 	_ = resp.Body.Close()
+	if len(head) == 0 {
+		// Nothing to rewrite: leave empty responses alone instead of turning
+		// them into a script-only document.
+		resp.Body = http.NoBody
+		return ""
+	}
 	if len(head) > maxRewriteBytes {
 		// Oversized: pass through unrewritten.
 		resp.Body = io.NopCloser(bytes.NewReader(head))
