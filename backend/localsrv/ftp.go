@@ -73,6 +73,7 @@ type ftpSession struct {
 	cwd        string
 	authed     bool
 	username   string
+	ctrlConn   net.Conn
 	dataConn   net.Conn
 	pasvLn     net.Listener
 	pasvAddr   string
@@ -88,6 +89,7 @@ func (m *Manager) handleFTPConn(ctx context.Context, id string, conn net.Conn, r
 	sess := &ftpSession{
 		rootDir:      rootDir,
 		cwd:          "/",
+		ctrlConn:     conn,
 		transferType: "I",
 	}
 	defer sess.closeData()
@@ -383,17 +385,29 @@ func (m *Manager) ftpMdtm(sess *ftpSession, arg string, writeFTP func(string, ..
 // ftpPasv opens a passive-mode listener and reports its address.
 func (m *Manager) ftpPasv(ctx context.Context, sess *ftpSession, writeFTP func(string, ...any)) {
 	sess.closeData()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	// Bind the data listener on all interfaces: PASV data connections are
+	// initiated by the client, and remote clients cannot reach a loopback-only
+	// listener.
+	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
 		writeFTP("425 Can't open data connection")
 		return
 	}
 	addr := ln.Addr().(*net.TCPAddr)
 	sess.pasvLn = ln
+
+	// Report the IP the client used to reach us (the control connection's
+	// local address) instead of hardcoding 127.0.0.1. A PASV reply of
+	// 127.0.0.1 is only reachable by clients on the same machine, so remote
+	// clients that don't support EPSV would connect the control channel but
+	// fail to open the data connection.
+	ip := net.IPv4(127, 0, 0, 1)
+	if la, ok := sess.ctrlConn.LocalAddr().(*net.TCPAddr); ok && la.IP.To4() != nil {
+		ip = la.IP.To4()
+	}
 	p1 := addr.Port / 256
 	p2 := addr.Port % 256
-	// Report the host as 127.0.0.1; clients on the same machine work.
-	writeFTP("227 Entering Passive Mode (127,0,0,1,%d,%d)", p1, p2)
+	writeFTP("227 Entering Passive Mode (%d,%d,%d,%d,%d,%d)", ip[0], ip[1], ip[2], ip[3], p1, p2)
 }
 
 // ftpEpsv opens an extended passive-mode listener.
