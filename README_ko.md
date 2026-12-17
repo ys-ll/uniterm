@@ -385,6 +385,10 @@ uniTerm이 도움이 되었다면 ⭐ Star를 눌러 주세요 — 프로젝트�
     <td align="center"><a href="https://github.com/yydxlv">@yydxlv</a></td>
     <td align="center"><a href="https://github.com/docooler">@docooler</a></td>
     <td align="center"><a href="https://github.com/ken3ypa">@ken3ypa</a></td>
+    <td align="center"><a href="https://github.com/sopoka1999">@sopoka1999</a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/Sammi-code-cloud">@Sammi-code-cloud</a></td>
   </tr>
 </table>
 
