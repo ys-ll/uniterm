@@ -3,7 +3,7 @@
 // closed/open folder pair, and the string-based lookup used by TabItem stays
 // type-correct (a bare string must not be treated as a {type} object).
 import { describe, it, expect } from 'vitest'
-import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, localShellMarkId } from './connectionTypes'
+import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, localShellMarkId, setJDBCPluginLabels, brandIcon } from './connectionTypes'
 
 import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
 import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
@@ -249,5 +249,22 @@ describe('connectionTypes registry', () => {
     // unrecognized local shell keeps the registry Lucide icon
     expect(connectionDisplayIcon({ type: 'local', shellPath: 'C:/tools/nu.exe' })).toBe(connectionTypeInfo('local')!.icon)
     expect(connectionDisplayIcon({ type: 'local-file' })).toBe(connectionTypeInfo('local-file')!.icon)
+  })
+
+  it('resolves JDBC plugin brand icons and falls back to the generic glyph', () => {
+    setJDBCPluginLabels([
+      { dbType: 'jdbc_hive', name: 'Apache Hive', icon: '' },
+      { dbType: 'jdbc_mysql', name: 'MySQL', icon: 'mysql' },
+      { dbType: 'jdbc_unknown', name: 'Mystery', icon: 'not-a-brand' },
+    ])
+    expect(brandIcon('mysql')).toBe(BrandMysql)
+    expect(brandIcon('not-a-brand')).toBeUndefined()
+    expect(brandIcon('')).toBeUndefined()
+    expect(connectionTypeIcon({ type: 'database', dbType: 'jdbc_hive' })).toBe(Database)
+    expect(connectionTypeIcon({ type: 'database', dbType: 'jdbc_mysql' })).toBe(BrandMysql)
+    expect(connectionTypeIcon({ type: 'database', dbType: 'jdbc_unknown' })).toBe(Database)
+    expect(connectionDisplayIcon({ type: 'database', dbType: 'jdbc_mysql' })).toBe(BrandMysql)
+    expect(connectionTypeLabel('database:jdbc_mysql')).toBe('MySQL')
+    setJDBCPluginLabels([])
   })
 })

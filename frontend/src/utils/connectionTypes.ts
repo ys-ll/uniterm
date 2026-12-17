@@ -178,8 +178,9 @@ export function connectionTypeIcon(
   const sub = config?.dbType ?? config?.containerRuntime
   if (sub) {
     // JDBC plugin connections carry a dynamic "jdbc_<id>" dbType with no
-    // registry entry — render the plain Database glyph, not a brand fallback.
-    if (type === 'database' && sub.startsWith('jdbc_')) return Database
+    // registry entry — resolve the brand icon configured on the plugin, or
+    // fall back to the plain Database glyph.
+    if (type === 'database' && sub.startsWith('jdbc_')) return jdbcPluginIcon(sub) ?? Database
     const hit = CONNECTION_TYPES.find(t => t.type === type && (t.dbType === sub || t.containerRuntime === sub))
     if (hit) return hit.icon
   }
@@ -209,22 +210,44 @@ export function connectionGroupIcon(expanded: boolean): Component {
   return expanded ? FolderOpen : Folder
 }
 
-// ── JDBC plugin display names ────────────────────────────────────────────────
+// ── JDBC plugin display names + icons ───────────────────────────────────────
 // JDBC plugin connections carry dynamic dbTypes ("jdbc_<id>") that have no
-// registry entry, so their display names (chosen by the user in the plugin
-// config) are registered here at startup and on every plugin edit. Filter
-// menus and triggers consult this map instead of showing the raw dbType.
-const jdbcPluginLabels = new Map<string, string>()
+// registry entry, so their display names and brand icon keys (chosen by the
+// user in the plugin config) are registered here at startup and on every
+// plugin edit. Filter menus and triggers consult this map instead of showing
+// the raw dbType.
+interface JdbcPluginDisplay {
+  name: string
+  icon?: string
+}
 
-export function setJDBCPluginLabels(plugins: { dbType: string; name: string; enabled?: boolean }[]): void {
-  jdbcPluginLabels.clear()
+const jdbcPluginDisplays = new Map<string, JdbcPluginDisplay>()
+
+export function setJDBCPluginLabels(plugins: { dbType: string; name: string; icon?: string; enabled?: boolean }[]): void {
+  jdbcPluginDisplays.clear()
   for (const p of plugins) {
-    if (p.name) jdbcPluginLabels.set(p.dbType, p.name)
+    if (p.name || p.icon) {
+      jdbcPluginDisplays.set(p.dbType, {
+        name: p.name,
+        icon: p.icon && BRAND_ICON_BY_KEY[p.icon] ? p.icon : undefined,
+      })
+    }
   }
 }
 
 export function jdbcPluginLabel(dbType: string): string | undefined {
-  return jdbcPluginLabels.get(dbType)
+  return jdbcPluginDisplays.get(dbType)?.name || undefined
+}
+
+export function jdbcPluginIcon(dbType: string): Component | undefined {
+  const key = jdbcPluginDisplays.get(dbType)?.icon
+  return key ? BRAND_ICON_BY_KEY[key] : undefined
+}
+
+// Resolve a brand icon key to its component; undefined for empty/unknown keys
+// so callers can fall back to the generic Database glyph.
+export function brandIcon(key: string | undefined): Component | undefined {
+  return key ? BRAND_ICON_BY_KEY[key] : undefined
 }
 
 // Label for a filter key ('database:mysql', 'container:docker', 'redis', ...).
@@ -232,7 +255,7 @@ export function jdbcPluginLabel(dbType: string): string | undefined {
 export function connectionTypeLabel(key: string): string | undefined {
   const hit = CONNECTION_TYPES.find(t => typeFilterKey(t) === key)?.label
   if (hit) return hit
-  if (key.startsWith('database:jdbc_')) return jdbcPluginLabels.get(key.slice('database:'.length))
+  if (key.startsWith('database:jdbc_')) return jdbcPluginDisplays.get(key.slice('database:'.length))?.name || undefined
   return undefined
 }
 
@@ -267,6 +290,9 @@ import BrandAlmalinux from '../components/icons/brand/BrandAlmalinux.vue'
 import BrandAlpinelinux from '../components/icons/brand/BrandAlpinelinux.vue'
 import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
 import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
+import BrandApachehive from '../components/icons/brand/BrandApachehive.vue'
+import BrandApacheimpala from '../components/icons/brand/BrandApacheimpala.vue'
+import BrandApachespark from '../components/icons/brand/BrandApachespark.vue'
 import BrandApple from '../components/icons/brand/BrandApple.vue'
 import BrandArchlinux from '../components/icons/brand/BrandArchlinux.vue'
 import BrandBash from '../components/icons/brand/BrandBash.vue'
@@ -279,13 +305,16 @@ import BrandCockroachdb from '../components/icons/brand/BrandCockroachdb.vue'
 import BrandContainerd from '../components/icons/brand/BrandContainerd.vue'
 import BrandCtyunos from '../components/icons/brand/BrandCtyunos.vue'
 import BrandDameng from '../components/icons/brand/BrandDameng.vue'
+import BrandDb2 from '../components/icons/brand/BrandDb2.vue'
 import BrandDebian from '../components/icons/brand/BrandDebian.vue'
 import BrandDeepin from '../components/icons/brand/BrandDeepin.vue'
+import BrandDerby from '../components/icons/brand/BrandDerby.vue'
 import BrandDocker from '../components/icons/brand/BrandDocker.vue'
 import BrandDragonflybsd from '../components/icons/brand/BrandDragonflybsd.vue'
 import BrandElasticsearch from '../components/icons/brand/BrandElasticsearch.vue'
 import BrandElementary from '../components/icons/brand/BrandElementary.vue'
 import BrandFedora from '../components/icons/brand/BrandFedora.vue'
+import BrandFirebird from '../components/icons/brand/BrandFirebird.vue'
 import BrandFish from '../components/icons/brand/BrandFish.vue'
 import BrandFortinet from '../components/icons/brand/BrandFortinet.vue'
 import BrandFreebsd from '../components/icons/brand/BrandFreebsd.vue'
@@ -295,10 +324,13 @@ import BrandGentoo from '../components/icons/brand/BrandGentoo.vue'
 import BrandGoldendb from '../components/icons/brand/BrandGoldendb.vue'
 import BrandGreatsql from '../components/icons/brand/BrandGreatsql.vue'
 import BrandGreenplum from '../components/icons/brand/BrandGreenplum.vue'
+import BrandH2 from '../components/icons/brand/BrandH2.vue'
 import BrandH3c from '../components/icons/brand/BrandH3c.vue'
 import BrandHighgo from '../components/icons/brand/BrandHighgo.vue'
 import BrandHpe from '../components/icons/brand/BrandHpe.vue'
+import BrandHsqldb from '../components/icons/brand/BrandHsqldb.vue'
 import BrandHuawei from '../components/icons/brand/BrandHuawei.vue'
+import BrandInformix from '../components/icons/brand/BrandInformix.vue'
 import BrandJuniper from '../components/icons/brand/BrandJuniper.vue'
 import BrandKalilinux from '../components/icons/brand/BrandKalilinux.vue'
 import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
@@ -332,28 +364,136 @@ import BrandPodman from '../components/icons/brand/BrandPodman.vue'
 import BrandPopos from '../components/icons/brand/BrandPopos.vue'
 import BrandPowershell from '../components/icons/brand/BrandPowershell.vue'
 import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
+import BrandPresto from '../components/icons/brand/BrandPresto.vue'
+import BrandQuestdb from '../components/icons/brand/BrandQuestdb.vue'
 import BrandRedflag from '../components/icons/brand/BrandRedflag.vue'
 import BrandRedhat from '../components/icons/brand/BrandRedhat.vue'
 import BrandRedis from '../components/icons/brand/BrandRedis.vue'
+import BrandRedshift from '../components/icons/brand/BrandRedshift.vue'
 import BrandRockylinux from '../components/icons/brand/BrandRockylinux.vue'
 import BrandRqlite from '../components/icons/brand/BrandRqlite.vue'
 import BrandRuijie from '../components/icons/brand/BrandRuijie.vue'
+import BrandSap from '../components/icons/brand/BrandSap.vue'
+import BrandSinglestore from '../components/icons/brand/BrandSinglestore.vue'
 import BrandSlackware from '../components/icons/brand/BrandSlackware.vue'
+import BrandSnowflake from '../components/icons/brand/BrandSnowflake.vue'
 import BrandSolaris from '../components/icons/brand/BrandSolaris.vue'
 import BrandSqlite from '../components/icons/brand/BrandSqlite.vue'
 import BrandSqlserver from '../components/icons/brand/BrandSqlserver.vue'
 import BrandStarrocks from '../components/icons/brand/BrandStarrocks.vue'
 import BrandTencentos from '../components/icons/brand/BrandTencentos.vue'
+import BrandTeradata from '../components/icons/brand/BrandTeradata.vue'
 import BrandTidb from '../components/icons/brand/BrandTidb.vue'
+import BrandTimescaledb from '../components/icons/brand/BrandTimescaledb.vue'
+import BrandTrino from '../components/icons/brand/BrandTrino.vue'
 import BrandUbuntu from '../components/icons/brand/BrandUbuntu.vue'
 import BrandUos from '../components/icons/brand/BrandUos.vue'
 import BrandValkey from '../components/icons/brand/BrandValkey.vue'
 import BrandVastbase from '../components/icons/brand/BrandVastbase.vue'
+import BrandVertica from '../components/icons/brand/BrandVertica.vue'
 import BrandVoidlinux from '../components/icons/brand/BrandVoidlinux.vue'
 import BrandWindows11 from '../components/icons/brand/BrandWindows11.vue'
+import BrandYashandb from '../components/icons/brand/BrandYashandb.vue'
 import BrandYugabytedb from '../components/icons/brand/BrandYugabytedb.vue'
 import BrandZsh from '../components/icons/brand/BrandZsh.vue'
 import BrandZyxel from '../components/icons/brand/BrandZyxel.vue'
+
+// Brand icon keys selectable for JDBC plugins. Keys are stable identifiers
+// persisted in jdbc_plugins.json — never rename one without keeping an alias.
+export const BRAND_ICON_BY_KEY: Record<string, Component> = {
+  mysql: BrandMysql,
+  mariadb: BrandMariadb,
+  postgres: BrandPostgresql,
+  oracle: BrandOracle,
+  sqlserver: BrandSqlserver,
+  sqlite: BrandSqlite,
+  rqlite: BrandRqlite,
+  dm: BrandDameng,
+  tidb: BrandTidb,
+  oceanbase: BrandOceanbase,
+  doris: BrandApachedoris,
+  starrocks: BrandStarrocks,
+  gbase: BrandGbase,
+  greenplum: BrandGreenplum,
+  kingbase: BrandKingbase,
+  opengauss: BrandOpengauss,
+  cockroachdb: BrandCockroachdb,
+  yugabytedb: BrandYugabytedb,
+  greatsql: BrandGreatsql,
+  goldendb: BrandGoldendb,
+  highgo: BrandHighgo,
+  vastbase: BrandVastbase,
+  cloudberry: BrandCloudberry,
+  clickhouse: BrandClickhouse,
+  redshift: BrandRedshift,
+  hive: BrandApachehive,
+  impala: BrandApacheimpala,
+  derby: BrandDerby,
+  firebird: BrandFirebird,
+  h2: BrandH2,
+  hsqldb: BrandHsqldb,
+  db2: BrandDb2,
+  informix: BrandInformix,
+  presto: BrandPresto,
+  questdb: BrandQuestdb,
+  sap: BrandSap,
+  singlestore: BrandSinglestore,
+  snowflake: BrandSnowflake,
+  spark: BrandApachespark,
+  teradata: BrandTeradata,
+  timescaledb: BrandTimescaledb,
+  trino: BrandTrino,
+  vertica: BrandVertica,
+  yashandb: BrandYashandb,
+}
+
+// Selector options for the JDBC plugin editor (tech names stay untranslated).
+export const BRAND_ICON_OPTIONS: { key: string; label: string }[] = [
+  { key: 'mysql', label: 'MySQL' },
+  { key: 'mariadb', label: 'MariaDB' },
+  { key: 'postgres', label: 'PostgreSQL' },
+  { key: 'oracle', label: 'Oracle' },
+  { key: 'sqlserver', label: 'SQL Server' },
+  { key: 'sqlite', label: 'SQLite' },
+  { key: 'rqlite', label: 'rqlite' },
+  { key: 'dm', label: 'DM' },
+  { key: 'tidb', label: 'TiDB' },
+  { key: 'oceanbase', label: 'OceanBase' },
+  { key: 'doris', label: 'Doris' },
+  { key: 'starrocks', label: 'StarRocks' },
+  { key: 'gbase', label: 'GBase' },
+  { key: 'greenplum', label: 'Greenplum' },
+  { key: 'kingbase', label: 'KingbaseES' },
+  { key: 'opengauss', label: 'openGauss' },
+  { key: 'cockroachdb', label: 'CockroachDB' },
+  { key: 'yugabytedb', label: 'YugabyteDB' },
+  { key: 'greatsql', label: 'GreatSQL' },
+  { key: 'goldendb', label: 'GoldenDB' },
+  { key: 'highgo', label: 'HighGo' },
+  { key: 'vastbase', label: 'Vastbase' },
+  { key: 'cloudberry', label: 'Cloudberry' },
+  { key: 'clickhouse', label: 'ClickHouse' },
+  { key: 'redshift', label: 'Amazon Redshift' },
+  { key: 'hive', label: 'Apache Hive' },
+  { key: 'impala', label: 'Apache Impala' },
+  { key: 'derby', label: 'Derby' },
+  { key: 'firebird', label: 'Firebird' },
+  { key: 'h2', label: 'H2' },
+  { key: 'hsqldb', label: 'HSQLDB' },
+  { key: 'db2', label: 'IBM Db2' },
+  { key: 'informix', label: 'Informix' },
+  { key: 'presto', label: 'PrestoDB' },
+  { key: 'questdb', label: 'QuestDB' },
+  { key: 'sap', label: 'SAP' },
+  { key: 'singlestore', label: 'SingleStore' },
+  { key: 'snowflake', label: 'Snowflake' },
+  { key: 'spark', label: 'Spark SQL' },
+  { key: 'teradata', label: 'Teradata' },
+  { key: 'timescaledb', label: 'TimescaleDB' },
+  { key: 'trino', label: 'Trino' },
+  { key: 'vertica', label: 'Vertica' },
+  { key: 'yashandb', label: 'YashanDB' },
+].sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }))
 import { detectPlatformSync, type UiPlatform } from './platform'
 
 // OS keys are the distro ids the backend's SSH detection emits (backend

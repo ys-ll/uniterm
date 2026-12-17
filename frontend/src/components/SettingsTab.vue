@@ -1129,6 +1129,11 @@
         </div>
         <el-button type="primary" style="margin-top: 0.75rem" @click="openJdbcDialog()">{{ t('settings.jdbcAddPlugin') }}</el-button>
         <el-table :data="jdbcPlugins" size="small" style="margin-top: 0.75rem">
+          <el-table-column :label="t('settings.jdbcIcon')" :width="uiPx(64)" align="center">
+            <template #default="{ row }">
+              <el-icon><component :is="brandIcon(row.icon) || Database" /></el-icon>
+            </template>
+          </el-table-column>
           <el-table-column prop="name" :label="t('settings.jdbcPluginName')" :min-width="120" />
           <el-table-column prop="dialect" :label="t('settings.jdbcDialect')" :width="uiPx(110)">
             <template #default="{ row }">{{ row.dialect }}</template>
@@ -2090,7 +2095,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck } from '@lucide/vue'
+import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -2135,7 +2140,7 @@ import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import JdbcPluginEditDialog from './JdbcPluginEditDialog.vue'
 import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
-import { setJDBCPluginLabels } from '../utils/connectionTypes'
+import { brandIcon, setJDBCPluginLabels } from '../utils/connectionTypes'
 // Local shape of the backend DriverJar scan result (bindings models are JS-only).
 interface JdbcDriverJar { file: string; path: string; size: number; classes: string[]; error?: string }
 import TunnelEditDialog from './TunnelEditDialog.vue'
