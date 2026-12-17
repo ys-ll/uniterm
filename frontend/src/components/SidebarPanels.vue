@@ -450,10 +450,6 @@
 
     <NewGroupDialog v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
 
-    <!-- Hover details tooltip for connection rows (issue #1732), shared with
-         the start-page cards through the useConnHoverTip composable. -->
-    <ConnHoverTip />
-
   </div>
 </template>
 
@@ -481,7 +477,6 @@ import AISidebar from './AISidebar.vue'
 import FileSidebar from './FileSidebar.vue'
 import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
 import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
-import ConnHoverTip from './ConnHoverTip.vue'
 import { useConnHoverTip } from '../composables/useConnHoverTip'
 import { useCompanionStore } from '../stores/companionStore'
 import CustomThemeEditor from './CustomThemeEditor.vue'
