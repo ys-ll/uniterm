@@ -500,7 +500,7 @@ import TypeFilterMenu from './TypeFilterMenu.vue'
 import NewGroupDialog from './NewGroupDialog.vue'
 import DeleteGroupDialog from './DeleteGroupDialog.vue'
 import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, FOLLOW_APP_THEME } from '../types/settings'
-import { formatFontFamily, normalizeFontFamilyValue } from '../utils/formatFontFamily'
+import { formatFontFamily, normalizeFontFamilyValue, normalizeOptionalFontFamilyValue } from '../utils/formatFontFamily'
 import { useTerminalThemeOptions } from '../composables/useTerminalThemeOptions'
 import { GetAllFonts } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -1829,10 +1829,20 @@ onMounted(async () => {
       // Migrate a legacy full-stack fontFamily down to its bare family name so
       // it matches a dropdown option (and the new single-name default).
       const names = new Set(allFonts.value.map(f => f.Name))
-      const cur = settingsStore.settings.terminal.fontFamily
-      const normalized = normalizeFontFamilyValue(cur, names)
-      if (normalized !== cur) {
-        settingsStore.settings.terminal.fontFamily = normalized
+      const terminal = settingsStore.settings.terminal
+      let changed = false
+
+      const normalizedPrimary = normalizeFontFamilyValue(terminal.fontFamily, names)
+      if (normalizedPrimary !== terminal.fontFamily) {
+        terminal.fontFamily = normalizedPrimary
+        changed = true
+      }
+      const normalizedFallback = normalizeOptionalFontFamilyValue(terminal.fallbackFont, names)
+      if (normalizedFallback !== terminal.fallbackFont) {
+        terminal.fallbackFont = normalizedFallback
+        changed = true
+      }
+      if (changed) {
         settingsStore.save()
       }
     }

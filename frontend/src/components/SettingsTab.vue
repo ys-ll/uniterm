@@ -2129,7 +2129,7 @@ import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { useI18n, locale } from '../i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS } from '../types/settings'
-import { formatFontFamily, normalizeFontFamilyValue } from '../utils/formatFontFamily'
+import { formatFontFamily, normalizeFontFamilyValue, normalizeOptionalFontFamilyValue } from '../utils/formatFontFamily'
 import { backendErrorText } from '../utils/backendError'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import SkillsManager from './SkillsManager.vue'
@@ -2837,10 +2837,28 @@ onMounted(async () => {
       // it matches a dropdown option (and the new single-name default) — the
       // old stored value was a raw CSS stack this picker can't show cleanly.
       const names = new Set(allFonts.value.map(f => f.Name))
-      const cur = settingsStore.settings.terminal.fontFamily
-      const normalized = normalizeFontFamilyValue(cur, names)
-      if (normalized !== cur) {
-        settingsStore.settings.terminal.fontFamily = normalized
+      const app = settingsStore.settings
+      const terminal = app.terminal
+      let changed = false
+
+      const normalizedPrimary = normalizeFontFamilyValue(terminal.fontFamily, names)
+      if (normalizedPrimary !== terminal.fontFamily) {
+        terminal.fontFamily = normalizedPrimary
+        changed = true
+      }
+      const normalizedFallback = normalizeOptionalFontFamilyValue(terminal.fallbackFont, names)
+      if (normalizedFallback !== terminal.fallbackFont) {
+        terminal.fallbackFont = normalizedFallback
+        changed = true
+      }
+      for (const key of ['uiFontFamily', 'uiFallbackFont', 'uiMonoFontFamily'] as const) {
+        const normalized = normalizeOptionalFontFamilyValue(app[key], names)
+        if (normalized !== app[key]) {
+          app[key] = normalized
+          changed = true
+        }
+      }
+      if (changed) {
         settingsStore.save()
       }
     }
