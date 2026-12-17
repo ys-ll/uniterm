@@ -89,6 +89,14 @@
       <MenuItem v-if="canDuplicateChannel" @click="onDuplicateChannel">
         {{ t('tab.duplicateChannel') }}
       </MenuItem>
+      <MenuSubmenu v-if="canSplit" :label="t('tab.duplicateAndSplit')">
+        <MenuItem @click="onSplit('horizontal')">
+          {{ t('workspace.splitRight') }}
+        </MenuItem>
+        <MenuItem @click="onSplit('vertical')">
+          {{ t('workspace.splitDown') }}
+        </MenuItem>
+      </MenuSubmenu>
       <MenuItem v-if="canReconnect" @click="onReconnect">{{ t('tab.reconnect') }}</MenuItem>
       <MenuItem v-if="canBroadcast" @click="toggleBroadcastTarget">
         {{ isBroadcastTarget ? t('tab.unbroadcast') : t('tab.broadcast') }}
@@ -199,6 +207,7 @@ import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon, co
 import { tabColorRgb, TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
+import { isWorkspaceHostType } from '../composables/createWorkspace'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
@@ -239,7 +248,7 @@ const activeProgress = computed(() => {
 const containerStore = useContainerStore()
 const settingsStore = useSettingsStore()
 const companionStore = useCompanionStore()
-const { duplicateSession, duplicateChannel } = useDuplicateSession()
+const { duplicateSession, duplicateChannel, splitTerminal } = useDuplicateSession()
 const { t } = useI18n()
 // Session logs and recordings live on the worker's disk — hide the
 // 日志与录制 menu group in web deployments.
@@ -483,6 +492,14 @@ const canDuplicateChannel = computed(() => {
   return !!p && p.type === 'ssh' && !!p.sessionId && sessionStore.getStatus(p.sessionId) === 'connected'
 })
 
+// Split panes: terminal tabs backed by a connection that can live in a
+// workspace panel (the split turns the tab into a workspace).
+const canSplit = computed(() => {
+  if (props.tab.type !== 'terminal') return false
+  const p = panelStore.getPanel((props.tab as TerminalTab).panelId)
+  return !!p && !!p.config && isWorkspaceHostType(p.type)
+})
+
 // Reconnectable panels — terminal types that Panel.vue can re-initiate.
 const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'serial', 'mosh', 'local', 'tcp', 'container-exec']
 
@@ -693,6 +710,11 @@ function onDuplicate() {
 function onDuplicateChannel() {
   closeContextMenu()
   duplicateChannel(props.tab)
+}
+
+function onSplit(direction: 'horizontal' | 'vertical') {
+  closeContextMenu()
+  splitTerminal(props.tab, direction)
 }
 
 // Dissolve: every member panel returns to the tab bar as a live terminal tab

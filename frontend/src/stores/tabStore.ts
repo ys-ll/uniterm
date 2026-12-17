@@ -609,6 +609,31 @@ export const useTabStore = defineStore('tab', () => {
     return true
   }
 
+  // Convert a standalone terminal tab into a single-panel workspace in place.
+  // Used by the split actions so the original session keeps running in the
+  // existing panel while the new pane is added beside it.
+  function convertTerminalTabToWorkspace(tabId: string): WorkspaceTab | null {
+    const idx = tabState.tabs.findIndex(t => t.id === tabId)
+    if (idx === -1) return null
+    const tab = tabState.tabs[idx]
+    if (tab.type !== 'terminal') return null
+
+    const workspaceTab: WorkspaceTab = {
+      type: 'workspace',
+      id: genId('ws-tab'),
+      name: tab.name,
+      panelIds: [tab.panelId],
+      layout: { root: { type: 'leaf', panelId: tab.panelId } },
+      activePanelId: tab.panelId,
+      ...(tab.locked ? { locked: true } : {}),
+    }
+    tabState.tabs.splice(idx, 1, workspaceTab)
+    if (tabState.activeTabId === tabId) tabState.activeTabId = workspaceTab.id
+    const panelStore = usePanelStore()
+    panelStore.movePanelToTab(tab.panelId, workspaceTab.id)
+    return workspaceTab
+  }
+
   // ── Detach: panel from workspace ──
   // Returns the detached panelId; caller is responsible for creating a terminal
   // tab with the correct name. Handles workspace cleanup (auto-convert to
@@ -946,6 +971,7 @@ export const useTabStore = defineStore('tab', () => {
     mergeToWorkspace,
     addPanelToWorkspaceTab,
     addNewPanelToWorkspace,
+    convertTerminalTabToWorkspace,
     removePanelFromWorkspaceTab,
     dissolveWorkspace,
     applyWorkspaceLayout,

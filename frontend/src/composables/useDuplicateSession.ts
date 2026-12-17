@@ -13,6 +13,15 @@ import { useSessionStore } from '../stores/sessionStore'
 import { waitForTerminalSize } from '../services/terminalManager'
 import { fileTransferProto } from '../utils/fileTransferUtils'
 import type { ConnectionConfig } from '../types/session'
+import type { Panel } from '../types/workspace'
+import { isWorkspaceHostType } from './createWorkspace'
+
+export type SplitDirection = 'horizontal' | 'vertical'
+
+export interface DuplicateWorkspaceTarget {
+  workspaceId: string
+  targetPanelId?: string
+}
 
 // The session-type argument to CreateSession isn't always tab.config.type:
 // a file-transfer (sftp) tab may share an SSH connection whose config.type is
@@ -44,9 +53,70 @@ export function useDuplicateSession() {
   const tabStore = useTabStore()
   const sessionStore = useSessionStore()
 
+  // Create the duplicate panel and bind its backend session BEFORE mounting
+  // it, so the terminal has a sessionId on first mount. Mounting first (empty
+  // sessionId) leaves the shared terminal keyed by '' and bindSession's later
+  // id change can't transfer it (the watch skips when oldId is falsy), so
+  // server output is dropped until an incidental resize rebuilds the reference.
+  async function createDuplicatePanel(panel: Panel, tabType: string) {
+    const newPanel = panelStore.createPanel(panel.config, panel.type)
+    panelStore.updateTitle(newPanel.id, panel.title)
+
+    let info
+    let config: ConnectionConfig | undefined
+    if (panel.config) {
+      try {
+        if (panel.type === 'container-exec') {
+          // Exec panels can't be rebuilt via CreateSession (no such type); re-dial the exec stream.
+          const c = panel.config
+          info = c.containerExecNamespace
+            ? await K8sExecSession(c.containerExecConnId, c.containerExecNamespace, c.containerExecContainerId, c.containerExecContainerName)
+            : await ContainerExecSession(c.containerExecConnId, c.containerExecContainerId, c.containerExecShell || 'sh')
+          panelStore.bindSession(newPanel.id, info.id)
+          sessionStore.initSession(info.id)
+          sessionStore.updateStatus(info.id, 'connected')
+        } else {
+          const sessionType = resolveSessionType(tabType, panel.config)
+          config = {
+            ...panel.config,
+            initialCols: 0,
+            initialRows: 0,
+          }
+          info = await CreateSession(sessionType, config)
+          panelStore.bindSession(newPanel.id, info.id)
+          sessionStore.initSession(info.id)
+        }
+      } catch (e) {
+        console.error('Failed to duplicate session:', e)
+        return null
+      }
+    }
+    return { newPanel, info, config }
+  }
+
+  // Start the connection after the panel is visible and its terminal has
+  // mounted (with its sessionId bound), so waitForTerminalSize resolves with
+  // the real size instead of blocking forever on a terminal that didn't exist
+  // yet.
+  async function startTerminalSession(info: any, config: ConnectionConfig) {
+    try {
+      const size = await waitForTerminalSize(info.id)
+      if (size.cols > 0 && size.rows > 0) {
+        config.initialCols = size.cols
+        config.initialRows = size.rows
+      }
+      await SessionStart(info.id, config).catch((e: any) => {
+        console.error('Failed to start duplicated session:', e)
+        CloseSession(info.id).catch(() => {})
+      })
+    } catch (e) {
+      console.error('Failed to duplicate session:', e)
+    }
+  }
+
   async function duplicateSession(
     tab: any,
-    targetWorkspace?: { workspaceId: string; targetPanelId?: string },
+    targetWorkspace?: DuplicateWorkspaceTarget,
   ) {
     if (!tab || !('panelId' in tab)) return
     const panel = panelStore.getPanel(tab.panelId)
@@ -87,43 +157,9 @@ export function useDuplicateSession() {
       return
     }
 
-    const newPanel = panelStore.createPanel(panel.config, panel.type)
-    panelStore.updateTitle(newPanel.id, panel.title)
-
-    // Create + bind the session BEFORE mounting the tab, so the terminal has a
-    // sessionId on first mount. Mounting first (empty sessionId) leaves the
-    // shared terminal keyed by '' and bindSession's later id change can't
-    // transfer it (the watch skips when oldId is falsy), so server output is
-    // dropped until an incidental resize rebuilds the reference.
-    let info
-    let config: ConnectionConfig | undefined
-    if (panel.config) {
-      try {
-        if (panel.type === 'container-exec') {
-          // Exec panels can't be rebuilt via CreateSession (no such type); re-dial the exec stream.
-          const c = panel.config
-          info = c.containerExecNamespace
-            ? await K8sExecSession(c.containerExecConnId, c.containerExecNamespace, c.containerExecContainerId, c.containerExecContainerName)
-            : await ContainerExecSession(c.containerExecConnId, c.containerExecContainerId, c.containerExecShell || 'sh')
-          panelStore.bindSession(newPanel.id, info.id)
-          sessionStore.initSession(info.id)
-          sessionStore.updateStatus(info.id, 'connected')
-        } else {
-          const sessionType = resolveSessionType(tab.type, panel.config)
-          config = {
-            ...panel.config,
-            initialCols: 0,
-            initialRows: 0,
-          }
-          info = await CreateSession(sessionType, config)
-          panelStore.bindSession(newPanel.id, info.id)
-          sessionStore.initSession(info.id)
-        }
-      } catch (e) {
-        console.error('Failed to duplicate session:', e)
-        return
-      }
-    }
+    const created = await createDuplicatePanel(panel, tab.type)
+    if (!created) return
+    const { newPanel, info, config } = created
 
     // Mount the duplicate now that the session is bound but BEFORE it is
     // started, either beside the source panel or in a standalone tab.
@@ -148,25 +184,39 @@ export function useDuplicateSession() {
     }
     if (newTab) panelStore.movePanelToTab(newPanel.id, newTab.id)
 
-    // Start the connection after the tab is visible. The terminal has now
-    // mounted (with its sessionId bound), so waitForTerminalSize resolves with
-    // the real size instead of blocking forever on a terminal that didn't exist
-    // yet.
     if (tab.type === 'terminal' && info && config) {
-      try {
-        const size = await waitForTerminalSize(info.id)
-        if (size.cols > 0 && size.rows > 0) {
-          config.initialCols = size.cols
-          config.initialRows = size.rows
-        }
-        await SessionStart(info.id, config).catch((e) => {
-          console.error('Failed to start duplicated session:', e)
-          CloseSession(info.id).catch(() => {})
-        })
-      } catch (e) {
-        console.error('Failed to duplicate session:', e)
-      }
+      await startTerminalSession(info, config)
     }
+  }
+
+  /**
+   * Split a standalone terminal tab: duplicate its connection into a new
+   * panel beside the original. The source tab becomes a workspace tab that
+   * holds both panels (the original session keeps running untouched).
+   */
+  async function splitTerminal(tab: any, direction: SplitDirection) {
+    if (!tab || tab.type !== 'terminal' || !('panelId' in tab)) return
+    const panel = panelStore.getPanel(tab.panelId)
+    if (!panel || !panel.config || !isWorkspaceHostType(panel.type)) return
+
+    const created = await createDuplicatePanel(panel, 'terminal')
+    if (!created) return
+    const { newPanel, info, config } = created
+
+    const workspace = tabStore.convertTerminalTabToWorkspace(tab.id)
+    if (!workspace) {
+      if (info) CloseSession(info.id).catch(() => {})
+      panelStore.removePanel(newPanel.id)
+      return
+    }
+    const added = tabStore.addNewPanelToWorkspace(workspace.id, newPanel.id, panel.id, direction, false)
+    if (!added) {
+      if (info) CloseSession(info.id).catch(() => {})
+      panelStore.removePanel(newPanel.id)
+      return
+    }
+    panelStore.movePanelToTab(newPanel.id, workspace.id)
+    if (info && config) await startTerminalSession(info, config)
   }
 
   /**
@@ -247,5 +297,5 @@ export function useDuplicateSession() {
     }
   }
 
-  return { duplicateSession, duplicateChannel }
+  return { duplicateSession, duplicateChannel, splitTerminal }
 }
