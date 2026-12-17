@@ -5,7 +5,7 @@ import "testing"
 // connectLocalOrSkip 连接本机 docker；环境无可用运行时时跳过而非失败。
 func connectLocalOrSkip(t *testing.T, m *Manager, id string) {
 	t.Helper()
-	if err := m.ConnectLocal(id, RuntimeDocker, ""); err != nil {
+	if err := m.ConnectLocal(id, RuntimeDocker, "", RunModeUser); err != nil {
 		t.Skipf("container runtime not available: %v", err)
 	}
 }
@@ -33,7 +33,7 @@ func TestManagerDoubleConnectLocal(t *testing.T) {
 	m := NewManager()
 	connectLocalOrSkip(t, m, "c1")
 	defer m.Disconnect("c1")
-	if err := m.ConnectLocal("c1", RuntimeDocker, ""); err != nil {
+	if err := m.ConnectLocal("c1", RuntimeDocker, "", RunModeUser); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.Provider("c1"); err != nil {

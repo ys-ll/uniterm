@@ -453,6 +453,15 @@
               <el-form-item v-if="form.containerTransport === 'local'">
                 <div class="field-hint">{{ t('conn.containerLocalHint') }}</div>
               </el-form-item>
+              <el-form-item
+                v-if="form.containerTransport === 'ssh' || (form.containerTransport === 'local' && platform === 'linux')"
+                :label="t('conn.containerRunMode')"
+              >
+                <el-select v-model="form.containerRunMode" style="width: 100%">
+                  <el-option :label="t('conn.containerRunModeUser')" value="user" />
+                  <el-option :label="t('conn.containerRunModeSudo')" value="sudo" />
+                </el-select>
+              </el-form-item>
             </template>
             <template v-if="form.type === 'web'">
               <el-form-item :label="t('conn.webInsecureTls')">
@@ -1526,6 +1535,7 @@ const form = reactive<ConnectionConfig>({
   containerTransport: 'ssh',
   containerSSHConnId: undefined,
   containerRuntime: 'docker',
+  containerRunMode: 'user',
   proxyId: undefined,
   x11DesktopDesktopType: 'gnome',
   x11DesktopCustomCmd: '',
@@ -1808,6 +1818,7 @@ watch(() => props.editConfig, (config) => {
     if (config.type === 'container') {
       form.containerTransport = config.containerTransport ?? 'ssh'
       form.containerRuntime = config.containerRuntime ?? 'docker'
+      form.containerRunMode = config.containerRunMode ?? 'user'
     }
     if (config.type === 'x11-desktop') {
       form.x11DesktopDesktopType = config.x11DesktopDesktopType ?? 'gnome'
@@ -2018,6 +2029,7 @@ function resetForm() {
   form.containerTransport = 'ssh'
   form.containerSSHConnId = undefined
   form.containerRuntime = 'docker'
+  form.containerRunMode = 'user'
   k8sSourceMode.value = 'inline'
   k8sContexts.value = []
   k8sContextsLoading.value = false

@@ -13,10 +13,20 @@ import (
 
 type SSHRunner struct {
 	client *ssh.Client
+	mode   RunMode
 }
 
-func NewSSHRunner(client *ssh.Client) *SSHRunner { return &SSHRunner{client: client} }
-func (r *SSHRunner) Client() *ssh.Client         { return r.client }
+func NewSSHRunner(client *ssh.Client) *SSHRunner {
+	return &SSHRunner{client: client, mode: RunModeUser}
+}
+
+// NewSSHRunnerWithMode builds a runner that executes remote commands according
+// to the selected run mode (currently: current user or passwordless sudo).
+func NewSSHRunnerWithMode(client *ssh.Client, mode RunMode) *SSHRunner {
+	return &SSHRunner{client: client, mode: mode}
+}
+
+func (r *SSHRunner) Client() *ssh.Client { return r.client }
 
 // sshPATHExtension is appended to $PATH for every remote command. The sshd
 // exec channel (non-interactive, no profile sourced) often has a minimal
@@ -28,7 +38,23 @@ const sshPATHExtension = "/usr/local/bin:/usr/local/sbin:/opt/bin"
 
 // joinSSHCommand prefixes the PATH extension before joining argv.
 func joinSSHCommand(argv []string) string {
-	return "PATH=$PATH:" + sshPATHExtension + " " + JoinShellCommand(argv)
+	return joinSSHCommandWithSudo(argv, false)
+}
+
+// joinSSHCommandWithSudo builds the remote shell command. Under sudo the PATH
+// extension has to be forwarded through `env` as well because sudo resets PATH
+// to secure_path, which may drop the extra dirs.
+func joinSSHCommandWithSudo(argv []string, sudo bool) string {
+	ext := "PATH=$PATH:" + sshPATHExtension
+	cmd := JoinShellCommand(argv)
+	if !sudo {
+		return ext + " " + cmd
+	}
+	return ext + ` sudo -n env PATH="$PATH:` + sshPATHExtension + `" ` + cmd
+}
+
+func (r *SSHRunner) command(argv []string) string {
+	return joinSSHCommandWithSudo(argv, r.mode.UsesSudo())
 }
 
 func (r *SSHRunner) Run(ctx context.Context, argv []string) ([]byte, error) {
@@ -64,7 +90,7 @@ func (r *SSHRunner) RunStdinStream(ctx context.Context, argv []string, stdin io.
 	if err != nil {
 		return nil, err
 	}
-	if err := sess.Start(joinSSHCommand(argv)); err != nil {
+	if err := sess.Start(r.command(argv)); err != nil {
 		return nil, err
 	}
 	if _, err := io.Copy(w, stdin); err != nil {
@@ -77,7 +103,7 @@ func (r *SSHRunner) RunStdinStream(ctx context.Context, argv []string, stdin io.
 	}
 	if err := sess.Wait(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("%s", msg)
+			return nil, fmt.Errorf("%s", annotateRuntimeError(msg))
 		}
 		return nil, err
 	}
@@ -100,7 +126,7 @@ func (s *sshRawStream) Wait() error {
 	}
 	if err != nil {
 		if msg := strings.TrimSpace(s.stderr.String()); msg != "" {
-			return fmt.Errorf("%s", msg)
+			return fmt.Errorf("%s", annotateRuntimeError(msg))
 		}
 	}
 	return err
@@ -132,7 +158,7 @@ func (r *SSHRunner) RunRaw(_ context.Context, argv []string) (RawStream, error) 
 	go func() {
 		_, _ = io.Copy(stderrBuf, stderr)
 	}()
-	if err := sess.Start(joinSSHCommand(argv)); err != nil {
+	if err := sess.Start(r.command(argv)); err != nil {
 		sess.Close()
 		return nil, err
 	}
@@ -159,9 +185,9 @@ func (r *SSHRunner) run(ctx context.Context, argv []string, stdin []byte) (out [
 	sess.Stdout = &stdout
 	sess.Stderr = &stderr
 	if stdin == nil {
-		if err := sess.Run(joinSSHCommand(argv)); err != nil {
+		if err := sess.Run(r.command(argv)); err != nil {
 			if msg := strings.TrimSpace(stderr.String()); msg != "" {
-				return nil, fmt.Errorf("%s", msg)
+				return nil, fmt.Errorf("%s", annotateRuntimeError(msg))
 			}
 			return nil, err
 		}
@@ -172,7 +198,7 @@ func (r *SSHRunner) run(ctx context.Context, argv []string, stdin []byte) (out [
 	if err != nil {
 		return nil, err
 	}
-	if err := sess.Start(joinSSHCommand(argv)); err != nil {
+	if err := sess.Start(r.command(argv)); err != nil {
 		return nil, err
 	}
 	if _, err := w.Write(stdin); err != nil {
@@ -185,7 +211,7 @@ func (r *SSHRunner) run(ctx context.Context, argv []string, stdin []byte) (out [
 	}
 	if err := sess.Wait(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("%s", msg)
+			return nil, fmt.Errorf("%s", annotateRuntimeError(msg))
 		}
 		return nil, err
 	}
@@ -228,7 +254,7 @@ func (r *SSHRunner) RunStream(_ context.Context, argv []string) (LineStream, err
 		sess.Close()
 		return nil, err
 	}
-	if err := sess.Start(joinSSHCommand(argv)); err != nil {
+	if err := sess.Start(r.command(argv)); err != nil {
 		sess.Close()
 		return nil, err
 	}
@@ -273,7 +299,7 @@ func (r *SSHRunner) RunPTY(_ context.Context, argv []string, cols, rows int) (PT
 		sess.Close()
 		return nil, err
 	}
-	if err := sess.Start(joinSSHCommand(argv)); err != nil {
+	if err := sess.Start(r.command(argv)); err != nil {
 		sess.Close()
 		return nil, err
 	}

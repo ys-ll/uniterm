@@ -22,10 +22,11 @@ type localPTY struct {
 }
 
 func (r *LocalRunner) RunPTY(_ context.Context, argv []string, cols, rows int) (PTYStream, error) {
-	if p, err := resolveBinary(argv[0]); err == nil {
-		argv[0] = p
+	prepared, err := r.prepareArgv(argv)
+	if err != nil {
+		return nil, err
 	}
-	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd := exec.Command(prepared[0], prepared[1:]...)
 	ws := &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)}
 	ptmx, err := pty.StartWithSize(cmd, ws)
 	if err != nil {

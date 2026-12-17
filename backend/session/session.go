@@ -338,6 +338,10 @@ type ConnectionConfig struct {
 	ContainerTransport string `json:"containerTransport,omitempty"` // "ssh" | "local"
 	ContainerSSHConnID string `json:"containerSSHConnId,omitempty"` // 引用的 SSH 连接（transport=ssh）
 	ContainerRuntime   string `json:"containerRuntime,omitempty"`   // "docker" | "podman" | "nerdctl"
+	// ContainerRunMode selects how the runtime CLI reaches the daemon:
+	// "" / "user" (current user) or "sudo" (passwordless sudo, SSH or local
+	// Linux). Kept as a string so more modes can be added later.
+	ContainerRunMode string `json:"containerRunMode,omitempty"`
 	// 容器文件会话（type=container-file）的目标容器 ID；容器连接走 config.ID
 	// ContainerNamespace 仅 k8s 连接使用（目标 Pod 的资源 namespace）
 	ContainerID        string `json:"containerId,omitempty"`

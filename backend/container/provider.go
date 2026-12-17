@@ -342,6 +342,8 @@ func DetectRuntimes(ctx context.Context, r Runner) []Runtime {
 func ValidateRuntime(ctx context.Context, rt Runtime, r Runner) error {
 	if _, err := r.Run(ctx, detectArgs(rt)); err == nil {
 		return nil
+	} else if msg := sudoFailureMessage(err); msg != "" {
+		return fmt.Errorf("%s", msg)
 	}
 	found := DetectRuntimes(ctx, r)
 	if len(found) == 0 {
@@ -352,4 +354,36 @@ func ValidateRuntime(ctx context.Context, rt Runtime, r Runner) error {
 		names[i] = string(f)
 	}
 	return fmt.Errorf("container runtime %q not found; detected available: %s", rt, strings.Join(names, ", "))
+}
+
+// ValidateSudo verifies that passwordless sudo works through the runner. The
+// sudo-mode runners already prefix runtime calls with `sudo -n`; this explicit
+// probe gives a clear error before the connection is accepted.
+func ValidateSudo(ctx context.Context, r Runner) error {
+	if _, err := r.Run(ctx, []string{"sudo", "-n", "true"}); err != nil {
+		if msg := sudoFailureMessage(err); msg != "" {
+			return fmt.Errorf("%s", msg)
+		}
+		return fmt.Errorf("passwordless sudo unavailable: %s", strings.TrimSpace(err.Error()))
+	}
+	return nil
+}
+
+// sudoFailureMessage maps sudo's non-interactive failure output to an
+// actionable message, or returns "" when the error is unrelated to sudo.
+func sudoFailureMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "a password is required"),
+		strings.Contains(msg, "a terminal is required"),
+		strings.Contains(msg, "no tty present"),
+		strings.Contains(msg, "askpass"):
+		return "sudo requires a password on this host; configure passwordless sudo (NOPASSWD), add the user to the container group, or switch the run mode back to \"user\""
+	case strings.Contains(msg, "sudo") && (strings.Contains(msg, "not found") || strings.Contains(msg, "no such file")):
+		return "sudo is not available on this host"
+	}
+	return ""
 }

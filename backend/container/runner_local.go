@@ -14,9 +14,15 @@ import (
 	"sync"
 )
 
-type LocalRunner struct{}
+type LocalRunner struct {
+	mode RunMode
+}
 
-func NewLocalRunner() *LocalRunner { return &LocalRunner{} }
+func NewLocalRunner() *LocalRunner { return &LocalRunner{mode: RunModeUser} }
+
+// NewLocalRunnerWithMode builds a runner that invokes the container runtime
+// CLI according to the selected run mode. Sudo mode is Linux-only.
+func NewLocalRunnerWithMode(mode RunMode) *LocalRunner { return &LocalRunner{mode: mode} }
 
 // candidateDirs 覆盖 macOS GUI PATH 缺失与 Linux 非常规安装位置。
 var candidateDirs = []string{
@@ -46,23 +52,49 @@ func resolveBinary(name string) (string, error) {
 // command 构造 *exec.Cmd；argv[0] 为运行时二进制时先解析全路径，
 // "sh -c ..." 在 windows 上改写为 cmd /c。
 func (r *LocalRunner) command(ctx context.Context, argv []string) (*exec.Cmd, error) {
+	prepared, err := r.prepareArgv(argv)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, prepared[0], prepared[1:]...)
+	setHideWindow(cmd)
+	return cmd, nil
+}
+
+// prepareArgv resolves a runtime binary to its absolute path and, when sudo
+// mode is on, wraps it as `sudo -n <abs> ...` (absolute path keeps the lookup
+// independent of sudo's secure_path). Shell commands are left alone so the
+// detection probe sees the user's PATH and mirror scripts keep their own
+// explicit `sudo -n`.
+func (r *LocalRunner) prepareArgv(argv []string) ([]string, error) {
 	if argv[0] == "sh" && runtime.GOOS == "windows" {
 		rest := argv[2:]
 		// cmd 无 command 内建命令，command -v 用 where 替代
 		if len(rest) == 1 && strings.HasPrefix(rest[0], "command -v ") {
 			rest = []string{"where", strings.TrimPrefix(rest[0], "command -v ")}
 		}
-		argv = append([]string{"cmd", "/c"}, rest...)
-	} else if argv[0] == "docker" || argv[0] == "podman" || argv[0] == "nerdctl" || argv[0] == "wslc" {
+		return append([]string{"cmd", "/c"}, rest...), nil
+	}
+	if argv[0] == "docker" || argv[0] == "podman" || argv[0] == "nerdctl" || argv[0] == "wslc" {
 		p, err := resolveBinary(argv[0])
 		if err != nil {
 			return nil, err
 		}
-		argv[0] = p
+		if r.mode.UsesSudo() {
+			if runtime.GOOS != "linux" {
+				return nil, fmt.Errorf("sudo is only supported for local container connections on Linux")
+			}
+			sudoBin, err := exec.LookPath("sudo")
+			if err != nil {
+				return nil, fmt.Errorf("sudo not found: %w", err)
+			}
+			return append([]string{sudoBin, "-n", p}, argv[1:]...), nil
+		}
+		out := append([]string{}, argv...)
+		out[0] = p
+		return out, nil
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	setHideWindow(cmd)
-	return cmd, nil
+	return argv, nil
 }
 
 func (r *LocalRunner) Run(ctx context.Context, argv []string) ([]byte, error) {
@@ -86,10 +118,10 @@ func (s *localRawStream) Wait() error {
 	err := s.cmd.Wait()
 	if err != nil {
 		if msg := strings.TrimSpace(s.stderr.String()); msg != "" {
-			return fmt.Errorf("%s", msg)
+			return fmt.Errorf("%s", annotateRuntimeError(msg))
 		}
 		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
-			return fmt.Errorf("%s", strings.TrimSpace(string(ee.Stderr)))
+			return fmt.Errorf("%s", annotateRuntimeError(strings.TrimSpace(string(ee.Stderr))))
 		}
 	}
 	return err
@@ -116,7 +148,7 @@ func (r *LocalRunner) RunStdinStream(ctx context.Context, argv []string, stdin i
 	out, err := cmd.Output()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
-			return nil, fmt.Errorf("%s", strings.TrimSpace(string(ee.Stderr)))
+			return nil, fmt.Errorf("%s", annotateRuntimeError(strings.TrimSpace(string(ee.Stderr))))
 		}
 		return nil, err
 	}
@@ -159,7 +191,7 @@ func (r *LocalRunner) run(ctx context.Context, argv []string, stdin []byte) ([]b
 				msg = strings.TrimSpace(string(out))
 			}
 			if msg != "" {
-				return nil, fmt.Errorf("%s", msg)
+				return nil, fmt.Errorf("%s", annotateRuntimeError(msg))
 			}
 		}
 		return nil, err

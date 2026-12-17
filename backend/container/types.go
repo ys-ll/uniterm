@@ -1,5 +1,7 @@
 package container
 
+import "fmt"
+
 type Runtime string
 
 const (
@@ -13,6 +15,31 @@ func (r Runtime) Bin() string { return string(r) }
 func (r Runtime) Valid() bool {
 	return r == RuntimeDocker || r == RuntimePodman || r == RuntimeNerdctl || r == RuntimeWSLC
 }
+
+// RunMode selects how the runtime CLI reaches the daemon. The string form is
+// persisted in the connection config; new modes can be added here without
+// changing the config shape.
+type RunMode string
+
+const (
+	RunModeUser RunMode = "user" // run as the current SSH/local user
+	RunModeSudo RunMode = "sudo" // passwordless sudo (`sudo -n`)
+)
+
+// ParseRunMode normalizes an empty mode to RunModeUser and rejects unknown
+// values so unsupported modes fail loudly instead of silently falling back.
+func ParseRunMode(raw string) (RunMode, error) {
+	switch RunMode(raw) {
+	case "", RunModeUser:
+		return RunModeUser, nil
+	case RunModeSudo:
+		return RunModeSudo, nil
+	default:
+		return "", fmt.Errorf("invalid container run mode %q", raw)
+	}
+}
+
+func (m RunMode) UsesSudo() bool { return m == RunModeSudo }
 
 type Container struct {
 	ID        string `json:"id"`
