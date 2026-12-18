@@ -61,6 +61,8 @@ export interface MCPSettings {
   maxConcurrentCommands?: number
   // Host header allowlist for remote mode (hostnames / *.example.com).
   allowedHosts?: string[]
+  // Extra browser Origin values accepted besides same-origin requests.
+  allowedOrigins?: string[]
 }
 
 export const DEFAULT_MCP_SETTINGS: MCPSettings = {
@@ -71,4 +73,5 @@ export const DEFAULT_MCP_SETTINGS: MCPSettings = {
   focusNewTab: false,
   maxConcurrentCommands: 8,
   allowedHosts: [],
+  allowedOrigins: [],
 }

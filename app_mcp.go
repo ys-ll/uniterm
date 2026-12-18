@@ -74,6 +74,7 @@ func (a *App) ensureMCPServer() *mcp.Server {
 			ResolveToken:     a.mcpResolveToken,
 			ResolveTokenInfo: a.mcpResolveTokenInfo,
 			AllowedHosts:     a.mcpAllowedHosts,
+			AllowedOrigins:   a.mcpAllowedOrigins,
 			FileSession:      a.mcpFileSession,
 			Foreground:       a,
 			ExecMode:         a.mcpExecMode,
@@ -292,17 +293,35 @@ func (a *App) mcpLoadTokens() map[string]mcp.TokenInfo {
 // mcpResolveTokenInfo resolves a token hash to its name and scope, re-reading
 // mcp.json when its mtime changed (tokens generated/revoked from the UI
 // hot-reload; the file is also authoritative for external writers).
+// The stat and the common-case lookup happen under a shared read lock; only a
+// changed file or a missing file needs the write lock. A missing file clears
+// the cache instead of dereferencing a nil FileInfo.
 func (a *App) mcpResolveTokenInfo(hash string) mcp.TokenInfo {
+	fi, statErr := os.Stat(a.mcpTokensPath())
+	if statErr == nil {
+		a.mcpTokenCacheMu.RLock()
+		if fi.ModTime().Equal(a.mcpTokenCacheMtime) {
+			info, ok := a.mcpTokenCache[hash]
+			a.mcpTokenCacheMu.RUnlock()
+			if ok {
+				return info
+			}
+			return mcp.TokenInfo{}
+		}
+		a.mcpTokenCacheMu.RUnlock()
+	}
 	a.mcpTokenCacheMu.Lock()
 	defer a.mcpTokenCacheMu.Unlock()
-	fi, err := os.Stat(a.mcpTokensPath())
-	if err != nil || fi.ModTime() != a.mcpTokenCacheMtime {
-		// Reload (also keeps the old mtime on failure so we don't hammer the
-		// disk on every request when the file is unreadable).
+	if statErr != nil {
+		a.mcpTokenCache = map[string]mcp.TokenInfo{}
+		a.mcpTokenCacheMtime = time.Time{}
+		return mcp.TokenInfo{}
+	}
+	// Re-check under the write lock: another goroutine may have reloaded the
+	// file while we waited for the lock.
+	if !fi.ModTime().Equal(a.mcpTokenCacheMtime) {
 		a.mcpTokenCache = a.mcpLoadTokens()
-		if err == nil {
-			a.mcpTokenCacheMtime = fi.ModTime()
-		}
+		a.mcpTokenCacheMtime = fi.ModTime()
 	}
 	if info, ok := a.mcpTokenCache[hash]; ok {
 		return info
@@ -319,6 +338,12 @@ func (a *App) mcpResolveToken(hash string) string {
 // remote mode (read per request so settings save takes effect immediately).
 func (a *App) mcpAllowedHosts() []string {
 	return a.mcpSettings().AllowedHosts
+}
+
+// mcpAllowedOrigins backs Env.AllowedOrigins: extra browser origins accepted
+// besides same-origin requests (read per request so settings apply at once).
+func (a *App) mcpAllowedOrigins() []string {
+	return a.mcpSettings().AllowedOrigins
 }
 
 // ── Env glue ─────────────────────────────────────────────────────

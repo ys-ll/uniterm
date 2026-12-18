@@ -1660,6 +1660,16 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.mcpAllowedOrigins') }}</div>
+              <div class="setting-desc">{{ t('settings.mcpAllowedOriginsDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input v-model="mcpAllowedOriginsText" :placeholder="t('settings.mcpAllowedOriginsPlaceholder')" @change="saveMcp()" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.mcpExecMode') }}</div>
               <div class="setting-desc">{{ t('settings.mcpExecModeDesc') }}</div>
             </div>
@@ -2578,6 +2588,7 @@ const mcpTokens = ref<MCPTokenView[]>([])
 const newTokenName = ref('')
 const newTokenScope = ref<'full' | 'read'>('full')
 const mcpAllowedHostsText = ref('')
+const mcpAllowedOriginsText = ref('')
 const mcpTokenCreated = ref('')
 const mcpSetupVisible = ref(false)
 
@@ -2591,6 +2602,8 @@ watch(() => localStateStore.state.mcp, (v) => {
     Object.assign(mcp, DEFAULT_MCP_SETTINGS, v)
     mcp.maxConcurrentCommands = normalizeMcpConcurrency(v.maxConcurrentCommands)
     mcpPort.value = v.port || 61207
+    mcp.allowedOrigins = [...(v.allowedOrigins || [])]
+    mcpAllowedOriginsText.value = (v.allowedOrigins || []).join(', ')
     mcp.allowedHosts = [...(v.allowedHosts || [])]
     mcpAllowedHostsText.value = (v.allowedHosts || []).join(', ')
   }
@@ -2620,9 +2633,11 @@ async function saveMcp() {
         focusNewTab: mcp.focusNewTab ?? false,
         maxConcurrentCommands: mcp.maxConcurrentCommands,
         allowedHosts: parseMcpList(mcpAllowedHostsText.value),
+        allowedOrigins: parseMcpList(mcpAllowedOriginsText.value),
       },
     })
     mcp.allowedHosts = parseMcpList(mcpAllowedHostsText.value)
+    mcp.allowedOrigins = parseMcpList(mcpAllowedOriginsText.value)
     await refreshMcpState()
   } finally {
     mcpSaving.value = false

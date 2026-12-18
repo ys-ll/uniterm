@@ -109,6 +109,10 @@ type Env struct {
 	// subdomains). Loopback names and IP literals are always accepted. An
 	// empty list keeps the permissive remote behaviour.
 	AllowedHosts func() []string
+	// AllowedOrigins lists extra browser Origin values accepted in addition
+	// to same-origin requests (scheme + host, e.g. "http://localhost:3000").
+	// Entries with a path or wildcard are ignored.
+	AllowedOrigins func() []string
 	// FileSession resolves a live session id to its companion file-transfer
 	// executor (created lazily per the connection's file protocol); an
 	// error when the session is gone, not SSH, or the transfer session
@@ -292,7 +296,9 @@ type Server struct {
 	mu      sync.Mutex
 	tokens  map[string]TokenInfo // keyed by sha256(token)
 	handler *mcp.StreamableHTTPHandler
-	ln      net.Listener
+	// lns holds every active listener: loopback locals bind 127.0.0.1 and
+	// (when IPv6 is available) ::1; remote binds 0.0.0.0 and (when available) ::.
+	lns     []net.Listener
 	httpSrv *http.Server
 	port    int
 	started bool
@@ -442,11 +448,7 @@ func (s *Server) Start(port int, allowRemote bool) error {
 		return srv
 	}, &mcp.StreamableHTTPOptions{DisableLocalhostProtection: allowRemote})
 
-	host := "127.0.0.1"
-	if allowRemote {
-		host = "0.0.0.0"
-	}
-	ln, err := net.Listen("tcp4", net.JoinHostPort(host, strconv.Itoa(port)))
+	lns, err := listenMCP(port, allowRemote)
 	if err != nil {
 		s.mu.Lock()
 		s.lastErr = err.Error()
@@ -459,25 +461,66 @@ func (s *Server) Start(port int, allowRemote bool) error {
 
 	s.mu.Lock()
 	s.handler = handler
-	s.ln = ln
+	s.lns = lns
 	s.httpSrv = httpSrv
-	s.port = ln.Addr().(*net.TCPAddr).Port
+	s.port = lns[0].Addr().(*net.TCPAddr).Port
 	s.listenPort = port
 	s.allowRemote = allowRemote
 	s.started = true
 	s.lastErr = ""
 	s.mu.Unlock()
 
-	go func() {
-		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Writef("mcp: serve: %v", err)
-		}
-	}()
-	log.Writef("mcp: server listening on %s", ln.Addr())
+	for _, ln := range lns {
+		ln := ln
+		go func() {
+			if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
+				log.Writef("mcp: serve %s: %v", ln.Addr(), err)
+			}
+		}()
+		log.Writef("mcp: server listening on %s", ln.Addr())
+	}
 	return nil
 }
 
-// Stop tears the listener down.
+// listenMCP binds the endpoint's listener set. Local mode binds IPv4 loopback
+// and, when the host supports IPv6, IPv6 loopback on the same port so
+// `localhost` works over either family. Remote mode binds all IPv4 interfaces
+// plus, when available, all IPv6 interfaces (as a separate tcp6 socket, so a
+// host with net.ipv6.bindv6only=1 still serves both). IPv6 listener failures
+// are non-fatal: an IPv4-only host still gets a working endpoint.
+func listenMCP(port int, allowRemote bool) ([]net.Listener, error) {
+	portStr := strconv.Itoa(port)
+	primaryHost, secondaryHost, primaryNet, secondaryNet := "127.0.0.1", "::1", "tcp4", "tcp6"
+	if allowRemote {
+		primaryHost, secondaryHost = "0.0.0.0", "::"
+	}
+	first, err := net.Listen(primaryNet, net.JoinHostPort(primaryHost, portStr))
+	if err != nil {
+		return nil, err
+	}
+	actualPort := first.Addr().(*net.TCPAddr).Port
+	lns := []net.Listener{first}
+	if second, err2 := net.Listen(secondaryNet, net.JoinHostPort(secondaryHost, strconv.Itoa(actualPort))); err2 == nil {
+		lns = append(lns, second)
+	}
+	return lns, nil
+}
+
+// BindHosts reports the host part of every active listener (empty while
+// stopped). Useful for diagnostics and tests.
+func (s *Server) BindHosts() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := make([]string, 0, len(s.lns))
+	for _, ln := range s.lns {
+		if addr, ok := ln.Addr().(*net.TCPAddr); ok {
+			hosts = append(hosts, addr.IP.String())
+		}
+	}
+	return hosts
+}
+
+// Stop tears the listeners down.
 func (s *Server) Stop() {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -488,8 +531,9 @@ func (s *Server) Stop() {
 func (s *Server) stop() {
 	s.mu.Lock()
 	httpSrv := s.httpSrv
+	lns := s.lns
 	s.httpSrv = nil
-	s.ln = nil
+	s.lns = nil
 	s.handler = nil
 	s.port = 0
 	s.started = false
@@ -497,6 +541,9 @@ func (s *Server) stop() {
 	s.mu.Unlock()
 	if httpSrv != nil {
 		_ = httpSrv.Close()
+	}
+	for _, ln := range lns {
+		_ = ln.Close()
 	}
 }
 
@@ -568,7 +615,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Validate browser origins on every method, including GET streams.
 		// CLI clients and SSH forwarding normally send no Origin header.
-		if !validRequestOrigin(r) {
+		if !validRequestOrigin(r, s.allowedOrigins()...) {
 			http.Error(w, "Forbidden: invalid Origin header", http.StatusForbidden)
 			return
 		}
@@ -607,6 +654,14 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// allowedOrigins returns the configured extra Origin allowlist (nil when unset).
+func (s *Server) allowedOrigins() []string {
+	if s.env.AllowedOrigins == nil {
+		return nil
+	}
+	return s.env.AllowedOrigins()
+}
+
 // allowRemoteEnabled reports whether the current listener opted into remote
 // access (reads the field under the state mutex).
 func (s *Server) allowRemoteEnabled() bool {
@@ -621,6 +676,40 @@ func (s *Server) allowedHosts() []string {
 		return nil
 	}
 	return s.env.AllowedHosts()
+}
+
+// validRequestOrigin accepts requests with no Origin header (CLI clients),
+// same-origin browser requests, and origins explicitly listed in the optional
+// allowlist (scheme + host exact match). Requests carrying multiple origins,
+// credentials, a path/query or an unknown origin are rejected.
+func validRequestOrigin(r *http.Request, allowedOrigins ...string) bool {
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 {
+		return true
+	}
+	if len(origins) != 1 || origins[0] == "" {
+		return false
+	}
+	origin, err := url.Parse(origins[0])
+	if err != nil || origin.Scheme == "" || origin.Host == "" {
+		return false
+	}
+	if origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery || origin.Fragment != "" {
+		return false
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	if origin.Scheme == scheme && strings.EqualFold(origin.Host, r.Host) {
+		return true
+	}
+	for _, entry := range allowedOrigins {
+		if originMatchesAllowlist(origin, entry) {
+			return true
+		}
+	}
+	return false
 }
 
 // validRequestHost validates the Host header. Loopback names and IP literals
@@ -719,21 +808,24 @@ func (s *Server) requireScope(ctx context.Context, need string) error {
 	return fmt.Errorf("token scope %q does not allow this tool", scope)
 }
 
-func validRequestOrigin(r *http.Request) bool {
-	origins := r.Header.Values("Origin")
-	if len(origins) == 0 {
-		return true
-	}
-	if len(origins) != 1 || origins[0] == "" {
+// originMatchesAllowlist compares a parsed request Origin against one
+// configured entry. Only scheme + host are significant; an entry must be a
+// bare origin (no path/query/userinfo) — "*" wildcards are intentionally
+// unsupported.
+func originMatchesAllowlist(origin *url.URL, entry string) bool {
+	entry = strings.TrimSpace(entry)
+	if entry == "" || entry == "*" || strings.Contains(entry, "*") {
 		return false
 	}
-	origin, err := url.Parse(origins[0])
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
+	entry = strings.TrimSuffix(entry, "/")
+	u, err := url.Parse(entry)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
 	}
-	return err == nil && origin.Scheme == scheme && strings.EqualFold(origin.Host, r.Host) &&
-		origin.User == nil && origin.Path == "" && origin.RawQuery == "" && !origin.ForceQuery && origin.Fragment == ""
+	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return false
+	}
+	return strings.EqualFold(origin.Scheme, u.Scheme) && strings.EqualFold(origin.Host, u.Host)
 }
 
 // bearerToken extracts the Authorization: Bearer value.
