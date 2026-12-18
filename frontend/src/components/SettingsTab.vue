@@ -1603,7 +1603,8 @@
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.mcpEnabled') }}</div>
               <div class="setting-desc">{{ t('settings.mcpEnabledDesc') }}</div>
-              <div v-if="mcpStatus.running" class="setting-desc mcp-running">{{ t('settings.mcpRunningOn', { host: mcp.allowRemote ? '0.0.0.0' : '127.0.0.1', port: mcpStatus.port }) }}</div>
+              <div v-if="mcpStatus.running" class="setting-desc mcp-running">{{ t('settings.mcpRunningOn', { host: mcpStatus.bindHost || ((mcpStatus.allowRemote ?? mcp.allowRemote) ? '0.0.0.0' : '127.0.0.1'), port: mcpStatus.port }) }}</div>
+              <div v-else-if="mcp.enabled && mcpStatus.lastError" class="setting-desc mcp-running mcp-error">{{ t('settings.mcpStartFailed', { error: mcpStatus.lastError }) }}</div>
               <div v-else-if="mcp.enabled" class="setting-desc mcp-running mcp-error">{{ t('settings.mcpNotRunning') }}</div>
             </div>
             <div class="setting-control">
@@ -1626,7 +1627,7 @@
               <div class="setting-desc">{{ t('settings.mcpAllowRemoteDesc') }}</div>
             </div>
             <div class="setting-control">
-              <el-switch v-model="mcp.allowRemote" :loading="mcpSaving" :disabled="mcpSaving" @change="saveMcp()" />
+              <el-switch v-model="mcp.allowRemote" :loading="mcpSaving" :disabled="mcpSaving" @change="onAllowRemoteChange" />
             </div>
           </div>
 
@@ -2584,6 +2585,28 @@ async function saveMcp() {
   } finally {
     mcpSaving.value = false
   }
+}
+
+// Turning remote access on exposes the HTTP endpoint on every interface in
+// cleartext, so confirm the risk before saving; cancelling reverts the switch.
+async function onAllowRemoteChange(value: string | number | boolean) {
+  if (Boolean(value)) {
+    try {
+      await ElMessageBox.confirm(
+        t('settings.mcpAllowRemoteConfirm'),
+        t('settings.mcpAllowRemoteConfirmTitle'),
+        {
+          type: 'warning',
+          confirmButtonText: t('settings.mcpAllowRemoteConfirmOk'),
+          cancelButtonText: t('common.cancel'),
+        }
+      )
+    } catch {
+      mcp.allowRemote = false
+      return
+    }
+  }
+  await saveMcp()
 }
 
 async function generateToken() {
