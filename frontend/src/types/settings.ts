@@ -100,6 +100,10 @@ export interface TerminalSettings {
   // so low-contrast pairings (e.g. ls's colored blocks for 777 dirs) stay
   // readable. 1 = xterm's no-op default = disabled.
   minimumContrast: number
+  // Keep the file sidebar in sync with the active terminal's working
+  // directory by default. Per-panel toggles in the sidebar still override
+  // this. Defaults to disabled when absent (older settings.json files).
+  followTerminalPath?: boolean
   // Override for the session output log directory. Empty means the
   // OS default under ~/Documents/uniTerm/logs.
   sessionLogDir: string
@@ -121,6 +125,9 @@ export interface TerminalSettings {
   // toggled from the right-click menu. Defaults to false: logging
   // stays manual unless enabled here or per connection.
   sessionLogAutoStart: boolean
+  // Prefix each non-empty session log line with the local date and time.
+  // Defaults to false so existing log output stays unchanged.
+  sessionLogTimestamps: boolean
   // Characters that act as word boundaries for xterm.js's double-click
   // word selection. Default mirrors the built-in xterm separators
   // extended with the most common shell / path punctuation, so that
@@ -137,14 +144,8 @@ export interface TerminalSettings {
   // Display template for the timestamp column. Tokenized: YYYY/YY (year),
   // MM/DD (month/day), HH/mm/ss (hour/minute/second), literals pass through.
   timestampFormat: string
-  // How the command-send panel delivers multi-line content (issue #1341):
-  // 'lines' converts each newline to Enter so every line executes (works on
-  // cmd/PowerShell too), 'bracketed' sends the whole block wrapped in
-  // bracketed-paste markers without executing — targets without bracketed
-  // paste enabled fall back to 'lines' per target. Defaults to 'lines'.
-  commandSendMode?: 'lines' | 'bracketed'
-  // What a clear-screen sequence (ED2, e.g. the shell's `clear`) does (issue
-  // #1551). true (default): the current viewport is scrolled
+  // What a clear-screen sequence (ED2, e.g. the shell's `clear`) does.
+  // true (default): the current viewport is scrolled
   // into the scrollback before the screen clears, so history is never lost,
   // and ED3 (erase scrollback) is stripped so remote output can never wipe
   // the scrollback. false (standard terminal): ED2 and ED3 pass through
@@ -596,17 +597,18 @@ export const DEFAULT_SETTINGS: AppSettings = {
     ctrlWheelZoom: true,
     cursorStyle: 'block',
     minimumContrast: 4.5,
+    followTerminalPath: false,
     sessionLogDir: '',
     zmodemDownloadDir: '',
     sftpDownloadDir: '',
     zmodemIdleTimeoutSec: 20,
     sessionLogFilename: '%S_%H_%Y%M%D_%h%m.log',
     sessionLogAutoStart: false,
+    sessionLogTimestamps: false,
     wordSeparator: '\\ :;~`!@#$%^&*()=+|[]{}\'",<>?',
     showLineNumbers: false,
     showTimestamps: false,
     timestampFormat: 'HH:mm:ss',
-    commandSendMode: 'lines',
     clearToScrollback: true
   },
   ai: {

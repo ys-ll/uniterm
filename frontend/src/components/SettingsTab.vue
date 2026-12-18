@@ -588,6 +588,23 @@
               </el-select>
             </div>
           </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.maxHistory') }}</div>
+              <div class="setting-desc">{{ t('settings.maxHistoryDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input-number
+                v-model="settingsStore.settings.terminal.maxHistoryLines"
+                :min="100"
+                :max="500000"
+                :step="100"
+                controls-position="right"
+                @change="settingsStore.save()"
+              />
+            </div>
+          </div>
         </div>
 
         <h2 class="section-title">{{ t('settings.interaction') }}</h2>
@@ -659,19 +676,6 @@
               <el-select v-model="settingsStore.settings.terminal.multilinePaste" @change="settingsStore.save()">
                 <el-option :label="t('settings.multilinePasteConfirm')" value="confirm" />
                 <el-option :label="t('settings.multilinePasteDirect')" value="direct" />
-              </el-select>
-            </div>
-          </div>
-
-          <div class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.commandSendMode') }}</div>
-              <div class="setting-desc">{{ t('settings.commandSendModeDesc') }}</div>
-            </div>
-            <div class="setting-control">
-              <el-select v-model="settingsStore.settings.terminal.commandSendMode" @change="settingsStore.save()">
-                <el-option :label="t('settings.commandSendModeLines')" value="lines" />
-                <el-option :label="t('settings.commandSendModeBracketed')" value="bracketed" />
               </el-select>
             </div>
           </div>
@@ -760,112 +764,115 @@
 
         </div>
 
-        <h2 class="section-title">{{ t('settings.session') }}</h2>
-        <div class="settings-group">
-          <!-- Android shares the local-shell settings with desktop platforms. -->
-          <div v-if="supportsLocalTerminal()" class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.defaultLocalShell') }}</div>
-              <div class="setting-desc">{{ t('settings.defaultLocalShellDesc') }}</div>
+        <template v-if="supportsLocalTerminal() || (!isMobile && !webServerMode)">
+          <h3 class="subsection-title">{{ t('settings.localTerminalSection') }}</h3>
+          <div class="settings-group">
+            <!-- Android shares the local-shell settings with desktop platforms. -->
+            <div v-if="supportsLocalTerminal()" class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.defaultLocalShell') }}</div>
+                <div class="setting-desc">{{ t('settings.defaultLocalShellDesc') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-select v-model="settingsStore.settings.defaultLocalShell" @change="settingsStore.save()">
+                  <el-option
+                    v-for="sh in settingsStore.availableShells"
+                    :key="sh"
+                    :label="getShellLabel(sh)"
+                    :value="sh"
+                  />
+                </el-select>
+              </div>
             </div>
-            <div class="setting-control">
-              <el-select v-model="settingsStore.settings.defaultLocalShell" @change="settingsStore.save()">
-                <el-option
-                  v-for="sh in settingsStore.availableShells"
-                  :key="sh"
-                  :label="getShellLabel(sh)"
-                  :value="sh"
+
+            <div v-if="!isMobile && !webServerMode" class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.gitBashPath') }}</div>
+                <div class="setting-desc">{{ t('settings.gitBashPathDesc') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-input
+                  v-model="settingsStore.settings.gitBashPath"
+                  clearable
+                  placeholder="C:\Users\you\scoop\apps\git\current"
+                  @change="onGitBashPathChange"
                 />
-              </el-select>
+              </div>
             </div>
           </div>
+        </template>
 
-          <div v-if="!isMobile && !webServerMode" class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.gitBashPath') }}</div>
-              <div class="setting-desc">{{ t('settings.gitBashPathDesc') }}</div>
+        <template v-if="!isMobile && !webServerMode">
+          <h3 class="subsection-title">{{ t('settings.sessionLogSection') }}</h3>
+          <div class="settings-group">
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.sessionLogAutoStart') }}</div>
+                <div class="setting-desc">{{ t('settings.sessionLogAutoStartDesc') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-switch
+                  v-model="settingsStore.settings.terminal.sessionLogAutoStart"
+                  @change="settingsStore.save()"
+                />
+              </div>
             </div>
-            <div class="setting-control">
-              <el-input
-                v-model="settingsStore.settings.gitBashPath"
-                clearable
-                placeholder="C:\Users\you\scoop\apps\git\current"
-                @change="onGitBashPathChange"
-              />
-            </div>
-          </div>
 
-          <div class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.maxHistory') }}</div>
-              <div class="setting-desc">{{ t('settings.maxHistoryDesc') }}</div>
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.sessionLogTimestamps') }}</div>
+                <div class="setting-desc">{{ t('settings.sessionLogTimestampsDesc') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-switch
+                  v-model="settingsStore.settings.terminal.sessionLogTimestamps"
+                  @change="settingsStore.save()"
+                />
+              </div>
             </div>
-            <div class="setting-control">
-              <el-input-number
-                v-model="settingsStore.settings.terminal.maxHistoryLines"
-                :min="100"
-                :max="500000"
-                :step="100"
-                controls-position="right"
-                @change="settingsStore.save()"
-              />
-            </div>
-          </div>
 
-          <div v-if="!isMobile && !webServerMode" class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.sessionLogAutoStart') }}</div>
-              <div class="setting-desc">{{ t('settings.sessionLogAutoStartDesc') }}</div>
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.sessionLogDir') }}</div>
+                <div class="setting-desc">{{ t('settings.sessionLogDirDesc', { path: defaultLogDir }) }}</div>
+              </div>
+              <div class="setting-control">
+                <el-input
+                  v-model="settingsStore.settings.terminal.sessionLogDir"
+                  :placeholder="defaultLogDir"
+                  class="dir-input"
+                  @change="settingsStore.save()"
+                  clearable
+                >
+                  <template #append>
+                    <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
+                      <el-button :aria-label="t('settings.browse')" @click="pickLogDir">
+                        <el-icon size="1rem"><FolderOpen /></el-icon>
+                      </el-button>
+                    </el-tooltip>
+                  </template>
+                </el-input>
+              </div>
             </div>
-            <div class="setting-control">
-              <el-switch
-                v-model="settingsStore.settings.terminal.sessionLogAutoStart"
-                @change="settingsStore.save()"
-              />
-            </div>
-          </div>
 
-          <div v-if="!isMobile && !webServerMode" class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.sessionLogDir') }}</div>
-              <div class="setting-desc">{{ t('settings.sessionLogDirDesc', { path: defaultLogDir }) }}</div>
-            </div>
-            <div class="setting-control">
-              <el-input
-                v-model="settingsStore.settings.terminal.sessionLogDir"
-                :placeholder="defaultLogDir"
-                class="dir-input"
-                @change="settingsStore.save()"
-                clearable
-              >
-                <template #append>
-                  <el-tooltip v-if="!webServerMode" :content="t('settings.browse')" placement="top">
-                    <el-button :aria-label="t('settings.browse')" @click="pickLogDir">
-                      <el-icon size="1rem"><FolderOpen /></el-icon>
-                    </el-button>
-                  </el-tooltip>
-                </template>
-              </el-input>
+            <!-- Session logs go to the app-private dir on mobile; the filename
+                 pattern is not user-serviceable there -->
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.sessionLogFilename') }}</div>
+                <div class="setting-desc">{{ t('settings.sessionLogFilenameDesc') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-input
+                  v-model="settingsStore.settings.terminal.sessionLogFilename"
+                  placeholder="%S_%H_%Y%M%D_%h%m.log"
+                  @change="settingsStore.save()"
+                  clearable
+                />
+              </div>
             </div>
           </div>
-
-          <!-- Session logs go to the app-private dir on mobile; the filename
-               pattern is not user-serviceable there -->
-          <div v-if="!isMobile && !webServerMode" class="setting-card">
-            <div class="setting-info">
-              <div class="setting-title">{{ t('settings.sessionLogFilename') }}</div>
-              <div class="setting-desc">{{ t('settings.sessionLogFilenameDesc') }}</div>
-            </div>
-            <div class="setting-control">
-              <el-input
-                v-model="settingsStore.settings.terminal.sessionLogFilename"
-                placeholder="%S_%H_%Y%M%D_%h%m.log"
-                @change="settingsStore.save()"
-                clearable
-              />
-            </div>
-          </div>
-        </div>
+        </template>
 
         <h2 class="section-title">{{ t('settings.fileTransferSection') }}</h2>
         <div class="settings-group">
@@ -908,6 +915,16 @@
                   </el-tooltip>
                 </template>
               </el-input>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.followTerminalPath') }}</div>
+              <div class="setting-desc">{{ t('settings.followTerminalPathDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.followTerminalPath ?? false" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.followTerminalPath = v; settingsStore.save() }" />
             </div>
           </div>
 
@@ -1550,7 +1567,7 @@
           </div>
         </div>
 
-        <h3 class="subsection-title model-list-title">{{ t('settings.modelList') }}</h3>
+        <h3 class="subsection-title">{{ t('settings.modelList') }}</h3>
 
         <div class="settings-group">
           <div class="setting-card">
@@ -1603,7 +1620,8 @@
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.mcpEnabled') }}</div>
               <div class="setting-desc">{{ t('settings.mcpEnabledDesc') }}</div>
-              <div v-if="mcpStatus.running" class="setting-desc mcp-running">{{ t('settings.mcpRunningOn', { host: mcp.allowRemote ? '0.0.0.0' : '127.0.0.1', port: mcpStatus.port }) }}</div>
+              <div v-if="mcpStatus.running" class="setting-desc mcp-running">{{ t('settings.mcpRunningOn', { host: mcpStatus.bindHost || ((mcpStatus.allowRemote ?? mcp.allowRemote) ? '0.0.0.0' : '127.0.0.1'), port: mcpStatus.port }) }}</div>
+              <div v-else-if="mcp.enabled && mcpStatus.lastError" class="setting-desc mcp-running mcp-error">{{ t('settings.mcpStartFailed', { error: mcpStatus.lastError }) }}</div>
               <div v-else-if="mcp.enabled" class="setting-desc mcp-running mcp-error">{{ t('settings.mcpNotRunning') }}</div>
             </div>
             <div class="setting-control">
@@ -1626,7 +1644,17 @@
               <div class="setting-desc">{{ t('settings.mcpAllowRemoteDesc') }}</div>
             </div>
             <div class="setting-control">
-              <el-switch v-model="mcp.allowRemote" :loading="mcpSaving" :disabled="mcpSaving" @change="saveMcp()" />
+              <el-switch v-model="mcp.allowRemote" :loading="mcpSaving" :disabled="mcpSaving" @change="onAllowRemoteChange" />
+            </div>
+          </div>
+
+          <div v-if="mcp.allowRemote" class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.mcpAllowedHosts') }}</div>
+              <div class="setting-desc">{{ t('settings.mcpAllowedHostsDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input v-model="mcpAllowedHostsText" :placeholder="t('settings.mcpAllowedHostsPlaceholder')" @change="saveMcp()" />
             </div>
           </div>
 
@@ -1722,21 +1750,26 @@
             </div>
             <div class="setting-control mcp-token-controls">
               <el-input v-model="newTokenName" :placeholder="t('settings.mcpTokenName')" style="width: 10rem" />
+              <el-select v-model="newTokenScope" :title="t('settings.mcpTokenScope')" style="width: 9rem">
+                <el-option :label="t('settings.mcpTokenScopeFull')" value="full" />
+                <el-option :label="t('settings.mcpTokenScopeRead')" value="read" />
+              </el-select>
               <el-button @click="generateToken">{{ t('settings.mcpGenerateToken') }}</el-button>
             </div>
           </div>
 
           <div
-            v-for="name in mcpTokens"
-            :key="name"
+            v-for="tok in mcpTokens"
+            :key="tok.name"
             class="model-card"
           >
             <div class="model-main mcp-token-main">
               <el-icon size="0.875rem" class="mcp-token-icon"><Key /></el-icon>
-              <span class="model-name">{{ name }}</span>
+              <span class="model-name">{{ tok.name }}</span>
+              <span v-if="tok.scope === 'read'" class="mcp-token-scope">{{ t('settings.mcpTokenScopeRead') }}</span>
             </div>
             <div class="model-actions">
-              <el-button link type="danger" @click="revokeToken(name)">
+              <el-button link type="danger" @click="revokeToken(tok.name)">
                 <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
@@ -2131,7 +2164,7 @@ import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from
 // MCP server exposure); resolve once at setup and reuse in templates.
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
-import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPTokenWithScope, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -2153,7 +2186,7 @@ import GiteeLogo from './icons/GiteeLogo.vue'
 import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings } from '../types/settings'
 import { DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, MAX_AI_REQUEST_TIMEOUT_SECONDS, normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { DEFAULT_MCP_SETTINGS } from '../types/mcp'
-import type { MCPStatus } from '../types/mcp'
+import type { MCPStatus, MCPTokenView } from '../types/mcp'
 import MCPSetupDialog from './MCPSetupDialog.vue'
 import { useTerminalThemeOptions } from '../composables/useTerminalThemeOptions'
 import { uninstallGlobalListener, installGlobalListener, formatKeyBinding, digitModifierCollides, digitModifierFlagsEqual, TAB_DEFAULT_FLAGS, PANEL_DEFAULT_FLAGS, setRebinding } from '../composables/useKeyboardShortcuts'
@@ -2551,8 +2584,10 @@ const mcp = reactive({ ...DEFAULT_MCP_SETTINGS })
 const mcpPort = ref(DEFAULT_MCP_SETTINGS.port || 61207)
 const mcpStatus = ref<MCPStatus>({ running: false, port: 0 })
 const mcpSaving = ref(false)
-const mcpTokens = ref<string[]>([])
+const mcpTokens = ref<MCPTokenView[]>([])
 const newTokenName = ref('')
+const newTokenScope = ref<'full' | 'read'>('full')
+const mcpAllowedHostsText = ref('')
 const mcpAllowedOriginsText = ref('')
 const mcpTokenCreated = ref('')
 const mcpSetupVisible = ref(false)
@@ -2569,6 +2604,8 @@ watch(() => localStateStore.state.mcp, (v) => {
     mcpPort.value = v.port || 61207
     mcp.allowedOrigins = [...(v.allowedOrigins || [])]
     mcpAllowedOriginsText.value = (v.allowedOrigins || []).join(', ')
+    mcp.allowedHosts = [...(v.allowedHosts || [])]
+    mcpAllowedHostsText.value = (v.allowedHosts || []).join(', ')
   }
 }, { immediate: true })
 
@@ -2595,9 +2632,11 @@ async function saveMcp() {
         execMode: mcp.execMode || 'background',
         focusNewTab: mcp.focusNewTab ?? false,
         maxConcurrentCommands: mcp.maxConcurrentCommands,
+        allowedHosts: parseMcpList(mcpAllowedHostsText.value),
         allowedOrigins: parseMcpList(mcpAllowedOriginsText.value),
       },
     })
+    mcp.allowedHosts = parseMcpList(mcpAllowedHostsText.value)
     mcp.allowedOrigins = parseMcpList(mcpAllowedOriginsText.value)
     await refreshMcpState()
   } finally {
@@ -2605,13 +2644,36 @@ async function saveMcp() {
   }
 }
 
+// Turning remote access on exposes the HTTP endpoint on every interface in
+// cleartext, so confirm the risk before saving; cancelling reverts the switch.
+async function onAllowRemoteChange(value: string | number | boolean) {
+  if (Boolean(value)) {
+    try {
+      await ElMessageBox.confirm(
+        t('settings.mcpAllowRemoteConfirm'),
+        t('settings.mcpAllowRemoteConfirmTitle'),
+        {
+          type: 'warning',
+          confirmButtonText: t('settings.mcpAllowRemoteConfirmOk'),
+          cancelButtonText: t('common.cancel'),
+        }
+      )
+    } catch {
+      mcp.allowRemote = false
+      return
+    }
+  }
+  await saveMcp()
+}
+
 async function generateToken() {
   const name = newTokenName.value.trim()
   if (!name) { msg.error(t('settings.mcpTokenName')); return }
   try {
-    const token = await GenerateMCPToken(name)
+    const token = await GenerateMCPTokenWithScope(name, newTokenScope.value)
     mcpTokenCreated.value = token
     newTokenName.value = ''
+    newTokenScope.value = 'full'
     mcpSetupVisible.value = true
     refreshMcpState()
   } catch (e: any) {
@@ -2637,7 +2699,7 @@ async function revokeToken(name: string) {
   }
   try {
     await RevokeMCPToken(name)
-    if (mcpTokens.value.length === 1 && mcpTokens.value[0] === name) mcpTokenCreated.value = ''
+    if (mcpTokens.value.length === 1 && mcpTokens.value[0].name === name) mcpTokenCreated.value = ''
     refreshMcpState()
   } catch (e: any) {
     msg.error(backendErrorText(e))
@@ -4418,19 +4480,14 @@ async function onToggleSystemTitleBar(v: boolean) {
   color: var(--text-primary);
 }
 
-/* A group heading inside a section, for options that belong to one feature. */
+/* A group heading inside a section, for options that belong to one feature.
+   Matches top-level section headings so every group reads as a category. */
 .subsection-title {
-  font-size: 0.9375rem;
+  font-size: 1.125rem;
   font-weight: 600;
   font-family: var(--font-ui);
-  color: var(--text-secondary);
-  margin: 1.25rem 0 0.5rem 0;
-  padding-left: 0.25rem;
-}
-
-/* Match the top-level section heading size for the model list group. */
-.model-list-title {
-  font-size: 1.125rem;
+  margin: 1.25rem 0 1.25rem 0;
+  color: var(--text-primary);
 }
 
 /* One bordered surface per logical group; rows inside are separated by
@@ -4632,6 +4689,14 @@ async function onToggleSystemTitleBar(v: boolean) {
 .mcp-token-icon {
   margin-right: 0.5rem;
   color: var(--text-muted);
+}
+.mcp-token-scope {
+  margin-left: 0.5rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 0.75em;
+  color: var(--text-muted);
+  background: var(--el-fill-color-light);
 }
 
 /* Token cards reuse .model-main (column layout for AI models); force the

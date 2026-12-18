@@ -5,14 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-"io"
-"net"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
-"strings"
+	"strings"
 	"testing"
 	"time"
 
@@ -474,7 +474,6 @@ func TestFileTools(t *testing.T) {
 		t.Fatalf("download_file: err=%v isError=%v", err, res.IsError)
 	}
 }
-
 
 // Use a real TCP listener: SDK localhost protection depends on LocalAddrContextKey,
 // which is not populated by a plain httptest recorder.

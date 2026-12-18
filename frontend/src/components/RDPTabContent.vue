@@ -196,10 +196,15 @@ import type { RdpResolutionChoice } from '../utils/rdpResolutions'
 import { proxyAuthToken, toWebSocketURL } from '../utils/webSocketUrl'
 import { rdpErrorHintKey } from '../utils/rdpErrorHint'
 import { observeRdpCanvas, observeRdpEngineLogs } from '../utils/rdpDiagnostics'
+import { loadWasm } from '../utils/rdpWasm'
+import type { RDPModule } from '../utils/rdpWasm'
 import { adaptiveSizeRatio, zoomedCssSize } from '../utils/rdpZoom'
+import { lastKnownViewport, rememberViewport, waitForViewport } from '../utils/rdpViewportMemory'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
-import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES } from '../utils/remoteKeyboard'
+import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES, RDP_LOCK_KEY_CODES, readLockKeys, lockKeysSignature, trackLockKeys, lastKnownLockKeys } from '../utils/remoteKeyboard'
+import type { LockKeyState } from '../utils/remoteKeyboard'
+import { detectPlatformSync } from '../utils/platform'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
 import { charToScancode } from '../utils/remoteCharInput'
 import { useRdpCredentials } from '../composables/useRdpCredentials'
@@ -247,6 +252,11 @@ const { zoom } = useRemoteDesktopPreferences(() => props.config)
 const isFullscreen = ref(false)
 const keyboardFocused = ref(false)
 let keyboardCaptureId = ''
+// Lock-key state last sent to the server ('' = not yet synchronized). Only
+// Windows WebView2 reliably reports NumLock via getModifierState; elsewhere
+// lock keys keep being forwarded as plain key presses.
+const lockKeySync = detectPlatformSync() === 'windows'
+let syncedLockKeys = ''
 let keyboardHeartbeat: ReturnType<typeof setInterval> | null = null
 const viewportEl = ref<HTMLDivElement | null>(null)
 const mobileKbOpen = ref(false)
@@ -341,22 +351,8 @@ function describeError(e: any): string {
   return String(e?.message ?? e ?? '')
 }
 
-// ── WASM module (lazy: the ~4MB engine only loads on the first ironrdp
-// connect; when the package is absent the stub throws a friendly error). ──
-type RDPModule = any
+// Set once this tab has connected; input handlers use it synchronously.
 let wasmModule: RDPModule | null = null
-
-async function loadWasm(): Promise<RDPModule> {
-  if (wasmModule) return wasmModule
-  const mod: any = await import('@ys-ll/ironrdp-wasm')
-  await mod.default()
-  try {
-    // Keep protocol tracing quiet during normal use; retain warnings/errors.
-    mod.setup?.('warn')
-  } catch (_) {}
-  wasmModule = mod
-  return mod
-}
 
 // ── Session state ──
 
@@ -470,12 +466,18 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     }, CONNECT_TIMEOUT)
     clientLog(`environment: app=${import.meta.env.VITE_VERSION} userAgent=${navigator.userAgent} dpr=${displayPixelRatio.value} screen=${window.screen.width}x${window.screen.height} viewport=${Math.round(viewportSize.value.width)}x${Math.round(viewportSize.value.height)} page=${document.visibilityState}`)
     const mod = await loadWasm()
+    wasmModule = mod
     if (disposed || generation !== clientGeneration) return
     clientLog('wasm ready')
     const { username, domain } = splitDomainUser(effectiveUser.value, props.config)
     const userForm = effectiveUser.value.includes('\\') ? 'domain-qualified' : effectiveUser.value.includes('@') ? 'upn' : 'bare'
     const domainSource = props.config.rdpDomain ? 'explicit' : domain ? 'username-prefix' : 'empty'
     clientLog(`authentication config: securityMode=${activeSecurityMode} authType=${props.config.authType} credentialSource=${credentials.credentialSource.value} userForm=${userForm} userPresent=${!!username} domainSource=${domainSource} domainPresent=${!!domain} passwordPresent=${!!effectivePassword.value} adminSession=${!!props.config.rdpAdminSession}`)
+    if (!desktopSizeOverride && isAdaptive() && !adaptiveDesktopSize()) {
+      // Hidden tab started before any visible one measured the pane.
+      await waitForViewport(500)
+      if (disposed || generation !== clientGeneration) return
+    }
     const size = desktopSizeOverride ?? resolveDesktopSize()
     lastResizeRequest = desktopSizeOverride ?? null
     lastScaleRequest = null
@@ -573,6 +575,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     }
     stage = 'session initialization'
     session = connectedSession
+    syncedLockKeys = ''
     try {
       const desktop = connectedSession.desktopSize()
       try { clientLog(`negotiated desktop: ${desktop.width}x${desktop.height}`) }
@@ -882,8 +885,29 @@ function sendScancode(scancode: number, down: boolean) {
   }
 }
 
+// Push the local Num/Caps/Scroll lock state to the server whenever it differs
+// from what was last sent. Queued so it lands before the following keys.
+function syncLockKeys(e: KeyboardEvent | MouseEvent | LockKeyState | null) {
+  if (!lockKeySync || !session || !wasmModule || !e) return
+  const state = 'getModifierState' in e ? readLockKeys(e) : e
+  const signature = lockKeysSignature(state)
+  if (signature === syncedLockKeys) return
+  syncedLockKeys = signature
+  inputQueue.enqueue(() => {
+    try {
+      session?.synchronizeLockKeys(state.scroll, state.num, state.caps, false)
+    } catch (err) {
+      syncedLockKeys = ''
+      rdpLog(`lock key sync failed: ${describeError(err)}`)
+    }
+  })
+}
+
 function onKeyDown(e: KeyboardEvent) {
   if (isLocalKey(e) || !ownsRemoteKeyboard()) return
+  syncLockKeys(e)
+  // Lock keys toggle locally; the sync above mirrors the new state.
+  if (lockKeySync && RDP_LOCK_KEY_CODES.has(e.code)) return
   // All following key transitions stay queued until the remote accepts the
   // local clipboard, including V/Insert-up and modifier releases.
   e.preventDefault()
@@ -895,6 +919,8 @@ function onKeyDown(e: KeyboardEvent) {
 
 function onKeyUp(e: KeyboardEvent) {
   if (isLocalKey(e) || !ownsRemoteKeyboard()) return
+  syncLockKeys(e)
+  if (lockKeySync && RDP_LOCK_KEY_CODES.has(e.code)) return
   e.preventDefault()
   e.stopPropagation()
   const scancode = KEY_SCANCODES[e.code]
@@ -970,6 +996,9 @@ function onNativeKey(data: NativeRdpKey) {
     onFocusIn()
     return
   }
+  // Hooked keys bypass the DOM: sync the last known lock state first, or a
+  // numpad typed right after connecting hits a remote NumLock that is off.
+  if (data.down) syncLockKeys(lastKnownLockKeys())
   queueKey(data.scancode, data.down, data.repeat, data.ctrl, data.meta, data.shift)
 }
 
@@ -1048,6 +1077,7 @@ function sendMouseButton(e: MouseEvent, down: boolean) {
 function onMouseDown(e: MouseEvent) {
   // Leave native scrollbars available when the desktop is larger than its pane.
   if (!scaleCanvas.value && e.target === viewportEl.value) return
+  syncLockKeys(e)
   sendMouseButton(e, true)
 }
 function onWindowMouseUp(e: MouseEvent) { sendMouseButton(e, false) }
@@ -1058,6 +1088,7 @@ function onWindowMouseMove(e: MouseEvent) {
 
 function onMouseMove(e: MouseEvent) {
   if (!session || !wasmModule) return
+  syncLockKeys(e)
   const pos = canvasCoords(e, pressedMouseButtons.size > 0)
   if (!pos) return
   try {
@@ -1301,8 +1332,11 @@ function isAdaptive(): boolean {
 }
 
 function adaptiveDesktopSize(): RdpDesktopSize | null {
-  const bounds = viewportEl.value?.getBoundingClientRect()
-  return bounds && bounds.width > 0 && bounds.height > 0
+  const measured = viewportEl.value?.getBoundingClientRect()
+  if (measured) rememberViewport(measured.width, measured.height)
+  // A hidden tab measures 0x0: use the size a visible tab last reported.
+  const bounds = measured && measured.width > 0 && measured.height > 0 ? measured : lastKnownViewport()
+  return bounds
     ? adaptiveRdpSize(bounds.width, bounds.height, adaptiveSizeRatio(zoom.value, displayPixelRatio.value))
     : null
 }
@@ -1542,7 +1576,10 @@ function requestAdaptiveResize() {
 
 function onContainerResize() {
   const bounds = viewportEl.value?.getBoundingClientRect()
-  if (bounds) viewportSize.value = { width: bounds.width, height: bounds.height }
+  if (bounds) {
+    viewportSize.value = { width: bounds.width, height: bounds.height }
+    rememberViewport(bounds.width, bounds.height)
+  }
   if (resizeDebounce !== null) clearTimeout(resizeDebounce)
   resizeDebounce = setTimeout(() => {
     resizeDebounce = null
@@ -1623,6 +1660,7 @@ onMounted(() => {
     )
   }
 
+  if (lockKeySync) trackLockKeys()
   window.addEventListener('panel:reconnect', onReconnectEvent)
   window.addEventListener('panel:close', onCloseEvent)
   window.addEventListener('rdp:fullscreen', onFullscreenEvent)

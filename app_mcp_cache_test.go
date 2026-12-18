@@ -30,7 +30,7 @@ func TestMCPResolveTokenMissingFileAndHotReload(t *testing.T) {
 
 	// A token added directly by another writer (file mtime changes) is picked
 	// up on the next request without restarting.
-	other, otherHash := mcp.GenerateToken()
+	_, otherHash := mcp.GenerateToken()
 	data, err := a.mcpReadTokens()
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func TestMCPResolveTokenMissingFileAndHotReload(t *testing.T) {
 	if err := os.Chtimes(a.mcpTokensPath(), bumped, bumped); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.mcpResolveToken(other); got != "external-agent" {
+	if got := a.mcpResolveToken(otherHash); got != "external-agent" {
 		t.Fatalf("hot-reloaded resolve = %q, want external-agent", got)
 	}
 

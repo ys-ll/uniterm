@@ -75,6 +75,11 @@ type TerminalSettings struct {
 	// lack this field) still load; the frontend defaults to false when
 	// nil, preserving manual per-panel logging.
 	SessionLogAutoStart *bool `json:"sessionLogAutoStart,omitempty"`
+	// SessionLogTimestamps, when true, prefixes each non-empty session log
+	// line with the local date and time. Pointer + omitempty so older
+	// settings.json files still load; the frontend defaults to false when
+	// nil.
+	SessionLogTimestamps *bool `json:"sessionLogTimestamps,omitempty"`
 	// WordSeparator overrides xterm.js's double-click word-selection
 	// separators. Empty means the frontend falls back to its built-in
 	// default. Mirrors the `wordSeparator` Terminal option.
@@ -93,6 +98,10 @@ type TerminalSettings struct {
 	// Pointer + omitempty so older settings.json files still load; the
 	// frontend defaults to 4.5 when nil.
 	MinimumContrast *float64 `json:"minimumContrast,omitempty"`
+	// FollowTerminalPath keeps the file sidebar synced with the active
+	// terminal's working directory by default. Pointer + omitempty so older
+	// settings.json files still load; the frontend defaults to false when nil.
+	FollowTerminalPath *bool `json:"followTerminalPath,omitempty"`
 	// ShowLineNumbers / ShowTimestamps toggle the gutter columns in front of
 	// the terminal. Pointer + omitempty so settings.json written by older
 	// builds (which lack these fields) still loads; the frontend defaults
@@ -102,12 +111,6 @@ type TerminalSettings struct {
 	// TimestampFormat renders the gutter time column (e.g. "HH:mm:ss").
 	// Empty means the frontend falls back to its built-in default.
 	TimestampFormat string `json:"timestampFormat,omitempty"`
-	// CommandSendMode controls how the command-send panel delivers
-	// multi-line content (issue #1341): "lines" converts each newline to
-	// Enter so every line executes, "bracketed" sends the block wrapped in
-	// bracketed-paste markers without executing. Empty means the frontend
-	// falls back to "lines".
-	CommandSendMode string `json:"commandSendMode,omitempty"`
 	// ClearToScrollback controls what a clear-screen sequence (ED2, e.g. the
 	// shell's `clear`) does (issue #1551). Pointer + omitempty so settings.json
 	// written by older builds still loads; nil means true (the frontend
@@ -214,6 +217,11 @@ type MCPSettings struct {
 	// requests forwarded over SSH. Defaults to false so existing installations
 	// stay loopback-only.
 	AllowRemote bool `json:"allowRemote,omitempty"`
+	// AllowedHosts restricts Host header values accepted while AllowRemote is
+	// enabled: hostnames (case-insensitive) or "*.example.com" wildcards.
+	// Loopback names and IP literals are always accepted; an empty list keeps
+	// the permissive remote behaviour.
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
 	// AllowedOrigins lists extra browser Origin values accepted besides
 	// same-origin requests (scheme + host, e.g. "http://localhost:3000").
 	// Entries with a path, credentials or wildcards are ignored.
@@ -523,12 +531,14 @@ func defaultSettings() AppSettings {
 		Language:   "system",
 		UiFontSize: &n,
 		Terminal: TerminalSettings{
-			Theme:            "uniterm-dark",
-			FontFamily:       "Consolas, \"Courier New\", monospace",
-			FontSize:         14,
-			SelectionAction:  "none",
-			RightClickAction: "menu",
-			MaxHistoryLines:  5000,
+			Theme:                "follow-app",
+			FontFamily:           "JetBrains Mono Variable",
+			FontSize:             14,
+			SelectionAction:      "none",
+			RightClickAction:     "menu",
+			MaxHistoryLines:      5000,
+			FollowTerminalPath:   boolPtr(false),
+			SessionLogTimestamps: boolPtr(false),
 		},
 		AI:              defaultAISettings(),
 		Keyboard:        defaultKeyboard(),

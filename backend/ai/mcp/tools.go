@@ -111,6 +111,9 @@ type connectTerminalOut struct {
 }
 
 func (s *Server) toolConnectTerminal(ctx context.Context, req *mcp.CallToolRequest, in connectTerminalIn) (*mcp.CallToolResult, connectTerminalOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, connectTerminalOut{}, err
+	}
 	if in.ConnectionID != "" && (in.Type != "" || in.ShellPath != "") {
 		return nil, connectTerminalOut{}, fmt.Errorf("connection_id cannot be combined with type or shell_path")
 	}
@@ -177,6 +180,9 @@ type interruptOut struct{}
 // ── Handlers ─────────────────────────────────────────────────────
 
 func (s *Server) toolListConnections(ctx context.Context, req *mcp.CallToolRequest, _ listConnectionsIn) (*mcp.CallToolResult, listConnectionsOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, listConnectionsOut{}, err
+	}
 	conns := s.env.ListConnections()
 	if conns == nil {
 		conns = []ConnectionSummary{}
@@ -186,6 +192,9 @@ func (s *Server) toolListConnections(ctx context.Context, req *mcp.CallToolReque
 }
 
 func (s *Server) toolListSessions(ctx context.Context, req *mcp.CallToolRequest, _ listSessionsIn) (*mcp.CallToolResult, listSessionsOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, listSessionsOut{}, err
+	}
 	sessions := s.env.ListSessions()
 	if sessions == nil {
 		sessions = []SessionSummary{}
@@ -195,6 +204,9 @@ func (s *Server) toolListSessions(ctx context.Context, req *mcp.CallToolRequest,
 }
 
 func (s *Server) toolConnect(ctx context.Context, req *mcp.CallToolRequest, in connectIn) (*mcp.CallToolResult, connectOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, connectOut{}, err
+	}
 	if strings.TrimSpace(in.ConnectionID) == "" {
 		return nil, connectOut{}, fmt.Errorf("connectionId is required")
 	}
@@ -211,6 +223,9 @@ func (s *Server) toolConnect(ctx context.Context, req *mcp.CallToolRequest, in c
 }
 
 func (s *Server) toolExecCommand(ctx context.Context, req *mcp.CallToolRequest, in execIn) (*mcp.CallToolResult, execOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, execOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, execOut{}, fmt.Errorf("sessionId is required")
 	}
@@ -261,6 +276,9 @@ func (s *Server) toolExecCommand(ctx context.Context, req *mcp.CallToolRequest, 
 }
 
 func (s *Server) toolGetCommandOutput(ctx context.Context, req *mcp.CallToolRequest, in getOutputIn) (*mcp.CallToolResult, getOutputOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, getOutputOut{}, err
+	}
 	if strings.TrimSpace(in.CommandID) == "" {
 		return nil, getOutputOut{}, fmt.Errorf("commandId is required")
 	}
@@ -284,6 +302,9 @@ func (s *Server) toolGetCommandOutput(ctx context.Context, req *mcp.CallToolRequ
 }
 
 func (s *Server) toolInterruptCommand(ctx context.Context, req *mcp.CallToolRequest, in interruptIn) (*mcp.CallToolResult, interruptOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, interruptOut{}, err
+	}
 	if strings.TrimSpace(in.CommandID) == "" {
 		return nil, interruptOut{}, fmt.Errorf("commandId is required")
 	}
@@ -415,7 +436,7 @@ func (s *Server) gateExecOp(ctx context.Context, req *mcp.CallToolRequest, sessi
 	}
 	key := s.approvalCacheKey(ctx, req, sessionID, op, risk, policy)
 	if key != nil && s.approvalCacheLookup(*key) {
-		s.auditApprovalSource(ApprovalRequest{
+		s.auditApprovalSource(ctx, ApprovalRequest{
 			Client:     s.clientLabel(ctx, req),
 			Kind:       ApprovalKindExec,
 			Connection: sessionID,
@@ -481,7 +502,7 @@ func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, 
 	}
 	remember, err := s.env.Approve(areq)
 	approved := err == nil
-	s.auditApproval(areq, approved)
+	s.auditApproval(ctx, areq, approved)
 	if err != nil {
 		return false, fmt.Errorf("user did not approve: %v", err)
 	}
@@ -592,13 +613,16 @@ func (s *Server) audit(ctx context.Context, req *mcp.CallToolRequest, tool, sess
 	if s.env.Audit == nil {
 		return
 	}
+	meta := requestMetaFromContext(ctx)
 	e := AuditEntry{
-		Time:    time.Now().Format(time.RFC3339),
-		Token:   s.clientLabel(ctx, req),
-		Tool:    tool,
-		Session: session,
-		Command: command,
-		Error:   errString(err),
+		Time:       time.Now().Format(time.RFC3339),
+		Token:      s.clientLabel(ctx, req),
+		Tool:       tool,
+		Session:    session,
+		Command:    command,
+		Error:      errString(err),
+		RemoteAddr: meta.RemoteAddr,
+		UserAgent:  meta.UserAgent,
 	}
 	if exit != nil {
 		e.ExitCode = *exit
@@ -606,14 +630,15 @@ func (s *Server) audit(ctx context.Context, req *mcp.CallToolRequest, tool, sess
 	s.env.Audit(e)
 }
 
-func (s *Server) auditApproval(areq ApprovalRequest, approved bool) {
-	s.auditApprovalSource(areq, approved, "dialog")
+func (s *Server) auditApproval(ctx context.Context, areq ApprovalRequest, approved bool) {
+	s.auditApprovalSource(ctx, areq, approved, "dialog")
 }
 
-func (s *Server) auditApprovalSource(areq ApprovalRequest, approved bool, source string) {
+func (s *Server) auditApprovalSource(ctx context.Context, areq ApprovalRequest, approved bool, source string) {
 	if s.env.Audit == nil {
 		return
 	}
+	meta := requestMetaFromContext(ctx)
 	s.env.Audit(AuditEntry{
 		Time:       time.Now().Format(time.RFC3339),
 		Token:      areq.Client,
@@ -623,6 +648,8 @@ func (s *Server) auditApprovalSource(areq ApprovalRequest, approved bool, source
 		Command:    areq.Command,
 		Approved:   &approved,
 		Source:     source,
+		RemoteAddr: meta.RemoteAddr,
+		UserAgent:  meta.UserAgent,
 	})
 }
 

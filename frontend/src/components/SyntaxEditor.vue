@@ -130,6 +130,7 @@ const props = withDefaults(defineProps<{
   showSearchButton?: boolean
   selectionCopyMenu?: boolean
   fontSize?: number
+  errorLine?: number
 }>(), { wrap: true })
 
 const emit = defineEmits<{
@@ -257,6 +258,35 @@ const searchDecoField = StateField.define<DecorationSet>({
     return Decoration.set(marks, true)
   },
   provide: f => EditorView.decorations.from(f),
+})
+
+// Optional error-line marker (used by the JSON tool's live validation). The
+// state stores the 1-based line number plus its decoration; on document edits
+// the decoration is rebuilt for the same line until the parent clears it.
+interface ErrorLineState {
+  line: number
+  deco: DecorationSet
+}
+
+const setErrorLine = StateEffect.define<number>()
+
+const errorLineField = StateField.define<ErrorLineState>({
+  create: () => ({ line: 0, deco: Decoration.none }),
+  update(value, tr) {
+    let line = value.line
+    let changed = false
+    for (const effect of tr.effects) {
+      if (effect.is(setErrorLine)) {
+        line = effect.value
+        changed = true
+      }
+    }
+    if (!changed && !tr.docChanged) return value
+    if (line < 1 || line > tr.state.doc.lines) return { line, deco: Decoration.none }
+    const docLine = tr.state.doc.line(line)
+    return { line, deco: Decoration.set([Decoration.line({ class: 'cm-error-line' }).range(docLine.from)]) }
+  },
+  provide: f => EditorView.decorations.from(f, v => v.deco),
 })
 
 function findNext() {
@@ -563,6 +593,7 @@ function buildExtensions(path: string) {
     // Own search state: decorations for all matches + the current one (the
     // query itself is managed by the Vue search bar above the editor).
     searchDecoField,
+    errorLineField,
     foldGutter(),
     ...(props.lang === 'conf' || (!props.lang && extOf(path) === 'properties')
       ? [foldService.of((state, start) => propertiesFoldRange(state.doc, start))] : []),
@@ -722,7 +753,23 @@ function createEditor() {
       extensions: buildExtensions(props.filePath || ''),
     }),
   })
+  setEditorErrorLine(props.errorLine ?? 0)
   requestMeasure()
+}
+
+function setEditorErrorLine(line: number) {
+  view?.dispatch({ effects: setErrorLine.of(line) })
+}
+
+// Move the cursor to a 1-based line and scroll it into the middle of the view.
+function locateLine(line: number) {
+  if (!view || line < 1 || line > view.state.doc.lines) return
+  const target = view.state.doc.line(line)
+  view.dispatch({
+    selection: { anchor: target.from },
+    effects: EditorView.scrollIntoView(target.from, { y: 'center' }),
+  })
+  view.focus()
 }
 
 function setDoc(text: string) {
@@ -741,6 +788,10 @@ function setDoc(text: string) {
 
 watch(() => props.modelValue, (v) => {
   setDoc(v ?? '')
+})
+
+watch(() => props.errorLine, (line) => {
+  setEditorErrorLine(line ?? 0)
 })
 
 watch(() => [props.filePath, props.lang, props.wrap, props.readonly], async () => {
@@ -782,6 +833,7 @@ defineExpose({
   undo: () => { if (view) return undo(view) },
   redo: () => { if (view) return redo(view) },
   toggleSearch,
+  locateLine,
   copy: copySelection,
   cut: cutSelection,
   paste: pasteFromClipboard,
@@ -835,6 +887,13 @@ defineExpose({
 }
 .syntax-editor :deep(.cm-focused) {
   outline: none;
+}
+.syntax-editor :deep(.cm-error-line) {
+  background: rgba(239, 68, 68, 0.12);
+  box-shadow: inset 2px 0 0 rgba(239, 68, 68, 0.75);
+}
+.syntax-editor.theme-dark :deep(.cm-error-line) {
+  background: rgba(239, 68, 68, 0.2);
 }
 .syntax-editor :deep(.cm-selectionBackground),
 .syntax-editor :deep(.cm-focused .cm-selectionBackground),
