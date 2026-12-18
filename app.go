@@ -215,6 +215,7 @@ type App struct {
 	customLogDir         string
 	sessionLogFilename   string
 	sessionLogAutoStart  bool
+	sessionLogTimestamps bool
 	sessionLogSettingsMu stdsync.RWMutex
 
 	// errCh accumulates non-fatal init failures during startup() so the
@@ -479,6 +480,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 			a.SetDefaultSessionLogDir(settings.Terminal.SessionLogDir)
 			a.setSessionLogFilename(settings.Terminal.SessionLogFilename)
 			a.setSessionLogAutoStart(settings.Terminal.SessionLogAutoStart != nil && *settings.Terminal.SessionLogAutoStart)
+			a.setSessionLogTimestamps(settings.Terminal.SessionLogTimestamps != nil && *settings.Terminal.SessionLogTimestamps)
 		}
 	}
 
@@ -2219,6 +2221,7 @@ func (a *App) SaveSettings(settings store.AppSettings) error {
 		a.SetDefaultSessionLogDir(settings.Terminal.SessionLogDir)
 		a.setSessionLogFilename(settings.Terminal.SessionLogFilename)
 		a.setSessionLogAutoStart(settings.Terminal.SessionLogAutoStart != nil && *settings.Terminal.SessionLogAutoStart)
+		a.setSessionLogTimestamps(settings.Terminal.SessionLogTimestamps != nil && *settings.Terminal.SessionLogTimestamps)
 		a.triggerAutoSync()
 		// Re-apply the global show/hide hotkey so binding changes (and the
 		// enable switch) take effect immediately. No-op when unchanged.

@@ -274,6 +274,10 @@ type AuditEntry struct {
 	// Source distinguishes a user decision from a cache hit ("cache").
 	Source string `json:"source,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Request origin metadata (loopback peer or forwarded client address and
+	// the client's User-Agent) kept for auditing remote access.
+	RemoteAddr string `json:"remoteAddr,omitempty"`
+	UserAgent  string `json:"userAgent,omitempty"`
 }
 
 // Server is the uniTerm MCP server: HTTP listener + SDK server + token auth.
@@ -296,6 +300,9 @@ type Server struct {
 	// uniterm_exec_result poll path (keyed by bg- jobId).
 	finishedBg       map[string]finishedBackground
 	foregroundOutput map[string]terminalOutputOptions
+	// lastErr holds the most recent listener start failure so the settings UI
+	// can show why the endpoint is down (port in use, permission, ...).
+	lastErr string
 
 	// approvalCache remembers "always allow" decisions in memory only.
 	// Keyed by client + connection scope + operation identity + risk + policy;
@@ -373,6 +380,36 @@ func (s *Server) Running() bool {
 	return s.started
 }
 
+// LastError reports the most recent start failure, or "" when the listener
+// is running or never failed to start.
+func (s *Server) LastError() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastErr
+}
+
+// AllowRemote reports whether the running listener accepts non-loopback
+// peers (bound to all interfaces).
+func (s *Server) AllowRemote() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.started && s.allowRemote
+}
+
+// BindHost reports the host the listener is bound to ("127.0.0.1" or
+// "0.0.0.0"), or "" while the endpoint is not running.
+func (s *Server) BindHost() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.started {
+		return ""
+	}
+	if s.allowRemote {
+		return "0.0.0.0"
+	}
+	return "127.0.0.1"
+}
+
 // SetTokens replaces the token set (called when settings change).
 func (s *Server) SetTokens(tokens map[string]TokenInfo) {
 	s.mu.Lock()
@@ -411,6 +448,9 @@ func (s *Server) Start(port int, allowRemote bool) error {
 	}
 	ln, err := net.Listen("tcp4", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
+		s.mu.Lock()
+		s.lastErr = err.Error()
+		s.mu.Unlock()
 		return fmt.Errorf("mcp: listen: %w", err)
 	}
 	mux := http.NewServeMux()
@@ -425,6 +465,7 @@ func (s *Server) Start(port int, allowRemote bool) error {
 	s.listenPort = port
 	s.allowRemote = allowRemote
 	s.started = true
+	s.lastErr = ""
 	s.mu.Unlock()
 
 	go func() {
@@ -452,6 +493,7 @@ func (s *Server) stop() {
 	s.handler = nil
 	s.port = 0
 	s.started = false
+	s.lastErr = ""
 	s.mu.Unlock()
 	if httpSrv != nil {
 		_ = httpSrv.Close()
@@ -464,6 +506,40 @@ type tokenNameContextKey struct{}
 
 // tokenScopeContextKey carries the resolved token scope alongside the name.
 type tokenScopeContextKey struct{}
+
+// requestMeta carries connection metadata from authMiddleware to audit
+// writers. RemoteAddr is the TCP peer (loopback unless a tunnel forwards the
+// TCP connection, in which case it is the forwarder); UserAgent is clipped.
+type requestMeta struct {
+	RemoteAddr string
+	UserAgent  string
+}
+
+type requestMetaContextKey struct{}
+
+// requestMetaFromContext returns the peer metadata injected by
+// authMiddleware, or the zero value for direct handler tests.
+func requestMetaFromContext(ctx context.Context) requestMeta {
+	if ctx == nil {
+		return requestMeta{}
+	}
+	if meta, ok := ctx.Value(requestMetaContextKey{}).(requestMeta); ok {
+		return meta
+	}
+	return requestMeta{}
+}
+
+// clipMeta bounds an untrusted header/value before it reaches the audit log.
+func clipMeta(s string, maxRunes int) string {
+	if s == "" {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes])
+}
 
 // recoverMiddleware turns any unexpected panic inside an MCP request handler
 // into a JSON-RPC error instead of crashing the whole uniTerm process. The
@@ -523,6 +599,10 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		ctx := context.WithValue(r.Context(), tokenNameContextKey{}, info.Name)
 		ctx = context.WithValue(ctx, tokenScopeContextKey{}, info.Scope)
+		ctx = context.WithValue(ctx, requestMetaContextKey{}, requestMeta{
+			RemoteAddr: clipMeta(r.RemoteAddr, 128),
+			UserAgent:  clipMeta(r.UserAgent(), 256),
+		})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

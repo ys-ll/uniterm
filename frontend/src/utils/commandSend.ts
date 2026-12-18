@@ -1,4 +1,4 @@
-// Command-send panel support (issue #1341): resolve the set of sessions a
+// Command-send panel support: resolve the set of sessions a
 // send targets and build the payload each target receives. Kept out of the
 // component so the targeting rules are unit-testable.
 //
@@ -95,6 +95,27 @@ export function buildSendPayload(text: string, mode: 'lines' | 'bracketed', brac
   // never executed (the panel's trailing-Enter checkbox). Already-terminated
   // text stays untouched — no double Enter.
   return appendEnter && !lines.endsWith('\r') ? `${lines}\r` : lines
+}
+
+/**
+ * Split a draft into per-line payloads for delayed line-by-line delivery.
+ * Concatenating the result equals
+ * buildSendPayload(text, 'lines', false, appendEnter), so pacing only
+ * changes timing, never the bytes sent.
+ */
+export function buildLinePayloads(text: string, appendEnter = false): string[] {
+  const normalized = normalizePastedText(text)
+  if (!normalized) return []
+  const lines = normalized.split('\n')
+  const terminated = normalized.endsWith('\n')
+  // A trailing newline already terminates the last line; don't emit an
+  // empty extra line for it.
+  if (terminated) lines.pop()
+  return lines.map((line, i) => {
+    const isLast = i === lines.length - 1
+    const enter = !isLast || terminated || appendEnter
+    return enter ? `${line}\r` : line
+  })
 }
 
 /** The bracketed-paste mode of a target session (false when unknown). */

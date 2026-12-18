@@ -7,6 +7,16 @@ import type { SavedTabsSnapshot } from '../types/tabSnapshot'
 import type { AILocalState, AIReasoningPreference } from '../types/ai'
 import { normalizeReasoning } from '../services/aiReasoning'
 
+export const DEFAULT_COMMAND_SEND_DELAY_MS = 100
+export const MAX_COMMAND_SEND_DELAY_MS = 10000
+
+export function normalizeCommandSendDelayMs(value?: number | null): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_COMMAND_SEND_DELAY_MS
+  // Out-of-range input clamps to the nearest bound so a too-large value lands
+  // on the maximum instead of silently resetting to the default.
+  return Math.min(MAX_COMMAND_SEND_DELAY_MS, Math.max(0, Math.round(value)))
+}
+
 // Shape of the backend's LocalState store (bindings are untyped JS, so the
 // type is declared here and must stay in sync with backend/store).
 interface LocalState {
@@ -65,11 +75,19 @@ interface LocalState {
   // the header's right edge, "split" moves the sidebar toggle to the
   // header's left edge. Local-only UI preference, never synced.
   panelToggleLayout: string
-  // Command-send panel's edited content (issue #1341). Local-only text,
+  // Command-send panel's edited content. Local-only text,
   // never synced; restored when the panel mounts.
   commandSendDraft: string
   // Word-wrap toggle of the command-send editor. Local-only UI preference.
   commandSendWrap: boolean
+  // Command-send panel's delivery mode for multi-line content:
+  // 'lines' executes every line, 'bracketed' pastes as a block without
+  // executing. Local-only UI preference, never synced.
+  commandSendMode: 'lines' | 'bracketed'
+  // Delay between lines when the command-send panel executes a multi-line
+  // draft line by line, in milliseconds. 0 sends the whole
+  // draft in one write. Local-only, never synced.
+  commandSendDelayMs: number
   // Command-send: append a trailing Enter on send. Local-only UI preference.
   commandSendAppendEnter: boolean
   // Root directory of each built-in local server (http/tftp/ssh/ftp/s3),
@@ -115,6 +133,8 @@ const DEFAULT: LocalState = {
   panelToggleLayout: 'right',
   commandSendDraft: '',
   commandSendWrap: true,
+  commandSendMode: 'lines',
+  commandSendDelayMs: DEFAULT_COMMAND_SEND_DELAY_MS,
   commandSendAppendEnter: true,
   localServiceDirs: {},
   tmuxKeysCollapsed: false,
@@ -134,6 +154,8 @@ export const useLocalStateStore = defineStore('localState', () => {
         try {
           const s = await LoadLocalState()
           state.value = { ...DEFAULT, ...s } as LocalState
+          state.value.commandSendMode = state.value.commandSendMode === 'bracketed' ? 'bracketed' : 'lines'
+          state.value.commandSendDelayMs = normalizeCommandSendDelayMs(state.value.commandSendDelayMs)
           savedAIJson = JSON.stringify(state.value.ai)
           if (state.value.ai) {
             state.value.ai.modelPreferences = Object.fromEntries(

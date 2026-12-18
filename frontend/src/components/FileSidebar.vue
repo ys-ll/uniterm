@@ -403,16 +403,14 @@ function openStandaloneSftp() {
   window.dispatchEvent(new CustomEvent(ev, { detail: { ...panel, sourceTabId: panel.tabId, initialPath } }))
 }
 
-// ── "Follow terminal path" (per-panel toggle) ──
-// When enabled for the active SSH/WSL panel, the sidebar navigates whenever the
-// panel's terminal shell reports a cwd change (terminal:cwd, emitted by the
-// backend via SSH queries or OSC 7). The flag is per panel id and
-// ephemeral; rapid cd chains are debounced (trailing) so only the last path
-// navigates.
-const followActive = computed(() => {
-  const pid = companionStore.activeFilesPanelId
-  return !!pid && companionStore.followPathByPanel[pid] === true
-})
+// ── "Follow terminal path" (global default + per-panel override) ──
+// When effective for the active SSH/WSL/local panel, the sidebar navigates
+// whenever the panel's terminal shell reports a cwd change (terminal:cwd,
+// emitted by the backend via SSH queries or OSC 7). The global default lives
+// in terminal settings (followTerminalPath); a sidebar toggle stores a
+// per-panel override until the panel is disposed. Rapid cd chains are
+// debounced (trailing) so only the last path navigates.
+const followActive = computed(() => companionStore.isFollowPathEnabled(companionStore.activeFilesPanelId))
 // Following requires a terminal panel that emits terminal:cwd: SSH (polling),
 // WSL (injected prompt hook) and local terminals (OSC-7 scanner; shells with
 // prompt integration report on their own, others get the hook injected on
@@ -422,22 +420,27 @@ const followSupported = computed(() => !!companionStore.activeFilesPanelId)
 // Whether the active companion owns a local terminal panel.
 const isLocalCompanion = computed(() => companionStore.isLocalPanel(companionStore.activeFilesPanelId))
 
-// WSL/local sessions whose terminal reported the cwd hook as requested this
-// session: the follow toggle must not re-ask (or re-inject) for them.
-// Per-session by design — the hook lives in the session's shell, so every
-// new session asks once via the toggle confirmation.
-const cwdHookRequested = new Set<string>()
+// In-flight cwd-hook confirmations keyed by terminal session. The "already
+// requested" record lives in companionStore so remounting the sidebar for the
+// same session never re-asks or re-injects.
+const cwdHookPrompts = new Map<string, Promise<boolean>>()
 
-async function toggleFollow() {
-  const pid = companionStore.activeFilesPanelId
-  if (!pid) return
-  const enabling = companionStore.followPathByPanel[pid] !== true
+// Asks once per local/WSL session before typing the cwd hook into its shell.
+// Resolves true when the session already has the hook or the user confirms;
+// false when the user declines.
+function ensureCwdHook(pid: string): Promise<boolean> {
   const panel = panelStore.getPanel(pid)
-  if (enabling && (panel?.type === 'wsl' || panel?.type === 'local') && panel.sessionId
-    && !cwdHookRequested.has(panel.sessionId)) {
+  if (!panel || (panel.type !== 'wsl' && panel.type !== 'local') || !panel.sessionId) {
+    return Promise.resolve(true)
+  }
+  const sid = panel.sessionId
+  if (companionStore.isCwdHookRequested(sid)) return Promise.resolve(true)
+  const pending = cwdHookPrompts.get(sid)
+  if (pending) return pending
+  const prompt = (async () => {
     // The WSL cwd hook is typed into the session's shell on demand; ask
-    // once per session before the first injection (issue #1388: injecting
-    // at session start leaked handshake output into every first login).
+    // once per session before the first injection (injecting at session
+    // start leaked handshake output into every first login).
     try {
       await ElMessageBox.confirm(t('sftp.cwdHookConfirm'), t('sftp.cwdHookTitle'), {
         confirmButtonText: t('common.confirm'),
@@ -445,17 +448,67 @@ async function toggleFollow() {
         type: 'info',
       })
     } catch {
-      return // declined: leave follow off
+      return false // declined: leave follow off
     }
-    cwdHookRequested.add(panel.sessionId)
-    SessionInjectCwdHook(panel.sessionId).catch((e: unknown) => msg.error(backendErrorText(e)))
-  }
-  companionStore.toggleFollowPath(pid)
+    companionStore.markCwdHookRequested(sid)
+    SessionInjectCwdHook(sid).catch((e: unknown) => msg.error(backendErrorText(e)))
+    return true
+  })().finally(() => {
+    cwdHookPrompts.delete(sid)
+  })
+  cwdHookPrompts.set(sid, prompt)
+  return prompt
+}
+
+function recordedCwdForPanel(pid: string): string {
+  const panel = panelStore.getPanel(pid)
+  if (!panel?.sessionId) return ''
+  const recorded = companionStore.sessionCwd[panel.sessionId]
+  if (!recorded) return ''
+  return companionStore.isLocalPanel(pid) ? normalizeLocalCwdReport(recorded) : recorded
+}
+
+async function toggleFollow() {
+  const pid = companionStore.activeFilesPanelId
+  if (!pid) return
+  const enabling = !companionStore.isFollowPathEnabled(pid)
+  if (enabling && !(await ensureCwdHook(pid))) return
+  companionStore.setFollowPath(pid, enabling)
   if (!enabling) return
   // Show the last report immediately; enabling SSH polling refreshes it.
-  const recorded = panel?.sessionId ? companionStore.sessionCwd[panel.sessionId] : ''
+  const recorded = recordedCwdForPanel(pid)
   if (recorded && recorded !== cwd.value) scheduleFollowNavigate(recorded)
 }
+
+// Auto-follow path for the global default: when the sidebar opens (or the
+// active terminal/settings change while it is open), make sure local/WSL
+// sessions have their cwd hook requested and jump to the last recorded cwd.
+async function syncAutoFollow() {
+  const pid = companionStore.activeFilesPanelId
+  if (!pid || !companionStore.filesVisible || !followActive.value) return
+  if (!(await ensureCwdHook(pid))) {
+    // Decline: keep the panel from prompting again until the user turns
+    // follow back on manually.
+    if (companionStore.activeFilesPanelId === pid) companionStore.setFollowPath(pid, false)
+    return
+  }
+  if (companionStore.activeFilesPanelId !== pid || !companionStore.isFollowPathEnabled(pid)) return
+  const recorded = recordedCwdForPanel(pid)
+  if (recorded && recorded !== cwd.value) scheduleFollowNavigate(recorded)
+}
+
+watch(
+  [
+    followActive,
+    () => companionStore.filesVisible,
+    () => companionStore.activeFilesPanelId,
+    () => {
+      const pid = companionStore.activeFilesPanelId
+      return pid ? panelStore.getPanel(pid)?.sessionId : undefined
+    },
+  ],
+  () => { void syncAutoFollow() },
+)
 
 // SSH follows cwd through read-only SFTP/exec queries. WSL reports through its
 // automatic prompt hook. No connection-level injection option is needed.
@@ -485,7 +538,7 @@ function scheduleFollowNavigate(path: string) {
     // A pending report must not navigate a different tab or a disabled panel.
     if (!ownerPanelId || companionStore.activeFilesPanelId !== ownerPanelId
       || panelStore.getPanel(ownerPanelId)?.sessionId !== ownerSessionId
-      || companionStore.followPathByPanel[ownerPanelId] !== true
+      || !companionStore.isFollowPathEnabled(ownerPanelId)
       || !companionStore.filesVisible || path === cwd.value) return
     onNavigate(path)
   }, 300)
@@ -505,7 +558,7 @@ function onTerminalCwd(ev: { data?: unknown }) {
   if (!p?.sessionId || !p.cwd) return
   // Only the active SSH/WSL/local panel's own terminal session drives navigation.
   const pid = companionStore.activeFilesPanelId
-  if (!pid || companionStore.followPathByPanel[pid] !== true) return
+  if (!pid || !companionStore.isFollowPathEnabled(pid)) return
   const panel = panelStore.getPanel(pid)
   if (!panel || panel.sessionId !== p.sessionId) return
   if (companionStore.isLocalPanel(pid)) {
@@ -727,6 +780,7 @@ onMounted(() => {
   if (companionStore.filesVisible) {
     ensureConnected()
     bindFileDrop()
+    void syncAutoFollow()
   }
 })
 

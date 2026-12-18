@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -436,6 +437,11 @@ type OutputLogger struct {
 	// tests that want deterministic post-Disable fs visibility).
 	buffered    bool
 	bufferedSet bool
+	// timestamps prefixes each non-empty log line with the local date and
+	// time. atLineStart tracks whether the next emitted byte begins a new
+	// line, including partial-line flushes.
+	timestamps  bool
+	atLineStart bool
 }
 
 // logBufferSize is the in-memory buffer size for the log writer. 64 KiB
@@ -449,6 +455,8 @@ const logBufferSize = 64 * 1024
 const logFlushInterval = 1 * time.Second
 
 const bannerHeader = "=== uniTerm session log ==="
+
+const logLineTimestampFormat = "2006-01-02 15:04:05"
 
 // Enable opens the log file and writes the header banner. Returns the
 // final path. If dir is empty, defaultSessionLogDir() is used.
@@ -505,6 +513,7 @@ func (l *OutputLogger) Enable(dir, filenameTemplate, name, host, protocol string
 	l.path = final
 	l.stripper = ansiStripper{}
 	l.lines.Reset()
+	l.atLineStart = true
 
 	// Default to buffered mode unless SetBuffered(false) was called
 	// before Enable (the zero value is false; we treat Enable as opting in).
@@ -539,6 +548,7 @@ func (l *OutputLogger) Disable() {
 	// Flush any buffered partial line so an unterminated last command
 	// still appears in the log.
 	if partial := l.lines.FlushPartial(); len(partial) > 0 {
+		partial = l.prefixTimestamps(partial, time.Now())
 		if l.bw != nil {
 			_, _ = l.bw.Write(partial)
 		} else {
@@ -608,6 +618,7 @@ func (l *OutputLogger) WriteOutput(data []byte) {
 	if len(toWrite) == 0 {
 		return
 	}
+	toWrite = l.prefixTimestamps(toWrite, time.Now())
 	if l.bw != nil {
 		// Buffered mode: hand bytes to bufio.Writer; the periodic flush
 		// goroutine (or Disable) forwards them to the file. No Sync per write.
@@ -617,6 +628,50 @@ func (l *OutputLogger) WriteOutput(data []byte) {
 			_ = l.file.Sync()
 		}
 	}
+}
+
+// SetTimestamps toggles prefixing each non-empty log line with the local
+// date and time. It may be changed while a log is open; the prefix is
+// applied from the next line start.
+func (l *OutputLogger) SetTimestamps(enabled bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.timestamps = enabled
+}
+
+// prefixTimestamps inserts a date/time prefix at each line start in data
+// when timestamps are enabled. Blank lines are left untouched. Caller must
+// hold l.mu.
+func (l *OutputLogger) prefixTimestamps(data []byte, now time.Time) []byte {
+	if len(data) == 0 {
+		return data
+	}
+	if !l.timestamps {
+		l.atLineStart = data[len(data)-1] == '\n'
+		return data
+	}
+	prefix := []byte(now.Format(logLineTimestampFormat) + " ")
+	out := make([]byte, 0, len(data)+len(prefix))
+	for len(data) > 0 {
+		if l.atLineStart {
+			if data[0] == '\n' {
+				out = append(out, '\n')
+				data = data[1:]
+				continue
+			}
+			out = append(out, prefix...)
+			l.atLineStart = false
+		}
+		idx := bytes.IndexByte(data, '\n')
+		if idx < 0 {
+			out = append(out, data...)
+			break
+		}
+		out = append(out, data[:idx+1]...)
+		data = data[idx+1:]
+		l.atLineStart = true
+	}
+	return out
 }
 
 // SetBuffered toggles the bufio + periodic-flush path. When buffered is

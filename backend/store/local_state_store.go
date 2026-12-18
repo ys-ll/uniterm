@@ -25,8 +25,8 @@ type LocalState struct {
 	PanelToggleLayout string `json:"panelToggleLayout"`
 	// Sidebar widths in px. Local-only UI state, never synced; 0 means an
 	// older config without the key and keeps the component default.
-	SidebarWidth      int      `json:"sidebarWidth"`
-	AISidebarWidth    int      `json:"aiSidebarWidth"`
+	SidebarWidth   int `json:"sidebarWidth"`
+	AISidebarWidth int `json:"aiSidebarWidth"`
 	// NotesListWidth is the notes panel's list-column width in px (wide /
 	// bottom-panel layout). Local-only UI state, never synced; 0 means an
 	// older config and keeps the component default.
@@ -78,21 +78,36 @@ type LocalState struct {
 	// THIS machine's terminal sessions) and must never sync across devices.
 	MCP *MCPSettings `json:"mcp,omitempty"`
 	// LastTabsSnapshot holds the open-tabs snapshot used by "reopen last
-	// session's tabs" (issue #937). Opaque JSON written by the frontend
+	// session's tabs". Opaque JSON written by the frontend
 	// (types/tabSnapshot.ts); local-only, never synced, and holds no
 	// secrets — host references are connectionIds re-resolved at restore.
 	LastTabsSnapshot json.RawMessage `json:"lastTabsSnapshot,omitempty"`
 	// CommandSendDraft keeps the command-send panel's edited content across
-	// restarts (issue #1341). Opaque text written by the frontend; local-only,
+	// restarts. Opaque text written by the frontend; local-only,
 	// never synced. Pointer + omitempty so older local_state.json still loads.
 	CommandSendDraft *string `json:"commandSendDraft,omitempty"`
 	// CommandSendWrap toggles word wrap in the command-send editor.
 	// Local-only UI preference, never synced; true for older configs keeps
 	// the wrapped default.
 	CommandSendWrap bool `json:"commandSendWrap"`
+	// CommandSendMode controls how the command-send panel delivers
+	// multi-line content: "lines" converts each newline to
+	// Enter so every line executes, "bracketed" sends the block wrapped in
+	// bracketed-paste markers without executing. Local-only, never synced;
+	// empty means the frontend falls back to "lines".
+	CommandSendMode string `json:"commandSendMode,omitempty"`
+	// CommandSendDelayMs is the delay between lines when the command-send
+	// panel executes a multi-line draft line by line, in
+	// milliseconds. Pointer + omitempty so older local_state.json files
+	// still load; the frontend defaults to 100 when nil. Local-only.
+	CommandSendDelayMs *int `json:"commandSendDelayMs,omitempty"`
+	// CommandSendAppendEnter sends a trailing Enter after the draft.
+	// Pointer + omitempty so older local_state.json files still load; the
+	// frontend defaults to true when nil. Local-only.
+	CommandSendAppendEnter *bool `json:"commandSendAppendEnter,omitempty"`
 	// LocalServiceDirs remembers each built-in local server's root directory
-	// (keys: "http", "tftp", "ssh", "ftp", "s3") so it survives restarts
-	// (issue #1703). Local-only, never synced; omitted when empty so older
+	// (keys: "http", "tftp", "ssh", "ftp", "s3") so it survives restarts.
+	// Local-only, never synced; omitted when empty so older
 	// configs still load.
 	LocalServiceDirs map[string]string `json:"localServiceDirs,omitempty"`
 	// TmuxKeysCollapsed collapses the tmux panel's key-bindings help section.

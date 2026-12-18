@@ -436,7 +436,7 @@ func (s *Server) gateExecOp(ctx context.Context, req *mcp.CallToolRequest, sessi
 	}
 	key := s.approvalCacheKey(ctx, req, sessionID, op, risk, policy)
 	if key != nil && s.approvalCacheLookup(*key) {
-		s.auditApprovalSource(ApprovalRequest{
+		s.auditApprovalSource(ctx, ApprovalRequest{
 			Client:     s.clientLabel(ctx, req),
 			Kind:       ApprovalKindExec,
 			Connection: sessionID,
@@ -502,7 +502,7 @@ func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, 
 	}
 	remember, err := s.env.Approve(areq)
 	approved := err == nil
-	s.auditApproval(areq, approved)
+	s.auditApproval(ctx, areq, approved)
 	if err != nil {
 		return false, fmt.Errorf("user did not approve: %v", err)
 	}
@@ -613,13 +613,16 @@ func (s *Server) audit(ctx context.Context, req *mcp.CallToolRequest, tool, sess
 	if s.env.Audit == nil {
 		return
 	}
+	meta := requestMetaFromContext(ctx)
 	e := AuditEntry{
-		Time:    time.Now().Format(time.RFC3339),
-		Token:   s.clientLabel(ctx, req),
-		Tool:    tool,
-		Session: session,
-		Command: command,
-		Error:   errString(err),
+		Time:       time.Now().Format(time.RFC3339),
+		Token:      s.clientLabel(ctx, req),
+		Tool:       tool,
+		Session:    session,
+		Command:    command,
+		Error:      errString(err),
+		RemoteAddr: meta.RemoteAddr,
+		UserAgent:  meta.UserAgent,
 	}
 	if exit != nil {
 		e.ExitCode = *exit
@@ -627,14 +630,15 @@ func (s *Server) audit(ctx context.Context, req *mcp.CallToolRequest, tool, sess
 	s.env.Audit(e)
 }
 
-func (s *Server) auditApproval(areq ApprovalRequest, approved bool) {
-	s.auditApprovalSource(areq, approved, "dialog")
+func (s *Server) auditApproval(ctx context.Context, areq ApprovalRequest, approved bool) {
+	s.auditApprovalSource(ctx, areq, approved, "dialog")
 }
 
-func (s *Server) auditApprovalSource(areq ApprovalRequest, approved bool, source string) {
+func (s *Server) auditApprovalSource(ctx context.Context, areq ApprovalRequest, approved bool, source string) {
 	if s.env.Audit == nil {
 		return
 	}
+	meta := requestMetaFromContext(ctx)
 	s.env.Audit(AuditEntry{
 		Time:       time.Now().Format(time.RFC3339),
 		Token:      areq.Client,
@@ -644,6 +648,8 @@ func (s *Server) auditApprovalSource(areq ApprovalRequest, approved bool, source
 		Command:    areq.Command,
 		Approved:   &approved,
 		Source:     source,
+		RemoteAddr: meta.RemoteAddr,
+		UserAgent:  meta.UserAgent,
 	})
 }
 

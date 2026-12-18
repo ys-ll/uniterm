@@ -10,12 +10,38 @@
         <el-option :label="t('commandSend.modeLines')" value="lines" />
         <el-option :label="t('commandSend.modeBracketed')" value="bracketed" />
       </el-select>
+      <div class="cs-delay" :title="t('commandSend.delayHint')">
+        <span class="cs-delay-label">{{ t('commandSend.delay') }}</span>
+        <el-input-number
+          v-model="delayMs"
+          class="cs-delay-input"
+          :min="0"
+          :max="MAX_COMMAND_SEND_DELAY_MS"
+          :step="100"
+          :precision="0"
+          :disabled="mode !== 'lines'"
+          :value-on-clear="DEFAULT_COMMAND_SEND_DELAY_MS"
+          controls-position="right"
+          size="small"
+        />
+        <span class="cs-delay-unit">ms</span>
+      </div>
       <div class="cs-toolbar-spacer" />
       <el-checkbox v-model="appendEnter" class="cs-append-enter">{{ t('commandSend.appendEnter') }}</el-checkbox>
       <button class="btn btn-ghost btn-icon btn-sm" :title="t('commandSend.clear')" :disabled="!draft" @click="clearDraft">
         <Eraser :size="14" />
       </button>
       <button
+        v-if="sending"
+        class="btn btn-ghost btn-sm cs-cancel"
+        :title="t('commandSend.cancelHint')"
+        @click="cancelSending"
+      >
+        <Square :size="14" />
+        <span>{{ t('commandSend.cancel') }}</span>
+      </button>
+      <button
+        v-else
         class="btn btn-primary btn-sm cs-send"
         :title="sendTitle"
         :disabled="!canSend"
@@ -44,16 +70,20 @@
 </template>
 
 <script setup lang="ts">
-// Command-send panel (issue #1341): compose commands in an editor and push
+// Command-send panel: compose commands in an editor and push
 // them to terminals — current panel, the whole active workspace, or every
 // tab. Sending to the active panel follows typed input: when it
 // participates in broadcast the write fans out to every broadcast panel.
 // No props/events — dock views pull their own stores (see HistoryPanel).
 import { ref, computed, onMounted, watch } from 'vue'
-import { Eraser, Send } from '@lucide/vue'
+import { Eraser, Send, Square } from '@lucide/vue'
 import { useI18n } from '../i18n'
-import { useSettingsStore } from '../stores/settingsStore'
-import { useLocalStateStore } from '../stores/localStateStore'
+import {
+  useLocalStateStore,
+  DEFAULT_COMMAND_SEND_DELAY_MS,
+  MAX_COMMAND_SEND_DELAY_MS,
+  normalizeCommandSendDelayMs,
+} from '../stores/localStateStore'
 import { queuedSessionWrite } from '../services/sessionWriter'
 import { focusActivePanelTerminal } from '../composables/useFocusTerminal'
 import { msg } from '../services/message'
@@ -61,12 +91,12 @@ import SyntaxEditor from './SyntaxEditor.vue'
 import {
   resolveSendTargets,
   buildSendPayload,
+  buildLinePayloads,
   targetBracketedPasteMode,
   type CommandSendScope,
 } from '../utils/commandSend'
 
 const { t } = useI18n()
-const settingsStore = useSettingsStore()
 const localState = useLocalStateStore()
 
 // Draft persists across restarts (device-local). Saved debounced per edit
@@ -74,14 +104,22 @@ const localState = useLocalStateStore()
 const draft = ref('')
 
 const scope = ref<CommandSendScope>('current')
-// Delivery semantics — a synced terminal setting (Settings → Terminal).
+// Delivery semantics and line interval live in device-local state: they sit
+// next to the panel's wrap/append-Enter preferences and need not sync
+// across devices.
 const mode = computed<'lines' | 'bracketed'>({
-  get: () => settingsStore.settings.terminal.commandSendMode ?? 'lines',
-  set: (v) => {
-    settingsStore.settings.terminal.commandSendMode = v
-    settingsStore.save()
-  },
+  get: () => localState.state.commandSendMode === 'bracketed' ? 'bracketed' : 'lines',
+  set: (v) => { void localState.update({ commandSendMode: v }) },
 })
+
+const delayMs = computed<number>({
+  get: () => normalizeCommandSendDelayMs(localState.state.commandSendDelayMs),
+  set: (v) => { void localState.update({ commandSendDelayMs: normalizeCommandSendDelayMs(v) }) },
+})
+
+const sending = ref(false)
+let cancelRequested = false
+let cancelDelayWait: (() => void) | null = null
 
 const targets = computed(() => resolveSendTargets(scope.value))
 
@@ -124,15 +162,65 @@ function clearDraft() {
   void localState.update({ commandSendDraft: '' })
 }
 
-function send() {
-  if (!canSend.value) return
+// Resolves true after the interval, or false immediately when cancelled.
+function waitForDelay(ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      cancelDelayWait = null
+      resolve(true)
+    }, ms)
+    cancelDelayWait = () => {
+      cancelDelayWait = null
+      clearTimeout(timer)
+      resolve(false)
+    }
+  })
+}
+
+function cancelSending() {
+  if (!sending.value) return
+  cancelRequested = true
+  cancelDelayWait?.()
+}
+
+async function send() {
+  if (!canSend.value || sending.value) return
   const modeValue = mode.value
   const text = draft.value
-  for (const sid of targets.value) {
-    queuedSessionWrite(sid, buildSendPayload(text, modeValue, targetBracketedPasteMode(sid), appendEnter.value))
+  const sids = [...targets.value]
+  const delay = delayMs.value
+  if (modeValue === 'lines' && delay > 0) {
+    const payloads = buildLinePayloads(text, appendEnter.value)
+    if (payloads.length === 0) return
+    cancelRequested = false
+    sending.value = true
+    let cancelled = false
+    try {
+      for (let i = 0; i < payloads.length; i++) {
+        if (cancelRequested) {
+          cancelled = true
+          break
+        }
+        for (const sid of sids) queuedSessionWrite(sid, payloads[i])
+        if (i < payloads.length - 1 && !(await waitForDelay(delay))) {
+          cancelled = true
+          break
+        }
+      }
+    } finally {
+      cancelDelayWait = null
+      sending.value = false
+    }
+    if (cancelled) {
+      msg.info(t('commandSend.cancelled'))
+      return
+    }
+  } else {
+    for (const sid of sids) {
+      queuedSessionWrite(sid, buildSendPayload(text, modeValue, targetBracketedPasteMode(sid), appendEnter.value))
+    }
   }
-  msg.success(t('commandSend.sent', { n: targets.value.length }))
-  clearDraft()
+  msg.success(t('commandSend.sent', { n: sids.length }))
   // Return focus to the terminal like the history/quick-command runners do.
   focusActivePanelTerminal()
 }
@@ -168,7 +256,25 @@ function send() {
   flex: 1;
 }
 
-.cs-send {
+.cs-delay {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.cs-delay-input {
+  width: 5.5rem;
+}
+
+.cs-delay-unit {
+  flex-shrink: 0;
+}
+
+.cs-send,
+.cs-cancel {
   display: flex;
   align-items: center;
   gap: 0.3rem;
