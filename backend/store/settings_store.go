@@ -209,10 +209,15 @@ type AISettings struct {
 type MCPSettings struct {
 	// Enabled starts the Streamable HTTP endpoint on launch.
 	Enabled bool `json:"enabled"`
-	// AllowRemote opts into listening on all IPv4 interfaces and accepting
-	// non-local Host headers, including requests forwarded over SSH.
-	// Defaults to false so existing installations stay loopback-only.
+	// AllowRemote opts into listening on all interfaces (IPv4 and, when
+	// available, IPv6) and accepting non-local Host headers, including
+	// requests forwarded over SSH. Defaults to false so existing installations
+	// stay loopback-only.
 	AllowRemote bool `json:"allowRemote,omitempty"`
+	// AllowedOrigins lists extra browser Origin values accepted besides
+	// same-origin requests (scheme + host, e.g. "http://localhost:3000").
+	// Entries with a path, credentials or wildcards are ignored.
+	AllowedOrigins []string `json:"allowedOrigins,omitempty"`
 	// Port for the HTTP listener; 0 = DefaultPort.
 	Port int `json:"port,omitempty"`
 	// Policy is the approval policy: confirm_write (default) / confirm_all /

@@ -167,7 +167,7 @@ type App struct {
 	mcpApprovals   map[string]chan mcpApprovalVerdict
 	mcpApprovalsMu stdsync.Mutex
 	// Token hot-reload cache: mcp.json mtime → parsed token map.
-	mcpTokenCacheMu    stdsync.Mutex
+	mcpTokenCacheMu    stdsync.RWMutex
 	mcpTokenCache      map[string]mcp.TokenInfo
 	mcpTokenCacheMtime time.Time
 

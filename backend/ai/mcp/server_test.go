@@ -488,9 +488,15 @@ func TestRemoteAccess(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(srv.Stop)
-			ip := srv.ln.Addr().(*net.TCPAddr).IP
+			ip := srv.lns[0].Addr().(*net.TCPAddr).IP
 			if remote && !ip.IsUnspecified() || !remote && !ip.IsLoopback() {
-				t.Fatalf("remote=%v: unexpected listener %v", remote, srv.ln.Addr())
+				t.Fatalf("remote=%v: unexpected listener %v", remote, srv.lns[0].Addr())
+			}
+			for _, ln := range srv.lns[1:] {
+				ip6 := ln.Addr().(*net.TCPAddr).IP
+				if remote && !ip6.IsUnspecified() || !remote && !ip6.IsLoopback() {
+					t.Fatalf("remote=%v: unexpected secondary listener %v", remote, ln.Addr())
+				}
 			}
 
 			endpoint := "http://127.0.0.1:" + strconv.Itoa(srv.Port()) + "/mcp"
@@ -561,8 +567,8 @@ func TestRemoteAccessCanBeDisabled(t *testing.T) {
 	if err := srv.Start(port, false); err != nil {
 		t.Fatal(err)
 	}
-	if !srv.ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
-		t.Fatalf("remote access remains enabled: %v", srv.ln.Addr())
+	if !srv.lns[0].Addr().(*net.TCPAddr).IP.IsLoopback() {
+		t.Fatalf("remote access remains enabled: %v", srv.lns[0].Addr())
 	}
 }
 

@@ -47,6 +47,8 @@ export interface MCPSettings {
   execMode?: string
   focusNewTab?: boolean
   maxConcurrentCommands?: number
+  // Extra browser Origin values accepted besides same-origin requests.
+  allowedOrigins?: string[]
 }
 
 export const DEFAULT_MCP_SETTINGS: MCPSettings = {
@@ -56,4 +58,5 @@ export const DEFAULT_MCP_SETTINGS: MCPSettings = {
   execMode: 'background',
   focusNewTab: false,
   maxConcurrentCommands: 8,
+  allowedOrigins: [],
 }

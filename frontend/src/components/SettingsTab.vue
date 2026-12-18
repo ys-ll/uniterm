@@ -1632,6 +1632,16 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.mcpAllowedOrigins') }}</div>
+              <div class="setting-desc">{{ t('settings.mcpAllowedOriginsDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input v-model="mcpAllowedOriginsText" :placeholder="t('settings.mcpAllowedOriginsPlaceholder')" @change="saveMcp()" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.mcpExecMode') }}</div>
               <div class="setting-desc">{{ t('settings.mcpExecModeDesc') }}</div>
             </div>
@@ -2543,8 +2553,13 @@ const mcpStatus = ref<MCPStatus>({ running: false, port: 0 })
 const mcpSaving = ref(false)
 const mcpTokens = ref<string[]>([])
 const newTokenName = ref('')
+const mcpAllowedOriginsText = ref('')
 const mcpTokenCreated = ref('')
 const mcpSetupVisible = ref(false)
+
+function parseMcpList(value: string): string[] {
+  return value.split(/[\s,;]+/).map((item) => item.trim()).filter(Boolean)
+}
 
 // Mirror persisted settings into the reactive form once loaded.
 watch(() => localStateStore.state.mcp, (v) => {
@@ -2552,6 +2567,8 @@ watch(() => localStateStore.state.mcp, (v) => {
     Object.assign(mcp, DEFAULT_MCP_SETTINGS, v)
     mcp.maxConcurrentCommands = normalizeMcpConcurrency(v.maxConcurrentCommands)
     mcpPort.value = v.port || 61207
+    mcp.allowedOrigins = [...(v.allowedOrigins || [])]
+    mcpAllowedOriginsText.value = (v.allowedOrigins || []).join(', ')
   }
 }, { immediate: true })
 
@@ -2578,8 +2595,10 @@ async function saveMcp() {
         execMode: mcp.execMode || 'background',
         focusNewTab: mcp.focusNewTab ?? false,
         maxConcurrentCommands: mcp.maxConcurrentCommands,
+        allowedOrigins: parseMcpList(mcpAllowedOriginsText.value),
       },
     })
+    mcp.allowedOrigins = parseMcpList(mcpAllowedOriginsText.value)
     await refreshMcpState()
   } finally {
     mcpSaving.value = false
