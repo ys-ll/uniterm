@@ -179,3 +179,21 @@ describe('AI context preferences', () => {
     expect(store.ai).toMatchObject({ autoCompact: false, contextTokenBudget: 1000000, summaryModelId: 'b' })
   })
 })
+
+describe('follow terminal path preference', () => {
+  it('defaults to disabled when the loaded settings omit the field', async () => {
+    const store = useSettingsStore()
+    await store.init()
+    expect(store.settings.terminal.followTerminalPath).toBe(false)
+  })
+
+  it('preserves an explicit enabled value from loaded settings', async () => {
+    vi.mocked(LoadSettings).mockResolvedValue({
+      ai: { maxTurns: 20, models: models.map(model => ({ ...model })) },
+      terminal: { followTerminalPath: true },
+    } as any)
+    const store = useSettingsStore()
+    await store.init()
+    expect(store.settings.terminal.followTerminalPath).toBe(true)
+  })
+})

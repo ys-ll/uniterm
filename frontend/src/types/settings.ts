@@ -100,6 +100,10 @@ export interface TerminalSettings {
   // so low-contrast pairings (e.g. ls's colored blocks for 777 dirs) stay
   // readable. 1 = xterm's no-op default = disabled.
   minimumContrast: number
+  // Keep the file sidebar in sync with the active terminal's working
+  // directory by default. Per-panel toggles in the sidebar still override
+  // this. Defaults to disabled when absent (older settings.json files).
+  followTerminalPath?: boolean
   // Override for the session output log directory. Empty means the
   // OS default under ~/Documents/uniTerm/logs.
   sessionLogDir: string
@@ -590,6 +594,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     ctrlWheelZoom: true,
     cursorStyle: 'block',
     minimumContrast: 4.5,
+    followTerminalPath: false,
     sessionLogDir: '',
     zmodemDownloadDir: '',
     sftpDownloadDir: '',
