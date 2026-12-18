@@ -1,5 +1,107 @@
 # Changelog
 
+## v2.2.2
+
+### What's Changed
+
+**Improvements**
+
+- Terminal: session logs can prefix each line with a timestamp (`YYYY-MM-DD HH:mm:ss`) — enable "Log line timestamps" under Settings → Terminal → Logs.
+- Terminal: a new "Follow terminal path by default" switch (Settings → Terminal → File Transfer) keeps the file sidebar in sync with the terminal's current directory; the per-terminal toggle in the sidebar still works.
+- Terminal: the command-send panel adds a per-line send interval (0–10000 ms), a Cancel button to stop a send in progress, and keeps the draft after sending; the line delivery mode now lives in the panel instead of Settings.
+- Terminal: the maximum scrollback history can now be raised to 500,000 lines (previously 50,000), with a note about memory usage.
+- Terminal: command history records only commands actually sent, and the history panel gains a "Clear history" action. (@hshloveyy)
+- Tabs: terminal tab context menu adds "Duplicate Session and Split" with split right / split down.
+- Settings: rows are grouped into bordered cards and long pages are split into clearer sections (Appearance, Background, Tabs, System Tray, Display, Interaction, Logs, File Transfer and more).
+- Connections: remote OS detection recognizes more distributions and vendors (e.g. Linux Mint, Gentoo, NixOS, Manjaro, Pop!_OS, OpenBSD, NetBSD, Solaris, Ruijie), with matching brand icons in the sidebar, tabs and start page.
+- Database: JDBC plugins add dedicated dialects for Db2, Trino/PrestoDB, Hive/Spark SQL/Impala, SAP ASE and Informix, with schema browsing, DDL and dump support.
+- Database: JDBC plugins can pick a brand icon shown in the sidebar, tabs and connection form, with icons for more JDBC-only databases.
+- Container: container connections can choose a run mode — current user or passwordless sudo — for hosts where the current user lacks Docker socket permission.
+- Files: S3 file browsers gain a "Share Link" context-menu action that generates a presigned download URL with a preset (15 minutes to 7 days) or custom expiry and a copy button.
+- AI/MCP: the approval dialog separates connection requests from command approvals, and "Always allow" remembers a command per connection for 24 hours (dangerous commands are never remembered). (@hshloveyy)
+- AI/MCP: the header MCP sessions menu shows only active sessions with name, host and type, and removes disconnected sessions automatically. (@hshloveyy)
+- AI/MCP: the MCP settings page now shows the actual bind address and the reason a start failed, and enabling remote access asks for confirmation first. (@hshloveyy)
+- AI/MCP: MCP tokens can be created with read-only scope, which can inspect connections, sessions and command output but cannot connect, run commands or transfer files. (@hshloveyy)
+- AI/MCP: remote MCP access adds Host and Origin allowlists, and the server also listens on IPv6 when available; the audit log now records the client address and user agent and rotates at 5 MB. (@hshloveyy)
+- Tools: the JSON formatter is redesigned into a two-pane workbench with syntax highlighting, live validation that marks the error line, format/minify and indentation options, recursive key sorting, and a collapsible tree view with search plus copy value / copy path. (@hshloveyy)
+- Updates: a new version is announced in a bottom-right notice card with Install and Later actions instead of a top banner covering the toolbar. (@hshloveyy)
+
+**Bug Fixes**
+
+- Terminal: clipped underscores render correctly again, and fonts that are no longer installed are cleared from the font pickers instead of staying selected.
+- Terminal: the inline command hint no longer flickers, jumps or overlaps existing text while typing — it appears after a short pause, stays aligned to the character grid, and Right Arrow accepts it only when visible. (@hshloveyy)
+- Terminal: the MobaXterm "Default" theme now uses the official palette. (@etanman)
+- AI/MCP: commands run in shells that emit bracketed-paste or shell-integration escape sequences before output (e.g. Bash 5.1+ with systemd shell integration) now complete promptly instead of running until the timeout. (@docooler)
+- AI/MCP: malformed terminal control sequences no longer swallow the command-completion marker, so AI command execution no longer hangs. (@docooler)
+- Session: sessions running full-screen apps that keep redrawing the alternate screen no longer leak memory over long runs.
+- Web browser: pages on older appliances that only offer static RSA key exchange now load again, and bodyless responses (204/205/304 or empty pages) pass through instead of dropping the connection.
+- FTP server: passive-mode (PASV) data connections now work for remote clients, not only loopback clients. (@etanman, @sopoka1999)
+- Container: image, container and history views now work with older Docker CLIs (e.g. Docker 1.13), which previously showed empty lists or failed.
+- Kubernetes: switching resource types resets the Pod Ready filter, and column filters combine with the search box with accurate result counts. (@Sammi-code-cloud)
+- Settings: switching back to the Settings tab restores the previous scroll position. (@arsalankhan786777)
+- UI: the connection hover tooltip no longer lingers after connecting or switching tabs.
+- Updates: manual update checks show the new-version notice even if it was dismissed earlier in the session, and the Install button is hidden when the release has no package for the current platform.
+- Database: errors returned by JDBC drivers are now displayed properly.
+- RDP: restoring a session with several RDP tabs no longer fails with a WASM `memory access out of bounds` error that blocked every RDP connection until restart — the engine is loaded once and shared across tabs. (@lutzr400)
+- RDP: numpad keys now type digits correctly — lock-key states (Num/Caps/Scroll) are synchronized with the remote session, and lock keys / Pause stay local instead of toggling the remote NumLock. (@lutzr400)
+- RDP: background tabs remember the last measured viewport size and connect at the visible pane size instead of falling back to 1280×720, avoiding a slow adaptive reconnect when switching tabs. (@lutzr400)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @hshloveyy, @etanman, @docooler, @lutzr400, @sopoka1999, @Sammi-code-cloud and @arsalankhan786777 for their contributions to this release.
+
+### 更新内容
+
+**改进**
+
+- 终端：会话日志可在每行开头添加时间戳（`YYYY-MM-DD HH:mm:ss`），在「设置 → 终端 → 日志」中开启。
+- 终端：新增「默认启用跟随终端路径」开关（设置 → 终端 → 文件传输），文件侧栏会自动跟随终端当前目录；侧栏中按终端单独切换的按钮仍然保留。
+- 终端：命令发送面板新增逐行发送间隔（0–10000 毫秒）和取消发送按钮，发送后保留草稿；发送方式（逐行执行 / 整块粘贴）移至面板内，不再放在设置页。
+- 终端：滚动历史最大行数上限提升到 500,000 行（原为 50,000），并补充了内存占用提示。
+- 终端：命令历史只记录实际发送的命令，历史面板新增「清空历史命令」操作。(@hshloveyy)
+- 标签页：终端标签页右键菜单新增「复制会话并拆分」，支持向右 / 向下拆分。
+- 设置：设置项按分组卡片重新整理，较长的页面拆分为更清晰的区块（外观、背景、标签页、系统托盘、显示、交互、日志、文件传输等）。
+- 连接：SSH 远端系统识别新增更多发行版与厂商（如 Linux Mint、Gentoo、NixOS、Manjaro、Pop!_OS、OpenBSD、NetBSD、Solaris、锐捷等），并在侧栏、标签页与开始页显示对应品牌图标。
+- 数据库：JDBC 插件新增 Db2、Trino/PrestoDB、Hive/Spark SQL/Impala、SAP ASE 与 Informix 专用方言，支持结构浏览、DDL 与导出。
+- 数据库：JDBC 插件可选择品牌图标（显示在侧栏、标签页和连接表单中），并新增更多仅提供 JDBC 驱动数据库的图标。
+- 容器：容器连接新增运行模式选择——当前用户或免密 sudo，用于当前用户无 Docker socket 权限的主机。
+- 文件：S3 文件浏览器右键新增「分享链接」，可生成带有效期的预签名下载链接（15 分钟、1 小时、1 天、7 天或自定义），并支持一键复制。
+- AI/MCP：审批弹窗区分连接请求与命令执行；「始终允许」可按连接记住命令（24 小时内有效），危险命令永不记忆。(@hshloveyy)
+- AI/MCP：顶栏 MCP 会话菜单只显示活动会话（名称、主机、类型），断开后自动移除。(@hshloveyy)
+- AI/MCP：MCP 设置页显示实际监听地址与启动失败原因，开启远程访问前会先弹出确认。(@hshloveyy)
+- AI/MCP：可创建只读权限的 MCP 令牌——只能查看连接、会话与命令输出，不能连接、执行命令或传输文件。(@hshloveyy)
+- AI/MCP：远程 MCP 访问新增 Host 与 Origin 白名单，并在可用时同时监听 IPv6；审计日志记录客户端地址与 User-Agent，并在 5 MB 时轮转。(@hshloveyy)
+- 工具：JSON 格式化工具重做为双栏工作台，支持语法高亮、实时校验并标记出错行、格式化/压缩与缩进选项、递归键排序，以及可折叠树视图（搜索、复制值 / 复制路径）。(@hshloveyy)
+- 更新：发现新版本改为右下角通知卡片，提供「安装」/「稍后」操作，不再以顶部横幅遮挡工具栏。(@hshloveyy)
+
+**问题修复**
+
+- 终端：下划线被裁切的问题已修复；不再安装的字体也不会继续残留在字体选择框中。
+- 终端：行内命令提示在输入时不再闪烁、跳动或覆盖已有文字——停顿片刻后才显示并与字符网格对齐，仅提示可见时按右方向键才会采纳。(@hshloveyy)
+- 终端：MobaXterm「Default」主题恢复为官方配色。(@etanman)
+- AI/MCP：在会于输出前发送括号粘贴或 shell 集成转义序列的 shell 中（如启用 systemd shell 集成的 Bash 5.1+），命令现在会及时完成，不再等到超时。(@docooler)
+- AI/MCP：格式错误的终端控制序列不再吞掉命令完成标记，避免 AI 命令执行卡住。(@docooler)
+- 会话：运行全屏应用（反复重绘备用屏幕）的会话不再随运行时间增长内存。
+- 网页：仅支持静态 RSA 密钥交换的旧设备页面现在能正常打开；无响应体的响应（204/205/304 或空页面）原样透传，不再断开连接。
+- FTP 服务：被动模式（PASV）数据连接现在可被远程客户端访问，不再仅限本机。 (@etanman, @sopoka1999)
+- 容器：镜像、容器与历史视图兼容旧版 Docker CLI（如 Docker 1.13），不再出现空列表或失败。
+- Kubernetes：切换资源类型后会重置 Pod Ready 筛选；列筛选与搜索框可同时生效，结果计数准确。(@Sammi-code-cloud)
+- 设置：切回设置标签页时会恢复之前的滚动位置。(@arsalankhan786777)
+- 界面：连接悬停提示在连接或切换标签页后不再残留。
+- 更新：手动检查更新时即使本会话中已选择「稍后」也会显示新版本通知；当前平台没有安装包时隐藏「安装」按钮。
+- 数据库：JDBC 驱动返回的错误现在能正确显示。
+- RDP：恢复包含多个 RDP 标签页的会话时不再出现 WASM `memory access out of bounds` 错误（该错误会导致重启前所有 RDP 连接都失败）——引擎现在只加载一次并在标签页间共享。(@lutzr400)
+- RDP：小键盘现在能正确输入数字——Num/Caps/Scroll 锁定状态会与远程会话同步，锁定键与 Pause 保持本地处理，不再切换远程 NumLock。(@lutzr400)
+- RDP：后台标签页会记住上次测得的视口尺寸，连接时直接使用可见窗格大小而非回退到 1280×720，切换标签页时不再触发耗时的自适应重连。(@lutzr400)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @hshloveyy、@etanman、@docooler、@lutzr400、@sopoka1999、@Sammi-code-cloud、@arsalankhan786777 对本版本发布的贡献。
+
 ## v2.2.1
 
 ### What's Changed
