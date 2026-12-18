@@ -1,4 +1,4 @@
-// Tests for the command-send panel helpers (issue #1341): payload building
+// Tests for the command-send panel helpers: payload building
 // and target resolution. Store access is mocked so the targeting rules can
 // be exercised without wiring a real panel/tab graph.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -32,7 +32,7 @@ vi.mock('../services/terminalManager', () => ({
       : undefined,
 }))
 
-import { resolveSendTargets, buildSendPayload, targetBracketedPasteMode } from './commandSend'
+import { resolveSendTargets, buildSendPayload, buildLinePayloads, targetBracketedPasteMode } from './commandSend'
 
 function panel(pid: string, type: string, sessionId: string | null) {
   state.panels.set(pid, { id: pid, type, sessionId })
@@ -108,6 +108,33 @@ describe('buildSendPayload', () => {
 
   it('falls back to lines mode when the target has no bracketed paste', () => {
     expect(buildSendPayload('a\r\nb', 'bracketed', false)).toBe('a\rb')
+  })
+})
+
+describe('buildLinePayloads', () => {
+  it('splits lines with Enter and leaves the final line unterminated without appendEnter', () => {
+    expect(buildLinePayloads('a\r\nb\nc')).toEqual(['a\r', 'b\r', 'c'])
+    expect(buildLinePayloads('ls\n')).toEqual(['ls\r'])
+  })
+
+  it('appends Enter to the last line only when appendEnter is set', () => {
+    expect(buildLinePayloads('ls\npwd', true)).toEqual(['ls\r', 'pwd\r'])
+    // Already-terminated text must not get a double Enter.
+    expect(buildLinePayloads('ls\npwd\n', true)).toEqual(['ls\r', 'pwd\r'])
+  })
+
+  it('keeps blank lines and returns nothing for empty text', () => {
+    expect(buildLinePayloads('a\n\nb')).toEqual(['a\r', '\r', 'b'])
+    expect(buildLinePayloads('')).toEqual([])
+  })
+
+  it('concatenates to the same bytes as buildSendPayload in lines mode', () => {
+    for (const text of ['a\nb', 'a\nb\n', 'a\n\nb', 'ls']) {
+      for (const appendEnter of [false, true]) {
+        expect(buildLinePayloads(text, appendEnter).join(''))
+          .toBe(buildSendPayload(text, 'lines', false, appendEnter))
+      }
+    }
   })
 })
 
