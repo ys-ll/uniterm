@@ -1648,6 +1648,16 @@
             </div>
           </div>
 
+          <div v-if="mcp.allowRemote" class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.mcpAllowedHosts') }}</div>
+              <div class="setting-desc">{{ t('settings.mcpAllowedHostsDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-input v-model="mcpAllowedHostsText" :placeholder="t('settings.mcpAllowedHostsPlaceholder')" @change="saveMcp()" />
+            </div>
+          </div>
+
           <div class="setting-card">
             <div class="setting-info">
               <div class="setting-title">{{ t('settings.mcpExecMode') }}</div>
@@ -1730,21 +1740,26 @@
             </div>
             <div class="setting-control mcp-token-controls">
               <el-input v-model="newTokenName" :placeholder="t('settings.mcpTokenName')" style="width: 10rem" />
+              <el-select v-model="newTokenScope" :title="t('settings.mcpTokenScope')" style="width: 9rem">
+                <el-option :label="t('settings.mcpTokenScopeFull')" value="full" />
+                <el-option :label="t('settings.mcpTokenScopeRead')" value="read" />
+              </el-select>
               <el-button @click="generateToken">{{ t('settings.mcpGenerateToken') }}</el-button>
             </div>
           </div>
 
           <div
-            v-for="name in mcpTokens"
-            :key="name"
+            v-for="tok in mcpTokens"
+            :key="tok.name"
             class="model-card"
           >
             <div class="model-main mcp-token-main">
               <el-icon size="0.875rem" class="mcp-token-icon"><Key /></el-icon>
-              <span class="model-name">{{ name }}</span>
+              <span class="model-name">{{ tok.name }}</span>
+              <span v-if="tok.scope === 'read'" class="mcp-token-scope">{{ t('settings.mcpTokenScopeRead') }}</span>
             </div>
             <div class="model-actions">
-              <el-button link type="danger" @click="revokeToken(name)">
+              <el-button link type="danger" @click="revokeToken(tok.name)">
                 <el-icon size="0.875rem"><Trash2 /></el-icon>
               </el-button>
             </div>
@@ -2139,7 +2154,7 @@ import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from
 // MCP server exposure); resolve once at setup and reuse in templates.
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
-import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPToken, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPTokenWithScope, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -2161,7 +2176,7 @@ import GiteeLogo from './icons/GiteeLogo.vue'
 import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings } from '../types/settings'
 import { DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, MAX_AI_REQUEST_TIMEOUT_SECONDS, normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { DEFAULT_MCP_SETTINGS } from '../types/mcp'
-import type { MCPStatus } from '../types/mcp'
+import type { MCPStatus, MCPTokenView } from '../types/mcp'
 import MCPSetupDialog from './MCPSetupDialog.vue'
 import { useTerminalThemeOptions } from '../composables/useTerminalThemeOptions'
 import { uninstallGlobalListener, installGlobalListener, formatKeyBinding, digitModifierCollides, digitModifierFlagsEqual, TAB_DEFAULT_FLAGS, PANEL_DEFAULT_FLAGS, setRebinding } from '../composables/useKeyboardShortcuts'
@@ -2559,10 +2574,16 @@ const mcp = reactive({ ...DEFAULT_MCP_SETTINGS })
 const mcpPort = ref(DEFAULT_MCP_SETTINGS.port || 61207)
 const mcpStatus = ref<MCPStatus>({ running: false, port: 0 })
 const mcpSaving = ref(false)
-const mcpTokens = ref<string[]>([])
+const mcpTokens = ref<MCPTokenView[]>([])
 const newTokenName = ref('')
+const newTokenScope = ref<'full' | 'read'>('full')
+const mcpAllowedHostsText = ref('')
 const mcpTokenCreated = ref('')
 const mcpSetupVisible = ref(false)
+
+function parseMcpList(value: string): string[] {
+  return value.split(/[\s,;]+/).map((item) => item.trim()).filter(Boolean)
+}
 
 // Mirror persisted settings into the reactive form once loaded.
 watch(() => localStateStore.state.mcp, (v) => {
@@ -2570,6 +2591,8 @@ watch(() => localStateStore.state.mcp, (v) => {
     Object.assign(mcp, DEFAULT_MCP_SETTINGS, v)
     mcp.maxConcurrentCommands = normalizeMcpConcurrency(v.maxConcurrentCommands)
     mcpPort.value = v.port || 61207
+    mcp.allowedHosts = [...(v.allowedHosts || [])]
+    mcpAllowedHostsText.value = (v.allowedHosts || []).join(', ')
   }
 }, { immediate: true })
 
@@ -2596,8 +2619,10 @@ async function saveMcp() {
         execMode: mcp.execMode || 'background',
         focusNewTab: mcp.focusNewTab ?? false,
         maxConcurrentCommands: mcp.maxConcurrentCommands,
+        allowedHosts: parseMcpList(mcpAllowedHostsText.value),
       },
     })
+    mcp.allowedHosts = parseMcpList(mcpAllowedHostsText.value)
     await refreshMcpState()
   } finally {
     mcpSaving.value = false
@@ -2630,9 +2655,10 @@ async function generateToken() {
   const name = newTokenName.value.trim()
   if (!name) { msg.error(t('settings.mcpTokenName')); return }
   try {
-    const token = await GenerateMCPToken(name)
+    const token = await GenerateMCPTokenWithScope(name, newTokenScope.value)
     mcpTokenCreated.value = token
     newTokenName.value = ''
+    newTokenScope.value = 'full'
     mcpSetupVisible.value = true
     refreshMcpState()
   } catch (e: any) {
@@ -2658,7 +2684,7 @@ async function revokeToken(name: string) {
   }
   try {
     await RevokeMCPToken(name)
-    if (mcpTokens.value.length === 1 && mcpTokens.value[0] === name) mcpTokenCreated.value = ''
+    if (mcpTokens.value.length === 1 && mcpTokens.value[0].name === name) mcpTokenCreated.value = ''
     refreshMcpState()
   } catch (e: any) {
     msg.error(backendErrorText(e))
@@ -4648,6 +4674,14 @@ async function onToggleSystemTitleBar(v: boolean) {
 .mcp-token-icon {
   margin-right: 0.5rem;
   color: var(--text-muted);
+}
+.mcp-token-scope {
+  margin-left: 0.5rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 0.75em;
+  color: var(--text-muted);
+  background: var(--el-fill-color-light);
 }
 
 /* Token cards reuse .model-main (column layout for AI models); force the

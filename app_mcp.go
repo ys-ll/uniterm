@@ -25,8 +25,15 @@ import (
 
 // MCPTokenRecord is one persisted token (hash only).
 type MCPTokenRecord struct {
-	Name string `json:"name"`
-	Hash string `json:"hash"`
+	Name  string `json:"name"`
+	Hash  string `json:"hash"`
+	Scope string `json:"scope,omitempty"`
+}
+
+// MCPTokenView is the safe token listing returned to the settings UI.
+type MCPTokenView struct {
+	Name  string `json:"name"`
+	Scope string `json:"scope,omitempty"`
 }
 
 // MCPTokensFile is the on-disk shape of mcp.json.
@@ -54,23 +61,25 @@ func (a *App) mcpTokensPath() string {
 func (a *App) ensureMCPServer() *mcp.Server {
 	a.mcpOnce.Do(func() {
 		env := mcp.Env{
-			Sessions:        a.mcpSessionExec,
-			Commands:        a.mcpCommandOwner,
-			ListSessions:    a.mcpListSessions,
-			ListConnections: a.mcpListConnections,
-			Connect:         a.mcpConnect,
-			OpenTerminal:    a.mcpOpenTerminal,
-			Approve:         a.mcpApprove,
-			ApprovalScope:   a.mcpApprovalScope,
-			Audit:           a.mcpAudit,
-			Policy:          a.mcpPolicy,
-			ResolveToken:    a.mcpResolveToken,
-			FileSession:     a.mcpFileSession,
-			Foreground:      a,
-			ExecMode:        a.mcpExecMode,
-			Capture:         a.CaptureScreen,
-			SendKey:         a.SendKey,
-			Collect:         a.StartForegroundCapture,
+			Sessions:         a.mcpSessionExec,
+			Commands:         a.mcpCommandOwner,
+			ListSessions:     a.mcpListSessions,
+			ListConnections:  a.mcpListConnections,
+			Connect:          a.mcpConnect,
+			OpenTerminal:     a.mcpOpenTerminal,
+			Approve:          a.mcpApprove,
+			ApprovalScope:    a.mcpApprovalScope,
+			Audit:            a.mcpAudit,
+			Policy:           a.mcpPolicy,
+			ResolveToken:     a.mcpResolveToken,
+			ResolveTokenInfo: a.mcpResolveTokenInfo,
+			AllowedHosts:     a.mcpAllowedHosts,
+			FileSession:      a.mcpFileSession,
+			Foreground:       a,
+			ExecMode:         a.mcpExecMode,
+			Capture:          a.CaptureScreen,
+			SendKey:          a.SendKey,
+			Collect:          a.StartForegroundCapture,
 		}
 		a.mcpServer = mcp.NewServer(env)
 	})
@@ -160,15 +169,26 @@ func (a *App) GetMCPStatus() MCPStatus {
 	}
 }
 
-// GenerateMCPToken creates a new named token, persists its hash, returns the
-// plaintext exactly once.
+// GenerateMCPToken creates a new named full-access token, persists its hash,
+// and returns the plaintext exactly once.
 func (a *App) GenerateMCPToken(name string) (string, error) {
+	return a.GenerateMCPTokenWithScope(name, "")
+}
+
+// GenerateMCPTokenWithScope creates a new named token limited to scope
+// ("read" = read-only tools, empty/"full" = all tools). The plaintext is
+// returned once; only the hash and scope are stored.
+func (a *App) GenerateMCPTokenWithScope(name, scope string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", fmt.Errorf("token name is required")
 	}
+	normalized, ok := mcp.NormalizeTokenScope(scope)
+	if !ok {
+		return "", fmt.Errorf("unknown token scope %q (want read or full)", scope)
+	}
 	token, hash := mcp.GenerateToken()
-	if err := a.mcpSaveToken(MCPTokenRecord{Name: name, Hash: hash}); err != nil {
+	if err := a.mcpSaveToken(MCPTokenRecord{Name: name, Hash: hash, Scope: normalized}); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -190,17 +210,17 @@ func (a *App) RevokeMCPToken(name string) error {
 	return a.mcpWriteTokens(data)
 }
 
-// ListMCPTokens returns token names (no hashes).
-func (a *App) ListMCPTokens() ([]string, error) {
+// ListMCPTokens returns token names and scopes (no hashes).
+func (a *App) ListMCPTokens() ([]MCPTokenView, error) {
 	data, err := a.mcpReadTokens()
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(data.Tokens))
+	views := make([]MCPTokenView, 0, len(data.Tokens))
 	for _, t := range data.Tokens {
-		names = append(names, t.Name)
+		views = append(views, MCPTokenView{Name: t.Name, Scope: t.Scope})
 	}
-	return names, nil
+	return views, nil
 }
 
 func (a *App) mcpSaveToken(rec MCPTokenRecord) error {
@@ -264,28 +284,41 @@ func (a *App) mcpLoadTokens() map[string]mcp.TokenInfo {
 	}
 	out := make(map[string]mcp.TokenInfo, len(data.Tokens))
 	for _, t := range data.Tokens {
-		out[t.Hash] = mcp.TokenInfo{Name: t.Name}
+		out[t.Hash] = mcp.TokenInfo{Name: t.Name, Scope: t.Scope}
 	}
 	return out
 }
 
-// mcpResolveToken backs Env.ResolveToken: resolves a token hash to its name,
-// re-reading mcp.json when its mtime changed (tokens generated/revoked from
-// the UI hot-reload; the file is also authoritative for external writers).
-func (a *App) mcpResolveToken(hash string) string {
+// mcpResolveTokenInfo resolves a token hash to its name and scope, re-reading
+// mcp.json when its mtime changed (tokens generated/revoked from the UI
+// hot-reload; the file is also authoritative for external writers).
+func (a *App) mcpResolveTokenInfo(hash string) mcp.TokenInfo {
 	a.mcpTokenCacheMu.Lock()
 	defer a.mcpTokenCacheMu.Unlock()
 	fi, err := os.Stat(a.mcpTokensPath())
 	if err != nil || fi.ModTime() != a.mcpTokenCacheMtime {
-		// Reload (also resets the mtime on failure so we don't hammer the
+		// Reload (also keeps the old mtime on failure so we don't hammer the
 		// disk on every request when the file is unreadable).
 		a.mcpTokenCache = a.mcpLoadTokens()
-		a.mcpTokenCacheMtime = fi.ModTime()
+		if err == nil {
+			a.mcpTokenCacheMtime = fi.ModTime()
+		}
 	}
 	if info, ok := a.mcpTokenCache[hash]; ok {
-		return info.Name
+		return info
 	}
-	return ""
+	return mcp.TokenInfo{}
+}
+
+// mcpResolveToken backs Env.ResolveToken (name-only legacy hook).
+func (a *App) mcpResolveToken(hash string) string {
+	return a.mcpResolveTokenInfo(hash).Name
+}
+
+// mcpAllowedHosts backs Env.AllowedHosts: inbound Host header allowlist for
+// remote mode (read per request so settings save takes effect immediately).
+func (a *App) mcpAllowedHosts() []string {
+	return a.mcpSettings().AllowedHosts
 }
 
 // ── Env glue ─────────────────────────────────────────────────────

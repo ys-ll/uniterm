@@ -67,6 +67,9 @@ func (s *Server) registerFileTools(srv *mcp.Server) {
 }
 
 func (s *Server) toolListRemoteDir(ctx context.Context, req *mcp.CallToolRequest, in listDirIn) (*mcp.CallToolResult, listDirOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, listDirOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, listDirOut{}, fmt.Errorf("sessionId is required")
 	}
@@ -84,6 +87,9 @@ func (s *Server) toolListRemoteDir(ctx context.Context, req *mcp.CallToolRequest
 }
 
 func (s *Server) toolUploadFile(ctx context.Context, req *mcp.CallToolRequest, in uploadIn) (*mcp.CallToolResult, uploadOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, uploadOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, uploadOut{}, fmt.Errorf("sessionId is required")
 	}
@@ -101,6 +107,9 @@ func (s *Server) toolUploadFile(ctx context.Context, req *mcp.CallToolRequest, i
 }
 
 func (s *Server) toolDownloadFile(ctx context.Context, req *mcp.CallToolRequest, in downloadIn) (*mcp.CallToolResult, downloadOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, downloadOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, downloadOut{}, fmt.Errorf("sessionId is required")
 	}
