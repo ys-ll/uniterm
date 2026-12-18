@@ -75,6 +75,11 @@ type TerminalSettings struct {
 	// lack this field) still load; the frontend defaults to false when
 	// nil, preserving manual per-panel logging.
 	SessionLogAutoStart *bool `json:"sessionLogAutoStart,omitempty"`
+	// SessionLogTimestamps, when true, prefixes each non-empty session log
+	// line with the local date and time. Pointer + omitempty so older
+	// settings.json files still load; the frontend defaults to false when
+	// nil.
+	SessionLogTimestamps *bool `json:"sessionLogTimestamps,omitempty"`
 	// WordSeparator overrides xterm.js's double-click word-selection
 	// separators. Empty means the frontend falls back to its built-in
 	// default. Mirrors the `wordSeparator` Terminal option.
@@ -516,13 +521,14 @@ func defaultSettings() AppSettings {
 		Language:   "system",
 		UiFontSize: &n,
 		Terminal: TerminalSettings{
-			Theme:              "follow-app",
-			FontFamily:         "JetBrains Mono Variable",
-			FontSize:           14,
-			SelectionAction:    "none",
-			RightClickAction:   "menu",
-			MaxHistoryLines:    5000,
-			FollowTerminalPath: boolPtr(false),
+			Theme:                "follow-app",
+			FontFamily:           "JetBrains Mono Variable",
+			FontSize:             14,
+			SelectionAction:      "none",
+			RightClickAction:     "menu",
+			MaxHistoryLines:      5000,
+			FollowTerminalPath:   boolPtr(false),
+			SessionLogTimestamps: boolPtr(false),
 		},
 		AI:              defaultAISettings(),
 		Keyboard:        defaultKeyboard(),

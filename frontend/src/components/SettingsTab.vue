@@ -820,6 +820,19 @@
 
             <div class="setting-card">
               <div class="setting-info">
+                <div class="setting-title">{{ t('settings.sessionLogTimestamps') }}</div>
+                <div class="setting-desc">{{ t('settings.sessionLogTimestampsDesc') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-switch
+                  v-model="settingsStore.settings.terminal.sessionLogTimestamps"
+                  @change="settingsStore.save()"
+                />
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-info">
                 <div class="setting-title">{{ t('settings.sessionLogDir') }}</div>
                 <div class="setting-desc">{{ t('settings.sessionLogDirDesc', { path: defaultLogDir }) }}</div>
               </div>
