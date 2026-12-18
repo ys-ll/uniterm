@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { isRdpPasteKey, queueRemoteKeyboardChange, remoteDesktopOwnsKey, releaseRemoteKeyboardFocus } from './remoteKeyboard'
+import { isRdpPasteKey, queueRemoteKeyboardChange, remoteDesktopOwnsKey, releaseRemoteKeyboardFocus, RDP_LOCK_KEY_CODES, lockKeysSignature, readLockKeys } from './remoteKeyboard'
 import { loadKeybindings, onGlobalKeydown } from '../composables/useKeyboardShortcuts'
 import { DEFAULT_KEYBOARD } from '../types/settings'
 
@@ -66,5 +66,27 @@ describe('native paste keys retain the clipboard barrier', () => {
     expect(isRdpPasteKey(0xe052, false, false, true)).toBe(true)
     expect(isRdpPasteKey(0x2f, false, false, false)).toBe(false)
     expect(isRdpPasteKey(0x52, false, false, true)).toBe(false)
+  })
+})
+
+describe('RDP lock key sync helpers', () => {
+  const event = (on: string[]) => ({ getModifierState: (key: string) => on.includes(key) })
+
+  it('reads Num/Caps/Scroll lock state from an event', () => {
+    expect(readLockKeys(event(['NumLock']))).toEqual({ scroll: false, num: true, caps: false })
+    expect(readLockKeys(event(['CapsLock', 'ScrollLock']))).toEqual({ scroll: true, num: false, caps: true })
+  })
+
+  it('gives distinct signatures per state', () => {
+    const all = new Set<string>()
+    for (const scroll of [false, true]) for (const num of [false, true]) for (const caps of [false, true]) {
+      all.add(lockKeysSignature({ scroll, num, caps }))
+    }
+    expect(all.size).toBe(8)
+  })
+
+  it('treats only the toggle keys as lock keys', () => {
+    expect(RDP_LOCK_KEY_CODES.has('NumLock')).toBe(true)
+    expect(RDP_LOCK_KEY_CODES.has('Numpad5')).toBe(false)
   })
 })

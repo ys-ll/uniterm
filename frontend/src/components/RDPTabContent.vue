@@ -201,7 +201,9 @@ import type { RDPModule } from '../utils/rdpWasm'
 import { adaptiveSizeRatio, zoomedCssSize } from '../utils/rdpZoom'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
-import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES } from '../utils/remoteKeyboard'
+import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES, RDP_LOCK_KEY_CODES, readLockKeys, lockKeysSignature, trackLockKeys, lastKnownLockKeys } from '../utils/remoteKeyboard'
+import type { LockKeyState } from '../utils/remoteKeyboard'
+import { detectPlatformSync } from '../utils/platform'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
 import { charToScancode } from '../utils/remoteCharInput'
 import { useRdpCredentials } from '../composables/useRdpCredentials'
@@ -249,6 +251,11 @@ const { zoom } = useRemoteDesktopPreferences(() => props.config)
 const isFullscreen = ref(false)
 const keyboardFocused = ref(false)
 let keyboardCaptureId = ''
+// Lock-key state last sent to the server ('' = not yet synchronized). Only
+// Windows WebView2 reliably reports NumLock via getModifierState; elsewhere
+// lock keys keep being forwarded as plain key presses.
+const lockKeySync = detectPlatformSync() === 'windows'
+let syncedLockKeys = ''
 let keyboardHeartbeat: ReturnType<typeof setInterval> | null = null
 const viewportEl = ref<HTMLDivElement | null>(null)
 const mobileKbOpen = ref(false)
@@ -562,6 +569,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     }
     stage = 'session initialization'
     session = connectedSession
+    syncedLockKeys = ''
     try {
       const desktop = connectedSession.desktopSize()
       try { clientLog(`negotiated desktop: ${desktop.width}x${desktop.height}`) }
@@ -871,8 +879,29 @@ function sendScancode(scancode: number, down: boolean) {
   }
 }
 
+// Push the local Num/Caps/Scroll lock state to the server whenever it differs
+// from what was last sent. Queued so it lands before the following keys.
+function syncLockKeys(e: KeyboardEvent | MouseEvent | LockKeyState | null) {
+  if (!lockKeySync || !session || !wasmModule || !e) return
+  const state = 'getModifierState' in e ? readLockKeys(e) : e
+  const signature = lockKeysSignature(state)
+  if (signature === syncedLockKeys) return
+  syncedLockKeys = signature
+  inputQueue.enqueue(() => {
+    try {
+      session?.synchronizeLockKeys(state.scroll, state.num, state.caps, false)
+    } catch (err) {
+      syncedLockKeys = ''
+      rdpLog(`lock key sync failed: ${describeError(err)}`)
+    }
+  })
+}
+
 function onKeyDown(e: KeyboardEvent) {
   if (isLocalKey(e) || !ownsRemoteKeyboard()) return
+  syncLockKeys(e)
+  // Lock keys toggle locally; the sync above mirrors the new state.
+  if (lockKeySync && RDP_LOCK_KEY_CODES.has(e.code)) return
   // All following key transitions stay queued until the remote accepts the
   // local clipboard, including V/Insert-up and modifier releases.
   e.preventDefault()
@@ -884,6 +913,8 @@ function onKeyDown(e: KeyboardEvent) {
 
 function onKeyUp(e: KeyboardEvent) {
   if (isLocalKey(e) || !ownsRemoteKeyboard()) return
+  syncLockKeys(e)
+  if (lockKeySync && RDP_LOCK_KEY_CODES.has(e.code)) return
   e.preventDefault()
   e.stopPropagation()
   const scancode = KEY_SCANCODES[e.code]
@@ -959,6 +990,9 @@ function onNativeKey(data: NativeRdpKey) {
     onFocusIn()
     return
   }
+  // Hooked keys bypass the DOM: sync the last known lock state first, or a
+  // numpad typed right after connecting hits a remote NumLock that is off.
+  if (data.down) syncLockKeys(lastKnownLockKeys())
   queueKey(data.scancode, data.down, data.repeat, data.ctrl, data.meta, data.shift)
 }
 
@@ -1037,6 +1071,7 @@ function sendMouseButton(e: MouseEvent, down: boolean) {
 function onMouseDown(e: MouseEvent) {
   // Leave native scrollbars available when the desktop is larger than its pane.
   if (!scaleCanvas.value && e.target === viewportEl.value) return
+  syncLockKeys(e)
   sendMouseButton(e, true)
 }
 function onWindowMouseUp(e: MouseEvent) { sendMouseButton(e, false) }
@@ -1047,6 +1082,7 @@ function onWindowMouseMove(e: MouseEvent) {
 
 function onMouseMove(e: MouseEvent) {
   if (!session || !wasmModule) return
+  syncLockKeys(e)
   const pos = canvasCoords(e, pressedMouseButtons.size > 0)
   if (!pos) return
   try {
@@ -1612,6 +1648,7 @@ onMounted(() => {
     )
   }
 
+  if (lockKeySync) trackLockKeys()
   window.addEventListener('panel:reconnect', onReconnectEvent)
   window.addEventListener('panel:close', onCloseEvent)
   window.addEventListener('rdp:fullscreen', onFullscreenEvent)
