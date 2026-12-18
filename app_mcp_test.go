@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
+	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 	"golang.org/x/crypto/ssh"
@@ -747,6 +748,7 @@ func TestPtyAdapterForwardsExecFilterEncoding(t *testing.T) {
 		t.Fatalf("session without hint reported %q", got)
 	}
 }
+
 type foregroundInterruptSession struct {
 	*session.SSHSession
 	writes   []string
@@ -825,5 +827,242 @@ func TestSendKeyInterruptReleasesForegroundLock(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMCPApprovalScopeIsolation(t *testing.T) {
+	sm := session.NewSessionManager()
+	a := &App{sessionManager: sm}
+
+	// Saved profiles keep one scope across reconnects.
+	first := session.NewLocalSession("saved-session-1")
+	first.SetConnectionProfileID("profile-local")
+	sm.Add(first)
+	if got := a.mcpApprovalScope("saved-session-1"); got != "cfg:profile-local" {
+		t.Fatalf("saved scope = %q, want cfg:profile-local", got)
+	}
+	second := session.NewLocalSession("saved-session-2")
+	second.SetConnectionProfileID("profile-local")
+	sm.Add(second)
+	if got := a.mcpApprovalScope("saved-session-2"); got != "cfg:profile-local" {
+		t.Fatalf("reconnected saved scope = %q, want cfg:profile-local", got)
+	}
+
+	// Ad-hoc terminals without a profile id must not share a scope, even
+	// when their configured log identity is identical.
+	adhocA := session.NewWSLSession("adhoc-a")
+	adhocA.SetLogIdentity("wsl", "")
+	sm.Add(adhocA)
+	adhocB := session.NewWSLSession("adhoc-b")
+	adhocB.SetLogIdentity("wsl", "")
+	sm.Add(adhocB)
+	scopeA, scopeB := a.mcpApprovalScope("adhoc-a"), a.mcpApprovalScope("adhoc-b")
+	if scopeA == "" || scopeB == "" || scopeA == scopeB {
+		t.Fatalf("ad-hoc scopes = %q / %q, want distinct non-empty scopes", scopeA, scopeB)
+	}
+
+	if got := a.mcpApprovalScope("missing"); got != "" {
+		t.Fatalf("missing session scope = %q, want empty", got)
+	}
+}
+
+func TestRotateMCPAuditLog(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, mcpAuditFileName)
+
+	// A small log stays in place.
+	if err := os.WriteFile(path, []byte("small\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rotateMCPAuditLog(path)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("small log was moved: %v", err)
+	}
+
+	// An oversized log is moved to a single backup, replacing an older one.
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(mcpAuditMaxBytes); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+	backup := path + ".1"
+	if err := os.WriteFile(backup, []byte("stale backup\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rotateMCPAuditLog(path)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("oversized log still at original path: %v", err)
+	}
+	fi, err := os.Stat(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() != mcpAuditMaxBytes {
+		t.Fatalf("backup size = %d, want %d", fi.Size(), mcpAuditMaxBytes)
+	}
+}
+
+func TestMCPAuditAppendsJSONLines(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{dataDir: dir}
+	a.mcpAudit(mcp.AuditEntry{Tool: "list_sessions"})
+	a.mcpAudit(mcp.AuditEntry{Tool: "list_connections"})
+
+	data, err := os.ReadFile(filepath.Join(dir, mcpAuditFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(strings.Split(strings.TrimSpace(string(data)), "\n")); got != 2 {
+		t.Fatalf("audit lines = %d, want 2 (%q)", got, data)
+	}
+}
+
+func TestMCPResolveTokenMissingFileAndHotReload(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{dataDir: dir}
+
+	// Missing mcp.json must resolve to "" without panicking.
+	if name := a.mcpResolveToken(mcp.HashToken("anything")); name != "" {
+		t.Fatalf("missing-file resolve = %q, want empty", name)
+	}
+
+	token, err := a.GenerateMCPToken("cache-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := mcp.HashToken(token)
+	if got := a.mcpResolveToken(hash); got != "cache-agent" {
+		t.Fatalf("resolve = %q, want cache-agent", got)
+	}
+
+	// A token added directly by another writer (file mtime changes) is picked
+	// up on the next request without restarting.
+	_, otherHash := mcp.GenerateToken()
+	data, err := a.mcpReadTokens()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data.Tokens = append(data.Tokens, MCPTokenRecord{Name: "external-agent", Hash: otherHash})
+	buf, err := json.Marshal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.mcpTokensPath(), buf, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Guarantee an mtime distinct from the previous write even on coarse
+	// filesystems.
+	bumped := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(a.mcpTokensPath(), bumped, bumped); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.mcpResolveToken(otherHash); got != "external-agent" {
+		t.Fatalf("hot-reloaded resolve = %q, want external-agent", got)
+	}
+
+	// Removing the file revokes every cached token immediately.
+	if err := os.Remove(a.mcpTokensPath()); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.mcpResolveToken(hash); got != "" {
+		t.Fatalf("resolve after removal = %q, want empty", got)
+	}
+}
+
+func TestMCPAllowedOriginsFromSettings(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{localStateStore: store.NewLocalStateStore(dir)}
+	if err := a.localStateStore.Save(store.LocalState{MCP: &store.MCPSettings{
+		AllowedOrigins: []string{"http://localhost:3000"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	got := a.mcpAllowedOrigins()
+	if len(got) != 1 || got[0] != "http://localhost:3000" {
+		t.Fatalf("allowedOrigins = %+v", got)
+	}
+}
+
+func TestMCPTokenScopePersistence(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{dataDir: dir}
+
+	readToken, err := a.GenerateMCPTokenWithScope("reader", "read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullToken, err := a.GenerateMCPToken("writer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.GenerateMCPTokenWithScope("bad", "admin"); err == nil {
+		t.Fatal("unknown scope must be rejected")
+	}
+
+	views, err := a.ListMCPTokens()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 2 {
+		t.Fatalf("tokens = %+v, want 2", views)
+	}
+	byName := map[string]MCPTokenView{}
+	for _, v := range views {
+		byName[v.Name] = v
+	}
+	if byName["reader"].Scope != mcp.TokenScopeRead {
+		t.Fatalf("reader scope = %q, want read", byName["reader"].Scope)
+	}
+	if byName["writer"].Scope != "" {
+		t.Fatalf("writer scope = %q, want full/empty", byName["writer"].Scope)
+	}
+
+	loaded := a.mcpLoadTokens()
+	if info, ok := loaded[mcp.HashToken(readToken)]; !ok || info.Name != "reader" || info.Scope != mcp.TokenScopeRead {
+		t.Fatalf("loaded read token = %+v (ok=%v)", info, ok)
+	}
+	if info, ok := loaded[mcp.HashToken(fullToken)]; !ok || info.Name != "writer" || info.Scope != "" {
+		t.Fatalf("loaded full token = %+v (ok=%v)", info, ok)
+	}
+	if info := a.mcpResolveTokenInfo(mcp.HashToken(readToken)); info.Name != "reader" || info.Scope != mcp.TokenScopeRead {
+		t.Fatalf("resolved read token = %+v", info)
+	}
+	if a.mcpResolveToken(mcp.HashToken(readToken)) != "reader" {
+		t.Fatalf("legacy name resolver mismatch")
+	}
+	if info := a.mcpResolveTokenInfo("missing"); info.Name != "" {
+		t.Fatalf("missing token resolved to %+v", info)
+	}
+
+	// Regenerating the same name replaces the record including its scope.
+	if _, err := a.GenerateMCPToken("reader"); err != nil {
+		t.Fatal(err)
+	}
+	views, err = a.ListMCPTokens()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range views {
+		if v.Name == "reader" && v.Scope != "" {
+			t.Fatalf("rotated reader scope = %q, want full/empty", v.Scope)
+		}
+	}
+}
+
+func TestMCPAllowedHostsFromSettings(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{localStateStore: store.NewLocalStateStore(dir)}
+	if err := a.localStateStore.Save(store.LocalState{MCP: &store.MCPSettings{
+		AllowedHosts: []string{"dev.example", "*.corp.example"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	got := a.mcpAllowedHosts()
+	if len(got) != 2 || got[0] != "dev.example" || got[1] != "*.corp.example" {
+		t.Fatalf("allowedHosts = %+v", got)
 	}
 }
