@@ -196,6 +196,8 @@ import type { RdpResolutionChoice } from '../utils/rdpResolutions'
 import { proxyAuthToken, toWebSocketURL } from '../utils/webSocketUrl'
 import { rdpErrorHintKey } from '../utils/rdpErrorHint'
 import { observeRdpCanvas, observeRdpEngineLogs } from '../utils/rdpDiagnostics'
+import { loadWasm } from '../utils/rdpWasm'
+import type { RDPModule } from '../utils/rdpWasm'
 import { adaptiveSizeRatio, zoomedCssSize } from '../utils/rdpZoom'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
@@ -341,22 +343,8 @@ function describeError(e: any): string {
   return String(e?.message ?? e ?? '')
 }
 
-// ── WASM module (lazy: the ~4MB engine only loads on the first ironrdp
-// connect; when the package is absent the stub throws a friendly error). ──
-type RDPModule = any
+// Set once this tab has connected; input handlers use it synchronously.
 let wasmModule: RDPModule | null = null
-
-async function loadWasm(): Promise<RDPModule> {
-  if (wasmModule) return wasmModule
-  const mod: any = await import('@ys-ll/ironrdp-wasm')
-  await mod.default()
-  try {
-    // Keep protocol tracing quiet during normal use; retain warnings/errors.
-    mod.setup?.('warn')
-  } catch (_) {}
-  wasmModule = mod
-  return mod
-}
 
 // ── Session state ──
 
@@ -470,6 +458,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     }, CONNECT_TIMEOUT)
     clientLog(`environment: app=${import.meta.env.VITE_VERSION} userAgent=${navigator.userAgent} dpr=${displayPixelRatio.value} screen=${window.screen.width}x${window.screen.height} viewport=${Math.round(viewportSize.value.width)}x${Math.round(viewportSize.value.height)} page=${document.visibilityState}`)
     const mod = await loadWasm()
+    wasmModule = mod
     if (disposed || generation !== clientGeneration) return
     clientLog('wasm ready')
     const { username, domain } = splitDomainUser(effectiveUser.value, props.config)
