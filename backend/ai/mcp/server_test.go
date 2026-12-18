@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -708,5 +709,775 @@ func TestGateExecCarriesPurposeAndLocalRisk(t *testing.T) {
 	}
 	if got.Command != "rm -rf /tmp/build" {
 		t.Errorf("command = %q", got.Command)
+	}
+}
+
+// cacheTestEnv builds a minimal server with a controllable approval callback.
+// approve returns (remember, err); scope is the connection key for sid.
+func cacheTestEnv(policy Policy, scope string, approve func(ApprovalRequest) (bool, error), audits *[]AuditEntry) *Server {
+	env := Env{
+		Approve:       approve,
+		ApprovalScope: func(string) string { return scope },
+		Audit:         func(e AuditEntry) { *audits = append(*audits, e) },
+		Policy:        func() Policy { return policy },
+	}
+	return NewServer(env)
+}
+
+func cacheCtx() context.Context {
+	return context.WithValue(context.Background(), tokenNameContextKey{}, "agent-x")
+}
+
+func TestApprovalCacheHitAndRemember(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		if !req.Cacheable {
+			t.Errorf("command request must be cacheable")
+		}
+		return true, nil // always allow
+	}, &audits)
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	for i := 0; i < 3; i++ {
+		if err := srv.gateExec(ctx, req, "s1", "ls -la", RiskRead); err != nil {
+			t.Fatalf("gateExec #%d: %v", i+1, err)
+		}
+	}
+	if approvals != 1 {
+		t.Fatalf("approvals = %d, want 1 (later calls should hit cache)", approvals)
+	}
+	// First decision is a dialog, the rest are cache hits.
+	if len(audits) != 3 || audits[0].Source != "dialog" || audits[1].Source != "cache" || audits[2].Source != "cache" {
+		t.Fatalf("audit sources = %+v, want [dialog cache cache]", audits)
+	}
+}
+
+func TestApprovalCacheIsolation(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	var scopeMu sync.Mutex
+	scope := "cfg:web-01"
+	srv := cacheTestEnv(PolicyConfirmAll, "", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		return true, nil
+	}, &audits)
+	srv.env.ApprovalScope = func(string) string {
+		scopeMu.Lock()
+		defer scopeMu.Unlock()
+		return scope
+	}
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	remember := func(scopeVal, command string) {
+		scopeMu.Lock()
+		scope = scopeVal
+		scopeMu.Unlock()
+		if err := srv.gateExec(ctx, req, "s1", command, RiskRead); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	remember("cfg:web-01", "df -h")
+	before := approvals
+	// Same command, different connection → must prompt again.
+	remember("cfg:db-02", "df -h")
+	if approvals != before+1 {
+		t.Fatalf("scope isolation failed: approvals %d → %d", before, approvals)
+	}
+	before = approvals
+	// Same connection, different command → prompt again.
+	remember("cfg:web-01", "df -h /")
+	if approvals != before+1 {
+		t.Fatalf("command isolation failed: approvals %d → %d", before, approvals)
+	}
+}
+
+func TestApprovalCacheOperationIsolation(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		return true, nil
+	}, &audits)
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	gate := func(op approvalCacheOp, display string, risk RiskClass) {
+		t.Helper()
+		if err := srv.gateExecOp(ctx, req, "s1", op, display, risk, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Same display text with an ambiguous path split must not share a key.
+	gate(newApprovalCacheOp("upload_file", "a → b", "c"), "upload a → b → c", RiskWrite)
+	before := approvals
+	gate(newApprovalCacheOp("upload_file", "a", "b → c"), "upload a → b → c", RiskWrite)
+	if approvals != before+1 {
+		t.Fatalf("field split collision: approvals %d → %d", before, approvals)
+	}
+
+	// Same command text from different tools must not share a key.
+	gate(newApprovalCacheOp("uniterm_capture"), "uniterm_capture", RiskRead)
+	before = approvals
+	gate(newApprovalCacheOp("exec_command", "uniterm_capture"), "uniterm_capture", RiskRead)
+	if approvals != before+1 {
+		t.Fatalf("operation kind collision: approvals %d → %d", before, approvals)
+	}
+
+	// Whitespace-only send-key inputs must remain distinct.
+	gate(newApprovalCacheOp("uniterm_send_key", " ", "", "true"), "send-key:  ", RiskWrite)
+	before = approvals
+	gate(newApprovalCacheOp("uniterm_send_key", "\t", "", "true"), "send-key: \t", RiskWrite)
+	if approvals != before+1 {
+		t.Fatalf("whitespace input collision: approvals %d → %d", before, approvals)
+	}
+}
+
+func TestApprovalCacheDangerousNeverCached(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		if req.Cacheable {
+			t.Errorf("dangerous command must not be cacheable")
+		}
+		return true, nil // user even asked "always allow"
+	}, &audits)
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	for i := 0; i < 2; i++ {
+		if err := srv.gateExec(ctx, req, "s1", "rm -rf /data", RiskDangerous); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if approvals != 2 {
+		t.Fatalf("approvals = %d, want 2 (dangerous commands never cached)", approvals)
+	}
+}
+
+func TestApprovalCachePolicyChangeInvalidates(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	policy := PolicyConfirmAll
+	srv := cacheTestEnv(policy, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		return true, nil
+	}, &audits)
+	srv.env.Policy = func() Policy { return policy }
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	if err := srv.gateExec(ctx, req, "s1", "uname -a", RiskRead); err != nil {
+		t.Fatal(err)
+	}
+	// Direct cache hit under the same policy.
+	if err := srv.gateExec(ctx, req, "s1", "uname -a", RiskRead); err != nil {
+		t.Fatal(err)
+	}
+	if approvals != 1 {
+		t.Fatalf("approvals = %d, want 1 before policy change", approvals)
+	}
+	// App-layer policy change clears the cache.
+	srv.ClearApprovalCache()
+	if err := srv.gateExec(ctx, req, "s1", "uname -a", RiskRead); err != nil {
+		t.Fatal(err)
+	}
+	if approvals != 2 {
+		t.Fatalf("approvals = %d, want 2 after ClearApprovalCache", approvals)
+	}
+}
+
+func TestApprovalCacheCap(t *testing.T) {
+	var audits []AuditEntry
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		return true, nil
+	}, &audits)
+
+	for i := 0; i < ApprovalCacheMax+10; i++ {
+		key := approvalCacheKey{
+			client: "agent-x", scope: "cfg:web-01",
+			op: newApprovalCacheOp("exec", fmt.Sprintf("cmd-%d", i)), risk: RiskRead, policy: PolicyConfirmAll,
+		}
+		srv.approvalCacheRemember(key)
+	}
+	srv.mu.Lock()
+	size := len(srv.approvalCache)
+	srv.mu.Unlock()
+	if size > ApprovalCacheMax {
+		t.Fatalf("cache size = %d, exceeds cap %d", size, ApprovalCacheMax)
+	}
+}
+
+func TestApprovalCacheDeniedNotRemembered(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		return false, fmt.Errorf("denied")
+	}, &audits)
+
+	ctx := cacheCtx()
+	req := &mcp.CallToolRequest{}
+	for i := 0; i < 2; i++ {
+		if err := srv.gateExec(ctx, req, "s1", "whoami", RiskRead); err == nil {
+			t.Fatal("expected denial error")
+		}
+	}
+	if approvals != 2 {
+		t.Fatalf("approvals = %d, want 2 (denial must not be cached)", approvals)
+	}
+}
+
+func TestApprovalCacheTTLExpiry(t *testing.T) {
+	var audits []AuditEntry
+	approvals := 0
+	srv := cacheTestEnv(PolicyConfirmAll, "cfg:web-01", func(req ApprovalRequest) (bool, error) {
+		approvals++
+		return true, nil
+	}, &audits)
+
+	key := approvalCacheKey{client: "agent-x", scope: "cfg:web-01", op: newApprovalCacheOp("exec", "uptime"), risk: RiskRead, policy: PolicyConfirmAll}
+	srv.approvalCacheRemember(key)
+	// Force expiry by rewriting the stored timestamp.
+	srv.mu.Lock()
+	srv.approvalCache[key] = time.Now().Add(-time.Second)
+	srv.mu.Unlock()
+	if srv.approvalCacheLookup(key) {
+		t.Fatal("expired entry must not hit")
+	}
+}
+
+// approvalEnv builds a server whose Approve callback captures the request.
+func approvalEnv(captured *ApprovalRequest, audit *AuditEntry) Env {
+	return Env{
+		Sessions:     func(id string) (SSHExecutor, bool) { return nil, false },
+		Commands:     func(id string) (string, SSHExecutor, bool) { return "", nil, false },
+		ListSessions: func() []SessionSummary { return nil },
+		ListConnections: func() []ConnectionSummary {
+			return []ConnectionSummary{{
+				ID: "c1", Name: "prod-db", Type: "ssh", Host: "10.0.0.5", Port: 22, User: "root",
+			}}
+		},
+		Connect: func(id string) (string, error) { return "s-new", nil },
+		OpenTerminal: func(connectionID, terminalType, shellPath string) (string, error) {
+			return "s-new", nil
+		},
+		Approve: func(req ApprovalRequest) (bool, error) {
+			*captured = req
+			return false, nil
+		},
+		Audit: func(entry AuditEntry) {
+			if audit != nil {
+				*audit = entry
+			}
+		},
+		Policy: func() Policy { return PolicyConfirmAll },
+	}
+}
+
+func TestGateExecProducesExecKind(t *testing.T) {
+	var captured ApprovalRequest
+	var audit AuditEntry
+	srv := NewServer(approvalEnv(&captured, &audit))
+	req := &mcp.CallToolRequest{}
+	if err := srv.gateExecWithPurpose(context.Background(), req, "s1", "ls -la", RiskRead, "inspect files"); err != nil {
+		t.Fatalf("gateExecWithPurpose: %v", err)
+	}
+	if captured.Kind != ApprovalKindExec {
+		t.Fatalf("kind = %q, want %q", captured.Kind, ApprovalKindExec)
+	}
+	if captured.Command != "ls -la" {
+		t.Fatalf("command = %q, want ls -la", captured.Command)
+	}
+	if captured.Purpose != "inspect files" {
+		t.Fatalf("purpose = %q, want inspect files", captured.Purpose)
+	}
+	if captured.Risk != "read" {
+		t.Fatalf("risk = %q, want read", captured.Risk)
+	}
+	if captured.Target != nil {
+		t.Fatalf("exec request should not carry a connection target")
+	}
+	if audit.Kind != ApprovalKindExec || audit.Connection != "s1" {
+		t.Fatalf("audit kind/connection = %q/%q, want %q/s1", audit.Kind, audit.Connection, ApprovalKindExec)
+	}
+}
+
+func TestGateConnectProducesConnectKindWithTarget(t *testing.T) {
+	var captured ApprovalRequest
+	var audit AuditEntry
+	srv := NewServer(approvalEnv(&captured, &audit))
+	req := &mcp.CallToolRequest{}
+	if err := srv.gateConnect(context.Background(), req, "c1"); err != nil {
+		t.Fatalf("gateConnect: %v", err)
+	}
+	if captured.Kind != ApprovalKindConnect {
+		t.Fatalf("kind = %q, want %q", captured.Kind, ApprovalKindConnect)
+	}
+	if captured.Target == nil {
+		t.Fatal("connect request should carry structured target")
+	}
+	if captured.Target.Name != "prod-db" || captured.Target.Host != "10.0.0.5" || captured.Target.Port != 22 || captured.Target.User != "root" {
+		t.Fatalf("unexpected target: %+v", captured.Target)
+	}
+	if captured.Command != "" {
+		t.Fatalf("connect request should have empty command, got %q", captured.Command)
+	}
+	if audit.Kind != ApprovalKindConnect {
+		t.Fatalf("audit kind = %q, want %q", audit.Kind, ApprovalKindConnect)
+	}
+	if audit.Connection != "c1" {
+		t.Fatalf("audit connection = %q, want c1", audit.Connection)
+	}
+}
+
+func TestGateConnectLocalAndWSLTargets(t *testing.T) {
+	cases := []struct {
+		target   string
+		wantName string
+		wantType string
+	}{
+		{"local:", "Local terminal", "local"},
+		{"local:/bin/zsh", "Local terminal", "local"},
+		{"wsl:wsl://Ubuntu", "WSL · Ubuntu", "wsl"},
+	}
+	for _, tc := range cases {
+		var captured ApprovalRequest
+		srv := NewServer(approvalEnv(&captured, nil))
+		req := &mcp.CallToolRequest{}
+		if err := srv.gateConnect(context.Background(), req, tc.target); err != nil {
+			t.Fatalf("gateConnect(%q): %v", tc.target, err)
+		}
+		if captured.Target == nil {
+			t.Fatalf("gateConnect(%q): missing structured target", tc.target)
+		}
+		if captured.Target.Name != tc.wantName || captured.Target.Type != tc.wantType {
+			t.Fatalf("gateConnect(%q): target = %+v, want name %q type %q", tc.target, captured.Target, tc.wantName, tc.wantType)
+		}
+	}
+}
+
+func TestGateConnectUnknownTargetOmitsCard(t *testing.T) {
+	var captured ApprovalRequest
+	srv := NewServer(approvalEnv(&captured, nil))
+	req := &mcp.CallToolRequest{}
+	if err := srv.gateConnect(context.Background(), req, "missing"); err != nil {
+		t.Fatalf("gateConnect: %v", err)
+	}
+	if captured.Kind != ApprovalKindConnect {
+		t.Fatalf("kind = %q, want %q", captured.Kind, ApprovalKindConnect)
+	}
+	if captured.Target != nil {
+		t.Fatalf("unknown connection should omit target, got %+v", captured.Target)
+	}
+}
+
+func TestAuditEntryCapturesPeerMetadata(t *testing.T) {
+	var entries []AuditEntry
+	srv := NewServer(Env{
+		ListSessions: func() []SessionSummary { return nil },
+		Audit:        func(e AuditEntry) { entries = append(entries, e) },
+	})
+	token, hash := GenerateToken()
+	srv.SetTokens(map[string]TokenInfo{hash: {Name: "meta-agent"}})
+
+	handler := srv.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		meta := requestMetaFromContext(r.Context())
+		if meta.RemoteAddr != "203.0.113.9:4321" {
+			t.Errorf("RemoteAddr = %q, want 203.0.113.9:4321", meta.RemoteAddr)
+		}
+		if meta.UserAgent != "audit-probe/1.0" {
+			t.Errorf("UserAgent = %q, want audit-probe/1.0", meta.UserAgent)
+		}
+		srv.audit(r.Context(), nil, "list_sessions", "", "", nil, nil)
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/mcp", nil)
+	req.RemoteAddr = "203.0.113.9:4321"
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("User-Agent", "audit-probe/1.0")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("audit entries = %d, want 1", len(entries))
+	}
+	got := entries[0]
+	if got.Token != "meta-agent" || got.Tool != "list_sessions" {
+		t.Fatalf("entry = %+v", got)
+	}
+	if got.RemoteAddr != "203.0.113.9:4321" || got.UserAgent != "audit-probe/1.0" {
+		t.Fatalf("metadata = %+v", got)
+	}
+}
+
+func TestAuditEntryClipsOversizedUserAgent(t *testing.T) {
+	var entries []AuditEntry
+	srv := NewServer(Env{
+		ListSessions: func() []SessionSummary { return nil },
+		Audit:        func(e AuditEntry) { entries = append(entries, e) },
+	})
+	token, hash := GenerateToken()
+	srv.SetTokens(map[string]TokenInfo{hash: {Name: "meta-agent"}})
+
+	longUA := strings.Repeat("u", 400)
+	handler := srv.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv.audit(r.Context(), nil, "list_sessions", "", "", nil, nil)
+	}))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/mcp", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("User-Agent", longUA)
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	if len(entries) != 1 {
+		t.Fatalf("audit entries = %d, want 1", len(entries))
+	}
+	if got := len([]rune(entries[0].UserAgent)); got != 256 {
+		t.Fatalf("UserAgent runes = %d, want 256", got)
+	}
+}
+
+func TestApprovalAuditCarriesPeerMetadata(t *testing.T) {
+	var entries []AuditEntry
+	srv := NewServer(Env{
+		Policy:  func() Policy { return PolicyConfirmAll },
+		Approve: func(req ApprovalRequest) (bool, error) { return false, nil },
+		Audit:   func(e AuditEntry) { entries = append(entries, e) },
+	})
+	ctx := context.WithValue(context.Background(), requestMetaContextKey{}, requestMeta{
+		RemoteAddr: "198.51.100.7:5555",
+		UserAgent:  "approval-probe/2.0",
+	})
+	_, err := srv.requestApproval(ctx, nil, "s1", "rm -rf /tmp/x", "", "dangerous", ApprovalKindExec, nil, false)
+	if err != nil {
+		t.Fatalf("requestApproval: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("audit entries = %d, want 1", len(entries))
+	}
+	got := entries[0]
+	if got.Tool != "approval" || got.Source != "dialog" || got.Kind != ApprovalKindExec {
+		t.Fatalf("entry = %+v", got)
+	}
+	if got.RemoteAddr != "198.51.100.7:5555" || got.UserAgent != "approval-probe/2.0" {
+		t.Fatalf("metadata = %+v", got)
+	}
+	if got.Approved == nil || !*got.Approved {
+		t.Fatalf("approved = %v, want true", got.Approved)
+	}
+}
+
+func TestServerStartErrorAndBindState(t *testing.T) {
+	occupied, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupied.Close()
+	port := occupied.Addr().(*net.TCPAddr).Port
+
+	srv := NewServer(Env{})
+	if err := srv.Start(port, false); err == nil {
+		srv.Stop()
+		t.Fatal("expected start on an occupied port to fail")
+	}
+	if srv.Running() {
+		t.Fatal("server reported running after failed start")
+	}
+	if srv.LastError() == "" {
+		t.Fatal("LastError empty after failed start")
+	}
+	if srv.BindHost() != "" || srv.AllowRemote() {
+		t.Fatalf("bind state while stopped: host=%q remote=%v", srv.BindHost(), srv.AllowRemote())
+	}
+
+	if err := srv.Start(0, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+	if srv.LastError() != "" {
+		t.Fatalf("LastError = %q after successful start", srv.LastError())
+	}
+	if srv.BindHost() != "127.0.0.1" || srv.AllowRemote() {
+		t.Fatalf("local bind state: host=%q remote=%v", srv.BindHost(), srv.AllowRemote())
+	}
+	srv.Stop()
+
+	if err := srv.Start(0, true); err != nil {
+		t.Fatal(err)
+	}
+	if srv.BindHost() != "0.0.0.0" || !srv.AllowRemote() {
+		t.Fatalf("remote bind state: host=%q remote=%v", srv.BindHost(), srv.AllowRemote())
+	}
+}
+
+func TestValidRequestOriginAllowlist(t *testing.T) {
+	req := func(origin string) *http.Request {
+		r, err := http.NewRequest("POST", "http://127.0.0.1:61207/mcp", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Host = "127.0.0.1:61207"
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		return r
+	}
+	cases := []struct {
+		name    string
+		origin  string
+		allowed []string
+		want    bool
+	}{
+		{"no-origin-cli", "", nil, true},
+		{"same-origin", "http://127.0.0.1:61207", nil, true},
+		{"foreign-without-allowlist", "http://localhost:3000", nil, false},
+		{"allowlist-exact", "http://localhost:3000", []string{"http://localhost:3000"}, true},
+		{"allowlist-trailing-slash-entry", "http://localhost:3000", []string{"http://localhost:3000/"}, true},
+		{"allowlist-case-insensitive", "http://LOCALHOST:3000", []string{"http://localhost:3000"}, true},
+		{"allowlist-wrong-port", "http://localhost:3001", []string{"http://localhost:3000"}, false},
+		{"allowlist-wrong-scheme", "https://localhost:3000", []string{"http://localhost:3000"}, false},
+		{"allowlist-wildcard-star-ignored", "http://evil.example", []string{"*"}, false},
+		{"allowlist-wildcard-host-ignored", "http://evil.example", []string{"http://*.example"}, false},
+		{"allowlist-entry-with-path-ignored", "http://localhost:3000", []string{"http://localhost:3000/path"}, false},
+		{"allowlist-entry-with-credentials-ignored", "http://localhost:3000", []string{"http://user@localhost:3000"}, false},
+		{"origin-with-path-still-rejected", "http://localhost:3000/path", []string{"http://localhost:3000"}, false},
+	}
+	for _, tc := range cases {
+		if got := validRequestOrigin(req(tc.origin), tc.allowed...); got != tc.want {
+			t.Errorf("%s: validRequestOrigin(%q, %v) = %v, want %v", tc.name, tc.origin, tc.allowed, got, tc.want)
+		}
+	}
+}
+
+func TestListenMCPLocalLoopback(t *testing.T) {
+	srv := NewServer(Env{})
+	if err := srv.Start(0, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+	hosts := srv.BindHosts()
+	if len(hosts) == 0 || hosts[0] != "127.0.0.1" {
+		t.Fatalf("bind hosts = %v, want 127.0.0.1 first", hosts)
+	}
+	for _, h := range hosts[1:] {
+		if h != "::1" {
+			t.Fatalf("unexpected secondary bind host %q (all: %v)", h, hosts)
+		}
+	}
+	if len(srv.lns) > 1 {
+		port := srv.Port()
+		if got := srv.lns[1].Addr().(*net.TCPAddr).Port; got != port {
+			t.Fatalf("secondary listener port = %d, want %d", got, port)
+		}
+		client := &http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get("http://[::1]:" + strconv.Itoa(port) + "/mcp")
+		if err != nil {
+			t.Fatalf("IPv6 loopback request failed: %v", err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("IPv6 loopback status = %d, want 401", resp.StatusCode)
+		}
+	}
+}
+
+func TestListenMCPRemoteWildcard(t *testing.T) {
+	srv := NewServer(Env{})
+	if err := srv.Start(0, true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+	hosts := srv.BindHosts()
+	if len(hosts) == 0 || hosts[0] != "0.0.0.0" {
+		t.Fatalf("bind hosts = %v, want 0.0.0.0 first", hosts)
+	}
+	for _, h := range hosts[1:] {
+		if h != "::" {
+			t.Fatalf("unexpected secondary bind host %q (all: %v)", h, hosts)
+		}
+	}
+}
+
+func TestRequireScope(t *testing.T) {
+	srv := NewServer(Env{})
+	ctxWith := func(scope string) context.Context {
+		return context.WithValue(context.Background(), tokenScopeContextKey{}, scope)
+	}
+	cases := []struct {
+		scope   string
+		need    string
+		wantErr bool
+	}{
+		{"", "read", false},
+		{"", "write", false},
+		{TokenScopeFull, "write", false},
+		{TokenScopeRead, "read", false},
+		{TokenScopeRead, "write", true},
+		{"admin", "read", true},
+		{"admin", "write", true},
+	}
+	for _, tc := range cases {
+		err := srv.requireScope(ctxWith(tc.scope), tc.need)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("requireScope(scope=%q, need=%q) err=%v, wantErr=%v", tc.scope, tc.need, err, tc.wantErr)
+		}
+	}
+}
+
+type scopeCountingExecutor struct {
+	calls int
+}
+
+func (e *scopeCountingExecutor) MCPExec(cmd string, syncMs, hardMs, maxOut int) ([]byte, []byte, int, string, error) {
+	e.calls++
+	return []byte("ok\n"), nil, 0, "", nil
+}
+func (e *scopeCountingExecutor) MCPLatestOutput(id string, off, max int) ([]byte, []byte, int, string, error) {
+	return nil, nil, -1, "unknown", nil
+}
+func (e *scopeCountingExecutor) MCPInterrupt(id, sig string) error { return nil }
+
+func TestTokenScopeEnforcementEndToEnd(t *testing.T) {
+	exec := &scopeCountingExecutor{}
+	env := Env{
+		Sessions:     func(id string) (SSHExecutor, bool) { return exec, id == "s1" },
+		ListSessions: func() []SessionSummary { return []SessionSummary{{ID: "s1", Type: "ssh", Status: "connected"}} },
+		Approve:      func(req ApprovalRequest) (bool, error) { return false, nil },
+		Audit:        func(entry AuditEntry) {},
+		Policy:       func() Policy { return PolicyBypass },
+	}
+	srv := NewServer(env)
+	readToken, readHash := GenerateToken()
+	fullToken, fullHash := GenerateToken()
+	srv.SetTokens(map[string]TokenInfo{
+		readHash: {Name: "reader", Scope: TokenScopeRead},
+		fullHash: {Name: "writer", Scope: TokenScopeFull},
+	})
+	if err := srv.Start(0, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	endpoint := "http://127.0.0.1:" + strconv.Itoa(srv.Port()) + "/mcp"
+	connect := func(token string) *mcp.ClientSession {
+		client := mcp.NewClient(&mcp.Implementation{Name: "scope-probe", Version: "1"}, nil)
+		cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+			Endpoint:   endpoint,
+			HTTPClient: &http.Client{Transport: tokenTransport{rt: http.DefaultTransport, token: token}},
+		}, nil)
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		return cs
+	}
+
+	readCS := connect(readToken)
+	defer readCS.Close()
+	res, err := readCS.CallTool(ctx, &mcp.CallToolParams{Name: "list_sessions"})
+	if err != nil || res.IsError {
+		t.Fatalf("read token list_sessions: err=%v res=%+v", err, res)
+	}
+	res, err = readCS.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "exec_command",
+		Arguments: map[string]any{"sessionId": "s1", "command": "echo hi"},
+	})
+	if err != nil {
+		t.Fatalf("write call transport error: %v", err)
+	}
+	if !res.IsError {
+		t.Fatalf("read token exec_command must fail with a tool error, got %+v", res)
+	}
+	if exec.calls != 0 {
+		t.Fatalf("executor invoked %d times by a read-only token", exec.calls)
+	}
+
+	fullCS := connect(fullToken)
+	defer fullCS.Close()
+	res, err = fullCS.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "exec_command",
+		Arguments: map[string]any{"sessionId": "s1", "command": "echo hi"},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("full token exec_command: err=%v res=%+v", err, res)
+	}
+	if exec.calls != 1 {
+		t.Fatalf("executor calls = %d, want 1", exec.calls)
+	}
+}
+
+func TestValidRequestHost(t *testing.T) {
+	cases := []struct {
+		name        string
+		host        string
+		allowRemote bool
+		allowed     []string
+		want        bool
+	}{
+		{"local-loopback-v4", "127.0.0.1:61207", false, nil, true},
+		{"local-loopback-name", "localhost:61207", false, nil, true},
+		{"local-loopback-v6", "[::1]:61207", false, nil, true},
+		{"local-remote-ip-rejected", "192.168.1.5:61207", false, nil, false},
+		{"local-hostname-rejected", "dev.example:61207", false, nil, false},
+		{"remote-ip-allowed", "192.168.1.5:61207", true, nil, true},
+		{"remote-hostname-default-permissive", "dev.example:61207", true, nil, true},
+		{"allowlist-exact", "dev.example:61207", true, []string{"dev.example"}, true},
+		{"allowlist-exact-no-port", "dev.example", true, []string{"dev.example"}, true},
+		{"allowlist-case-insensitive", "DEV.EXAMPLE:61207", true, []string{"Dev.Example"}, true},
+		{"allowlist-wildcard-subdomain", "a.corp.example:61207", true, []string{"*.corp.example"}, true},
+		{"allowlist-wildcard-apex-rejected", "corp.example:61207", true, []string{"*.corp.example"}, false},
+		{"allowlist-other-host-rejected", "evil.example:61207", true, []string{"dev.example"}, false},
+		{"allowlist-default-rejects-hostname", "dev.example:61207", true, []string{"other.example"}, false},
+		{"allowlist-keeps-ip-and-loopback", "192.168.1.5:61207", true, []string{"dev.example"}, true},
+		{"allowlist-keeps-loopback", "localhost:61207", true, []string{"dev.example"}, true},
+		{"allowlist-entry-with-scheme", "dev.example:61207", true, []string{"http://dev.example:61207/path"}, true},
+		{"empty-host-rejected", "", false, nil, false},
+	}
+	for _, tc := range cases {
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/mcp", nil)
+		r.Host = tc.host
+		if got := validRequestHost(r, tc.allowRemote, tc.allowed); got != tc.want {
+			t.Errorf("%s: validRequestHost(%q, %v, %v) = %v, want %v", tc.name, tc.host, tc.allowRemote, tc.allowed, got, tc.want)
+		}
+	}
+}
+
+func TestAuthMiddlewareRejectsHostOutsideAllowlist(t *testing.T) {
+	srv := NewServer(Env{AllowedHosts: func() []string { return []string{"dev.example"} }})
+	token, hash := GenerateToken()
+	srv.SetTokens(map[string]TokenInfo{hash: {Name: "host-agent"}})
+	if err := srv.Start(0, true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Stop)
+
+	handler := srv.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	for _, tc := range []struct {
+		host string
+		want int
+	}{
+		{"dev.example:61207", http.StatusOK},
+		{"other.example:61207", http.StatusForbidden},
+		{"192.168.1.5:61207", http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/mcp", nil)
+		req.Host = tc.host
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("host %q: status = %d, want %d", tc.host, rec.Code, tc.want)
+		}
 	}
 }
