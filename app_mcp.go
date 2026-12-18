@@ -36,8 +36,11 @@ type MCPTokensFile struct {
 
 // MCPStatus reports runtime state to the frontend.
 type MCPStatus struct {
-	Running bool `json:"running"`
-	Port    int  `json:"port"`
+	Running     bool   `json:"running"`
+	Port        int    `json:"port"`
+	BindHost    string `json:"bindHost,omitempty"`
+	AllowRemote bool   `json:"allowRemote"`
+	LastError   string `json:"lastError,omitempty"`
 }
 
 const mcpTokensFileName = "mcp.json"
@@ -148,7 +151,13 @@ func (a *App) GetMCPStatus() MCPStatus {
 	if a.mcpServer == nil {
 		return MCPStatus{}
 	}
-	return MCPStatus{Running: a.mcpServer.Running(), Port: a.mcpServer.Port()}
+	return MCPStatus{
+		Running:     a.mcpServer.Running(),
+		Port:        a.mcpServer.Port(),
+		BindHost:    a.mcpServer.BindHost(),
+		AllowRemote: a.mcpServer.AllowRemote(),
+		LastError:   a.mcpServer.LastError(),
+	}
 }
 
 // GenerateMCPToken creates a new named token, persists its hash, returns the
@@ -882,13 +891,31 @@ func (a *App) ResolveMCPApproval(requestID string, approved bool, always bool, r
 
 var mcpAuditMu sync.Mutex
 
+// mcpAuditMaxBytes caps one audit log file before it is rotated to a single
+// ".1" backup, so long-lived installations do not grow the file unbounded.
+const mcpAuditMaxBytes = 5 << 20
+
+// rotateMCPAuditLog moves an oversized log to path+".1", replacing any older
+// backup. Callers hold mcpAuditMu.
+func rotateMCPAuditLog(path string) {
+	fi, err := os.Stat(path)
+	if err != nil || fi.Size() < mcpAuditMaxBytes {
+		return
+	}
+	backup := path + ".1"
+	_ = os.Remove(backup)
+	_ = os.Rename(path, backup)
+}
+
 func (a *App) mcpAudit(entry mcp.AuditEntry) {
 	if a.dataDir == "" {
 		return
 	}
 	mcpAuditMu.Lock()
 	defer mcpAuditMu.Unlock()
-	f, err := os.OpenFile(filepath.Join(a.dataDir, mcpAuditFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	path := filepath.Join(a.dataDir, mcpAuditFileName)
+	rotateMCPAuditLog(path)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return
 	}

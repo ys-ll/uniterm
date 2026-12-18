@@ -35,6 +35,11 @@ export interface MCPApprovalRequest {
 export interface MCPStatus {
   running: boolean
   port: number
+  // Actual bind host reported by the backend while running.
+  bindHost?: string
+  allowRemote?: boolean
+  // Why the listener failed to start (port in use, permission, ...).
+  lastError?: string
 }
 
 // Mirrors Go store.MCPSettings — lives in local_state.json (per device),
