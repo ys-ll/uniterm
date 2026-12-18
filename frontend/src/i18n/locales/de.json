@@ -738,6 +738,8 @@
   "settings.sessionLogFilenameDesc": "Platzhalter: %S Sitzung, %H Host, %Y Jahr, %M Monat, %D Tag, %h Stunde, %m Minute. Gleiche Sitzungs- und Hostnamen erscheinen nur einmal.",
   "settings.sessionLogAutoStart": "Sitzungsprotokoll automatisch starten",
   "settings.sessionLogAutoStartDesc": "Startet das Sitzungsprotokoll automatisch beim Öffnen eines Terminals. Protokolle können weiterhin über das Kontextmenü 'Protokoll & Aufnahme' ein- und ausgeschaltet werden.",
+  "settings.sessionLogTimestamps": "Zeitstempel pro Protokollzeile",
+  "settings.sessionLogTimestampsDesc": "Stellt jeder Zeile des Sitzungsprotokolls Datum und Uhrzeit (YYYY-MM-DD HH:mm:ss) voran.",
   "settings.browse": "Durchsuchen…",
   "settings.maxTurns": "Max. autonome Runden",
   "settings.maxTurnsDesc": "Maximale Anzahl autonomer Interaktionsrunden pro KI-Anfrage. 0 = unbegrenzt. Standard: 20.",

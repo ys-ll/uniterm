@@ -125,6 +125,9 @@ export interface TerminalSettings {
   // toggled from the right-click menu. Defaults to false: logging
   // stays manual unless enabled here or per connection.
   sessionLogAutoStart: boolean
+  // Prefix each non-empty session log line with the local date and time.
+  // Defaults to false so existing log output stays unchanged.
+  sessionLogTimestamps: boolean
   // Characters that act as word boundaries for xterm.js's double-click
   // word selection. Default mirrors the built-in xterm separators
   // extended with the most common shell / path punctuation, so that
@@ -601,6 +604,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     zmodemIdleTimeoutSec: 20,
     sessionLogFilename: '%S_%H_%Y%M%D_%h%m.log',
     sessionLogAutoStart: false,
+    sessionLogTimestamps: false,
     wordSeparator: '\\ :;~`!@#$%^&*()=+|[]{}\'",<>?',
     showLineNumbers: false,
     showTimestamps: false,
