@@ -93,6 +93,10 @@ type TerminalSettings struct {
 	// Pointer + omitempty so older settings.json files still load; the
 	// frontend defaults to 4.5 when nil.
 	MinimumContrast *float64 `json:"minimumContrast,omitempty"`
+	// FollowTerminalPath keeps the file sidebar synced with the active
+	// terminal's working directory by default. Pointer + omitempty so older
+	// settings.json files still load; the frontend defaults to false when nil.
+	FollowTerminalPath *bool `json:"followTerminalPath,omitempty"`
 	// ShowLineNumbers / ShowTimestamps toggle the gutter columns in front of
 	// the terminal. Pointer + omitempty so settings.json written by older
 	// builds (which lack these fields) still loads; the frontend defaults
@@ -512,12 +516,13 @@ func defaultSettings() AppSettings {
 		Language:   "system",
 		UiFontSize: &n,
 		Terminal: TerminalSettings{
-			Theme:            "uniterm-dark",
-			FontFamily:       "Consolas, \"Courier New\", monospace",
-			FontSize:         14,
-			SelectionAction:  "none",
-			RightClickAction: "menu",
-			MaxHistoryLines:  5000,
+			Theme:              "follow-app",
+			FontFamily:         "JetBrains Mono Variable",
+			FontSize:           14,
+			SelectionAction:    "none",
+			RightClickAction:   "menu",
+			MaxHistoryLines:    5000,
+			FollowTerminalPath: boolPtr(false),
 		},
 		AI:              defaultAISettings(),
 		Keyboard:        defaultKeyboard(),

@@ -514,6 +514,7 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     terminal: {
       ...DEFAULT_SETTINGS.terminal,
       ...loaded.terminal,
+      followTerminalPath: loaded.terminal?.followTerminalPath ?? DEFAULT_SETTINGS.terminal.followTerminalPath,
       theme: (loaded.terminal?.theme as string) === 'dark' || (loaded.terminal?.theme as string) === 'light'
         ? DEFAULT_SETTINGS.terminal.theme
         : loaded.terminal?.theme || DEFAULT_SETTINGS.terminal.theme
