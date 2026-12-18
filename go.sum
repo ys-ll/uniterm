@@ -292,6 +292,8 @@ github.com/ys-ll/utls v1.8.3-0.20261118030304-dc4119e680f1 h1:Q2RZPdf4dxuxKCfx2Q
 github.com/ys-ll/utls v1.8.3-0.20261118030304-dc4119e680f1/go.mod h1:jkSOEkLqn+S/jtpEHPOsVv/4V4EVnelwbMQl4vCWXAM=
 github.com/ys-ll/wails/v3 v3.0.0-20261206115539-acaf3ebf459e h1:tmRJ3UqeoRLGCMY6K7mwUTn6nQgtyDlDy47oOTWSxGg=
 github.com/ys-ll/wails/v3 v3.0.0-20261206115539-acaf3ebf459e/go.mod h1:tzDY3W1jzN3ksSqfGalTt7K3PwnGfIqtl+IgIXlXz0I=
+github.com/ys-ll/wails/v3 v3.0.0-20261218143250-b2105dd2a739 h1:nUPYFgm/iMMbZn4eoq4Pg0JofInYtoW4VVi/WWth2DQ=
+github.com/ys-ll/wails/v3 v3.0.0-20261218143250-b2105dd2a739/go.mod h1:tzDY3W1jzN3ksSqfGalTt7K3PwnGfIqtl+IgIXlXz0I=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
 github.com/yuin/gopher-lua v1.1.1 h1:kYKnWBjvbNP4XLT3+bPEwAXJx262OhaHDWDVOPjL46M=
 github.com/yuin/gopher-lua v1.1.1/go.mod h1:GBR0iDaNXjAgGg9zfCvksxSRnQx76gclCIb7kdAd1Pw=
