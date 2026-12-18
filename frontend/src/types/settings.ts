@@ -137,14 +137,8 @@ export interface TerminalSettings {
   // Display template for the timestamp column. Tokenized: YYYY/YY (year),
   // MM/DD (month/day), HH/mm/ss (hour/minute/second), literals pass through.
   timestampFormat: string
-  // How the command-send panel delivers multi-line content (issue #1341):
-  // 'lines' converts each newline to Enter so every line executes (works on
-  // cmd/PowerShell too), 'bracketed' sends the whole block wrapped in
-  // bracketed-paste markers without executing — targets without bracketed
-  // paste enabled fall back to 'lines' per target. Defaults to 'lines'.
-  commandSendMode?: 'lines' | 'bracketed'
-  // What a clear-screen sequence (ED2, e.g. the shell's `clear`) does (issue
-  // #1551). true (default): the current viewport is scrolled
+  // What a clear-screen sequence (ED2, e.g. the shell's `clear`) does.
+  // true (default): the current viewport is scrolled
   // into the scrollback before the screen clears, so history is never lost,
   // and ED3 (erase scrollback) is stripped so remote output can never wipe
   // the scrollback. false (standard terminal): ED2 and ED3 pass through
@@ -606,7 +600,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showLineNumbers: false,
     showTimestamps: false,
     timestampFormat: 'HH:mm:ss',
-    commandSendMode: 'lines',
     clearToScrollback: true
   },
   ai: {
