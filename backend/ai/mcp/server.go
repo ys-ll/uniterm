@@ -101,6 +101,14 @@ type Env struct {
 	// take effect without a restart). "" = unknown token. When nil, the
 	// in-memory map from SetTokens is authoritative.
 	ResolveToken func(hash string) (name string)
+	// ResolveTokenInfo is the scope-aware variant of ResolveToken. When nil
+	// the server falls back to ResolveToken (name only) and the in-memory map.
+	ResolveTokenInfo func(hash string) TokenInfo
+	// AllowedHosts returns extra Host header values accepted while remote
+	// access is enabled (hostnames, case-insensitive; "*.example.com" matches
+	// subdomains). Loopback names and IP literals are always accepted. An
+	// empty list keeps the permissive remote behaviour.
+	AllowedHosts func() []string
 	// FileSession resolves a live session id to its companion file-transfer
 	// executor (created lazily per the connection's file protocol); an
 	// error when the session is gone, not SSH, or the transfer session
@@ -326,6 +334,26 @@ type TokenInfo struct {
 	Scope string `json:"scope,omitempty"`
 }
 
+// Token scopes restrict what an MCP client token may call. An empty scope
+// (or "full") allows every tool; "read" allows read-only tools only.
+const (
+	TokenScopeFull = "full"
+	TokenScopeRead = "read"
+)
+
+// NormalizeTokenScope canonicalises a scope value. ok is false for unknown
+// scopes so callers can fail closed instead of silently granting full access.
+func NormalizeTokenScope(scope string) (normalized string, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(scope)) {
+	case "", TokenScopeFull:
+		return "", true
+	case TokenScopeRead:
+		return TokenScopeRead, true
+	default:
+		return "", false
+	}
+}
+
 // NewServer builds a server (not yet listening).
 func NewServer(env Env) *Server {
 	return &Server{env: env, tokens: make(map[string]TokenInfo)}
@@ -434,6 +462,9 @@ func (s *Server) stop() {
 // middleware into tool handlers (the SDK passes req.Context() through).
 type tokenNameContextKey struct{}
 
+// tokenScopeContextKey carries the resolved token scope alongside the name.
+type tokenScopeContextKey struct{}
+
 // recoverMiddleware turns any unexpected panic inside an MCP request handler
 // into a JSON-RPC error instead of crashing the whole uniTerm process. The
 // go-sdk dispatches JSON-RPC handlers on a dedicated goroutine outside
@@ -467,23 +498,145 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		token := bearerToken(r)
 		key := HashToken(token)
-		name := ""
-		if s.env.ResolveToken != nil {
-			name = s.env.ResolveToken(key)
+		var info TokenInfo
+		if s.env.ResolveTokenInfo != nil {
+			info = s.env.ResolveTokenInfo(key)
+		} else if s.env.ResolveToken != nil {
+			info.Name = s.env.ResolveToken(key)
 		}
-		if name == "" {
+		if info.Name == "" {
 			s.mu.Lock()
-			info, ok := s.tokens[key]
+			entry, ok := s.tokens[key]
 			s.mu.Unlock()
 			if !ok {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="uniterm"`)
 				http.Error(w, "invalid or missing token", http.StatusUnauthorized)
 				return
 			}
-			name = info.Name
+			info = entry
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), tokenNameContextKey{}, name)))
+		// Host allowlisting runs after authentication so unauthenticated
+		// probes still get 401 (matching the previous SDK-only behaviour).
+		if !validRequestHost(r, s.allowRemoteEnabled(), s.allowedHosts()) {
+			http.Error(w, "Forbidden: invalid Host header", http.StatusForbidden)
+			return
+		}
+		ctx := context.WithValue(r.Context(), tokenNameContextKey{}, info.Name)
+		ctx = context.WithValue(ctx, tokenScopeContextKey{}, info.Scope)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// allowRemoteEnabled reports whether the current listener opted into remote
+// access (reads the field under the state mutex).
+func (s *Server) allowRemoteEnabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.allowRemote
+}
+
+// allowedHosts returns the configured host allowlist (nil when unset).
+func (s *Server) allowedHosts() []string {
+	if s.env.AllowedHosts == nil {
+		return nil
+	}
+	return s.env.AllowedHosts()
+}
+
+// validRequestHost validates the Host header. Loopback names and IP literals
+// are always accepted; hostnames require remote access enabled and, when an
+// allowlist is configured, must match it (exact or "*.suffix"). An empty
+// allowlist in remote mode keeps the previous permissive behaviour.
+func validRequestHost(r *http.Request, allowRemote bool, allowed []string) bool {
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(host), "["), "]")
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if host == "" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() {
+			return true
+		}
+		return allowRemote
+	}
+	if !allowRemote {
+		return false
+	}
+	if len(allowed) == 0 {
+		return true
+	}
+	for _, entry := range allowed {
+		pattern := normalizeHostPattern(entry)
+		if pattern == "" {
+			continue
+		}
+		if pattern == host {
+			return true
+		}
+		if strings.HasPrefix(pattern, "*.") {
+			suffix := pattern[1:] // ".example.com"
+			if strings.HasSuffix(host, suffix) && len(host) > len(suffix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// normalizeHostPattern canonicalises one allowlist entry: trims whitespace,
+// drops an accidental scheme/path/port, lowercases, and strips IPv6 brackets.
+func normalizeHostPattern(entry string) string {
+	e := strings.TrimSpace(entry)
+	if e == "" {
+		return ""
+	}
+	if strings.Contains(e, "://") {
+		u, err := url.Parse(e)
+		if err != nil {
+			return ""
+		}
+		e = u.Host
+	}
+	if h, _, err := net.SplitHostPort(e); err == nil {
+		e = h
+	}
+	e = strings.TrimSuffix(strings.TrimPrefix(e, "["), "]")
+	e = strings.ToLower(strings.TrimSuffix(e, "."))
+	return e
+}
+
+// tokenScopeFromContext returns the calling token's raw scope.
+func tokenScopeFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	scope, _ := ctx.Value(tokenScopeContextKey{}).(string)
+	return scope
+}
+
+// requireScope enforces the token scope at tool entry. need is "read" for
+// read-only tools and "write" for anything that changes state. Unknown scopes
+// fail closed.
+func (s *Server) requireScope(ctx context.Context, need string) error {
+	raw := tokenScopeFromContext(ctx)
+	scope, ok := NormalizeTokenScope(raw)
+	if !ok {
+		return fmt.Errorf("token scope %q is not allowed", raw)
+	}
+	if scope == "" {
+		return nil
+	}
+	if scope == TokenScopeRead && need == "read" {
+		return nil
+	}
+	return fmt.Errorf("token scope %q does not allow this tool", scope)
 }
 
 func validRequestOrigin(r *http.Request) bool {

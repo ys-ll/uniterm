@@ -37,6 +37,13 @@ export interface MCPStatus {
   port: number
 }
 
+// One token row shown in settings (hash never leaves the backend).
+export interface MCPTokenView {
+  name: string
+  // "" / "full" = all tools; "read" = read-only tools only.
+  scope?: string
+}
+
 // Mirrors Go store.MCPSettings — lives in local_state.json (per device),
 // never in synced settings.
 export interface MCPSettings {
@@ -47,6 +54,8 @@ export interface MCPSettings {
   execMode?: string
   focusNewTab?: boolean
   maxConcurrentCommands?: number
+  // Host header allowlist for remote mode (hostnames / *.example.com).
+  allowedHosts?: string[]
 }
 
 export const DEFAULT_MCP_SETTINGS: MCPSettings = {
@@ -56,4 +65,5 @@ export const DEFAULT_MCP_SETTINGS: MCPSettings = {
   execMode: 'background',
   focusNewTab: false,
   maxConcurrentCommands: 8,
+  allowedHosts: [],
 }

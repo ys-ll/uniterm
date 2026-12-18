@@ -213,6 +213,11 @@ type MCPSettings struct {
 	// non-local Host headers, including requests forwarded over SSH.
 	// Defaults to false so existing installations stay loopback-only.
 	AllowRemote bool `json:"allowRemote,omitempty"`
+	// AllowedHosts restricts Host header values accepted while AllowRemote is
+	// enabled: hostnames (case-insensitive) or "*.example.com" wildcards.
+	// Loopback names and IP literals are always accepted; an empty list keeps
+	// the permissive remote behaviour.
+	AllowedHosts []string `json:"allowedHosts,omitempty"`
 	// Port for the HTTP listener; 0 = DefaultPort.
 	Port int `json:"port,omitempty"`
 	// Policy is the approval policy: confirm_write (default) / confirm_all /

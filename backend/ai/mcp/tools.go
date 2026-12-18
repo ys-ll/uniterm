@@ -111,6 +111,9 @@ type connectTerminalOut struct {
 }
 
 func (s *Server) toolConnectTerminal(ctx context.Context, req *mcp.CallToolRequest, in connectTerminalIn) (*mcp.CallToolResult, connectTerminalOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, connectTerminalOut{}, err
+	}
 	if in.ConnectionID != "" && (in.Type != "" || in.ShellPath != "") {
 		return nil, connectTerminalOut{}, fmt.Errorf("connection_id cannot be combined with type or shell_path")
 	}
@@ -177,6 +180,9 @@ type interruptOut struct{}
 // ── Handlers ─────────────────────────────────────────────────────
 
 func (s *Server) toolListConnections(ctx context.Context, req *mcp.CallToolRequest, _ listConnectionsIn) (*mcp.CallToolResult, listConnectionsOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, listConnectionsOut{}, err
+	}
 	conns := s.env.ListConnections()
 	if conns == nil {
 		conns = []ConnectionSummary{}
@@ -186,6 +192,9 @@ func (s *Server) toolListConnections(ctx context.Context, req *mcp.CallToolReque
 }
 
 func (s *Server) toolListSessions(ctx context.Context, req *mcp.CallToolRequest, _ listSessionsIn) (*mcp.CallToolResult, listSessionsOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, listSessionsOut{}, err
+	}
 	sessions := s.env.ListSessions()
 	if sessions == nil {
 		sessions = []SessionSummary{}
@@ -195,6 +204,9 @@ func (s *Server) toolListSessions(ctx context.Context, req *mcp.CallToolRequest,
 }
 
 func (s *Server) toolConnect(ctx context.Context, req *mcp.CallToolRequest, in connectIn) (*mcp.CallToolResult, connectOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, connectOut{}, err
+	}
 	if strings.TrimSpace(in.ConnectionID) == "" {
 		return nil, connectOut{}, fmt.Errorf("connectionId is required")
 	}
@@ -211,6 +223,9 @@ func (s *Server) toolConnect(ctx context.Context, req *mcp.CallToolRequest, in c
 }
 
 func (s *Server) toolExecCommand(ctx context.Context, req *mcp.CallToolRequest, in execIn) (*mcp.CallToolResult, execOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, execOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, execOut{}, fmt.Errorf("sessionId is required")
 	}
@@ -261,6 +276,9 @@ func (s *Server) toolExecCommand(ctx context.Context, req *mcp.CallToolRequest, 
 }
 
 func (s *Server) toolGetCommandOutput(ctx context.Context, req *mcp.CallToolRequest, in getOutputIn) (*mcp.CallToolResult, getOutputOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, getOutputOut{}, err
+	}
 	if strings.TrimSpace(in.CommandID) == "" {
 		return nil, getOutputOut{}, fmt.Errorf("commandId is required")
 	}
@@ -284,6 +302,9 @@ func (s *Server) toolGetCommandOutput(ctx context.Context, req *mcp.CallToolRequ
 }
 
 func (s *Server) toolInterruptCommand(ctx context.Context, req *mcp.CallToolRequest, in interruptIn) (*mcp.CallToolResult, interruptOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, interruptOut{}, err
+	}
 	if strings.TrimSpace(in.CommandID) == "" {
 		return nil, interruptOut{}, fmt.Errorf("commandId is required")
 	}

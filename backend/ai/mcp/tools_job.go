@@ -263,6 +263,9 @@ func validateExec(sessionID, command string) error {
 }
 
 func (s *Server) toolUnitermExecBg(ctx context.Context, req *mcp.CallToolRequest, in bgExecIn) (*mcp.CallToolResult, unitermExecOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, unitermExecOut{}, err
+	}
 	if err := validateExec(in.SessionID, in.Command); err != nil {
 		return nil, unitermExecOut{}, err
 	}
@@ -277,6 +280,9 @@ func (s *Server) toolUnitermExecBg(ctx context.Context, req *mcp.CallToolRequest
 }
 
 func (s *Server) toolUnitermExecFg(ctx context.Context, req *mcp.CallToolRequest, in fgExecIn) (*mcp.CallToolResult, unitermExecOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, unitermExecOut{}, err
+	}
 	if err := validateExec(in.SessionID, in.Command); err != nil {
 		return nil, unitermExecOut{}, err
 	}
@@ -362,6 +368,9 @@ func (s *Server) execForeground(ctx context.Context, req *mcp.CallToolRequest, s
 }
 
 func (s *Server) toolUnitermResult(ctx context.Context, req *mcp.CallToolRequest, in unitermResultIn) (*mcp.CallToolResult, unitermResultOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, unitermResultOut{}, err
+	}
 	if strings.TrimSpace(in.JobID) == "" {
 		return nil, unitermResultOut{}, fmt.Errorf("job_id is required")
 	}
@@ -422,6 +431,9 @@ func (s *Server) toolUnitermResult(ctx context.Context, req *mcp.CallToolRequest
 }
 
 func (s *Server) toolUnitermInterrupt(ctx context.Context, req *mcp.CallToolRequest, in unitermInterruptIn) (*mcp.CallToolResult, struct{}, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, struct{}{}, err
+	}
 	if strings.TrimSpace(in.JobID) == "" {
 		return nil, struct{}{}, fmt.Errorf("job_id is required")
 	}
@@ -444,6 +456,9 @@ func (s *Server) toolUnitermInterrupt(ctx context.Context, req *mcp.CallToolRequ
 }
 
 func (s *Server) toolUnitermCapture(ctx context.Context, req *mcp.CallToolRequest, in unitermCaptureIn) (*mcp.CallToolResult, unitermCaptureOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, unitermCaptureOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, unitermCaptureOut{}, fmt.Errorf("sessionId is required")
 	}
@@ -467,6 +482,9 @@ func (s *Server) toolUnitermCapture(ctx context.Context, req *mcp.CallToolReques
 }
 
 func (s *Server) toolUnitermSendKey(ctx context.Context, req *mcp.CallToolRequest, in unitermSendKeyIn) (*mcp.CallToolResult, unitermSendKeyOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, unitermSendKeyOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, unitermSendKeyOut{}, fmt.Errorf("sessionId is required")
 	}
@@ -508,6 +526,9 @@ type unitermCollectIn struct {
 }
 
 func (s *Server) toolUnitermCollect(ctx context.Context, req *mcp.CallToolRequest, in unitermCollectIn) (*mcp.CallToolResult, unitermExecOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, unitermExecOut{}, err
+	}
 	if strings.TrimSpace(in.SessionID) == "" {
 		return nil, unitermExecOut{}, fmt.Errorf("sessionId is required")
 	}
