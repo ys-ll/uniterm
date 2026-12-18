@@ -199,6 +199,7 @@ import { observeRdpCanvas, observeRdpEngineLogs } from '../utils/rdpDiagnostics'
 import { loadWasm } from '../utils/rdpWasm'
 import type { RDPModule } from '../utils/rdpWasm'
 import { adaptiveSizeRatio, zoomedCssSize } from '../utils/rdpZoom'
+import { lastKnownViewport, rememberViewport, waitForViewport } from '../utils/rdpViewportMemory'
 import RemoteDesktopZoomSelect from './RemoteDesktopZoomSelect.vue'
 import { useRemoteDesktopPreferences } from '../composables/useRemoteDesktopPreferences'
 import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY_SCANCODES as KEY_SCANCODES, RDP_LOCK_KEY_CODES, readLockKeys, lockKeysSignature, trackLockKeys, lastKnownLockKeys } from '../utils/remoteKeyboard'
@@ -472,6 +473,11 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     const userForm = effectiveUser.value.includes('\\') ? 'domain-qualified' : effectiveUser.value.includes('@') ? 'upn' : 'bare'
     const domainSource = props.config.rdpDomain ? 'explicit' : domain ? 'username-prefix' : 'empty'
     clientLog(`authentication config: securityMode=${activeSecurityMode} authType=${props.config.authType} credentialSource=${credentials.credentialSource.value} userForm=${userForm} userPresent=${!!username} domainSource=${domainSource} domainPresent=${!!domain} passwordPresent=${!!effectivePassword.value} adminSession=${!!props.config.rdpAdminSession}`)
+    if (!desktopSizeOverride && isAdaptive() && !adaptiveDesktopSize()) {
+      // Hidden tab started before any visible one measured the pane.
+      await waitForViewport(500)
+      if (disposed || generation !== clientGeneration) return
+    }
     const size = desktopSizeOverride ?? resolveDesktopSize()
     lastResizeRequest = desktopSizeOverride ?? null
     lastScaleRequest = null
@@ -1326,8 +1332,11 @@ function isAdaptive(): boolean {
 }
 
 function adaptiveDesktopSize(): RdpDesktopSize | null {
-  const bounds = viewportEl.value?.getBoundingClientRect()
-  return bounds && bounds.width > 0 && bounds.height > 0
+  const measured = viewportEl.value?.getBoundingClientRect()
+  if (measured) rememberViewport(measured.width, measured.height)
+  // A hidden tab measures 0x0: use the size a visible tab last reported.
+  const bounds = measured && measured.width > 0 && measured.height > 0 ? measured : lastKnownViewport()
+  return bounds
     ? adaptiveRdpSize(bounds.width, bounds.height, adaptiveSizeRatio(zoom.value, displayPixelRatio.value))
     : null
 }
@@ -1567,7 +1576,10 @@ function requestAdaptiveResize() {
 
 function onContainerResize() {
   const bounds = viewportEl.value?.getBoundingClientRect()
-  if (bounds) viewportSize.value = { width: bounds.width, height: bounds.height }
+  if (bounds) {
+    viewportSize.value = { width: bounds.width, height: bounds.height }
+    rememberViewport(bounds.width, bounds.height)
+  }
   if (resizeDebounce !== null) clearTimeout(resizeDebounce)
   resizeDebounce = setTimeout(() => {
     resizeDebounce = null
