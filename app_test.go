@@ -574,6 +574,7 @@ func TestNormalizeLanguageCode(t *testing.T) {
 		"en":    "en",
 		"ja":    "ja",
 		"vi":    "vi",
+		"tr":    "tr",
 		// Region-qualified tags match by primary subtag.
 		"en-US": "en",
 		"en-GB": "en",
@@ -585,6 +586,7 @@ func TestNormalizeLanguageCode(t *testing.T) {
 		"ru-RU": "ru",
 		"es-MX": "es",
 		"ja-JP": "ja",
+		"tr-TR": "tr",
 		// Underscore form (Linux/macOS locale style) and encoding suffix.
 		"en_US":       "en",
 		"zh_CN.UTF-8": "zh-CN",

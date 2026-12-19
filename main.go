@@ -770,6 +770,7 @@ var trayLabels = map[string][6]string{
 	"ru":    {"Показать главное окно", "Свернуть в трей", "Сбросить положение окна", "Настройки", "О программе", "Выход"},
 	"pt":    {"Mostrar janela principal", "Ocultar na bandeja", "Redefinir posição da janela", "Configurações", "Sobre", "Sair"},
 	"vi":    {"Hiện cửa sổ chính", "Ẩn vào khay hệ thống", "Đặt lại vị trí cửa sổ", "Cài đặt", "Giới thiệu", "Thoát"},
+	"tr":    {"Ana Pencereyi Göster", "Tepsiye Gizle", "Pencere Konumunu Sıfırla", "Ayarlar", "Hakkında", "Çıkış"},
 }
 
 func trayLabel(lang string, idx int) string {
