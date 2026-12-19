@@ -10,6 +10,9 @@ export interface AIReasoningPreference {
 
 export interface AILocalState {
   activeModelId: string
+  // Selected model name within a multi-model configuration; absent falls back
+  // to the configuration's first model.
+  activeModelName?: string
   modelPreferences: Record<string, AIReasoningPreference>
 }
 

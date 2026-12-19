@@ -158,12 +158,21 @@ type CustomTerminalTheme struct {
 }
 
 type AIModelConfig struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	APIKey   string `json:"apiKey"`
-	BaseURL  string `json:"baseURL"`
-	Model    string `json:"model"`
-	Protocol string `json:"protocol"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Icon is a brand-icon key shown for this model configuration.
+	Icon string `json:"icon,omitempty"`
+	// Enabled controls whether the model appears in the AI chat model picker.
+	// Pointer + omitempty so older configs without the field load as enabled.
+	Enabled *bool  `json:"enabled,omitempty"`
+	APIKey  string `json:"apiKey"`
+	BaseURL string `json:"baseURL"`
+	Model   string `json:"model"`
+	// Models holds every model name selected for this configuration; Model
+	// mirrors the first entry for older readers. Empty means a legacy single
+	// model configuration where Models is absent.
+	Models   []string `json:"models,omitempty"`
+	Protocol string   `json:"protocol"`
 	// ChatGPTAccountID is an opaque local account reference; OAuth credentials
 	// remain in the OS keychain rather than in persisted frontend settings.
 	ChatGPTAccountID string `json:"chatGPTAccountID,omitempty"`

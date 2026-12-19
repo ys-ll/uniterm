@@ -177,9 +177,16 @@ export interface TerminalSettings {
 export interface AIModelConfig {
   id: string
   name: string
+  /** Brand icon key shown in the settings model card (see aiBrandIcons.ts). */
+  icon?: string
+  /** Whether the model is offered in the AI chat model picker. Undefined = enabled. */
+  enabled?: boolean
   apiKey: string
   baseURL: string
   model: string
+  // Multiple model names supported by this configuration. `model` mirrors
+  // the first entry for backwards compatibility with older settings.
+  models?: string[]
   protocol: 'anthropic' | 'openai' | 'responses' | 'chatgpt' | 'copilot'
   // Opaque local reference to a Sign in with ChatGPT account; credentials stay
   // in the desktop OS keychain and are never copied into this config.
@@ -200,6 +207,16 @@ export interface AIModelConfig {
   sessionHeader?: string
   // Maximum time in seconds for model inference, including waiting for headers.
   requestTimeoutSeconds?: number
+}
+
+// Resolve the effective model-name list for a configuration: prefer the
+// multi-model `models` array, fall back to the legacy single `model` field.
+export function effectiveModelNames(config?: { model?: string | null; models?: string[] | null } | null): string[] {
+  if (!config) return []
+  const list = (config.models || []).map(name => (name || '').trim()).filter(Boolean)
+  if (list.length) return Array.from(new Set(list))
+  const single = (config.model || '').trim()
+  return single ? [single] : []
 }
 
 export const DEFAULT_AI_REQUEST_TIMEOUT_SECONDS = 600

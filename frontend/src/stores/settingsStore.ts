@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { AppSettings, AIModelConfig, CustomTerminalTheme } from '../types/settings'
-import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, normalizeThemeColorPreset, normalizeThemeCustomColor, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
+import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, normalizeThemeColorPreset, normalizeThemeCustomColor, effectiveModelNames, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
 import { buildThemePresetVars, THEME_PRESET_VAR_NAMES } from '../utils/themePresets'
 import { SaveSettings, LoadSettings, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
@@ -46,10 +46,26 @@ export const useSettingsStore = defineStore('settings', () => {
     return settings.value.theme === 'light' ? 'light' : 'dark'
   })
 
-  const activeModel = computed(() =>
-    settings.value.ai.models.find(m => m.id === useLocalStateStore().state.ai?.activeModelId) || settings.value.ai.models[0]
-  )
-  const activeModelId = computed(() => activeModel.value?.id || '')
+  const enabledModels = computed(() => settings.value.ai.models.filter(m => m.enabled !== false))
+  const activeModelConfig = computed(() => {
+    const enabled = enabledModels.value
+    return enabled.find(m => m.id === useLocalStateStore().state.ai?.activeModelId) || enabled[0]
+  })
+  const activeModelName = computed(() => {
+    const cfg = activeModelConfig.value
+    if (!cfg) return ''
+    const names = effectiveModelNames(cfg)
+    const saved = useLocalStateStore().state.ai?.activeModelName
+    return saved && names.includes(saved) ? saved : (names[0] || '')
+  })
+  // Effective active model with `model` resolved to the chosen variant inside
+  // a multi-model configuration.
+  const activeModel = computed(() => {
+    const cfg = activeModelConfig.value
+    if (!cfg) return undefined
+    return { ...cfg, model: activeModelName.value || cfg.model }
+  })
+  const activeModelId = computed(() => activeModelConfig.value?.id || '')
 
   // Current active category in the settings page (persisted across tab switches)
   const activeCategory = ref('basic')
@@ -240,7 +256,7 @@ export const useSettingsStore = defineStore('settings', () => {
     await useAIConfigStore().load()
     recomposeAi()
     if (settingsRead) {
-      await useLocalStateStore().ensureAISelection(settings.value.ai.models.map(m => m.id), legacyModelId)
+      await useLocalStateStore().ensureAISelection(enabledModels.value.map(m => m.id), legacyModelId)
       // Save only after the local migration succeeds; never discard the old selection first.
       if (legacyModelId) await SaveSettings(settings.value)
       settingsReadyToSave = true
@@ -297,7 +313,7 @@ export const useSettingsStore = defineStore('settings', () => {
     await useAIConfigStore().load()
     recomposeAi()
     if (settingsRead) {
-      await useLocalStateStore().ensureAISelection(settings.value.ai.models.map(m => m.id), legacyModelId)
+      await useLocalStateStore().ensureAISelection(enabledModels.value.map(m => m.id), legacyModelId)
       if (legacyModelId) await SaveSettings(settings.value)
       settingsReadyToSave = true
     }
@@ -389,7 +405,7 @@ export const useSettingsStore = defineStore('settings', () => {
     if (idx >= 0) {
       settings.value.ai.models.splice(idx, 1)
       if (settings.value.ai.summaryModelId === id) settings.value.ai.summaryModelId = ''
-      void useLocalStateStore().ensureAISelection(settings.value.ai.models.map(m => m.id)).catch(() => {})
+      void useLocalStateStore().ensureAISelection(enabledModels.value.map(m => m.id)).catch(() => {})
       save()
     }
   }
@@ -397,6 +413,11 @@ export const useSettingsStore = defineStore('settings', () => {
   function setActiveModel(id: string) {
     if (!settings.value.ai.models.some(m => m.id === id)) return
     return useLocalStateStore().setActiveAIModel(id)
+  }
+
+  function setActiveModelVariant(id: string, modelName: string) {
+    if (!settings.value.ai.models.some(m => m.id === id)) return
+    return useLocalStateStore().setActiveAIModel(id, modelName)
   }
 
   const sftpBookmarks = computed(() => settings.value.sftpBookmarks)
@@ -512,7 +533,7 @@ export const useSettingsStore = defineStore('settings', () => {
       } finally {
         applyingLoadedSettings = wasApplyingSettings
       }
-      void useLocalStateStore().ensureAISelection(settings.value.ai.models.map(m => m.id)).catch(() => {})
+      void useLocalStateStore().ensureAISelection(enabledModels.value.map(m => m.id)).catch(() => {})
       lastSavedAiJson = JSON.stringify(settings.value.ai)
     }
   })
@@ -537,6 +558,8 @@ export const useSettingsStore = defineStore('settings', () => {
     ai,
     activeModel,
     activeModelId,
+    activeModelName,
+    setActiveModelVariant,
     activeCategory,
     openCategory,
     init,
