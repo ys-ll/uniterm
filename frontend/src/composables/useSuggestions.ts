@@ -379,7 +379,7 @@ export function useSuggestions() {
     }
   }
 
-  async function updateSuggestions(token: string, aiTranscriptionEnabled?: boolean, includeShellHistory = false, builtinLine?: string, popupEnabled = true, minChars = 0) {
+  async function updateSuggestions(token: string, aiTranscriptionEnabled?: boolean, includeShellHistory = false, builtinLine?: string, popupEnabled = true, minChars = 0, showHistory = true, showQuickCommand = true) {
     if (debounceTimer) {
       clearTimeout(debounceTimer)
     }
@@ -397,8 +397,8 @@ export function useSuggestions() {
       // completion engine gets the un-trimmed line so that "git " reads as
       // "about to type the next word" and lists subcommands.
       const completionItems = getBuiltinCompletionSuggestions(builtinLine ?? token)
-      const quickCommandItems = getQuickCommandSuggestions(token)
-      const historyItems = getHistorySuggestions(token, includeShellHistory)
+      const quickCommandItems = showQuickCommand ? getQuickCommandSuggestions(token) : []
+      const historyItems = showHistory ? getHistorySuggestions(token, includeShellHistory) : []
       const items: SuggestionItem[] = [...completionItems, ...quickCommandItems, ...historyItems]
       if (aiTranscriptionEnabled !== false) {
         items.push({

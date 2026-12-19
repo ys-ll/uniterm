@@ -837,6 +837,26 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.suggestionShowHistory') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionShowHistoryDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.suggestionShowHistory ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionShowHistory = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.suggestionShowQuickCommand') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionShowQuickCommandDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.suggestionShowQuickCommand ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionShowQuickCommand = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.aiTranscription') }}</div>
               <div class="setting-desc">{{ t('settings.aiTranscriptionDesc') }}</div>
             </div>

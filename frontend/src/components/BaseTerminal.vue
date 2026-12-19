@@ -918,7 +918,7 @@ async function applySuggestion(item: ReturnType<typeof suggestions.getSelectedIt
       // Any further keystroke re-derives the token from the echo anyway.
       terminalInput.currentToken.value = accepted.trim()
       terminalInput.currentTokenRaw.value = accepted
-      suggestions.updateSuggestions(terminalInput.currentToken.value, settingsStore.settings.terminal.aiTranscription, props.mode === 'local', terminalInput.currentTokenRaw.value, true, settingsStore.settings.terminal.suggestionMinChars ?? 1)
+      suggestions.updateSuggestions(terminalInput.currentToken.value, settingsStore.settings.terminal.aiTranscription, props.mode === 'local', terminalInput.currentTokenRaw.value, true, settingsStore.settings.terminal.suggestionMinChars ?? 1, settingsStore.settings.terminal.suggestionShowHistory ?? true, settingsStore.settings.terminal.suggestionShowQuickCommand ?? true)
       return
     }
   }
@@ -1809,7 +1809,7 @@ onMounted(() => {
           const isPrintable = data.length > 0 && !/[\x00-\x1f\x7f]/.test(data)
           if (!wasVisible && !isPrintable) return
           if (terminalInput.isAtLineEnd() && terminalInput.currentToken.value && !terminalInput.isPasswordMode()) {
-            suggestions.updateSuggestions(terminalInput.currentToken.value, settingsStore.settings.terminal.aiTranscription, props.mode === 'local', terminalInput.currentTokenRaw.value, popupOn, settingsStore.settings.terminal.suggestionMinChars ?? 1)
+            suggestions.updateSuggestions(terminalInput.currentToken.value, settingsStore.settings.terminal.aiTranscription, props.mode === 'local', terminalInput.currentTokenRaw.value, popupOn, settingsStore.settings.terminal.suggestionMinChars ?? 1, settingsStore.settings.terminal.suggestionShowHistory ?? true, settingsStore.settings.terminal.suggestionShowQuickCommand ?? true)
           } else {
             suggestions.close()
           }
