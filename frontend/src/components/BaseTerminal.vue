@@ -1562,6 +1562,11 @@ onMounted(() => {
       onLineResync: () => {
         scheduleGhostText()
       },
+      onEchoObserved: () => {
+        // The echo arrived after the hint timer already ran (slow link): the
+        // hint was suppressed as a possible password prompt, so re-evaluate.
+        if (!ghostTimer) refreshGhostText()
+      },
     })
     suggestions.loadHistory()
     // The login shell's history is this machine's, so it only makes sense for
@@ -2372,6 +2377,7 @@ watch(() => props.sessionId, (newId, oldId) => {
     // cursor position tracking returns {0,0}, pinning the suggestion
     // popup to the top-left corner.
     if (props.mode === 'ssh' || props.mode === 'local') {
+      terminalInput?.dispose()
       terminalInput = useTerminalInput(terminal, {
         mode: props.mode,
         sessionId: newId,
@@ -2380,6 +2386,9 @@ watch(() => props.sessionId, (newId, oldId) => {
         },
         onLineResync: () => {
           scheduleGhostText()
+        },
+        onEchoObserved: () => {
+          if (!ghostTimer) refreshGhostText()
         },
       })
       suggestions.loadHistory()
@@ -2578,6 +2587,8 @@ onUnmounted(() => {
   }
   ghostText?.dispose()
   ghostText = null
+  terminalInput?.dispose()
+  terminalInput = null
   resizeObserver?.disconnect()
   intersectionObserver?.disconnect()
   touchPanStop()
