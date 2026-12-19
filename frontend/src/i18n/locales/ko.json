@@ -224,6 +224,8 @@
   "conn.logOnConnectDesc": "탭을 열 때 세션 로그를 자동으로 시작합니다.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "로컬 터미널",
+  "conn.setDefaultLocalTerminal": "기본값으로 설정",
+  "conn.defaultLocalTerminal": "기본값",
   "conn.shell": "터미널 유형",
   "conn.shellArgs": "시작 인수",
   "conn.shellArgsPlaceholder": "셸에 전달할 명령줄 인수 (예: -NoExit 또는 실행할 프로그램과 인수)",

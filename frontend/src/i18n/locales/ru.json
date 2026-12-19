@@ -224,6 +224,8 @@
   "conn.logOnConnectDesc": "Запускает журнал сеанса при открытии вкладки.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "Локальный терминал",
+  "conn.setDefaultLocalTerminal": "Сделать по умолчанию",
+  "conn.defaultLocalTerminal": "По умолчанию",
   "conn.shell": "Тип терминала",
   "conn.shellArgs": "Аргументы запуска",
   "conn.shellArgsPlaceholder": "Дополнительные аргументы командной строки, напр. -NoExit или программа с её параметрами",

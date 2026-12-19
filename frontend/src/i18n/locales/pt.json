@@ -224,6 +224,8 @@
   "conn.logOnConnectDesc": "Inicia o log da sessão quando a aba é aberta.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "Terminal local",
+  "conn.setDefaultLocalTerminal": "Definir como padrão",
+  "conn.defaultLocalTerminal": "Padrão",
   "conn.shell": "Tipo de terminal",
   "conn.shellArgs": "Argumentos de inicialização",
   "conn.shellArgsPlaceholder": "Argumentos de linha de comando extras, ex.: -NoExit ou um programa com seus parâmetros",

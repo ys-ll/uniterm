@@ -224,6 +224,8 @@
   "conn.logOnConnectDesc": "タブを開くとセッションログを自動開始します。",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "ローカル端末",
+  "conn.setDefaultLocalTerminal": "デフォルトに設定",
+  "conn.defaultLocalTerminal": "デフォルト",
   "conn.shell": "端末タイプ",
   "conn.shellArgs": "起動引数",
   "conn.shellArgsPlaceholder": "シェルに渡すコマンドライン引数（例: -NoExit、起動するプログラムとその引数）",

@@ -225,6 +225,8 @@
   "conn.logOnConnectDesc": "Starts the session log when the tab opens.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "Local Terminal",
+  "conn.setDefaultLocalTerminal": "Set as Default",
+  "conn.defaultLocalTerminal": "Default",
   "conn.shell": "Terminal Type",
   "conn.shellArgs": "Launch Arguments",
   "conn.shellArgsPlaceholder": "Extra command-line arguments, e.g. -NoExit or a program with its parameters",
