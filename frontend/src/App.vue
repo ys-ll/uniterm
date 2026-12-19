@@ -458,6 +458,12 @@ const aiStore = useAIStore()
 const companionStore = useCompanionStore()
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
+
+// Mirror the background-mode flag onto <body> so teleported menus (children of
+// body, outside .app-container) can switch to the blurred translucent skin.
+watch(bgVisible, (visible) => {
+  document.body.classList.toggle('has-bg', visible)
+}, { immediate: true })
 const uiLayout = useUiLayoutStore()
 const containerStore = useContainerStore()
 const syncStore = useSyncStore()
@@ -2419,7 +2425,7 @@ watch(
   opacity: var(--bg-mask-opacity, 0.6);
 }
 .app-container.has-bg .main-content,
-.app-container.has-bg .main-content :deep(*:not(:where(.xterm-cursor, [class*="xterm-bg-"], .xterm-selection, .xterm-selection *, .cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground, .el-progress-bar__inner, .perf-nav-bar-inner))),
+.app-container.has-bg .main-content :deep(*:not(:where(.xterm-cursor, [class*="xterm-bg-"], .xterm-selection, .xterm-selection *, .cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground, .el-progress-bar__inner, .perf-nav-bar-inner, .theme-swatch, .theme-swatch *, .theme-custom-dot, .theme-menu-dot))),
 .app-container.has-bg .app-header,
 .app-container.has-bg :deep(.app-header *) {
   background-color: transparent !important;
@@ -2437,25 +2443,30 @@ watch(
 .app-container.has-bg :deep(.app-header) {
   backdrop-filter: blur(0.5rem);
 }
-/* 对话框、下拉/右键菜单保持不透明背景（覆盖全局 * 透明规则）*/
+/* 对话框、下拉保持不透明背景（覆盖全局 * 透明规则）*/
 .app-container.has-bg .main-content :deep(.el-dialog),
 .app-container.has-bg .main-content :deep(.el-message-box),
 .app-container.has-bg .main-content :deep(.el-select-dropdown),
-.app-container.has-bg .main-content :deep(.conn-context-menu),
 .app-container.has-bg .main-content :deep(.hash-dropdown),
 .app-container.has-bg .main-content :deep(.skill-dropdown) {
   background-color: var(--bg-surface) !important;
+}
+/* 背景模式下菜单改为毛玻璃半透明（body 下 teleport 的菜单见 style.css） */
+.app-container.has-bg .main-content :deep(.conn-context-menu),
+.app-container.has-bg .main-content :deep(.menu-submenu) {
+  background-color: color-mix(in srgb, var(--bg-surface) 55%, transparent) !important;
+  backdrop-filter: blur(0.75rem) saturate(1.15) !important;
+  -webkit-backdrop-filter: blur(0.75rem) saturate(1.15) !important;
 }
 /* CodeMirror 选区：覆盖 has-bg 通配透明，保证 SQL/语法编辑器选中可见 */
 .app-container.has-bg .main-content :deep(.cm-selectionBackground),
 .app-container.has-bg .main-content :deep(.cm-focused .cm-selectionBackground) {
   background-color: rgba(64, 158, 255, 0.45) !important;
 }
-/* Teleport 到 body 的菜单不在 .main-content 内，单独强制不透明 */
+/* Teleport 到 body 的菜单不在 .main-content 内：非背景模式保持不透明 */
 body > .conn-context-menu {
   background-color: var(--bg-surface) !important;
   opacity: 1 !important;
-  backdrop-filter: none !important;
 }
 /* 设置左侧选中分类：保留强调色高亮（* 规则会清掉）*/
 .app-container.has-bg .main-content :deep(.settings-category.active) {

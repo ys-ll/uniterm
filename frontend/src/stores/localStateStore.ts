@@ -190,15 +190,27 @@ export const useLocalStateStore = defineStore('localState', () => {
     const previous = state.value.ai
     const requested = previous?.activeModelId ?? legacyId
     const activeModelId = modelIds.includes(requested) ? requested : (modelIds[0] || '')
-    const ai = { activeModelId, modelPreferences: previous?.modelPreferences || {} }
+    const ai: AILocalState = { activeModelId, modelPreferences: previous?.modelPreferences || {} }
+    if (previous?.activeModelName) ai.activeModelName = previous.activeModelName
     if (JSON.stringify(ai) !== savedAIJson) {
       if (!await update({ ai })) throw new Error('Could not save AI selection')
     }
   }
 
-  async function setActiveAIModel(id: string) {
+  async function setActiveAIModel(id: string, modelName?: string) {
     await init()
-    if (!await update({ ai: { activeModelId: id, modelPreferences: state.value.ai?.modelPreferences || {} } })) throw new Error('Could not save AI selection')
+    const previous = state.value.ai
+    const modelPreferences = { ...(previous?.modelPreferences || {}) }
+    // Keep the reasoning effort unchanged when switching models: carry the
+    // current model's preference over to the newly selected one.
+    const currentId = previous?.activeModelId
+    if (currentId && currentId !== id) {
+      modelPreferences[id] = normalizeReasoning(modelPreferences[currentId])
+    }
+    const ai: AILocalState = { activeModelId: id, modelPreferences }
+    const selectedName = modelName || previous?.activeModelName
+    if (selectedName) ai.activeModelName = selectedName
+    if (!await update({ ai })) throw new Error('Could not save AI selection')
   }
 
   async function setAIReasoning(modelId: string, preference: AIReasoningPreference) {

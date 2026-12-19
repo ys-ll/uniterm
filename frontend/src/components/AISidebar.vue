@@ -296,29 +296,43 @@
                 <span v-if="reasoningPreference.reasoningEffort !== 'default'" class="model-effort">{{ reasoningLabel(reasoningPreference.reasoningEffort) }}</span>
                 <ChevronDown :size="12" />
               </button>
-              <Menu ref="modelMenuRef" v-model:visible="modelMenuVisible">
+              <Menu ref="modelMenuRef" v-model:visible="modelMenuVisible" root-class="ai-model-menu">
                 <MenuItem
-                  v-for="m in settingsStore.settings.ai.models"
-                  :key="m.id"
+                  v-for="item in modelMenuItems"
+                  :key="item.key"
                   iconic
-                  :icon="Bot"
-                  :class="{ active: m.id === settingsStore.activeModelId }"
-                  @click="onModelSelect(m.id)"
+                  :icon="item.icon"
+                  :class="{ active: item.active }"
+                  @click="onModelSelect(item.key)"
                 >
-                  <span>{{ m.name }}</span>
+                  <span>{{ item.label }}</span>
                 </MenuItem>
                 <MenuDivider />
-                <MenuSubmenu :label="`${t('ai.reasoningEffort')}: ${reasoningLabel(reasoningPreference.reasoningEffort)}`"
-                  :icon="Brain"
-                  :disabled="!settingsStore.activeModel || !!aiStore.pendingCommand || !!aiStore.pendingQuestion">
-                  <MenuItem v-for="effort in REASONING_EFFORTS" :key="effort"
-                    iconic
-                    :icon="Gauge"
-                    :class="{ active: reasoningPreference.reasoningEffort === effort }"
-                    @click.stop="selectReasoning({ reasoningEffort: effort as AIReasoningEffort })">
-                    {{ reasoningLabel(effort) }}
-                  </MenuItem>
-                </MenuSubmenu>
+                <div class="reasoning-row" :class="{ disabled: reasoningDisabled }" @click.stop>
+                  <span class="reasoning-row-label">{{ t('ai.reasoningEffort') }} ({{ reasoningLabel(reasoningPreference.reasoningEffort) }})</span>
+                  <div class="reasoning-slider">
+                    <div class="reasoning-slider-rail">
+                      <span
+                        v-for="(effort, i) in REASONING_EFFORTS"
+                        :key="effort"
+                        class="reasoning-slider-dot"
+                        :style="{ left: `${(i / (REASONING_EFFORTS.length - 1)) * 100}%` }"
+                      ></span>
+                      <span class="reasoning-slider-thumb" :style="{ left: `${reasoningPercent}%` }"></span>
+                    </div>
+                    <input
+                      class="reasoning-slider-input"
+                      type="range"
+                      min="0"
+                      :max="REASONING_EFFORTS.length - 1"
+                      step="1"
+                      :value="reasoningIndex"
+                      :disabled="reasoningDisabled"
+                      :aria-label="t('ai.reasoningEffort')"
+                      @input="onReasoningSlide"
+                    />
+                  </div>
+                </div>
                 <MenuDivider />
                 <MenuItem iconic :icon="Plus" @click="onModelSelect('__add_model__')">
                   {{ t('settings.addModel') }}
@@ -368,7 +382,7 @@
 
 <script setup lang="ts">
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
-import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, Copy, Sparkles, Download, Scissors, Bot, Brain, Gauge, ShieldCheck, TriangleAlert, Zap } from '@lucide/vue'
+import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, Copy, Sparkles, Download, Scissors, Bot, ShieldCheck, TriangleAlert, Zap } from '@lucide/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAIStore } from '../stores/aiStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -380,7 +394,7 @@ import { usePanelStore } from '../stores/panelStore'
 import { useI18n } from '../i18n'
 import { runAgent, compactConversation, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion } from '../services/agent'
 import { CancelAIRequest, CancelAICompaction, SaveFileDialogFiltered, WriteFileBase64, ReadLocalAttachmentFile, ClipboardGetFiles, ClipboardReadFileChunkByID } from '../../bindings/github.com/ys-ll/uniterm/app'
-import type { AIAttachment, ExecutionMode, AIReasoningPreference, AIReasoningEffort } from '../types/ai'
+import type { AIAttachment, ExecutionMode, AIReasoningEffort } from '../types/ai'
 import { REASONING_EFFORTS, normalizeReasoning } from '../services/aiReasoning'
 import {
   ATTACHMENT_FILE_ACCEPT,
@@ -402,12 +416,13 @@ import { saveBase64InWebServerMode } from '../services/webSftpBridge'
 import AIMessage from './AIMessage.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
-import MenuSubmenu from './MenuSubmenu.vue'
 import { Clipboard } from '@wailsio/runtime'
 import MenuDivider from './MenuDivider.vue'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { formatClock, formatDuration } from '../utils/timeFormat'
 import { useLocalStateStore } from '../stores/localStateStore'
+import { effectiveModelNames } from '../types/settings'
+import { aiBrandIcon } from '../utils/aiBrandIcons'
 
 const aiStore = useAIStore()
 const settingsStore = useSettingsStore()
@@ -1287,9 +1302,34 @@ const modeLabel = computed(() => {
   }
 })
 
+const modelMenuItems = computed(() => {
+  const activeId = settingsStore.activeModelId
+  const activeName = settingsStore.activeModelName
+  return settingsStore.settings.ai.models.filter(m => m.enabled !== false).flatMap(m => {
+    const names = effectiveModelNames(m)
+    const icon = aiBrandIcon(m.icon) || Bot
+    if (names.length <= 1) {
+      return [{
+        key: m.id,
+        label: m.name,
+        icon,
+        active: m.id === activeId,
+      }]
+    }
+    return names.map(name => ({
+      key: `${m.id}\u0000${name}`,
+      label: `${m.name} - ${name}`,
+      icon,
+      active: m.id === activeId && (activeName ? activeName === name : name === names[0]),
+    }))
+  })
+})
+
 const currentModelName = computed(() => {
   const m = settingsStore.activeModel
-  return m?.name || 'Model'
+  if (!m) return 'Model'
+  const names = effectiveModelNames(m)
+  return names.length > 1 ? `${m.name} - ${m.model}` : m.name
 })
 
 const reasoningPreference = computed(() => {
@@ -1297,15 +1337,26 @@ const reasoningPreference = computed(() => {
   return normalizeReasoning(model ? useLocalStateStore().state.ai?.modelPreferences?.[model.id] : undefined)
 })
 function reasoningLabel(value: string) { return t(`ai.reasoning.${value}`) }
-async function selectReasoning(patch: Partial<AIReasoningPreference>) {
+const reasoningIndex = computed(() => {
+  const idx = REASONING_EFFORTS.indexOf(reasoningPreference.value.reasoningEffort)
+  return idx < 0 ? 0 : idx
+})
+const reasoningPercent = computed(() => (reasoningIndex.value / (REASONING_EFFORTS.length - 1)) * 100)
+const reasoningDisabled = computed(() => !settingsStore.activeModel || !!aiStore.pendingCommand || !!aiStore.pendingQuestion)
+async function applyReasoning(effort: AIReasoningEffort) {
   const model = settingsStore.activeModel
-  if (!model || aiStore.pendingCommand || aiStore.pendingQuestion) return
-  closeMenus()
+  if (!model || reasoningDisabled.value) return
+  if (reasoningPreference.value.reasoningEffort === effort) return
   try {
-    await useLocalStateStore().setAIReasoning(model.id, normalizeReasoning({ ...reasoningPreference.value, ...patch }))
+    await useLocalStateStore().setAIReasoning(model.id, normalizeReasoning({ ...reasoningPreference.value, reasoningEffort: effort }))
   } catch {
     ElMessage.error(t('ai.reasoningSaveFailed'))
   }
+}
+function onReasoningSlide(e: Event) {
+  const idx = Number((e.target as HTMLInputElement).value)
+  const effort = REASONING_EFFORTS[idx] as AIReasoningEffort | undefined
+  if (effort) void applyReasoning(effort)
 }
 
 const busy = computed(() => aiStore.isRunning || !!aiStore.pendingCommand || !!aiStore.pendingQuestion)
@@ -1808,7 +1859,12 @@ function onModelChange(modelId: string) {
     })
     return
   }
-  settingsStore.setActiveModel(modelId)?.catch(() => ElMessage.error(t('ai.reasoningSaveFailed')))
+  const sep = modelId.indexOf('\u0000')
+  if (sep >= 0) {
+    settingsStore.setActiveModelVariant(modelId.slice(0, sep), modelId.slice(sep + 1))?.catch(() => ElMessage.error(t('ai.reasoningSaveFailed')))
+  } else {
+    settingsStore.setActiveModel(modelId)?.catch(() => ElMessage.error(t('ai.reasoningSaveFailed')))
+  }
 }
 
 function formatRelativeTime(timestamp: number): string {
@@ -2777,6 +2833,71 @@ defineExpose({ focusInput })
   justify-content: center;
   min-width: 1.25rem;
   flex-shrink: 0;
+}
+.reasoning-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.75rem;
+  font-family: var(--font-ui);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  user-select: none;
+}
+.reasoning-row.disabled {
+  opacity: 0.5;
+}
+.reasoning-slider {
+  position: relative;
+  width: 7.5rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--bg-active);
+}
+.reasoning-slider-rail {
+  position: absolute;
+  /* Inset by half the thumb (0.4375rem) plus a 0.1875rem margin so the
+     thumb stays fully inside the pill at both ends. */
+  left: 0.625rem;
+  right: 0.625rem;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+.reasoning-slider-dot {
+  position: absolute;
+  top: 50%;
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 50%;
+  background: var(--text-disabled);
+  transform: translate(-50%, -50%);
+}
+.reasoning-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+  transform: translate(-50%, -50%);
+  transition: left 0.1s ease;
+}
+.reasoning-slider-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.reasoning-slider-input:disabled {
+  cursor: default;
 }
 .model-btn {
   display: inline-flex;
