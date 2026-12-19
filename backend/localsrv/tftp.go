@@ -55,7 +55,7 @@ func (m *Manager) StartTFTPServer(cfg TFTPConfig) (string, error) {
 	id, ctx := m.newServer()
 	m.log(ServiceTFTP, id, fmt.Sprintf("Starting TFTP server on port %d (block size %d) ...", cfg.Port, blockSize))
 
-	conn, err := net.ListenPacket("udp", fmt.Sprintf(":%d", cfg.Port))
+	conn, err := listenUDP(fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
 		m.finish(id)
 		return "", fmt.Errorf("failed to listen on UDP port %d: %w", cfg.Port, err)
@@ -147,7 +147,7 @@ func (m *Manager) handleTFTPRequest(ctx context.Context, id string, clientAddr n
 	}
 
 	// Open a new UDP socket for this transfer (TID).
-	conn, err := net.ListenPacket("udp", ":0")
+	conn, err := listenUDP(":0")
 	if err != nil {
 		m.sendTFTPError(clientAddr, tftpErrNotDefined, "no resources")
 		return
