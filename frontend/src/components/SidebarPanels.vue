@@ -35,14 +35,14 @@
         </button>
         <!-- New-connection menu — Menu.vue, teleported + anchored right-edge (align=end). -->
         <Menu ref="newConnMenuRef" align="end" v-model:visible="showNewConnMenu">
-          <MenuItem @click="onNewConnSelect('new-connection')">{{ t('header.newConnection') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('new-workspace')">{{ t('workspace.newWorkspace') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('new-group')">{{ t('conn.newGroupTitle') }}</MenuItem>
+          <MenuItem iconic :icon="Plus" @click="onNewConnSelect('new-connection')">{{ t('header.newConnection') }}</MenuItem>
+          <MenuItem iconic :icon="LayoutDashboard" @click="onNewConnSelect('new-workspace')">{{ t('workspace.newWorkspace') }}</MenuItem>
+          <MenuItem iconic :icon="FolderPlus" @click="onNewConnSelect('new-group')">{{ t('conn.newGroupTitle') }}</MenuItem>
           <MenuDivider />
-          <MenuItem @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
+          <MenuItem iconic :icon="Radar" @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
           <MenuDivider />
-          <MenuItem @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
+          <MenuItem iconic :icon="FolderInput" @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
+          <MenuItem iconic :icon="FolderOutput" @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
         </Menu>
       </div>
 
@@ -269,7 +269,6 @@
           <div class="persist-label">{{ t('settings.theme') }}</div>
           <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
             <el-option :label="t('settings.themeDark')" value="dark" />
-            <el-option :label="t('settings.themeDeepBlue')" value="deep-blue" />
             <el-option :label="t('settings.themeLight')" value="light" />
             <el-option :label="t('settings.themeSystem')" value="system" />
           </el-select>
@@ -419,11 +418,11 @@
          "sort this directory" sorts the top-level groups (and ungrouped
          connections) only. -->
     <Menu ref="emptyAreaMenuRef" v-model:visible="emptyAreaMenuVisible">
-      <MenuItem @click="doNewGroup()">{{ t('conn.newGroupTitle') }}</MenuItem>
+      <MenuItem iconic :icon="FolderPlus" @click="doNewGroup()">{{ t('conn.newGroupTitle') }}</MenuItem>
       <MenuDivider />
-      <MenuSubmenu :label="t('sidebar.sort')">
-        <MenuItem @click="connectionStore.sortRootByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortGroup') }}</MenuItem>
-        <MenuItem @click="connectionStore.sortByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortAll') }}</MenuItem>
+      <MenuSubmenu :label="t('sidebar.sort')" :icon="ArrowDownAZ">
+        <MenuItem iconic :icon="ArrowDownAZ" @click="connectionStore.sortRootByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortGroup') }}</MenuItem>
+        <MenuItem iconic :icon="ListTree" @click="connectionStore.sortByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortAll') }}</MenuItem>
       </MenuSubmenu>
     </Menu>
 
@@ -456,7 +455,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star } from '@lucide/vue'
+import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree } from '@lucide/vue'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'

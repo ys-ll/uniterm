@@ -144,7 +144,7 @@
       @start="onTransferStart"
     />
     <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-      <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -152,7 +152,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { RefreshCw, Play, Tag, ArrowUpFromLine, ArrowDownToLine, Trash2, Square, ScrollText, BrushCleaning } from '@lucide/vue'
+import { RefreshCw, Play, Tag, ArrowUpFromLine, ArrowDownToLine, Trash2, Square, ScrollText, BrushCleaning, Copy } from '@lucide/vue'
 import { useContainerStore } from '../stores/containerStore'
 import { Clipboard } from '@wailsio/runtime'
 import { useI18n } from '../i18n'

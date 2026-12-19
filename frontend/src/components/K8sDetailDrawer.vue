@@ -188,7 +188,7 @@
     </div>
 
     <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-      <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -197,6 +197,7 @@
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { ElButton, ElIcon, ElMessage, ElSelect, ElOption, ElCheckbox, ElInput } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
+import { Copy } from '@lucide/vue'
 import { dump, load } from 'js-yaml'
 import { getResource, genericDetailSections, configMapEntries, type DetailSection } from '../services/k8sResources'
 import { requestJSON, startLogStream, type LogHandle } from '../services/k8sClient'

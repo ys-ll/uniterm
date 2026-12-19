@@ -155,105 +155,105 @@
           <!-- Long menus collapsed into "打开 / 新建 / 传输" submenus; the
                clipboard group, path copies and destructive items stay
                top-level (high frequency / keep delete visible). -->
-          <MenuSubmenu :label="t('sftp.openMenu')">
-            <MenuItem @click="doEdit">{{ t('sftp.edit') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.openMenu')" :icon="FolderOpen">
+            <MenuItem iconic :icon="Pencil" @click="doEdit">{{ t('sftp.edit') }}</MenuItem>
             <!-- No external editor / system-app association in the mobile sandbox, none in a browser either -->
-            <MenuItem v-if="!isMobilePlatform() && !webServerMode" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
-            <MenuItem v-if="!isMobilePlatform() && !webServerMode" @click="doOpenWithSystem">{{ t('sftp.openWithSystem') }}</MenuItem>
+            <MenuItem v-if="!isMobilePlatform() && !webServerMode" iconic :icon="SquarePen" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
+            <MenuItem v-if="!isMobilePlatform() && !webServerMode" iconic :icon="ExternalLink" @click="doOpenWithSystem">{{ t('sftp.openWithSystem') }}</MenuItem>
           </MenuSubmenu>
-          <MenuSubmenu :label="t('sftp.newMenu')">
-            <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-            <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-            <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
+            <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+            <MenuItem iconic :icon="FolderPlus" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+            <MenuItem v-if="supportsSymlink" iconic :icon="Link" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
-          <MenuItem @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
-          <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
+          <MenuItem iconic :icon="Copy" @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
+          <MenuItem iconic :icon="Scissors" @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
+          <MenuItem iconic :icon="ClipboardPaste" :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
+          <MenuItem iconic :icon="ListChecks" @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
-          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
-            <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
-            <MenuItem v-if="showSendToOtherEntry" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
-            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')" :icon="ArrowLeftRight">
+            <MenuItem v-if="mode === 'remote'" iconic :icon="Upload" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+            <MenuItem v-if="showSendToOtherEntry" iconic :icon="Send" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
+            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" iconic :icon="Download" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
           </MenuSubmenu>
-          <MenuSubmenu :label="t('sftp.copyPathMenu')">
-            <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
-            <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.copyPathMenu')" :icon="Link">
+            <MenuItem iconic :icon="Link" @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
+            <MenuItem v-if="showCopyPathToTerminal" iconic :icon="SquareTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
           </MenuSubmenu>
           <!-- Share link: only for backends with presigned-URL semantics (S3)
                and only for files — directories are key prefixes, not objects. -->
-          <MenuItem v-if="supportsShareLink" @click="doShareLink">{{ t('sftp.shareLink') }}</MenuItem>
+          <MenuItem v-if="supportsShareLink" iconic :icon="Share2" @click="doShareLink">{{ t('sftp.shareLink') }}</MenuItem>
           <MenuDivider />
-          <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
-          <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote'" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
+          <MenuItem iconic :icon="Pencil" @click="doRename">{{ t('sftp.rename') }}</MenuItem>
+          <MenuItem iconic :icon="Trash2" @click="doDelete">{{ t('common.delete') }}</MenuItem>
+          <MenuItem v-if="mode === 'remote'" iconic :icon="ShieldCheck" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
+          <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'dir'">
-          <MenuSubmenu :label="t('sftp.newMenu')">
-            <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-            <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-            <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
+            <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+            <MenuItem iconic :icon="FolderPlus" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+            <MenuItem v-if="supportsSymlink" iconic :icon="Link" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
-          <MenuItem @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
-          <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
+          <MenuItem iconic :icon="Copy" @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
+          <MenuItem iconic :icon="Scissors" @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
+          <MenuItem iconic :icon="ClipboardPaste" :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
+          <MenuItem iconic :icon="ListChecks" @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
-          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
-            <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
-            <MenuItem v-if="showSendToOtherEntry" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
-            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')" :icon="ArrowLeftRight">
+            <MenuItem v-if="mode === 'remote'" iconic :icon="Upload" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+            <MenuItem v-if="showSendToOtherEntry" iconic :icon="Send" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
+            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" iconic :icon="Download" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
           </MenuSubmenu>
-          <MenuSubmenu :label="t('sftp.copyPathMenu')">
-            <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
-            <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.copyPathMenu')" :icon="Link">
+            <MenuItem iconic :icon="Link" @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
+            <MenuItem v-if="showCopyPathToTerminal" iconic :icon="SquareTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem @click="doRename">{{ t('sftp.rename') }}</MenuItem>
-          <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote'" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
+          <MenuItem iconic :icon="Pencil" @click="doRename">{{ t('sftp.rename') }}</MenuItem>
+          <MenuItem iconic :icon="Trash2" @click="doDelete">{{ t('common.delete') }}</MenuItem>
+          <MenuItem v-if="mode === 'remote'" iconic :icon="ShieldCheck" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
+          <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'batch'">
-          <MenuItem @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
-          <MenuItem @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
-          <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
+          <MenuItem iconic :icon="Copy" @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
+          <MenuItem iconic :icon="Scissors" @click="doCutToClipboard">{{ t('common.cut') }}</MenuItem>
+          <MenuItem iconic :icon="ClipboardPaste" :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
+          <MenuItem iconic :icon="ListChecks" @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
           <MenuDivider />
-          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')">
-            <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
-            <MenuItem v-if="showSendToOtherEntry" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
-            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
+          <MenuSubmenu v-if="mode === 'remote' || props.showSendToOther !== false" :label="t('terminal.transfer')" :icon="ArrowLeftRight">
+            <MenuItem v-if="mode === 'remote'" iconic :icon="Upload" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+            <MenuItem v-if="showSendToOtherEntry" iconic :icon="Send" @click="doSendToOther">{{ t(sendToKey) }}</MenuItem>
+            <MenuItem v-if="mode === 'remote' && !isMobilePlatform()" iconic :icon="Download" @click="doDownloadTo">{{ t('sftp.downloadTo') }}</MenuItem>
           </MenuSubmenu>
-          <MenuSubmenu :label="t('sftp.copyPathMenu')">
-            <MenuItem @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
-            <MenuItem v-if="showCopyPathToTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.copyPathMenu')" :icon="Link">
+            <MenuItem iconic :icon="Link" @click="doCopyPath">{{ t('sftp.copyPath') }}</MenuItem>
+            <MenuItem v-if="showCopyPathToTerminal" iconic :icon="SquareTerminal" @click="doCopyPathToTerminal">{{ t('sftp.copyPathToTerminal') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem v-if="mode === 'remote'" class="disabled">{{ t('sftp.renameDisabled') }}</MenuItem>
-          <MenuItem v-if="mode === 'local'" @click="doRename">{{ t('sftp.rename') }}</MenuItem>
-          <MenuItem @click="doDelete">{{ t('common.delete') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote'" class="disabled">{{ t('sftp.chmodDisabled') }}</MenuItem>
+          <MenuItem v-if="mode === 'remote'" iconic :icon="Pencil" class="disabled">{{ t('sftp.renameDisabled') }}</MenuItem>
+          <MenuItem v-if="mode === 'local'" iconic :icon="Pencil" @click="doRename">{{ t('sftp.rename') }}</MenuItem>
+          <MenuItem iconic :icon="Trash2" @click="doDelete">{{ t('common.delete') }}</MenuItem>
+          <MenuItem v-if="mode === 'remote'" iconic :icon="ShieldCheck" class="disabled">{{ t('sftp.chmodDisabled') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
+          <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'empty'">
-          <MenuSubmenu :label="t('sftp.newMenu')">
-            <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-            <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-            <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+          <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
+            <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+            <MenuItem iconic :icon="FolderPlus" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+            <MenuItem v-if="supportsSymlink" iconic :icon="Link" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
           </MenuSubmenu>
           <MenuDivider />
-          <MenuItem :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
-          <MenuItem @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
-          <MenuItem v-if="mode === 'remote'" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
+          <MenuItem iconic :icon="ClipboardPaste" :class="{ disabled: !clipboardCount }" @click="clipboardCount && doPaste()">{{ t('common.paste') }}</MenuItem>
+          <MenuItem iconic :icon="ListChecks" @click="doSelectAll">{{ t('sftp.selectAll') }}</MenuItem>
+          <MenuItem v-if="mode === 'remote'" iconic :icon="Upload" @click="doUpload">{{ t('sftp.upload') }}</MenuItem>
           <MenuDivider />
-          <MenuItem shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
+          <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
     </Menu>
 
@@ -264,16 +264,16 @@
            the narrow toolbar. Flat keeps it as toolbar buttons — toolbar
            actions are never duplicated into this menu. -->
       <template v-if="!flatToolbar">
-        <MenuItem :class="{ disabled: !canBack }" @click="canBack && emit('back')">{{ t('sftp.back') }}</MenuItem>
-        <MenuItem :class="{ disabled: !canForward }" @click="canForward && emit('forward')">{{ t('sftp.forward') }}</MenuItem>
-        <MenuItem @click="emit('up')">{{ t('sftp.goUp') }}</MenuItem>
+        <MenuItem iconic :icon="ChevronLeft" :class="{ disabled: !canBack }" @click="canBack && emit('back')">{{ t('sftp.back') }}</MenuItem>
+        <MenuItem iconic :icon="ChevronRight" :class="{ disabled: !canForward }" @click="canForward && emit('forward')">{{ t('sftp.forward') }}</MenuItem>
+        <MenuItem iconic :icon="CornerLeftUp" @click="emit('up')">{{ t('sftp.goUp') }}</MenuItem>
         <MenuDivider />
       </template>
       <!-- 新建 actions live only in the submenu (same as the context menu) -->
-      <MenuSubmenu :label="t('sftp.newMenu')">
-        <MenuItem @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
-        <MenuItem @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
-        <MenuItem v-if="supportsSymlink" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
+      <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
+        <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
+        <MenuItem iconic :icon="FolderPlus" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
+        <MenuItem v-if="supportsSymlink" iconic :icon="Link" @click="doSymlink">{{ t('sftp.newLink') }}</MenuItem>
       </MenuSubmenu>
       <MenuDivider />
       <MenuItem class="iconic" :class="{ active: showHidden }" @click="toggleShowHidden">
@@ -298,7 +298,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { isWebServerMode } from '../services/webSftpBridge'
-import { Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp } from '@lucide/vue'
+import { Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp, Pencil, SquarePen, ExternalLink, FolderOpen, Copy, Scissors, ClipboardPaste, ListChecks, Send, Download, SquareTerminal, Share2, Trash2, ShieldCheck, ArrowLeftRight } from '@lucide/vue'
 import { rowTypeVisual } from '../utils/fileTypeIcons'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'

@@ -66,11 +66,11 @@
          the whole app) and forwards the right-click position here via
          postMessage; this menu replaces it. -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible">
-      <MenuItem @click="onMenuBack">{{ t('browser.back') }}</MenuItem>
-      <MenuItem @click="onMenuForward">{{ t('browser.forward') }}</MenuItem>
-      <MenuItem @click="onMenuReload">{{ t('browser.reload') }}</MenuItem>
-      <MenuItem @click="onMenuCopyLink">{{ t('browser.copyLink') }}</MenuItem>
-      <MenuItem @click="onMenuOpenExternal">{{ t('browser.openExternal') }}</MenuItem>
+      <MenuItem iconic :icon="ChevronLeft" @click="onMenuBack">{{ t('browser.back') }}</MenuItem>
+      <MenuItem iconic :icon="ChevronRight" @click="onMenuForward">{{ t('browser.forward') }}</MenuItem>
+      <MenuItem iconic :icon="RotateCw" @click="onMenuReload">{{ t('browser.reload') }}</MenuItem>
+      <MenuItem iconic :icon="Link" @click="onMenuCopyLink">{{ t('browser.copyLink') }}</MenuItem>
+      <MenuItem iconic :icon="ExternalLink" @click="onMenuOpenExternal">{{ t('browser.openExternal') }}</MenuItem>
     </Menu>
 
     <!-- Right-click on the back/forward buttons: the entries before / after
@@ -78,7 +78,7 @@
          first (real-browser behavior). Clicking one jumps straight there —
          the resulting document load snaps the stack position to that entry. -->
     <Menu ref="historyMenuRef" v-model:visible="historyMenuVisible">
-      <MenuItem v-for="h in historyItems" :key="h.index" @click="jumpToHistory(h.index)">{{ h.uri }}</MenuItem>
+      <MenuItem v-for="h in historyItems" :key="h.index" iconic :icon="History" @click="jumpToHistory(h.index)">{{ h.uri }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -86,7 +86,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
-import { ChevronLeft, ChevronRight, ExternalLink, Globe, RotateCw } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, ExternalLink, Globe, RotateCw, Link, History } from '@lucide/vue'
 import { Browser, Clipboard, Events } from '@wailsio/runtime'
 import { WebProxyHistory, WebProxyHistoryBack, WebProxyHistoryForward, WebProxyStart, WebProxyStop } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { usePanelStore } from '../stores/panelStore'

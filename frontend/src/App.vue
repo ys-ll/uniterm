@@ -182,10 +182,10 @@
     />
 
     <Menu ref="inputMenuRef" v-model:visible="inputMenuVisible">
-      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuCut">{{ t('common.cut') }}</MenuItem>
-      <MenuItem @click="inputMenuCopy">{{ t('common.copy') }}</MenuItem>
-      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuPaste">{{ t('common.paste') }}</MenuItem>
-      <MenuItem @click="inputMenuSelectAll">{{ t('input.selectAll') }}</MenuItem>
+      <MenuItem v-if="!inputMenuReadonly" iconic :icon="Scissors" @click="inputMenuCut">{{ t('common.cut') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="inputMenuCopy">{{ t('common.copy') }}</MenuItem>
+      <MenuItem v-if="!inputMenuReadonly" iconic :icon="ClipboardPaste" @click="inputMenuPaste">{{ t('common.paste') }}</MenuItem>
+      <MenuItem iconic :icon="ListChecks" @click="inputMenuSelectAll">{{ t('input.selectAll') }}</MenuItem>
     </Menu>
 
     <MCPApprovalDialog
@@ -219,6 +219,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, provide, h } from 'vue'
+import { Scissors, Copy, ClipboardPaste, ListChecks } from '@lucide/vue'
 import { remoteDesktopOwnsKey } from './utils/remoteKeyboard'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import zhTw from 'element-plus/es/locale/lang/zh-tw'

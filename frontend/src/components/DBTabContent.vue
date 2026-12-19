@@ -84,6 +84,8 @@
               <MenuItem
                 v-for="d in docs"
                 :key="d.id"
+                iconic
+                :icon="FileText"
                 :class="{ active: d.id === activeDocId }"
                 @click="onDocMoreSelect(d.id)"
               >{{ docTitle(d) }}</MenuItem>
@@ -93,12 +95,12 @@
 
           <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
             <template v-if="current">
-              <MenuItem @click="onCtxClose(current)">{{ t('common.close') }}</MenuItem>
-              <MenuItem :class="{ disabled: !canCloseOthersOf(current) }" @click="onCtxCloseOthers(current)">{{ t('tab.closeOther') }}</MenuItem>
-              <MenuItem :class="{ disabled: !canCloseLeftOf(current) }" @click="onCtxCloseLeft(current)">{{ t('tab.closeLeft') }}</MenuItem>
-              <MenuItem :class="{ disabled: !canCloseRightOf(current) }" @click="onCtxCloseRight(current)">{{ t('tab.closeRight') }}</MenuItem>
+              <MenuItem iconic :icon="X" @click="onCtxClose(current)">{{ t('common.close') }}</MenuItem>
+              <MenuItem iconic :icon="ListX" :class="{ disabled: !canCloseOthersOf(current) }" @click="onCtxCloseOthers(current)">{{ t('tab.closeOther') }}</MenuItem>
+              <MenuItem iconic :icon="PanelLeftClose" :class="{ disabled: !canCloseLeftOf(current) }" @click="onCtxCloseLeft(current)">{{ t('tab.closeLeft') }}</MenuItem>
+              <MenuItem iconic :icon="PanelRightClose" :class="{ disabled: !canCloseRightOf(current) }" @click="onCtxCloseRight(current)">{{ t('tab.closeRight') }}</MenuItem>
               <MenuDivider />
-              <MenuItem @click="onCtxCloseAll">{{ t('tab.closeAll') }}</MenuItem>
+              <MenuItem iconic :icon="SquareX" @click="onCtxCloseAll">{{ t('tab.closeAll') }}</MenuItem>
             </template>
           </Menu>
 
@@ -212,7 +214,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { Table, Eye, Code2, Database, MoreHorizontal, PanelLeft } from '@lucide/vue'
+import { Table, Eye, Code2, Database, MoreHorizontal, PanelLeft, FileText, X, ListX, PanelLeftClose, PanelRightClose, SquareX } from '@lucide/vue'
 import { isNarrowScreen } from '../utils/platform'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'

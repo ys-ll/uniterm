@@ -68,7 +68,7 @@
                移动到 / 隐藏面板 pair. Each section ends with its own divider
                so it separates cleanly from the common pair. -->
           <template v-if="activeView === 'connections'">
-            <MenuSubmenu :label="t('sidebar.displayMode')">
+            <MenuSubmenu :label="t('sidebar.displayMode')" :icon="Network">
               <MenuItem
                 iconic
                 :icon="settingsStore.settings.connectionsDisplayMode === 'full' ? Check : undefined"
@@ -91,7 +91,7 @@
           </template>
 
           <template v-else-if="activeView === 'quickCommands'">
-            <MenuSubmenu :label="t('sidebar.displayMode')">
+            <MenuSubmenu :label="t('sidebar.displayMode')" :icon="SquareTerminal">
               <MenuItem
                 iconic
                 :icon="settingsStore.settings.quickCommandsDisplayMode === 'list' ? Check : undefined"
@@ -109,9 +109,9 @@
           <template v-else-if="activeView === 'monitor'">
             <!-- Open the full monitor tab for this connection (the sidebar's
                  pinned button was removed in favour of this menu item). -->
-            <MenuItem iconic @click="openFullMonitor">{{ t('companion.openFullMonitor') }}</MenuItem>
+            <MenuItem iconic :icon="Activity" @click="openFullMonitor">{{ t('companion.openFullMonitor') }}</MenuItem>
             <MenuDivider />
-            <MenuSubmenu :label="t('monitor.sectionConfig')">
+            <MenuSubmenu :label="t('monitor.sectionConfig')" :icon="Activity">
               <template v-for="sec in MONITOR_SECTIONS" :key="sec.key">
                 <!-- Sub-sections (per-core / per-disk / per-NIC) stay listed
                      even when their parent section is off — the check
@@ -125,7 +125,7 @@
             </MenuSubmenu>
             <MenuDivider />
           </template>
-          <MenuSubmenu v-if="!uiLayout.narrowLayout" :label="t('sidebar.moveTo')">
+          <MenuSubmenu v-if="!uiLayout.narrowLayout" :label="t('sidebar.moveTo')" :icon="ArrowRightLeft">
             <MenuItem
               v-for="loc in DOCKS"
               :key="loc"
@@ -134,7 +134,7 @@
               @click="moveToDock(loc)"
             >{{ t(LOCATION_LABELS[loc]) }}</MenuItem>
           </MenuSubmenu>
-          <MenuItem iconic @click="hideActivePanel">{{ t('sidebar.hidePanel') }}</MenuItem>
+          <MenuItem iconic :icon="X" @click="hideActivePanel">{{ t('sidebar.hidePanel') }}</MenuItem>
         </Menu>
         <button class="icon-btn" @click="emit('collapse')" :title="t('common.collapse')">
           <el-icon size="0.875rem"><X /></el-icon>

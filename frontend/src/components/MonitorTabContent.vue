@@ -540,15 +540,15 @@
 
     <!-- Service action menu (shared, mounted once; opens next to the row button) -->
     <Menu ref="serviceMenuRef" v-model:visible="serviceMenuVisible">
-      <MenuItem @click="onServiceCmd('start')">{{ t('monitor.service.start') }}</MenuItem>
-      <MenuItem @click="onServiceCmd('stop')">{{ t('monitor.service.stop') }}</MenuItem>
-      <MenuItem @click="onServiceCmd('restart')">{{ t('monitor.service.restart') }}</MenuItem>
-      <MenuItem @click="onServiceCmd('enable')">{{ t('monitor.service.enable') }}</MenuItem>
-      <MenuItem @click="onServiceCmd('disable')">{{ t('monitor.service.disable') }}</MenuItem>
+      <MenuItem iconic :icon="Play" @click="onServiceCmd('start')">{{ t('monitor.service.start') }}</MenuItem>
+      <MenuItem iconic :icon="Square" @click="onServiceCmd('stop')">{{ t('monitor.service.stop') }}</MenuItem>
+      <MenuItem iconic :icon="RefreshCw" @click="onServiceCmd('restart')">{{ t('monitor.service.restart') }}</MenuItem>
+      <MenuItem iconic :icon="CircleCheck" @click="onServiceCmd('enable')">{{ t('monitor.service.enable') }}</MenuItem>
+      <MenuItem iconic :icon="CircleX" @click="onServiceCmd('disable')">{{ t('monitor.service.disable') }}</MenuItem>
     </Menu>
 
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
-      <MenuItem @click="copyContextText(current)">{{ t('common.copy') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="copyContextText(current)">{{ t('common.copy') }}</MenuItem>
     </Menu>
 
     <!-- Send-signal dropdown for the per-row table button. Kept OUTSIDE the
@@ -556,10 +556,10 @@
          is always mounted and the button in the process table works on first
          open, independent of whether a process detail has been loaded yet. -->
     <Menu ref="signalMenuRef" v-model:visible="signalMenuVisible">
-      <MenuItem @click="onSignal('term')">{{ t('monitor.signalTerm') }}</MenuItem>
-      <MenuItem @click="onSignal('kill')">{{ t('monitor.signalKill') }}</MenuItem>
-      <MenuItem @click="onSignal('hup')">{{ t('monitor.signalHup') }}</MenuItem>
-      <MenuItem @click="onSignal('int')">{{ t('monitor.signalInt') }}</MenuItem>
+      <MenuItem iconic :icon="Zap" @click="onSignal('term')">{{ t('monitor.signalTerm') }}</MenuItem>
+      <MenuItem iconic :icon="Zap" @click="onSignal('kill')">{{ t('monitor.signalKill') }}</MenuItem>
+      <MenuItem iconic :icon="Zap" @click="onSignal('hup')">{{ t('monitor.signalHup') }}</MenuItem>
+      <MenuItem iconic :icon="Zap" @click="onSignal('int')">{{ t('monitor.signalInt') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -569,7 +569,7 @@ import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watc
 import { SetMonitorActiveTab, SetMonitorPaused, GetProcessDetail, KillProcess, GetPorts, GetDisks, GetNetworkCards, GetServices, GetServiceDetail, GetServiceLogs, ServiceAction, GetDevices, GetHardwareFru, GetHardwareLan, GetHardwareSensors } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../services/message'
 import { Close, RefreshRight } from '@element-plus/icons-vue'
-import { ChevronRight } from '@lucide/vue'
+import { ChevronRight, Play, Square, RefreshCw, CircleCheck, CircleX, Copy, Zap } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useSettingsStore } from '../stores/settingsStore'
 import { monitorSectionEnabled } from '../types/settings'

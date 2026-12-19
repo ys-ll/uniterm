@@ -65,8 +65,11 @@
         class="mcp-session-row"
         :class="session.status"
         :label="mcpSessionLabel(session)"
+        :icon="Plug"
       >
         <MenuItem
+          iconic
+          :icon="Unplug"
           :class="{ disabled: session.status === 'connecting' }"
           :aria-disabled="session.status === 'connecting'"
           @click="disconnectMcpSession(session.tabId, session.status)"
@@ -142,24 +145,51 @@
 
       <!-- Settings dropdown (theme / language / ai / identities / proxies / settings / check update) -->
       <Menu ref="settingsMenuRef" align="end" v-model:visible="showSettingsMenu">
-        <!-- 主题 -->
-        <MenuSubmenu :label="t('settings.theme')">
+        <!-- 主题（上方：主题模式；下方：主题配色） -->
+        <MenuSubmenu :label="t('settings.theme')" :icon="Palette">
           <MenuItem
-            :class="{ active: settingsStore.settings.theme === 'system' }"
-            @click="applyTheme('system')"
-          >{{ t('settings.themeSystem') }}</MenuItem>
-          <MenuDivider />
-          <MenuItem
-            v-for="opt in themeOptions.slice(1)"
+            v-for="opt in themeOptions"
             :key="opt.value"
+            iconic
+            :icon="opt.icon"
             :class="{ active: settingsStore.settings.theme === opt.value }"
             @click="applyTheme(opt.value)"
           >{{ opt.label }}</MenuItem>
+          <MenuDivider />
+          <MenuItem
+            v-for="preset in THEME_COLOR_PRESETS"
+            :key="preset.id"
+            :class="{ active: settingsStore.settings.themeColorPreset === preset.id }"
+            @click="applyThemeColorPreset(preset.id)"
+          >
+            <span class="theme-menu-dot" :style="{ background: themeMenuDotColor(preset.id) }"></span>{{ t(preset.labelKey) }}
+          </MenuItem>
+          <MenuItem
+            class="theme-custom-menu-item"
+            :class="{ active: settingsStore.settings.themeColorPreset === 'custom' }"
+            @click="applyThemeColorPreset('custom')"
+          >
+            <span class="theme-menu-dot" :style="{ background: settingsStore.settings.themeCustomColor }"></span>{{ t('settings.themeColorCustom') }}
+            <input
+              class="hue-range hue-range--menu"
+              type="range"
+              min="0"
+              max="359"
+              step="1"
+              :value="customThemeHue"
+              :title="t('settings.themeColorCustom')"
+              @click.stop
+              @input="onCustomHueInput"
+              @change="onCustomHueChange"
+            />
+          </MenuItem>
         </MenuSubmenu>
 
         <!-- 终端主题 -->
-        <MenuSubmenu :label="t('settings.terminalTheme')" class="terminal-theme-submenu">
+        <MenuSubmenu :label="t('settings.terminalTheme')" :icon="Terminal" class="terminal-theme-submenu">
           <MenuItem
+            iconic
+            :icon="Monitor"
             :class="{ active: settingsStore.settings.terminal.theme === FOLLOW_APP_THEME }"
             @click="applyTerminalTheme(FOLLOW_APP_THEME)"
           >{{ t('settings.followAppTheme') }}</MenuItem>
@@ -167,6 +197,8 @@
           <MenuItem
             v-for="entry in darkTerminalThemes"
             :key="entry.value"
+            iconic
+            :icon="Moon"
             :class="{ active: settingsStore.settings.terminal.theme === entry.value }"
             @click="applyTerminalTheme(entry.value)"
           >{{ entry.label }}</MenuItem>
@@ -174,6 +206,8 @@
           <MenuItem
             v-for="entry in lightTerminalThemes"
             :key="entry.value"
+            iconic
+            :icon="Sun"
             :class="{ active: settingsStore.settings.terminal.theme === entry.value }"
             @click="applyTerminalTheme(entry.value)"
           >{{ entry.label }}</MenuItem>
@@ -182,6 +216,8 @@
             <MenuItem
               v-for="custom in settingsStore.settings.customTerminalThemes"
               :key="custom.id"
+              iconic
+              :icon="Palette"
               :class="{ active: settingsStore.settings.terminal.theme === custom.id }"
               @click="applyTerminalTheme(custom.id)"
             >{{ custom.name }}</MenuItem>
@@ -189,8 +225,10 @@
         </MenuSubmenu>
 
         <!-- 语言 -->
-        <MenuSubmenu :label="t('settings.language')">
+        <MenuSubmenu :label="t('settings.language')" :icon="Languages">
           <MenuItem
+            iconic
+            :icon="Monitor"
             :class="{ active: settingsStore.settings.language === 'system' }"
             @click="applyLanguage('system')"
           >{{ t('settings.langSystem') }}</MenuItem>
@@ -198,6 +236,8 @@
           <MenuItem
             v-for="lang in LANGUAGE_OPTIONS"
             :key="lang.value"
+            iconic
+            :icon="Globe"
             :class="{ active: settingsStore.settings.language === lang.value }"
             @click="applyLanguage(lang.value)"
           >{{ lang.native }}</MenuItem>
@@ -206,55 +246,55 @@
         <MenuDivider />
 
         <!-- 连接：新建连接 + 连接的安全与通道配置（密钥库 / 代理） -->
-        <MenuSubmenu :label="t('menu.connectionToolbox')">
-          <MenuItem @click="openNewConnection">{{ t('header.newConnection') }}</MenuItem>
-          <MenuItem @click="openCategory('identities')">{{ t('settings.identities') }}</MenuItem>
-          <MenuItem @click="openCategory('proxies')">{{ t('settings.proxies') }}</MenuItem>
+        <MenuSubmenu :label="t('menu.connectionToolbox')" :icon="Plug">
+          <MenuItem iconic :icon="Plus" @click="openNewConnection">{{ t('header.newConnection') }}</MenuItem>
+          <MenuItem iconic :icon="KeyRound" @click="openCategory('identities')">{{ t('settings.identities') }}</MenuItem>
+          <MenuItem iconic :icon="Route" @click="openCategory('proxies')">{{ t('settings.proxies') }}</MenuItem>
         </MenuSubmenu>
 
         <!-- 网络工具箱子菜单：网络扫描 / 本地服务 / SSH隧道。Server deployments
              hide local services: the servers bind inside the container and
              share its filesystem, so "local" files/fports are not the browser
              user's machine. -->
-        <MenuSubmenu :label="t('menu.networkToolbox')">
-          <MenuItem @click="openNetscan">{{ t('netscan.title') }}</MenuItem>
-          <MenuItem v-if="features.enabled('localServices')" @click="openLocalServices">{{ t('localsrv.title') }}</MenuItem>
-          <MenuItem v-if="features.enabled('packetCapture')" @click="openPacketcap">{{ t('packetcap.title') }}</MenuItem>
-          <MenuItem v-if="features.enabled('firewall')" @click="openFirewall">{{ t('firewall.title') }}</MenuItem>
+        <MenuSubmenu :label="t('menu.networkToolbox')" :icon="Network">
+          <MenuItem iconic :icon="Radar" @click="openNetscan">{{ t('netscan.title') }}</MenuItem>
+          <MenuItem v-if="features.enabled('localServices')" iconic :icon="Server" @click="openLocalServices">{{ t('localsrv.title') }}</MenuItem>
+          <MenuItem v-if="features.enabled('packetCapture')" iconic :icon="RadioTower" @click="openPacketcap">{{ t('packetcap.title') }}</MenuItem>
+          <MenuItem v-if="features.enabled('firewall')" iconic :icon="Shield" @click="openFirewall">{{ t('firewall.title') }}</MenuItem>
           <!-- Tunnels bind their forward ports on the worker host, which a
                browser user cannot reach — desktop-only. -->
-          <MenuItem v-if="!webServerMode" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
+          <MenuItem v-if="!webServerMode" iconic :icon="Waypoints" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
         </MenuSubmenu>
 
         <!-- 开发者工具箱：JSON 格式化 / 哈希与编码 -->
-        <MenuItem @click="openTools">{{ t('tools.title') }}</MenuItem>
+        <MenuItem iconic :icon="Wrench" @click="openTools">{{ t('tools.title') }}</MenuItem>
 
         <!-- AI 子菜单（与设置页 AI 分组一致） -->
-        <MenuSubmenu :label="t('menu.ai')">
-          <MenuItem @click="openCategory('ai')">{{ t('settings.ai') }}</MenuItem>
-          <MenuItem @click="openCategory('skills')">{{ t('settings.skills') }}</MenuItem>
-          <MenuItem @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
+        <MenuSubmenu :label="t('menu.ai')" :icon="Sparkles">
+          <MenuItem iconic :icon="Bot" @click="openCategory('ai')">{{ t('settings.ai') }}</MenuItem>
+          <MenuItem iconic :icon="WandSparkles" @click="openCategory('skills')">{{ t('settings.skills') }}</MenuItem>
+          <MenuItem iconic :icon="SquareTerminal" @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
           <!-- MCP features have no mobile backend; the built-in MCP server is
                also hidden in server deployments (binds a worker loopback port). -->
-          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpClientProcess')" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
-          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpServer')" @click="openCategory('mcp')">{{ t('settings.mcp') }}</MenuItem>
+          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpClientProcess')" iconic :icon="Plug" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
+          <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpServer')" iconic :icon="ServerCog" @click="openCategory('mcp')">{{ t('settings.mcp') }}</MenuItem>
         </MenuSubmenu>
 
         <MenuDivider />
 
         <!-- 导入 / 导出连接 -->
-        <MenuItem @click="openImport">{{ t('importExport.import') }}</MenuItem>
-        <MenuItem @click="openExport">{{ t('importExport.export') }}</MenuItem>
+        <MenuItem iconic :icon="FolderInput" @click="openImport">{{ t('importExport.import') }}</MenuItem>
+        <MenuItem iconic :icon="FolderOutput" @click="openExport">{{ t('importExport.export') }}</MenuItem>
 
         <MenuDivider />
 
         <!-- 设置 / 云同步 / 关于 / 检查更新 -->
-        <MenuItem :shortcut="menuShortcut('openSettings')" @click="openCategory('basic')">{{ t('settings.title') }}</MenuItem>
-        <MenuItem @click="openCategory('sync')">{{ t('settings.sync') }}</MenuItem>
-        <MenuItem @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>
+        <MenuItem iconic :icon="Settings" :shortcut="menuShortcut('openSettings')" @click="openCategory('basic')">{{ t('settings.title') }}</MenuItem>
+        <MenuItem iconic :icon="Cloud" @click="openCategory('sync')">{{ t('settings.sync') }}</MenuItem>
+        <MenuItem iconic :icon="Info" @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>
         <!-- In-app update download is desktop-only; server deployments update
              by pulling a new image and the backend refuses the call. -->
-        <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
+        <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('update')" iconic :icon="RefreshCw" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
       </Menu>
 
       <ImportDialog v-model:visible="showImportDialog" />
@@ -280,7 +320,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h } from 'vue'
-import { Menu as MenuIcon, Check } from '@lucide/vue'
+import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, Globe, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus, Unplug } from '@lucide/vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { useTabStore } from '../stores/tabStore'
@@ -295,7 +335,8 @@ import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { LANGUAGE_OPTIONS, TERMINAL_THEMES, FOLLOW_APP_THEME } from '../types/settings'
-import type { AppSettings, ShortcutAction } from '../types/settings'
+import type { AppSettings, ShortcutAction, ThemeColorPreset } from '../types/settings'
+import { THEME_COLOR_PRESETS, getPresetSwatchColor, colorToHue, hueToColor } from '../utils/themePresets'
 import { detectPlatformSync, isMobilePlatform, isPhoneLayout } from '../utils/platform'
 import WindowControls from './WindowControls.vue'
 import PanelToggleIcon from './icons/PanelToggleIcon.vue'
@@ -367,10 +408,9 @@ const settingsBtnRef = ref<HTMLElement | null>(null)
 const settingsMenuRef = ref<InstanceType<typeof Menu> | null>(null)
 
 const themeOptions = computed(() => [
-  { value: 'system' as const, label: t('settings.themeSystem') },
-  { value: 'dark' as const, label: t('settings.themeDark') },
-  { value: 'deep-blue' as const, label: t('settings.themeDeepBlue') },
-  { value: 'light' as const, label: t('settings.themeLight') },
+  { value: 'system' as const, label: t('settings.themeSystem'), icon: Monitor },
+  { value: 'dark' as const, label: t('settings.themeDark'), icon: Moon },
+  { value: 'light' as const, label: t('settings.themeLight'), icon: Sun },
 ])
 
 // Terminal theme submenu: built-ins split into dark / light sections.
@@ -405,6 +445,33 @@ function openExport() {
 
 function applyTheme(value: AppSettings['theme']) {
   settingsStore.updateTheme(value)
+}
+
+// Theme-color presets in the header menu. Dots preview the palette for the
+// current resolved dark/light base, matching the settings-page swatches.
+const themeMenuDotMode = computed<'dark' | 'light'>(() =>
+  settingsStore.resolvedAppTheme === 'light' ? 'light' : 'dark'
+)
+function themeMenuDotColor(id: ThemeColorPreset) {
+  return id === 'default'
+    ? 'linear-gradient(135deg, var(--bg-surface) 0 45%, var(--accent) 45% 100%)'
+    : getPresetSwatchColor(id, themeMenuDotMode.value)
+}
+function applyThemeColorPreset(id: ThemeColorPreset) {
+  if (settingsStore.settings.themeColorPreset === id) return
+  settingsStore.settings.themeColorPreset = id
+  settingsStore.save()
+}
+
+// Custom theme color row in the header menu: the inline hue slider previews
+// live; change (drag end) persists.
+const customThemeHue = computed(() => colorToHue(settingsStore.settings.themeCustomColor))
+function onCustomHueInput(e: Event) {
+  settingsStore.settings.themeCustomColor = hueToColor(Number((e.target as HTMLInputElement).value))
+  settingsStore.settings.themeColorPreset = 'custom'
+}
+function onCustomHueChange() {
+  settingsStore.save()
 }
 
 function applyLanguage(value: AppSettings['language']) {
@@ -688,6 +755,28 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.theme-custom-menu-item {
+  display: flex;
+  align-items: center;
+}
+
+.hue-range--menu {
+  width: 5rem;
+  flex-shrink: 0;
+  margin-left: 0.5rem;
+}
+
+.theme-menu-dot {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.125rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
 .app-header {
   display: flex;
   /* Content sits flush to the bottom (tight seam to the panels below) and

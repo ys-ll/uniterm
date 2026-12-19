@@ -155,13 +155,14 @@
   <!-- Right-click copy menu for the log output (same pattern as the
        container/K8s log panels) -->
   <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-    <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
-    <MenuItem @click="onSelectAllMenu">{{ t('batch.selectAll') }}</MenuItem>
+    <MenuItem iconic :icon="Copy" @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
+    <MenuItem iconic :icon="CheckCheck" @click="onSelectAllMenu">{{ t('batch.selectAll') }}</MenuItem>
   </Menu>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { Copy, CheckCheck } from '@lucide/vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { Clipboard } from '@wailsio/runtime'
 import { useI18n } from '../i18n'

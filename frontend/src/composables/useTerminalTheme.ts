@@ -6,16 +6,14 @@ import { FOLLOW_APP_THEME } from '../types/settings'
  *
  * When the user picks an explicit palette it is returned unchanged; only the
  * special FOLLOW_APP_THEME value is derived from the app theme. `appTheme`
- * here is the raw app theme choice ('system' already resolved): deep-blue
- * gets its own navy companion palette instead of plain uniterm-dark.
+ * here is the raw app theme choice ('system' already resolved to dark/light).
  */
 export function resolveTerminalThemeName(
   terminalTheme: string | undefined,
-  appTheme: 'dark' | 'deep-blue' | 'light'
+  appTheme: 'dark' | 'light'
 ): string {
   if (terminalTheme !== FOLLOW_APP_THEME) return terminalTheme || 'uniterm-dark'
   if (appTheme === 'light') return 'uniterm-light'
-  if (appTheme === 'deep-blue') return 'uniterm-darkblue'
   return 'uniterm-dark'
 }
 

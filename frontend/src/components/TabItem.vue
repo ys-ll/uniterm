@@ -74,49 +74,49 @@
     ><X /></button>
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible">
       <!-- ⓪ 工作区操作 -->
-      <MenuItem v-if="tab.type === 'workspace'" @click="onSaveWorkspace">
+      <MenuItem v-if="tab.type === 'workspace'" iconic :icon="Save" @click="onSaveWorkspace">
         {{ t('workspace.save') }}
       </MenuItem>
-      <MenuItem v-if="tab.type === 'workspace'" :class="{ disabled: tab.locked }" @click="tab.locked ? null : onDissolveWorkspace()">
+      <MenuItem v-if="tab.type === 'workspace'" iconic :icon="Unlink" :class="{ disabled: tab.locked }" @click="tab.locked ? null : onDissolveWorkspace()">
         {{ t('workspace.dissolve') }}
       </MenuItem>
       <MenuDivider v-if="tab.type === 'workspace'" />
 
       <!-- ① 标签类操作 -->
-      <MenuItem v-if="canDuplicate" :shortcut="menuShortcut('duplicateSession')" @click="onDuplicate">
+      <MenuItem v-if="canDuplicate" iconic :icon="Copy" :shortcut="menuShortcut('duplicateSession')" @click="onDuplicate">
         {{ t('tab.duplicate') }}
       </MenuItem>
-      <MenuItem v-if="canDuplicateChannel" @click="onDuplicateChannel">
+      <MenuItem v-if="canDuplicateChannel" iconic :icon="CopyPlus" @click="onDuplicateChannel">
         {{ t('tab.duplicateChannel') }}
       </MenuItem>
-      <MenuSubmenu v-if="canSplit" :label="t('tab.duplicateAndSplit')">
-        <MenuItem @click="onSplit('horizontal')">
+      <MenuSubmenu v-if="canSplit" :label="t('tab.duplicateAndSplit')" :icon="SplitSquareHorizontal">
+        <MenuItem iconic :icon="Columns2" @click="onSplit('horizontal')">
           {{ t('workspace.splitRight') }}
         </MenuItem>
-        <MenuItem @click="onSplit('vertical')">
+        <MenuItem iconic :icon="Rows2" @click="onSplit('vertical')">
           {{ t('workspace.splitDown') }}
         </MenuItem>
       </MenuSubmenu>
-      <MenuItem v-if="canReconnect" @click="onReconnect">{{ t('tab.reconnect') }}</MenuItem>
-      <MenuItem v-if="canBroadcast" @click="toggleBroadcastTarget">
+      <MenuItem v-if="canReconnect" iconic :icon="RefreshCw" @click="onReconnect">{{ t('tab.reconnect') }}</MenuItem>
+      <MenuItem v-if="canBroadcast" iconic :icon="Radio" @click="toggleBroadcastTarget">
         {{ isBroadcastTarget ? t('tab.unbroadcast') : t('tab.broadcast') }}
       </MenuItem>
       <!-- Tab-management items collapsed into a "标签" submenu to keep the
            top-level menu short; hidden entirely when every child is hidden. -->
-      <MenuSubmenu v-if="hasTabMenu" :label="t('tab.tabMenu')">
-        <MenuItem v-if="hasServerHost" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
-        <MenuItem v-if="tab.type === 'terminal'" :shortcut="menuShortcut('lockAI')" @click="toggleAiLock">
+      <MenuSubmenu v-if="hasTabMenu" :label="t('tab.tabMenu')" :icon="PanelTop">
+        <MenuItem v-if="hasServerHost" iconic :icon="Copy" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
+        <MenuItem v-if="tab.type === 'terminal'" iconic :icon="Lock" :shortcut="menuShortcut('lockAI')" @click="toggleAiLock">
           {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
         </MenuItem>
-        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
-        <MenuItem v-if="hasLocatableConnection" @click="locateHost">{{ t('tab.locate') }}</MenuItem>
-        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" @click="toggleLock">
+        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" iconic :icon="Pencil" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
+        <MenuItem v-if="hasLocatableConnection" iconic :icon="LocateFixed" @click="locateHost">{{ t('tab.locate') }}</MenuItem>
+        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" iconic :icon="tab.locked ? Unlock : Lock" @click="toggleLock">
           {{ tab.locked ? t('tab.unlock') : t('tab.lock') }}
         </MenuItem>
       </MenuSubmenu>
       <!-- Tab tint: one flyout with a "none" row plus the palette, each row
            led by a dot in its colour. ✓ marks the current tint. -->
-      <MenuSubmenu v-if="canSetColor" :label="t('conn.tabColor')">
+      <MenuSubmenu v-if="canSetColor" :label="t('conn.tabColor')" :icon="Palette">
         <MenuItem iconic @click="setTabColor('')">
           <span class="menu-color-dot none" />
           {{ t('conn.colorNone') }}
@@ -131,56 +131,56 @@
 
       <!-- ② 会话文本操作 -->
       <MenuDivider />
-      <MenuItem v-if="tab.type === 'terminal'" :shortcut="menuShortcut('terminalSearch')" @click="triggerSearch">
+      <MenuItem v-if="tab.type === 'terminal'" iconic :icon="Search" :shortcut="menuShortcut('terminalSearch')" @click="triggerSearch">
         {{ t('terminal.searchText') }}
       </MenuItem>
-      <MenuSubmenu v-if="tab.type === 'terminal'" :label="t('terminal.display')">
-        <MenuItem @click="toggleTabLineNumbers">
+      <MenuSubmenu v-if="tab.type === 'terminal'" :label="t('terminal.display')" :icon="Eye">
+        <MenuItem iconic :icon="ListOrdered" @click="toggleTabLineNumbers">
           {{ settingsStore.settings.terminal.showLineNumbers ? t('settings.hideLineNumbers') : t('settings.showLineNumbers') }}
         </MenuItem>
-        <MenuItem @click="toggleTabTimestamps">
+        <MenuItem iconic :icon="Clock" @click="toggleTabTimestamps">
           {{ settingsStore.settings.terminal.showTimestamps ? t('settings.hideTimestamps') : t('settings.showTimestamps') }}
         </MenuItem>
       </MenuSubmenu>
-      <MenuSubmenu v-if="tab.type === 'terminal'" :label="t('terminal.clearScreen')">
-        <MenuItem @click="triggerResetOutput">{{ t('terminal.resetOutput') }}</MenuItem>
-        <MenuItem @click="triggerClearScrollback">{{ t('terminal.clearScrollback') }}</MenuItem>
+      <MenuSubmenu v-if="tab.type === 'terminal'" :label="t('terminal.clearScreen')" :icon="Eraser">
+        <MenuItem iconic :icon="RotateCcw" @click="triggerResetOutput">{{ t('terminal.resetOutput') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" @click="triggerClearScrollback">{{ t('terminal.clearScrollback') }}</MenuItem>
       </MenuSubmenu>
       <!-- Web keeps only export from the group below (worker-disk features). -->
-      <MenuItem v-if="webServerMode && tab.type === 'terminal'" @click="triggerExport">{{ t('terminal.export') }}</MenuItem>
-      <MenuSubmenu v-if="!webServerMode && tab.type === 'terminal'" :label="t('session.logRecordMenu')">
-        <MenuItem v-if="supportsOutputLog" @click="closeContextMenu(); toggleOutputLog()">
+      <MenuItem v-if="webServerMode && tab.type === 'terminal'" iconic :icon="Download" @click="triggerExport">{{ t('terminal.export') }}</MenuItem>
+      <MenuSubmenu v-if="!webServerMode && tab.type === 'terminal'" :label="t('session.logRecordMenu')" :icon="FileText">
+        <MenuItem v-if="supportsOutputLog" iconic :icon="isOutputLogOn ? CircleStop : CirclePlay" @click="closeContextMenu(); toggleOutputLog()">
           {{ isOutputLogOn ? t('session.stopLog') : t('session.startLog') }}
         </MenuItem>
-        <MenuItem v-if="supportsOutputLog" @click="closeContextMenu(); openLogDir()">
+        <MenuItem v-if="supportsOutputLog" iconic :icon="FolderOpen" @click="closeContextMenu(); openLogDir()">
           {{ t('session.openLogDir') }}
         </MenuItem>
         <MenuDivider />
-        <MenuItem @click="triggerExport">{{ t('terminal.export') }}</MenuItem>
+        <MenuItem iconic :icon="Download" @click="triggerExport">{{ t('terminal.export') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="toggleTabRecording">
+        <MenuItem iconic :icon="isTabRecording() ? CircleStop : CirclePlay" @click="toggleTabRecording">
           {{ isTabRecording() ? t('record.stop') : t('record.start') }}
         </MenuItem>
-        <MenuItem @click="openRecordListEvent">{{ t('record.openList') }}</MenuItem>
+        <MenuItem iconic :icon="ListVideo" @click="openRecordListEvent">{{ t('record.openList') }}</MenuItem>
       </MenuSubmenu>
 
       <!-- ③ 连接功能（ssh / rdp） -->
       <MenuDivider />
-      <MenuItem v-if="tab.type === 'rdp' || tab.type === 'vnc' || tab.type === 'spice'" @click="enterDesktopFullScreen">{{ t('remoteDesktop.fullscreen') }}</MenuItem>
-      <MenuSubmenu v-if="isSsh && fileMenuKey" :label="t('terminal.transfer')">
-        <MenuItem @click="openSftp">{{ t(fileMenuKey) }}</MenuItem>
-        <MenuItem @click="uploadFileRz">{{ t('terminal.uploadFileRz') }}</MenuItem>
+      <MenuItem v-if="tab.type === 'rdp' || tab.type === 'vnc' || tab.type === 'spice'" iconic :icon="Maximize" @click="enterDesktopFullScreen">{{ t('remoteDesktop.fullscreen') }}</MenuItem>
+      <MenuSubmenu v-if="isSsh && fileMenuKey" :label="t('terminal.transfer')" :icon="ArrowLeftRight">
+        <MenuItem iconic :icon="FolderOpen" @click="openSftp">{{ t(fileMenuKey) }}</MenuItem>
+        <MenuItem iconic :icon="Upload" @click="uploadFileRz">{{ t('terminal.uploadFileRz') }}</MenuItem>
       </MenuSubmenu>
-      <MenuItem v-if="isSsh" @click="openMonitor">{{ t('sidebar.connectMonitor') }}</MenuItem>
-      <MenuItem v-if="isSftpOverSsh" @click="openTerminal">{{ t('tab.openTerminal') }}</MenuItem>
+      <MenuItem v-if="isSsh" iconic :icon="Activity" @click="openMonitor">{{ t('sidebar.connectMonitor') }}</MenuItem>
+      <MenuItem v-if="isSftpOverSsh" iconic :icon="Terminal" @click="openTerminal">{{ t('tab.openTerminal') }}</MenuItem>
 
       <!-- ④ 关闭标签操作 -->
       <MenuDivider />
-      <MenuItem :class="{ disabled: tab.locked }" :shortcut="menuShortcut('closePanel')" @click="tab.locked ? null : closeTab()">
+      <MenuItem iconic :icon="X" :class="{ disabled: tab.locked }" :shortcut="menuShortcut('closePanel')" @click="tab.locked ? null : closeTab()">
         {{ t('common.close') }}
       </MenuItem>
-      <MenuItem @click="closeOther">{{ t('tab.closeOther') }}</MenuItem>
-      <MenuItem @click="closeRight">{{ t('tab.closeRight') }}</MenuItem>
+      <MenuItem iconic :icon="ListX" @click="closeOther">{{ t('tab.closeOther') }}</MenuItem>
+      <MenuItem iconic :icon="PanelRightClose" @click="closeRight">{{ t('tab.closeRight') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -216,7 +216,7 @@ import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalReco
 import { getManagedTerminal } from '../services/terminalManager'
 import { Clipboard } from '@wailsio/runtime'
 import { isMobilePlatform } from '../utils/platform'
-import { SquareTerminal, FolderUp, X, ArrowDownUp, Lock, Radio } from '@lucide/vue'
+import { SquareTerminal, FolderUp, X, ArrowDownUp, Lock, Radio, Save, Unlink, Copy, CopyPlus, SplitSquareHorizontal, Columns2, Rows2, RefreshCw, PanelTop, Pencil, LocateFixed, Palette, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, Terminal, ListX, PanelRightClose, CirclePlay, CircleStop, ListVideo, Maximize, Unlock } from '@lucide/vue'
 
 const props = defineProps<{
   tab: TerminalTab | SettingsTab | NetscanTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | WorkspaceTab

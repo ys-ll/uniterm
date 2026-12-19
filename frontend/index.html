@@ -21,14 +21,16 @@
       // window frame — that is the primary source. Mirrors resolveInitialTheme
       // in src/utils/initialTheme.ts — keep in sync.
       var theme = window.__initialTheme
-      if (theme !== 'dark' && theme !== 'light' && theme !== 'deep-blue') {
+      if (theme === 'deep-blue') theme = 'dark'
+      if (theme !== 'dark' && theme !== 'light') {
         var cachedTheme = null
         try {
           cachedTheme = localStorage.getItem('appTheme')
         } catch {
           // storage unavailable
         }
-        theme = cachedTheme === 'dark' || cachedTheme === 'light' || cachedTheme === 'deep-blue'
+        if (cachedTheme === 'deep-blue') cachedTheme = 'dark'
+        theme = cachedTheme === 'dark' || cachedTheme === 'light'
           ? cachedTheme
           : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       }
@@ -69,6 +71,20 @@
         }
       } catch {
         // storage unavailable — style.css default still applies
+      }
+      // Apply the cached derived theme-color palette before first paint; the
+      // settings store re-derives and re-applies it once settings are in.
+      try {
+        const cachedVars = JSON.parse(localStorage.getItem('themePresetVars') || 'null')
+        if (cachedVars && typeof cachedVars === 'object') {
+          for (const name of Object.keys(cachedVars)) {
+            if (name.startsWith('--')) {
+              document.documentElement.style.setProperty(name, String(cachedVars[name]))
+            }
+          }
+        }
+      } catch {
+        // storage unavailable or malformed cache — style.css default applies
       }
     </script>
 </head>

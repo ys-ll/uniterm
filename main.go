@@ -741,8 +741,6 @@ func windowBackgroundColour(theme string) application.RGBA {
 		}
 	}
 	switch resolved {
-	case "deep-blue":
-		return application.RGBA{Red: 11, Green: 19, Blue: 34, Alpha: 255} // #0b1322
 	case "light":
 		return application.RGBA{Red: 255, Green: 255, Blue: 255, Alpha: 255} // #ffffff
 	default:

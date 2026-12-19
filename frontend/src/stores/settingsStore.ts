@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { AppSettings, AIModelConfig, CustomTerminalTheme } from '../types/settings'
-import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
+import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, normalizeThemeColorPreset, normalizeThemeCustomColor, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
+import { buildThemePresetVars, THEME_PRESET_VAR_NAMES } from '../utils/themePresets'
 import { SaveSettings, LoadSettings, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import { setLocale } from '../i18n'
@@ -37,14 +38,12 @@ export const useSettingsStore = defineStore('settings', () => {
   const resolvedAppTheme = computed<'dark' | 'light'>(() => {
     if (settings.value.theme === 'light') return 'light'
     if (settings.value.theme === 'system') return systemPrefersDark.value ? 'dark' : 'light'
-    // 'dark' and 'deep-blue' are both dark.
     return 'dark'
   })
-  // The app theme choice with 'system' resolved but 'deep-blue' kept distinct —
-  // the terminal's follow-app mapping gives deep-blue its own navy palette.
-  const rawAppTheme = computed<'dark' | 'deep-blue' | 'light'>(() => {
+  // The app theme choice with 'system' resolved to a concrete dark/light base.
+  const rawAppTheme = computed<'dark' | 'light'>(() => {
     if (settings.value.theme === 'system') return systemPrefersDark.value ? 'dark' : 'light'
-    return settings.value.theme
+    return settings.value.theme === 'light' ? 'light' : 'dark'
   })
 
   const activeModel = computed(() =>
@@ -161,6 +160,29 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  // Derive and apply the preset theme-color palette for the resolved base
+  // (dark / light) as inline CSS-variable overrides, and cache the result so
+  // index.html can apply it before first paint. 'default' clears overrides.
+  function applyThemeColorPreset() {
+    const preset = normalizeThemeColorPreset(settings.value.themeColorPreset)
+    const mode = rawAppTheme.value === 'light' ? 'light' : 'dark'
+    const vars = buildThemePresetVars(preset, mode, normalizeThemeCustomColor(settings.value.themeCustomColor))
+    const rootStyle = document.documentElement.style
+    for (const name of THEME_PRESET_VAR_NAMES) rootStyle.removeProperty(name)
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) rootStyle.setProperty(name, value)
+    }
+    try {
+      if (vars) {
+        localStorage.setItem('themePresetVars', JSON.stringify(vars))
+      } else {
+        localStorage.removeItem('themePresetVars')
+      }
+    } catch {
+      // private mode etc. — the inline overrides still apply this session
+    }
+  }
+
   function applyTheme() {
     let theme = settings.value.theme
     if (theme === 'system') {
@@ -214,6 +236,7 @@ export const useSettingsStore = defineStore('settings', () => {
     // first paint. applyTheme() only depends on the loaded settings.
     applyTheme()
     applyUiRadius()
+    applyThemeColorPreset()
     await useAIConfigStore().load()
     recomposeAi()
     if (settingsRead) {
@@ -282,6 +305,7 @@ export const useSettingsStore = defineStore('settings', () => {
     applyUiFontFamily()
     applyUiRadius()
     applyTheme()
+    applyThemeColorPreset()
     setLocale(settings.value.language)
   }
 
@@ -432,6 +456,13 @@ export const useSettingsStore = defineStore('settings', () => {
     applyUiRadius
   )
 
+  // Re-derive the preset palette whenever the preset or the resolved
+  // dark/light base changes (including live OS color-scheme changes).
+  watch(
+    () => [settings.value.themeColorPreset, settings.value.themeCustomColor, rawAppTheme.value],
+    applyThemeColorPreset
+  )
+
   // Listen for system color scheme changes
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
     systemPrefersDark.value = e.matches
@@ -456,6 +487,7 @@ export const useSettingsStore = defineStore('settings', () => {
       applyUiFontFamily()
       applyUiRadius()
       applyTheme()
+      applyThemeColorPreset()
     }
   })
 
@@ -530,8 +562,14 @@ export const useSettingsStore = defineStore('settings', () => {
 })
 
 function mergeSettings(loaded: AppSettings): AppSettings {
+  // Legacy 'deep-blue' theme was removed: migrate it to dark + blue preset.
+  const legacyDeepBlue = (loaded.theme as string) === 'deep-blue'
   return {
-    theme: loaded.theme || DEFAULT_SETTINGS.theme,
+    theme: legacyDeepBlue ? 'dark' : (loaded.theme || DEFAULT_SETTINGS.theme),
+    themeColorPreset: legacyDeepBlue && (!loaded.themeColorPreset || loaded.themeColorPreset === 'default')
+      ? 'blue'
+      : normalizeThemeColorPreset(loaded.themeColorPreset),
+    themeCustomColor: normalizeThemeCustomColor(loaded.themeCustomColor),
     language: loaded.language || DEFAULT_SETTINGS.language,
     uiFontSize: loaded.uiFontSize ?? DEFAULT_SETTINGS.uiFontSize,
     uiFontFamily: loaded.uiFontFamily ?? DEFAULT_SETTINGS.uiFontFamily,

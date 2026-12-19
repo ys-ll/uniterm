@@ -55,6 +55,11 @@ const showShortcut = computed(() => !!props.shortcut && !isMobilePlatform())
   align-items: center;
   gap: 1.5rem;
 }
+/* Iconic row with a shortcut hint: keep the leading icon snug to the label;
+   the shortcut hint is already pushed to the right edge by margin-left:auto. */
+.menu-item.has-shortcut.iconic {
+  gap: 0.375rem;
+}
 .menu-shortcut {
   flex-shrink: 0;
   margin-left: auto;

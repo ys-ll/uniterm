@@ -59,10 +59,10 @@
          becomes an array, so toggle() never resolves to a real Menu instance. -->
     <Menu ref="actionMenuRef" v-model:visible="actionMenuVisible">
       <template #default="{ current }">
-        <MenuItem @click="onAction('edit', current)">{{ t('common.edit') }}</MenuItem>
-        <MenuItem @click="onAction('openFolder', current)">{{ t('settings.skillsOpenFolder') }}</MenuItem>
+        <MenuItem iconic :icon="Pencil" @click="onAction('edit', current)">{{ t('common.edit') }}</MenuItem>
+        <MenuItem iconic :icon="FolderOpen" @click="onAction('openFolder', current)">{{ t('settings.skillsOpenFolder') }}</MenuItem>
         <MenuDivider />
-        <MenuItem class="danger" @click="onAction('delete', current)">{{ t('common.delete') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="onAction('delete', current)">{{ t('common.delete') }}</MenuItem>
       </template>
     </Menu>
 
@@ -122,7 +122,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Plus, Lock, LockOpen, Settings2, Search, BookOpen, FolderOpen } from '@lucide/vue'
+import { Plus, Lock, LockOpen, Settings2, Search, BookOpen, FolderOpen, Pencil, Trash2 } from '@lucide/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { useSkillStore } from '../stores/skillStore'
