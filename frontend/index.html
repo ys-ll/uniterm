@@ -21,14 +21,16 @@
       // window frame — that is the primary source. Mirrors resolveInitialTheme
       // in src/utils/initialTheme.ts — keep in sync.
       var theme = window.__initialTheme
-      if (theme !== 'dark' && theme !== 'light' && theme !== 'deep-blue') {
+      if (theme === 'deep-blue') theme = 'dark'
+      if (theme !== 'dark' && theme !== 'light') {
         var cachedTheme = null
         try {
           cachedTheme = localStorage.getItem('appTheme')
         } catch {
           // storage unavailable
         }
-        theme = cachedTheme === 'dark' || cachedTheme === 'light' || cachedTheme === 'deep-blue'
+        if (cachedTheme === 'deep-blue') cachedTheme = 'dark'
+        theme = cachedTheme === 'dark' || cachedTheme === 'light'
           ? cachedTheme
           : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
       }
@@ -54,6 +56,35 @@
         if (cachedMonoStack) document.documentElement.style.setProperty('--font-mono', cachedMonoStack)
       } catch {
         // storage unavailable — style.css default still applies
+      }
+      // Apply the persisted UI corner-radius levels before first paint; the
+      // settings store re-applies the loaded values once settings are in.
+      try {
+        for (const key of ['uiControlRadius', 'uiPanelRadius']) {
+          const cached = parseInt(localStorage.getItem(key) || '', 10)
+          if (Number.isFinite(cached) && cached >= 0 && cached <= 12) {
+            document.documentElement.style.setProperty(
+              key === 'uiControlRadius' ? '--ui-control-radius' : '--ui-panel-radius',
+              String(cached)
+            )
+          }
+        }
+      } catch {
+        // storage unavailable — style.css default still applies
+      }
+      // Apply the cached derived theme-color palette before first paint; the
+      // settings store re-derives and re-applies it once settings are in.
+      try {
+        const cachedVars = JSON.parse(localStorage.getItem('themePresetVars') || 'null')
+        if (cachedVars && typeof cachedVars === 'object') {
+          for (const name of Object.keys(cachedVars)) {
+            if (name.startsWith('--')) {
+              document.documentElement.style.setProperty(name, String(cachedVars[name]))
+            }
+          }
+        }
+      } catch {
+        // storage unavailable or malformed cache — style.css default applies
       }
     </script>
 </head>

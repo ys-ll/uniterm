@@ -62,11 +62,13 @@
           <MenuItem
             v-for="sh in settingsStore.availableShells"
             :key="sh"
+            iconic
+            :icon="SquareTerminal"
             @click="onShellPick(sh, $event)"
           >
             {{ getShellLabel(sh) }}
           </MenuItem>
-          <MenuItem v-if="settingsStore.availableShells.length === 0" class="disabled">
+          <MenuItem v-if="settingsStore.availableShells.length === 0" iconic :icon="SquareTerminal" class="disabled">
             No shells available
           </MenuItem>
         </Menu>
@@ -343,13 +345,13 @@
     <!-- Start-page layout menu: visibility + order of the home sections -->
     <Menu ref="layoutMenuRef" v-model:visible="layoutMenuVisible" align="end" root-class="start-layout-menu">
       <!-- Brand line toggle (logo show/hide, distinct from the content blocks) -->
-      <MenuItem iconic>
+      <MenuItem iconic :icon="LayoutDashboard">
         <span class="start-layout-label">{{ t('startTab.showLogo') }}</span>
         <span class="start-layout-controls">
           <el-switch size="small" :model-value="startPage.showLogo !== false" @change="toggleShowLogo($event as boolean)" />
         </span>
       </MenuItem>
-      <MenuItem v-for="(b, idx) in layoutRows" :key="b.key" iconic>
+      <MenuItem v-for="(b, idx) in layoutRows" :key="b.key" iconic :icon="b.key === 'favorites' ? Star : b.key === 'recent' ? Clock : FolderTree">
         <span class="start-layout-label">{{ t(START_PAGE_BLOCK_LABEL_KEYS[b.key]) }}</span>
         <span class="start-layout-controls">
           <button class="start-layout-move" :disabled="idx === 0" @click.stop="moveBlock(b.key, -1)" :title="t('startTab.moveUp')"><ChevronUp :size="'0.75rem'" /></button>
@@ -387,7 +389,7 @@ import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabe
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'
-import { Filter, Plus, Laptop, Server, Zap, MoreHorizontal, ChevronDown, ChevronUp, Settings, Star, LayoutDashboard } from '@lucide/vue'
+import { Filter, Plus, Laptop, Server, Zap, MoreHorizontal, ChevronDown, ChevronUp, Settings, Star, LayoutDashboard, SquareTerminal, Clock, FolderTree } from '@lucide/vue'
 
 const props = defineProps<{
   tab: StartTab

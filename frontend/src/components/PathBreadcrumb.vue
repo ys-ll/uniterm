@@ -56,6 +56,8 @@
       <MenuItem
         v-for="drive in drives"
         :key="drive"
+        iconic
+        :icon="HardDrive"
         :class="{ active: drive === currentDrive }"
         @click="onDriveSelect(drive)"
       >
@@ -87,6 +89,7 @@
         v-for="savedPath in savedPaths"
         :key="savedPath"
         iconic
+        :icon="Bookmark"
         class="bookmark-path-item"
         :class="{ active: savedPath === currentPath }"
         @click="onBookmarkClick(savedPath)"
@@ -104,6 +107,8 @@
       </MenuItem>
       <MenuItem
         v-if="savedPaths.length === 0"
+        iconic
+        :icon="Bookmark"
         class="bookmark-empty"
       >
         {{ t('sftp.bookmark.empty') }}
@@ -114,7 +119,7 @@
 
 <script setup lang="ts">
 import { computed, ref, nextTick, watch, onMounted, onUnmounted } from 'vue'
-import { Bookmark, BookmarkPlus, BookmarkCheck, Trash2, MoreHorizontal, ChevronRight, ChevronDown } from '@lucide/vue'
+import { Bookmark, BookmarkPlus, BookmarkCheck, Trash2, MoreHorizontal, ChevronRight, ChevronDown, HardDrive } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'

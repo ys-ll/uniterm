@@ -5,11 +5,31 @@ export const SUPPORTED_LOCALES = [
 
 export type Locale = typeof SUPPORTED_LOCALES[number]
 export type Language = Locale | 'system'
-export type Theme = 'dark' | 'deep-blue' | 'light' | 'system'
+export type Theme = 'dark' | 'light' | 'system'
+
+// Preset accent colors for the "theme color" setting. Each seed generates a
+// full matching palette (surfaces, text, borders, accent) for the active
+// dark/light base. 'default' keeps the built-in hand-tuned themes; 'custom'
+// derives the same palette from the user-picked themeCustomColor.
+export const THEME_COLOR_PRESET_IDS = ['default', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink', 'brown', 'custom'] as const
+export type ThemeColorPreset = typeof THEME_COLOR_PRESET_IDS[number]
+
+export function normalizeThemeColorPreset(value?: string | null): ThemeColorPreset {
+  return (THEME_COLOR_PRESET_IDS as readonly string[]).includes(value || '')
+    ? (value as ThemeColorPreset)
+    : 'default'
+}
+
+export const DEFAULT_THEME_CUSTOM_COLOR = '#3b82f6'
+
+export function normalizeThemeCustomColor(value?: string | null): string {
+  const raw = (value || '').trim()
+  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : DEFAULT_THEME_CUSTOM_COLOR
+}
 export type TerminalTheme = 'uniterm-dark' | 'uniterm-darkblue' | 'uniterm-light' | 'solarized-dark' | 'solarized-light' | 'monokai' | 'dracula' | 'molokai' | 'tomorrow-night' | 'tomorrow-night-bright' | 'tomorrow' | 'one-dark' | 'one-light' | 'github-dark' | 'github-light' | 'gotham' | 'hybrid' | 'nord' | 'gruvbox-dark' | 'gruvbox-light' | 'catppuccin-mocha' | 'catppuccin-latte' | 'tokyo-night' | 'tokyo-day' | 'rose-pine' | 'rose-pine-dawn' | 'everforest-dark' | 'everforest-light' | 'xshell-xterm' | 'xshell-ansi-black' | 'xshell-new-black' | 'mobaxterm-default' | 'mobaxterm-ubuntu' | 'finalshell-dark' | 'finalshell-light'
 
 // Magic value for `AppSettings.terminal.theme`: the effective built-in theme
-// is derived from the current app theme (dark / deep-blue -> uniterm-dark,
+// is derived from the current app theme (dark -> uniterm-dark,
 // light -> uniterm-light) instead of being fixed. Kept out of TERMINAL_THEMES
 // because it has no color palette of its own.
 export const FOLLOW_APP_THEME = 'follow-app'
@@ -402,6 +422,10 @@ export const START_PAGE_DEFAULTS: StartPageSettings = {
 
 export interface AppSettings {
   theme: Theme
+  /** Preset accent palette; 'default' keeps the built-in theme colors. */
+  themeColorPreset: ThemeColorPreset
+  /** Seed color (#rrggbb) used when themeColorPreset is 'custom'. */
+  themeCustomColor: string
   language: Language
   /** UI design baseline in px; the rem root derives from it (uiFontSize/12*16). */
   uiFontSize: number
@@ -411,6 +435,10 @@ export interface AppSettings {
   uiFallbackFont: string
   /** Monospace font for UI code blocks/logs/addresses; '' = built-in default. */
   uiMonoFontFamily: string
+  /** Corner-radius level for UI controls (buttons, inputs, tags), 0-12 (converted to rem via /16). */
+  uiControlRadius: number
+  /** Corner-radius level for panels, cards and dialogs, 0-12 (converted to rem via /16). */
+  uiPanelRadius: number
   terminal: TerminalSettings
   ai: AISettings
   keyboard: KeyboardSettings
@@ -570,13 +598,30 @@ export const DEFAULT_UI_FONT_SIZE = /Mac|iPhone|iPad|iPod/.test(navigator.platfo
 export const DEFAULT_UI_FONT_STACK =
   "-apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif"
 
+// Corner-radius sliders run 0-12 and are converted to rem (value / 16), so
+// the radii scale with the UI font size: 6 = 0.375rem controls,
+// 8 = 0.5rem panels.
+export const MIN_UI_RADIUS = 0
+export const MAX_UI_RADIUS = 12
+export const DEFAULT_UI_CONTROL_RADIUS = 6
+export const DEFAULT_UI_PANEL_RADIUS = 8
+
+export function normalizeUiRadius(value: number | null | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(MAX_UI_RADIUS, Math.max(MIN_UI_RADIUS, Math.round(value)))
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
+  themeColorPreset: 'default',
+  themeCustomColor: DEFAULT_THEME_CUSTOM_COLOR,
   language: 'system',
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   uiFontFamily: '',
   uiFallbackFont: '',
   uiMonoFontFamily: '',
+  uiControlRadius: DEFAULT_UI_CONTROL_RADIUS,
+  uiPanelRadius: DEFAULT_UI_PANEL_RADIUS,
   terminal: {
     theme: FOLLOW_APP_THEME,
     fontFamily: 'JetBrains Mono Variable',

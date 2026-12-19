@@ -1,10 +1,12 @@
 <template>
   <Menu ref="menuRef" :align="align" v-model:visible="visible">
-    <MenuItem :class="{ active: modelValue === 'all' }" @click="onSelect('all')">{{ t('sidebar.filterAll') }}</MenuItem>
-    <MenuSubmenu v-for="grp in groups" :key="grp.key" :label="grp.label">
+    <MenuItem iconic :icon="List" :class="{ active: modelValue === 'all' }" @click="onSelect('all')">{{ t('sidebar.filterAll') }}</MenuItem>
+    <MenuSubmenu v-for="grp in groups" :key="grp.key" :label="grp.label" :icon="groupIcon(grp.key)">
       <MenuItem
         v-for="it in grp.items"
         :key="it.key"
+        iconic
+        :icon="itemIcon(it.key)"
         :class="{ active: modelValue === it.key }"
         @click="onSelect(it.key)"
       >{{ it.label }}</MenuItem>
@@ -24,7 +26,8 @@ import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import { useI18n } from '../i18n'
 import { useConnectionStore } from '../stores/connectionStore'
-import { CATEGORY_META, connectionTypeLabel } from '../utils/connectionTypes'
+import { CATEGORY_META, connectionTypeLabel, connectionTypeIcon } from '../utils/connectionTypes'
+import { List, LayoutGrid } from '@lucide/vue'
 import type { ConnectionCategory } from '../utils/connectionTypes'
 import { formatTypeFilterLabel, getConnectionTypeKey, getTypeCategory, getTypeFilterCatalog } from '../utils/quickConnect'
 
@@ -47,6 +50,19 @@ defineExpose({
 })
 
 const visible = ref(false)
+
+function groupIcon(key: string) {
+  return CATEGORY_META[key as ConnectionCategory]?.icon || LayoutGrid
+}
+function itemIcon(key: string) {
+  const sep = key.indexOf(':')
+  const type = sep >= 0 ? key.slice(0, sep) : key
+  const sub = sep >= 0 ? key.slice(sep + 1) : ''
+  // Keys are `type` or `type:discriminator` (database:<dbType> /
+  // container:<runtime>); pass the discriminator so each subtype keeps its own
+  // brand icon instead of falling back to the base type's first entry (MySQL).
+  return connectionTypeIcon({ type, dbType: sub || undefined, containerRuntime: sub || undefined }) || LayoutGrid
+}
 
 function onSelect(key: string) {
   visible.value = false

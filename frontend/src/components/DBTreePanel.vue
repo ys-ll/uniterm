@@ -15,10 +15,10 @@
         <MoreHorizontal :size="'0.875rem'" />
       </button>
       <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible" align="end">
-        <MenuItem :class="{ disabled: !canCreateDatabase }" @click="onMoreNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
-        <MenuItem @click="onMoreNewTable">{{ t('db.newTable') }}</MenuItem>
+        <MenuItem iconic :icon="Database" :class="{ disabled: !canCreateDatabase }" @click="onMoreNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
+        <MenuItem iconic :icon="Table" @click="onMoreNewTable">{{ t('db.newTable') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onMoreRefresh">{{ t('db.refreshDatabases') }}</MenuItem>
+        <MenuItem iconic :icon="RefreshCw" @click="onMoreRefresh">{{ t('db.refreshDatabases') }}</MenuItem>
       </Menu>
     </div>
     <div ref="treeContentRef" class="tree-content" @scroll.passive="onTreeScroll" @contextmenu.prevent="onTreeContextMenu">
@@ -87,48 +87,48 @@
       v-slot="{ current }"
     >
       <template v-if="current && current.type === 'db'">
-        <MenuItem @click="onCtxListDatabase">{{ t('db.tableList') }}</MenuItem>
-        <MenuItem @click="onCtxNewQuery">{{ t('db.newQuery') }}</MenuItem>
-        <MenuItem @click="onCtxRunSqlFile">{{ t('db.runSqlFile') }}</MenuItem>
+        <MenuItem iconic :icon="List" @click="onCtxListDatabase">{{ t('db.tableList') }}</MenuItem>
+        <MenuItem iconic :icon="SquareTerminal" @click="onCtxNewQuery">{{ t('db.newQuery') }}</MenuItem>
+        <MenuItem iconic :icon="Play" @click="onCtxRunSqlFile">{{ t('db.runSqlFile') }}</MenuItem>
         <MenuDivider />
-        <MenuItem v-if="!isSchemaNode && schemaCapable" @click="onCtxNewSchema">{{ t('db.newSchema') }}</MenuItem>
-        <MenuItem v-if="!isSchemaNode && canCreateDatabase" @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
-        <MenuItem @click="onCtxNewTable">{{ t('db.newTable') }}</MenuItem>
+        <MenuItem v-if="!isSchemaNode && schemaCapable" iconic :icon="FolderPlus" @click="onCtxNewSchema">{{ t('db.newSchema') }}</MenuItem>
+        <MenuItem v-if="!isSchemaNode && canCreateDatabase" iconic :icon="Database" @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
+        <MenuItem iconic :icon="Table" @click="onCtxNewTable">{{ t('db.newTable') }}</MenuItem>
         <MenuDivider />
-        <MenuSubmenu v-if="!isSchemaNode || !isDboNode" class="danger" :label="t('db.dangerZone')">
-          <MenuItem v-if="isSchemaNode" class="danger" @click="onCtxDropSchema">{{ t('db.dropSchema') }}</MenuItem>
-          <MenuItem v-if="!isSchemaNode" class="danger" @click="onCtxDropDatabase">{{ t('db.dropDatabase') }}</MenuItem>
+        <MenuSubmenu v-if="!isSchemaNode || !isDboNode" class="danger" :label="t('db.dangerZone')" :icon="TriangleAlert">
+          <MenuItem v-if="isSchemaNode" iconic :icon="Trash2" class="danger" @click="onCtxDropSchema">{{ t('db.dropSchema') }}</MenuItem>
+          <MenuItem v-if="!isSchemaNode" iconic :icon="Trash2" class="danger" @click="onCtxDropDatabase">{{ t('db.dropDatabase') }}</MenuItem>
         </MenuSubmenu>
         <MenuDivider />
-        <MenuItem @click="onCtxRefresh">{{ t('db.refreshTables') }}</MenuItem>
+        <MenuItem iconic :icon="RefreshCw" @click="onCtxRefresh">{{ t('db.refreshTables') }}</MenuItem>
       </template>
       <template v-else-if="current && current.type === 'table'">
-        <MenuItem @click="onCtxViewData">{{ t('db.openData') }}</MenuItem>
-        <MenuItem v-if="current.tableType !== 'view'" @click="onCtxViewStructure">{{ t('db.tableStructure') }}</MenuItem>
+        <MenuItem iconic :icon="Eye" @click="onCtxViewData">{{ t('db.openData') }}</MenuItem>
+        <MenuItem v-if="current.tableType !== 'view'" iconic :icon="Table" @click="onCtxViewStructure">{{ t('db.tableStructure') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxCopyName">{{ t('db.copyName') }}</MenuItem>
-        <MenuItem v-if="(current as DbMenuCtx).tableType !== 'view'" @click="onCtxCopyTable">{{ t('db.copyTable') }}</MenuItem>
+        <MenuItem iconic :icon="Copy" @click="onCtxCopyName">{{ t('db.copyName') }}</MenuItem>
+        <MenuItem v-if="(current as DbMenuCtx).tableType !== 'view'" iconic :icon="Copy" @click="onCtxCopyTable">{{ t('db.copyTable') }}</MenuItem>
         <MenuDivider />
-        <MenuSubmenu :label="t('db.export')">
-          <MenuItem @click="onCtxExportStructure">{{ t('db.exportStructure') }}</MenuItem>
-          <MenuItem v-if="current.tableType !== 'view'" @click="onCtxExportData">{{ t('db.exportData') }}</MenuItem>
-          <MenuItem v-if="current.tableType !== 'view'" @click="onCtxExportStructureData">{{ t('db.exportStructureData') }}</MenuItem>
+        <MenuSubmenu :label="t('db.export')" :icon="Download">
+          <MenuItem iconic :icon="Download" @click="onCtxExportStructure">{{ t('db.exportStructure') }}</MenuItem>
+          <MenuItem v-if="current.tableType !== 'view'" iconic :icon="Download" @click="onCtxExportData">{{ t('db.exportData') }}</MenuItem>
+          <MenuItem v-if="current.tableType !== 'view'" iconic :icon="Download" @click="onCtxExportStructureData">{{ t('db.exportStructureData') }}</MenuItem>
         </MenuSubmenu>
         <MenuDivider />
-        <MenuSubmenu class="danger" :label="t('db.dangerZone')">
+        <MenuSubmenu class="danger" :label="t('db.dangerZone')" :icon="TriangleAlert">
           <template v-if="current.tableType === 'view'">
-            <MenuItem class="danger" @click="onCtxDropView">{{ t('db.dropView') }}</MenuItem>
+            <MenuItem iconic :icon="Trash2" class="danger" @click="onCtxDropView">{{ t('db.dropView') }}</MenuItem>
           </template>
           <template v-else>
-            <MenuItem class="danger" @click="onCtxTruncateTable">{{ t('db.truncateTable') }}</MenuItem>
-            <MenuItem class="danger" @click="onCtxDropTable">{{ t('db.dropTable') }}</MenuItem>
+            <MenuItem iconic :icon="Trash2" class="danger" @click="onCtxTruncateTable">{{ t('db.truncateTable') }}</MenuItem>
+            <MenuItem iconic :icon="Trash2" class="danger" @click="onCtxDropTable">{{ t('db.dropTable') }}</MenuItem>
           </template>
         </MenuSubmenu>
       </template>
       <template v-else-if="current && current.type === 'blank'">
-        <MenuItem @click="onCtxNewQueryBlank">{{ t('db.newQuery') }}</MenuItem>
-        <MenuItem v-if="canCreateDatabase" @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
-        <MenuItem @click="onCtxRefreshDatabases">{{ t('db.refreshDatabases') }}</MenuItem>
+        <MenuItem iconic :icon="SquareTerminal" @click="onCtxNewQueryBlank">{{ t('db.newQuery') }}</MenuItem>
+        <MenuItem v-if="canCreateDatabase" iconic :icon="Database" @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
+        <MenuItem iconic :icon="RefreshCw" @click="onCtxRefreshDatabases">{{ t('db.refreshDatabases') }}</MenuItem>
       </template>
     </Menu>
 
@@ -231,7 +231,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, h } from 'vue'
-import { Database, Table, Eye, FolderOpen, ChevronRight, ChevronDown, RefreshCw, MoreHorizontal } from '@lucide/vue'
+import { Database, Table, Eye, FolderOpen, ChevronRight, ChevronDown, RefreshCw, MoreHorizontal, List, SquareTerminal, Play, FolderPlus, TriangleAlert, Trash2, Copy, Download } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { ElMessageBox } from 'element-plus'
 import { GetDatabases, GetSchemas, GetTablePage, CreateDatabase, DropDatabase, DropSchema, CreateTable, DropTable, DropView, TruncateTable, CopyTable, GetDBCapabilities, DumpTable, SaveFileDialogFiltered, WriteFileBase64, OpenFileDialogFiltered, ReadFileBase64, ExecuteSQLScript } from '../../bindings/github.com/ys-ll/uniterm/app'

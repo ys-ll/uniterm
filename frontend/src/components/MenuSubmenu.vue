@@ -1,5 +1,5 @@
 <template>
-  <MenuItem iconic class="submenu-wrap" :class="{ disabled }" :aria-disabled="disabled || undefined" @mouseenter="onEnter" @click="onTap">
+  <MenuItem iconic :icon="icon" class="submenu-wrap" :class="{ disabled }" :aria-disabled="disabled || undefined" @mouseenter="onEnter" @click="onTap">
     {{ label }}
     <el-icon size="0.8125rem" class="menu-icon-trailing"><ChevronRight /></el-icon>
     <!-- Teleported to <body>: a fixed-positioned flyout can never be clipped by
@@ -30,6 +30,7 @@ let submenuSeq = 0
 
 <script setup lang="ts">
 import { inject, ref, watch, nextTick } from 'vue'
+import type { Component } from 'vue'
 import { ChevronRight } from '@lucide/vue'
 import MenuItem from './MenuItem.vue'
 
@@ -41,6 +42,8 @@ import MenuItem from './MenuItem.vue'
 const props = defineProps<{
   label: string
   disabled?: boolean
+  /** Optional leading lucide icon rendered before the label. */
+  icon?: Component
 }>()
 
 // Stable per instance; globally unique is safe because the single-open

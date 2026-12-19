@@ -78,10 +78,14 @@
   --font-ui: -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
 
-  /* Spacing - two-tier radius: 8px controls, 8px surfaces */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.5rem;
+  /* Spacing - two-tier radius driven by the UI corner-radius settings
+     (0-12 sliders converted to rem: 6 = 0.375rem controls, 8 = 0.5rem surfaces). The JS side
+     overrides --ui-control-radius / --ui-panel-radius on :root. */
+  --ui-control-radius: 6;
+  --ui-panel-radius: 8;
+  --radius-sm: calc(var(--ui-control-radius) * 0.0625rem);
+  --radius-md: calc(var(--ui-panel-radius) * 0.0625rem);
+  --radius-lg: var(--radius-md);
 
   /* Scrollbar */
   --scrollbar-thumb: rgba(255, 255, 255, 0.22);
@@ -126,88 +130,6 @@
   --el-font-size-medium: 0.875rem;
   --el-font-size-large: 1.125rem;
   --el-font-size-extra-large: 1.25rem;
-}
-
-/* Deep blue: navy surfaces at v1.12.4's muted tone (hue ~219°, saturation
-   38-46%) riding the current lightness ramp, so the layer contrast is kept
-   while the color cast stays deep-ocean rather than electric blue. */
-[data-theme="deep-blue"] {
-  --bg-base: #0c1321;
-  --bg-elevated: #16233c;
-  --bg-surface: #202f4b;
-  --bg-overlay: #2c3d5d;
-  --bg-hover: #324974;
-  --bg-active: #3e598c;
-  --bg-titlebar: #0e1726;
-
-  --text-primary: #e8eef8;
-  --text-secondary: #c8d5e8;
-  --text-muted: #93a8c8;
-  --text-disabled: #6b84a8;
-
-  --accent: #2296d4;
-  --accent-glow: rgba(34, 150, 212, 0.22);
-  --accent-subtle: rgba(34, 150, 212, 0.12);
-
-  --info: #5eb3f5;
-  --info-subtle: rgba(94, 179, 245, 0.12);
-  --on-accent: #ffffff;
-
-  --chart-1: #4ade80;
-  --chart-2: #60a5fa;
-  --chart-3: #fbbf24;
-  --chart-4: #a78bfa;
-  --chart-4-alt: #c4b5fd;
-
-  --success: #34d399;
-  --success-dim: #059669;
-  --success-subtle: rgba(52, 211, 153, 0.06);
-  --success-glow: rgba(52, 211, 153, 0.15);
-  --warning: #f59e0b;
-  --warning-subtle: rgba(245, 158, 11, 0.1);
-  --warning-tab: rgba(245, 158, 11, 0.18);
-  --warning-tab-hover: rgba(245, 158, 11, 0.26);
-  --warning-tab-active: rgba(245, 158, 11, 0.24);
-  --error: #f87171;
-  --error-subtle: rgba(248, 113, 113, 0.06);
-  --error-glow: rgba(248, 113, 113, 0.15);
-
-  /* Connection category icon colors - see the default theme block. */
-  --cat-terminal: #2296d4;
-  --cat-filetransfer: #34d399;
-  --cat-remote: #b48bf5;
-  --cat-sql: #2dd4bf;
-  --cat-nosql: #f472b6;
-  --cat-container: #8ea6f8;
-  --cat-group: #f59e0b;
-  --cat-other: #c8d5e8;
-
-  --border-subtle: rgba(255, 255, 255, 0.16);
-  --border-hover: rgba(255, 255, 255, 0.22);
-
-  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
-
-  --shadow-sm: 0 1px 0.125rem rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
-  --shadow-lg: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.6);
-
-  --el-bg-color: #16233c;
-  --el-bg-color-page: #0c1321;
-  --el-fill-color-blank: #202f4b;
-  --el-fill-color: #16233c;
-  --el-fill-color-light: #2c3d5d;
-  --el-fill-color-lighter: #324974;
-  --el-text-color-primary: var(--text-primary);
-  --el-text-color-regular: var(--text-secondary);
-  --el-text-color-secondary: var(--text-muted);
-  --el-text-color-placeholder: var(--text-disabled);
-  --el-border-color: var(--border-subtle);
-  --el-border-color-light: color-mix(in srgb, #ffffff 7%, var(--bg-base));
-  --el-border-color-lighter: color-mix(in srgb, #ffffff 5%, var(--bg-base));
-
-  --el-input-height: 1.75rem;
-  --el-component-size: 1.75rem;
 }
 
 [data-theme="light"] {
@@ -383,6 +305,37 @@ pre, code, kbd, samp {
 html {
   font-size: 16px;
 }
+/* Hue-only color picker track used by the theme-color custom selector. */
+.hue-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 0.625rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+  outline: none;
+  cursor: pointer;
+}
+.hue-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--bg-base);
+  box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-sm);
+  cursor: pointer;
+}
+.hue-range::-moz-range-thumb {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--bg-base);
+  box-shadow: 0 0 0 1px var(--border-subtle), var(--shadow-sm);
+  cursor: pointer;
+}
+
 html.mac {
   font-size: 18.6667px;
 }

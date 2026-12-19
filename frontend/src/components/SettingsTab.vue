@@ -36,10 +36,48 @@
             <div class="setting-control">
               <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
                 <el-option :label="t('settings.themeDark')" value="dark" />
-                <el-option :label="t('settings.themeDeepBlue')" value="deep-blue" />
                 <el-option :label="t('settings.themeLight')" value="light" />
                 <el-option :label="t('settings.themeSystem')" value="system" />
               </el-select>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.themeColor') }}</div>
+              <div class="setting-desc">{{ t('settings.themeColorDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="theme-color-control">
+                <div class="theme-swatches">
+                  <button
+                    v-for="preset in THEME_COLOR_PRESETS"
+                    :key="preset.id"
+                    type="button"
+                    class="theme-swatch"
+                    :class="{ active: settingsStore.settings.themeColorPreset === preset.id, default: preset.id === 'default' }"
+                    :title="t(preset.labelKey)"
+                    :aria-label="t(preset.labelKey)"
+                    :style="preset.id === 'default' ? undefined : { background: themeSwatchColor(preset.id) }"
+                    @click="selectThemeColor(preset.id)"
+                  ></button>
+                </div>
+                <div class="theme-custom-row">
+                  <span class="theme-color-name">{{ t(activeThemeColorPresetLabelKey) }}</span>
+                  <input
+                    class="hue-range"
+                    type="range"
+                    min="0"
+                    max="359"
+                    step="1"
+                    :value="customThemeHue"
+                    :title="t('settings.themeColorCustom')"
+                    @input="onCustomHueInput"
+                    @change="onCustomHueChange"
+                  />
+                  <span class="theme-custom-dot" :style="{ background: settingsStore.settings.themeCustomColor }"></span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -75,6 +113,44 @@
                 controls-position="right"
                 @change="settingsStore.save()"
               />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiControlRadius') }}</div>
+              <div class="setting-desc">{{ t('settings.uiControlRadiusDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="radius-slider">
+                <el-slider
+                  v-model="settingsStore.settings.uiControlRadius"
+                  :min="0"
+                  :max="12"
+                  :step="2"
+                  @change="settingsStore.save()"
+                />
+                <span class="radius-value">{{ settingsStore.settings.uiControlRadius }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiPanelRadius') }}</div>
+              <div class="setting-desc">{{ t('settings.uiPanelRadiusDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="radius-slider">
+                <el-slider
+                  v-model="settingsStore.settings.uiPanelRadius"
+                  :min="0"
+                  :max="12"
+                  :step="2"
+                  @change="settingsStore.save()"
+                />
+                <span class="radius-value">{{ settingsStore.settings.uiPanelRadius }}</span>
+              </div>
             </div>
           </div>
 
@@ -1888,7 +1964,7 @@
             <ChevronDown :size="14" class="menu-icon-trailing" />
           </button>
           <Menu ref="providerMenuRef" v-model:visible="providerMenuVisible">
-            <MenuItem :class="{ active: selectedProvider === 'custom' }" @click="onProviderSelect('custom')">
+            <MenuItem iconic :icon="Bot" :class="{ active: selectedProvider === 'custom' }" @click="onProviderSelect('custom')">
               {{ t('settings.providerCustom') }}
             </MenuItem>
             <template v-for="group in providerGroups" :key="group.key">
@@ -1900,16 +1976,21 @@
                 <MenuSubmenu
                   v-if="e.provider.endpoints.length > 1"
                   :label="e.provider.name"
+                  :icon="Bot"
                 >
                   <MenuItem
                     v-for="(endpoint, i) in e.provider.endpoints"
                     :key="i"
+                    iconic
+                    :icon="Bot"
                     :class="{ active: selectedProvider === `${e.key}:${i}` }"
                     @click="onProviderSelect(`${e.key}:${i}`)"
                   >{{ endpoint.labelKey ? t(endpoint.labelKey) : endpoint.label }}</MenuItem>
                 </MenuSubmenu>
                 <MenuItem
                   v-else
+                  iconic
+                  :icon="Bot"
                   :class="{ active: selectedProvider === `${e.key}:0` }"
                   @click="onProviderSelect(`${e.key}:0`)"
                 >{{ e.provider.name }}</MenuItem>
@@ -2155,7 +2236,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database } from '@lucide/vue'
+import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database, Bot } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -2183,7 +2264,8 @@ import MenuDivider from './MenuDivider.vue'
 import CommandsManager from './CommandsManager.vue'
 import GitHubLogo from './icons/GitHubLogo.vue'
 import GiteeLogo from './icons/GiteeLogo.vue'
-import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings } from '../types/settings'
+import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings, ThemeColorPreset } from '../types/settings'
+import { THEME_COLOR_PRESETS, getPresetSwatchColor, colorToHue, hueToColor } from '../utils/themePresets'
 import { DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, MAX_AI_REQUEST_TIMEOUT_SECONDS, normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { DEFAULT_MCP_SETTINGS } from '../types/mcp'
 import type { MCPStatus, MCPTokenView } from '../types/mcp'
@@ -2218,6 +2300,36 @@ import type { Proxy } from '../types/proxy'
 import { uiPx } from '../utils/uiScale'
 
 const settingsStore = useSettingsStore()
+
+// Theme-color presets: swatch previews follow the resolved dark/light base so
+// the dots match the palette a click will generate.
+const themeColorMode = computed<'dark' | 'light'>(() =>
+  settingsStore.resolvedAppTheme === 'light' ? 'light' : 'dark'
+)
+const activeThemeColorPreset = computed(() =>
+  THEME_COLOR_PRESETS.find(p => p.id === settingsStore.settings.themeColorPreset) || THEME_COLOR_PRESETS[0]
+)
+function themeSwatchColor(id: ThemeColorPreset) {
+  return id === 'default' ? '' : getPresetSwatchColor(id, themeColorMode.value)
+}
+const activeThemeColorPresetLabelKey = computed(() =>
+  settingsStore.settings.themeColorPreset === 'custom'
+    ? 'settings.themeColorCustom'
+    : activeThemeColorPreset.value.labelKey
+)
+function selectThemeColor(id: ThemeColorPreset) {
+  if (settingsStore.settings.themeColorPreset === id) return
+  settingsStore.settings.themeColorPreset = id
+  settingsStore.save()
+}
+const customThemeHue = computed(() => colorToHue(settingsStore.settings.themeCustomColor))
+function onCustomHueInput(e: Event) {
+  settingsStore.settings.themeCustomColor = hueToColor(Number((e.target as HTMLInputElement).value))
+  settingsStore.settings.themeColorPreset = 'custom'
+}
+function onCustomHueChange() {
+  settingsStore.save()
+}
 const syncStore = useSyncStore()
 const updateCheck = useUpdateCheck()
 const localStateStore = useLocalStateStore()
@@ -4556,6 +4668,103 @@ async function onToggleSystemTitleBar(v: boolean) {
 .setting-control {
   flex-shrink: 0;
   min-width: 13.125rem;
+}
+
+.radius-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.radius-slider .el-slider {
+  flex: 1;
+}
+
+.radius-value {
+  min-width: 1.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.theme-color-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+}
+
+.theme-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.375rem;
+  /* 5 per row: the 10 presets form a tidy 5x2 grid. */
+  max-width: 9rem;
+}
+
+.theme-swatch {
+  position: relative;
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  cursor: pointer;
+  background: var(--bg-surface);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.theme-swatch:hover {
+  transform: scale(1.1);
+}
+
+.theme-swatch.default {
+  background: linear-gradient(135deg, var(--bg-surface) 0 45%, var(--accent) 45% 100%);
+}
+
+.theme-swatch.active {
+  box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 3.5px var(--accent);
+}
+
+.theme-swatch.active::after {
+  content: '';
+  position: absolute;
+  left: 38%;
+  top: 22%;
+  width: 22%;
+  height: 42%;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.5));
+}
+
+.theme-color-name {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.theme-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.theme-custom-row .hue-range {
+  width: 6.5rem;
+}
+
+.theme-custom-dot {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  box-sizing: border-box;
 }
 
 /* Action-button controls (e.g. the model list's "Add model") hug the right

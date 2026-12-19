@@ -1,39 +1,39 @@
 <template>
   <Menu ref="menuRef" v-model:visible="visible">
-    <MenuItem v-if="connectMenuLabelKey" @click="onConnectClick($event)">{{ t(connectMenuLabelKey) }}</MenuItem>
-    <MenuSubmenu v-if="isWorkspaceHostType(config?.type)" :label="t('sidebar.connectToWorkspace')">
-      <MenuItem iconic :icon="Plus" @click="onCreateWorkspace">{{ t('workspace.newWorkspace') }}</MenuItem>
-      <MenuItem v-for="w in workspaceTabs" :key="w.id" @click="onConnectToWorkspace(w.id)">{{ w.name }}</MenuItem>
+    <MenuItem v-if="connectMenuLabelKey" iconic :icon="connectIcon" @click="onConnectClick($event)">{{ t(connectMenuLabelKey) }}</MenuItem>
+    <MenuSubmenu v-if="isWorkspaceHostType(config?.type)" :label="t('sidebar.connectToWorkspace')" :icon="LayoutDashboard">
+      <MenuItem iconic :icon="LayoutDashboard" @click="onCreateWorkspace">{{ t('workspace.newWorkspace') }}</MenuItem>
+      <MenuItem v-for="w in workspaceTabs" :key="w.id" iconic :icon="LayoutDashboard" @click="onConnectToWorkspace(w.id)">{{ w.name }}</MenuItem>
     </MenuSubmenu>
     <!-- Companion views: session type is not derivable from config.type.
          Hidden when the connection disables file transfer ('none'). -->
     <!-- SSH companion connections grouped in one flyout to keep the menu's
          top level short: file browser, monitor and the tunneled browser. -->
-    <MenuSubmenu v-if="config?.type === 'ssh'" :label="t('sidebar.connect')">
-      <MenuItem v-if="config && connectFileMenuKey(config)" @click="onConnectClick($event, 'file')">{{ t(connectFileMenuKey(config)) }}</MenuItem>
-      <MenuItem @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
-      <MenuItem v-if="!webServerMode" @click="onOpenInternalBrowser">{{ t('browser.openTunnel') }}</MenuItem>
+    <MenuSubmenu v-if="config?.type === 'ssh'" :label="t('sidebar.connect')" :icon="Plug">
+      <MenuItem v-if="config && connectFileMenuKey(config)" iconic :icon="FolderOpen" @click="onConnectClick($event, 'file')">{{ t(connectFileMenuKey(config)) }}</MenuItem>
+      <MenuItem iconic :icon="Activity" @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
+      <MenuItem v-if="!webServerMode" iconic :icon="Globe" @click="onOpenInternalBrowser">{{ t('browser.openTunnel') }}</MenuItem>
     </MenuSubmenu>
-    <MenuItem v-if="config?.type === 'wsl'" @click="onConnectClick($event, 'wsl-file')">{{ t('sidebar.connectWslFile') }}</MenuItem>
+    <MenuItem v-if="config?.type === 'wsl'" iconic :icon="FolderOpen" @click="onConnectClick($event, 'wsl-file')">{{ t('sidebar.connectWslFile') }}</MenuItem>
     <!-- Launch the OS-native mstsc client instead of the built-in RDP one (#1520). -->
-    <MenuItem v-if="config?.type === 'rdp' && isWindows" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>
+    <MenuItem v-if="config?.type === 'rdp' && isWindows" iconic :icon="Monitor" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>
     <!-- Web connections: hand the URL to the OS browser instead of the
          in-app embedded tab. Desktop-only (Browser.OpenURL). -->
-    <MenuItem v-if="config?.type === 'web' && !webServerMode" @click="onOpenInSystemBrowser">{{ t('browser.openExternal') }}</MenuItem>
-    <MenuItem v-if="config && canLocate" @click="locateSession">{{ t('sidebar.locateSession') }}</MenuItem>
-    <MenuItem v-if="canBatchExecute" @click="onBatchExecute">{{ t('sidebar.batchExecute') }}</MenuItem>
-    <MenuItem v-if="canViewTotpCode" @click="onViewTotpCode">{{ t('conn.totpViewCode') }}</MenuItem>
+    <MenuItem v-if="config?.type === 'web' && !webServerMode" iconic :icon="ExternalLink" @click="onOpenInSystemBrowser">{{ t('browser.openExternal') }}</MenuItem>
+    <MenuItem v-if="config && canLocate" iconic :icon="LocateFixed" @click="locateSession">{{ t('sidebar.locateSession') }}</MenuItem>
+    <MenuItem v-if="canBatchExecute" iconic :icon="ListChecks" @click="onBatchExecute">{{ t('sidebar.batchExecute') }}</MenuItem>
+    <MenuItem v-if="canViewTotpCode" iconic :icon="QrCode" @click="onViewTotpCode">{{ t('conn.totpViewCode') }}</MenuItem>
     <MenuDivider />
-    <MenuItem :class="{ disabled: targets.length > 1 }" @click="targets.length === 1 && onEditClick()">{{ t('sidebar.edit') }}</MenuItem>
+    <MenuItem iconic :icon="Pencil" :class="{ disabled: targets.length > 1 }" @click="targets.length === 1 && onEditClick()">{{ t('sidebar.edit') }}</MenuItem>
     <!-- Inline rename (issue #1732): single target only, like a file rename. -->
-    <MenuItem v-if="targets.length === 1" @click="onRenameClick">{{ t('common.rename') }}</MenuItem>
-    <MenuItem @click="duplicate()">{{ t('sidebar.duplicate') }}</MenuItem>
-    <MenuItem v-if="config" @click="favoriteStore.toggle(config.id)">{{ isFavorite ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites') }}</MenuItem>
+    <MenuItem v-if="targets.length === 1" iconic :icon="SquarePen" @click="onRenameClick">{{ t('common.rename') }}</MenuItem>
+    <MenuItem iconic :icon="Copy" @click="duplicate()">{{ t('sidebar.duplicate') }}</MenuItem>
+    <MenuItem v-if="config" iconic :icon="isFavorite ? StarOff : Star" @click="favoriteStore.toggle(config.id)">{{ isFavorite ? t('sidebar.removeFromFavorites') : t('sidebar.addToFavorites') }}</MenuItem>
     <MenuDivider />
-    <MenuItem @click="close(); emit('changeGroup', targets)">{{ t('conn.moveTo') }}</MenuItem>
-    <MenuItem @click="close(); emit('newGroup')">{{ t('conn.newGroupTitle') }}</MenuItem>
+    <MenuItem iconic :icon="FolderInput" @click="close(); emit('changeGroup', targets)">{{ t('conn.moveTo') }}</MenuItem>
+    <MenuItem iconic :icon="FolderPlus" @click="close(); emit('newGroup')">{{ t('conn.newGroupTitle') }}</MenuItem>
     <MenuDivider />
-    <MenuItem class="danger" @click="onDeleteClick">{{ t('common.delete') }}</MenuItem>
+    <MenuItem iconic :icon="Trash2" class="danger" @click="onDeleteClick">{{ t('common.delete') }}</MenuItem>
   </Menu>
 
   <!-- Batch execute dialog (opened from the context menu) -->
@@ -54,7 +54,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { isWebServerMode } from '../services/webSftpBridge'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus } from '@lucide/vue'
+import { Plug, LayoutDashboard, FolderOpen, Activity, Globe, Monitor, ExternalLink, LocateFixed, ListChecks, QrCode, Pencil, SquarePen, Copy, Star, StarOff, FolderInput, FolderPlus, Trash2 } from '@lucide/vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
@@ -62,7 +62,7 @@ import MenuSubmenu from './MenuSubmenu.vue'
 import BatchExecuteDialog from './BatchExecuteDialog.vue'
 import TotpCodeDialog from './TotpCodeDialog.vue'
 import type { ConnectionConfig } from '../types/session'
-import { CONNECTION_TYPES } from '../utils/connectionTypes'
+import { CONNECTION_TYPES, connectionTypeIcon } from '../utils/connectionTypes'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { useI18n } from '../i18n'
 import { useFavoriteStore } from '../stores/favoriteStore'
@@ -122,6 +122,8 @@ const visible = computed({
 })
 
 const workspaceTabs = computed(() => tabStore.tabs.filter(tab => tab.type === 'workspace'))
+
+const connectIcon = computed(() => connectionTypeIcon(props.config) ?? Plug)
 
 const connectMenuLabelKey = computed(() => {
   const type = props.config?.type

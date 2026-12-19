@@ -51,6 +51,8 @@
       <MenuItem
         v-for="tab in tabs"
         :key="tab.id"
+        iconic
+        :icon="connectionTypeIconOfKind(tab.type) ?? SquareTerminal"
         :class="{ active: tab.id === activeTabId }"
         @click="onTabMoreSelect(tab.id)"
       >
@@ -69,7 +71,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { MoreHorizontal, Plus } from '@lucide/vue'
+import { MoreHorizontal, Plus, SquareTerminal } from '@lucide/vue'
+import { connectionTypeIconOfKind } from '../utils/connectionTypes'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useI18n } from '../i18n'

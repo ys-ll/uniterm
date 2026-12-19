@@ -10,10 +10,10 @@
         <div class="web-account-role">{{ roleLabel }}</div>
       </div>
       <MenuDivider />
-      <MenuItem @click="openPassword">{{ t('webAccount.changePassword') }}</MenuItem>
-      <MenuItem v-if="status.role === 'admin'" @click="openUsers">{{ t('webAccount.userManagement') }}</MenuItem>
+      <MenuItem iconic :icon="KeyRound" @click="openPassword">{{ t('webAccount.changePassword') }}</MenuItem>
+      <MenuItem v-if="status.role === 'admin'" iconic :icon="Users" @click="openUsers">{{ t('webAccount.userManagement') }}</MenuItem>
       <MenuDivider />
-      <MenuItem @click="logout">{{ t('webAccount.logout') }}</MenuItem>
+      <MenuItem iconic :icon="LogOut" @click="logout">{{ t('webAccount.logout') }}</MenuItem>
     </Menu>
 
     <WebPasswordDialog v-model:visible="passwordVisible" />
@@ -27,6 +27,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { KeyRound, Users, LogOut } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { getWebModeStatus, logoutWebUser, type WebModeStatus } from '../services/webSftpBridge'
 import Menu from './Menu.vue'

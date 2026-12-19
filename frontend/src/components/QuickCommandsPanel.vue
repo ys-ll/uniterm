@@ -15,8 +15,8 @@
         <Plus :size="'0.9375rem'" />
       </button>
       <Menu ref="addMenuRef" v-model:visible="addMenuVisible" align="end">
-        <MenuItem @click="onAddCommand()">{{ t('quickCommands.addCommand') }}</MenuItem>
-        <MenuItem @click="onAddGroup">{{ t('quickCommands.addGroup') }}</MenuItem>
+        <MenuItem iconic :icon="Plus" @click="onAddCommand()">{{ t('quickCommands.addCommand') }}</MenuItem>
+        <MenuItem iconic :icon="BookmarkPlus" @click="onAddGroup">{{ t('quickCommands.addGroup') }}</MenuItem>
       </Menu>
     </div>
 
@@ -176,18 +176,18 @@
     <!-- Context menu (right-click on commands / groups) -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
       <template v-if="current && (current as CtxPayload).kind === 'command'">
-        <MenuItem @click="runCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('quickCommands.run') }}</MenuItem>
-        <MenuItem @click="pasteCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('common.paste') }}</MenuItem>
-        <MenuItem @click="copyCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('common.copy') }}</MenuItem>
+        <MenuItem iconic :icon="Play" @click="runCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('quickCommands.run') }}</MenuItem>
+        <MenuItem iconic :icon="Clipboard" @click="pasteCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('common.paste') }}</MenuItem>
+        <MenuItem iconic :icon="Copy" @click="copyCommand((current as CtxPayload).cmd); ctxMenuVisible = false">{{ t('common.copy') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="editCommand((current as CtxPayload).cmd)">{{ t('quickCommands.editCommand') }}</MenuItem>
-        <MenuItem class="danger" @click="deleteCommand((current as CtxPayload).cmd)">{{ t('quickCommands.deleteCommand') }}</MenuItem>
+        <MenuItem iconic :icon="Pencil" @click="editCommand((current as CtxPayload).cmd)">{{ t('quickCommands.editCommand') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="deleteCommand((current as CtxPayload).cmd)">{{ t('quickCommands.deleteCommand') }}</MenuItem>
       </template>
 
       <template v-else-if="current && (current as CtxPayload).kind === 'group'">
-        <MenuItem @click="addCommand((current as CtxPayload).group.id)">{{ t('quickCommands.addCommand') }}</MenuItem>
-        <MenuItem @click="renameGroup((current as CtxPayload).group)">{{ t('quickCommands.renameGroup') }}</MenuItem>
-        <MenuItem class="danger" @click="deleteGroupDialog((current as CtxPayload).group)">{{ t('quickCommands.deleteGroup') }}</MenuItem>
+        <MenuItem iconic :icon="Plus" @click="addCommand((current as CtxPayload).group.id)">{{ t('quickCommands.addCommand') }}</MenuItem>
+        <MenuItem iconic :icon="Pencil" @click="renameGroup((current as CtxPayload).group)">{{ t('quickCommands.renameGroup') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="deleteGroupDialog((current as CtxPayload).group)">{{ t('quickCommands.deleteGroup') }}</MenuItem>
       </template>
     </Menu>
 
@@ -236,7 +236,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import {
-  Plus, Play, Clipboard, Copy,
+  Plus, Play, Clipboard, Copy, BookmarkPlus, Pencil, Trash2,
   ChevronDown, ChevronRight
 } from '@lucide/vue'
 import {

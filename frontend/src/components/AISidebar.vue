@@ -33,6 +33,8 @@
           <MenuItem
             v-for="s in aiStore.sessions"
             :key="s.id"
+            iconic
+            :icon="MessageSquare"
             :class="{ active: s.id === aiStore.currentSessionId }"
             @click="onSessionSelect(s.id)"
           >
@@ -135,8 +137,8 @@
 
     <!-- AI messages context menu -->
     <Menu ref="aiMenuRef" v-model:visible="aiMenuVisible">
-      <MenuItem @click="aiCopySelection">{{ t('common.copy') }}</MenuItem>
-      <MenuItem @click="aiAskSelection">{{ t('terminal.askAI') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="aiCopySelection">{{ t('common.copy') }}</MenuItem>
+      <MenuItem iconic :icon="Sparkles" @click="aiAskSelection">{{ t('terminal.askAI') }}</MenuItem>
     </Menu>
 
     <!-- Message context menu: right-click a message bubble for export /
@@ -144,14 +146,14 @@
     <Menu ref="msgCtxMenuRef" v-model:visible="msgCtxMenuVisible">
       <template v-if="msgCtxId">
         <template v-if="msgCtxHasSelection">
-          <MenuItem @click="aiCopySelection">{{ t('common.copy') }}</MenuItem>
-          <MenuItem @click="aiAskSelection">{{ t('terminal.askAI') }}</MenuItem>
+          <MenuItem iconic :icon="Copy" @click="aiCopySelection">{{ t('common.copy') }}</MenuItem>
+          <MenuItem iconic :icon="Sparkles" @click="aiAskSelection">{{ t('terminal.askAI') }}</MenuItem>
           <MenuDivider />
         </template>
-        <MenuItem @click="onMsgCtxExport">{{ t('ai.exportMd') }}</MenuItem>
+        <MenuItem iconic :icon="Download" @click="onMsgCtxExport">{{ t('ai.exportMd') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onMsgCtxDelete(msgCtxId)">{{ t('ai.deleteMessage') }}</MenuItem>
-        <MenuItem @click="onMsgCtxTruncate(msgCtxId)">{{ t('ai.truncateFrom') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" @click="onMsgCtxDelete(msgCtxId)">{{ t('ai.deleteMessage') }}</MenuItem>
+        <MenuItem iconic :icon="Scissors" @click="onMsgCtxTruncate(msgCtxId)">{{ t('ai.truncateFrom') }}</MenuItem>
       </template>
     </Menu>
 
@@ -177,6 +179,8 @@
               <MenuItem
                 v-for="p in availableTerminalPanels"
                 :key="p.id"
+                iconic
+                :icon="Terminal"
                 :class="{ active: lockedPanels.includes(p.id) }"
                 @click="onAddPanelTagSelect(p.id)"
               >
@@ -296,6 +300,8 @@
                 <MenuItem
                   v-for="m in settingsStore.settings.ai.models"
                   :key="m.id"
+                  iconic
+                  :icon="Bot"
                   :class="{ active: m.id === settingsStore.activeModelId }"
                   @click="onModelSelect(m.id)"
                 >
@@ -303,8 +309,11 @@
                 </MenuItem>
                 <MenuDivider />
                 <MenuSubmenu :label="`${t('ai.reasoningEffort')}: ${reasoningLabel(reasoningPreference.reasoningEffort)}`"
+                  :icon="Brain"
                   :disabled="!settingsStore.activeModel || !!aiStore.pendingCommand || !!aiStore.pendingQuestion">
                   <MenuItem v-for="effort in REASONING_EFFORTS" :key="effort"
+                    iconic
+                    :icon="Gauge"
                     :class="{ active: reasoningPreference.reasoningEffort === effort }"
                     @click.stop="selectReasoning({ reasoningEffort: effort as AIReasoningEffort })">
                     {{ reasoningLabel(effort) }}
@@ -324,16 +333,16 @@
           <div class="input-actions-right">
             <button class="ghost-btn mode-btn" :title="modeLabel" @click.stop="modeMenuRef?.toggle($event.currentTarget)">{{ modeLabel }}</button>
             <Menu ref="modeMenuRef" v-model:visible="modeMenuVisible">
-              <MenuItem @click="onModeSelect('confirm_all')">
+              <MenuItem iconic :icon="ShieldCheck" @click="onModeSelect('confirm_all')">
                 <span class="mode-option mode-confirm">{{ t('ai.confirmAll') }}</span>
               </MenuItem>
-              <MenuItem @click="onModeSelect('confirm_write')">
+              <MenuItem iconic :icon="Pencil" @click="onModeSelect('confirm_write')">
                 <span class="mode-option mode-write">{{ t('ai.confirmWrite') }}</span>
               </MenuItem>
-              <MenuItem @click="onModeSelect('confirm_dangerous')">
+              <MenuItem iconic :icon="TriangleAlert" @click="onModeSelect('confirm_dangerous')">
                 <span class="mode-option mode-warning">{{ t('ai.confirmDangerous') }}</span>
               </MenuItem>
-              <MenuItem @click="onModeSelect('bypass')">
+              <MenuItem iconic :icon="Zap" @click="onModeSelect('bypass')">
                 <span class="mode-option mode-auto">{{ t('ai.bypass') }}</span>
               </MenuItem>
             </Menu>
@@ -359,7 +368,7 @@
 
 <script setup lang="ts">
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
-import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash } from '@lucide/vue'
+import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, Copy, Sparkles, Download, Scissors, Bot, Brain, Gauge, ShieldCheck, TriangleAlert, Zap } from '@lucide/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAIStore } from '../stores/aiStore'
 import { useSettingsStore } from '../stores/settingsStore'

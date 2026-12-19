@@ -143,36 +143,36 @@
 
     <!-- 网格右键菜单：复制 / 编辑 / 行 三组平铺，按上下文（格/行/列）禁用 -->
     <Menu ref="cellMenuRef" v-model:visible="cellMenuVisible">
-      <MenuItem :class="{ disabled: !selRanges.length }" @click="copySelectionTsv">
+      <MenuItem iconic :icon="Copy" :class="{ disabled: !selRanges.length }" @click="copySelectionTsv">
         {{ t('db.copySelected') }}
       </MenuItem>
-      <MenuItem :class="{ disabled: !activeCell || ctxKind === 'cols' }" @click="copyActiveRow">
+      <MenuItem iconic :icon="Copy" :class="{ disabled: !activeCell || ctxKind === 'cols' }" @click="copyActiveRow">
         {{ t('db.copyRow') }}
       </MenuItem>
-      <MenuItem :class="{ disabled: !activeCell }" @click="copyActiveColumnName">
+      <MenuItem iconic :icon="Copy" :class="{ disabled: !activeCell }" @click="copyActiveColumnName">
         {{ t('db.copyColumnName') }}
       </MenuItem>
       <MenuDivider />
-      <MenuItem :class="{ disabled: !activeCell || !canEdit || ctxKind === 'cols' }" @click="ctxInlineEdit">
+      <MenuItem iconic :icon="Pencil" :class="{ disabled: !activeCell || !canEdit || ctxKind === 'cols' }" @click="ctxInlineEdit">
         {{ t('db.inlineEdit') }}
       </MenuItem>
-      <MenuItem :class="{ disabled: !activeCell || ctxKind === 'cols' }" @click="ctxOpenEditor">
+      <MenuItem iconic :icon="Maximize2" :class="{ disabled: !activeCell || ctxKind === 'cols' }" @click="ctxOpenEditor">
         {{ t('db.expandCell') }}
       </MenuItem>
-      <MenuItem :class="{ disabled: !activeCell || !canEdit || ctxKind !== 'cells' || !isNullable(activeColName) }" @click="ctxSetNull">
+      <MenuItem iconic :icon="Minus" :class="{ disabled: !activeCell || !canEdit || ctxKind !== 'cells' || !isNullable(activeColName) }" @click="ctxSetNull">
         {{ t('db.setNull') }}
       </MenuItem>
-      <MenuItem :class="{ disabled: !activeCell || !canEdit || ctxKind !== 'cells' }" @click="ctxClearValue">
+      <MenuItem iconic :icon="Eraser" :class="{ disabled: !activeCell || !canEdit || ctxKind !== 'cells' }" @click="ctxClearValue">
         {{ t('db.clearValue') }}
       </MenuItem>
       <MenuDivider />
-      <MenuItem :class="{ disabled: !canEdit }" @click="ctxInsertRow">
+      <MenuItem iconic :icon="Plus" :class="{ disabled: !canEdit }" @click="ctxInsertRow">
         {{ t('db.insertRow') }}
       </MenuItem>
-      <MenuItem :class="{ disabled: !activeCell || !canEdit || ctxKind === 'cols' }" @click="ctxDuplicateRow">
+      <MenuItem iconic :icon="CopyPlus" :class="{ disabled: !activeCell || !canEdit || ctxKind === 'cols' }" @click="ctxDuplicateRow">
         {{ t('db.duplicateRow') }}
       </MenuItem>
-      <MenuItem class="danger" :class="{ disabled: !selRanges.length || !canEdit }" @click="ctxDeleteRows">
+      <MenuItem iconic :icon="Trash2" class="danger" :class="{ disabled: !selRanges.length || !canEdit }" @click="ctxDeleteRows">
         {{ t('db.deleteSelectedRows') }}
       </MenuItem>
     </Menu>
@@ -189,7 +189,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, shallowReactive, shallowRef, ref, watch } from 'vue'
-import { Pencil, Copy, Trash2, Maximize2 } from '@lucide/vue'
+import { Pencil, Copy, Trash2, Maximize2, Plus, CopyPlus, Minus, Eraser } from '@lucide/vue'
 import MenuDivider from './MenuDivider.vue'
 import type { QueryResultColumn, ColumnInfo } from '../types/database'
 import { useI18n } from '../i18n'

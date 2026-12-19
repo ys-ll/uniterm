@@ -269,8 +269,16 @@ type KeyBinding struct {
 }
 
 type AppSettings struct {
-	Theme    string `json:"theme"`
-	Language string `json:"language"`
+	Theme string `json:"theme"`
+	// ThemeColorPreset selects a preset accent palette ("default", "red",
+	// "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "brown") that the
+	// frontend expands into a full light/dark palette. Empty means "default".
+	// Stored per device on purpose — settings.json is not synced.
+	ThemeColorPreset string `json:"themeColorPreset,omitempty"`
+	// ThemeCustomColor is the #rrggbb seed color used when ThemeColorPreset
+	// is "custom". Empty means the frontend default (#3b82f6).
+	ThemeCustomColor string `json:"themeCustomColor,omitempty"`
+	Language         string `json:"language"`
 	// UiFontSize is the UI design baseline in px (how large "normal" text
 	// renders): the rem root derives from it as uiFontSize/12*16. Pointer +
 	// omitempty so settings.json written by older builds still loads; nil
@@ -292,11 +300,20 @@ type AppSettings struct {
 	// written by older builds still loads; nil/empty means "use the built-in
 	// default" (JetBrains Mono Variable). Stored per device on purpose —
 	// settings.json is not synced.
-	UiMonoFontFamily *string               `json:"uiMonoFontFamily,omitempty"`
-	Terminal         TerminalSettings      `json:"terminal"`
-	AI               AISettings            `json:"ai"`
-	Keyboard         map[string]KeyBinding `json:"keyboard"`
-	AutoCheckUpdate  *bool                 `json:"autoCheckUpdate"`
+	UiMonoFontFamily *string `json:"uiMonoFontFamily,omitempty"`
+	// UiControlRadius is the corner-radius level for UI controls (buttons,
+	// inputs, tags) on a 0-12 scale, converted to rem (value/16) for --radius-sm. Pointer +
+	// omitempty so settings.json written by older builds still loads; nil
+	// means the default (6). Stored per device on purpose.
+	UiControlRadius *int `json:"uiControlRadius,omitempty"`
+	// UiPanelRadius is the corner-radius level for panels, cards and dialogs
+	// on a 0-12 scale, converted to rem (value/16) for --radius-md/--radius-lg. Same semantics as
+	// UiControlRadius; nil means the default (8).
+	UiPanelRadius   *int                  `json:"uiPanelRadius,omitempty"`
+	Terminal        TerminalSettings      `json:"terminal"`
+	AI              AISettings            `json:"ai"`
+	Keyboard        map[string]KeyBinding `json:"keyboard"`
+	AutoCheckUpdate *bool                 `json:"autoCheckUpdate"`
 	// UpdateSource selects where update checks and downloads come from:
 	// "auto" (default, picks by UI language with fallback), "github" or
 	// "gitee" (domestic mirror). Pointer + omitempty so settings.json written
@@ -500,9 +517,26 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 		settings.AI.MaxTurns = intPtr(defaultMaxTurns)
 		needsSave = true
 	}
+	// Legacy 'deep-blue' app theme was removed: migrate it to the dark base
+	// with the blue color preset so existing users keep the navy look.
+	if settings.Theme == "deep-blue" {
+		settings.Theme = "dark"
+		if settings.ThemeColorPreset == "" || settings.ThemeColorPreset == "default" {
+			settings.ThemeColorPreset = "blue"
+		}
+		needsSave = true
+	}
 	if settings.UiFontSize == nil {
 		n := defaultUiFontSize()
 		settings.UiFontSize = &n
+		needsSave = true
+	}
+	if settings.UiControlRadius == nil || *settings.UiControlRadius < 0 || *settings.UiControlRadius > maxUiRadius {
+		settings.UiControlRadius = intPtr(defaultUiControlRadius)
+		needsSave = true
+	}
+	if settings.UiPanelRadius == nil || *settings.UiPanelRadius < 0 || *settings.UiPanelRadius > maxUiRadius {
+		settings.UiPanelRadius = intPtr(defaultUiPanelRadius)
 		needsSave = true
 	}
 	if settings.CloseTabPrompt == nil {
@@ -527,9 +561,12 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 func defaultSettings() AppSettings {
 	n := defaultUiFontSize()
 	return AppSettings{
-		Theme:      "dark",
-		Language:   "system",
-		UiFontSize: &n,
+		Theme:            "dark",
+		ThemeColorPreset: "default",
+		Language:         "system",
+		UiFontSize:       &n,
+		UiControlRadius:  intPtr(defaultUiControlRadius),
+		UiPanelRadius:    intPtr(defaultUiPanelRadius),
 		Terminal: TerminalSettings{
 			Theme:                "follow-app",
 			FontFamily:           "JetBrains Mono Variable",
@@ -568,6 +605,9 @@ const (
 	defaultMaxTurns        = 20
 	defaultAIRetryCount    = 5
 	defaultAIRetryInterval = 2
+	defaultUiControlRadius = 6
+	defaultUiPanelRadius   = 8
+	maxUiRadius            = 12
 )
 
 func normalizeAIRetryValue(value *int, fallback, maximum int) *int {

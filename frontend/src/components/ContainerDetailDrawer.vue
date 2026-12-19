@@ -55,7 +55,7 @@
     </div>
 
     <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
-      <MenuItem @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>
@@ -64,6 +64,7 @@
 import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { ElButton, ElIcon, ElMessage, ElSelect, ElOption, ElCheckbox } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
+import { Copy } from '@lucide/vue'
 import { useContainerStore } from '../stores/containerStore'
 import * as client from '../services/containerClient'
 import type { StreamHandle } from '../services/containerClient'
