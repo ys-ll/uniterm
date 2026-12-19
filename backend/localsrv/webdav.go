@@ -3,6 +3,7 @@ package localsrv
 import (
 	"context"
 	"fmt"
+	"html"
 	"io/fs"
 	"net/http"
 	"os"
@@ -116,6 +117,47 @@ func webdavToggle(err error) error {
 	}
 }
 
+// serveBrowsable handles a browser GET/HEAD request against the WebDAV root.
+// Directories render the same friendly listing the HTTP file server uses;
+// files are streamed with Content-Type sniffing and Range support so they can
+// be downloaded inline. Path resolution goes through os.Root via the shared
+// helpers, so symlink containment and traversal rejection match the HTTP and
+// WebDAV filesystems. Returns whether the request was fully handled.
+func serveBrowsable(w http.ResponseWriter, r *http.Request, root *os.Root, rootBases []string) {
+	rel, err := rootRelPath(r.URL.Path)
+	if err != nil {
+		writePathError(w, r, err)
+		return
+	}
+	f, err := openWithinRoot(root, rootBases, rel)
+	if err != nil {
+		writePathError(w, r, err)
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		writePathError(w, r, err)
+		return
+	}
+	if fi.IsDir() {
+		// Redirect directory URLs to the trailing-slash form so relative
+		// links in the listing resolve correctly.
+		if !strings.HasSuffix(r.URL.Path, "/") {
+			http.Redirect(w, r, r.URL.Path+"/", http.StatusFound)
+			return
+		}
+		entries, err := f.ReadDir(-1)
+		if err != nil {
+			http.Error(w, "Error reading directory: "+html.EscapeString(err.Error()), http.StatusInternalServerError)
+			return
+		}
+		renderDirHTML(w, entries, displayPath(r.URL.Path))
+		return
+	}
+	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
+}
+
 // StartWebDAVServer starts a WebDAV server serving rootDir on port, secured by
 // HTTP Basic authentication (username/password). Clients such as Windows File
 // Explorer, macOS Finder and RaiDrive can mount rootDir as a network share.
@@ -134,6 +176,13 @@ func (m *Manager) StartWebDAVServer(cfg WebDAVConfig) (string, error) {
 	root, err := os.OpenRoot(absRoot)
 	if err != nil {
 		return "", fmt.Errorf("invalid root directory: %w", err)
+	}
+	// Accept both the configured spelling and its canonical form when
+	// resolving absolute symlink targets, so a root reached through a
+	// symlink (the macOS /var pattern) still recognizes in-root links.
+	rootBases := []string{absRoot}
+	if canonical, cerr := filepath.EvalSymlinks(absRoot); cerr == nil && canonical != absRoot {
+		rootBases = append(rootBases, canonical)
 	}
 	var closeOnce sync.Once
 	closeRoot := func() { closeOnce.Do(func() { _ = root.Close() }) }
@@ -167,6 +216,14 @@ func (m *Manager) StartWebDAVServer(cfg WebDAVConfig) (string, error) {
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
+		}
+		// GET/HEAD are the only methods a browser sends and are served with a
+		// friendly directory listing or file download below. All WebDAV methods
+		// (PROPFIND, MKCOL, PUT, DELETE, ...) fall through to the standard
+		// handler, which returns 405 for ordinary GETs it has no interest in.
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			serveBrowsable(w, r, root, rootBases)
+			return
 		}
 		wd.ServeHTTP(w, r)
 	})

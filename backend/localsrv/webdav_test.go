@@ -212,6 +212,77 @@ func TestWebDAV_PutAndDelete(t *testing.T) {
 	}
 }
 
+// TestWebDAV_BrowserGet verifies a plain browser GET renders a directory
+// listing and serves files for download (the browser-friendly surface), while
+// WebDAV methods still work through the same handler.
+func TestWebDAV_BrowserGet(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "hello.txt"), []byte("world"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Mkdir(filepath.Join(root, "sub"), 0o755)
+	os.WriteFile(filepath.Join(root, "sub", "note.md"), []byte("# hi"), 0o644)
+
+	base, stop := startTestWebDAVServer(t, root, freePort(t), "", "")
+	defer stop()
+
+	// Directory listing lists both the file and the subdirectory.
+	status, body := webdavRequest(t, base+"/", "GET", "", "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("GET / = %d, want 200", status)
+	}
+	if !strings.Contains(body, "hello.txt") || !strings.Contains(body, "sub/") {
+		t.Fatalf("GET / listing missing entries: %q", body)
+	}
+
+	// A directory URL without trailing slash redirects to the slash form.
+	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, _ := http.NewRequest("GET", base+"/sub", nil)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/sub/" {
+		t.Fatalf("GET /sub = %d location %q, want 302 to /sub/", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// A file download returns its bytes and correct type.
+	status, body = webdavRequest(t, base+"/hello.txt", "GET", "", "", nil)
+	if status != http.StatusOK || body != "world" {
+		t.Fatalf("GET /hello.txt = %d %q, want 200 'world'", status, body)
+	}
+	status, body = webdavRequest(t, base+"/sub/note.md", "GET", "", "", nil)
+	if status != http.StatusOK || body != "# hi" {
+		t.Fatalf("GET /sub/note.md = %d %q, want 200 '# hi'", status, body)
+	}
+
+	// WebDAV methods keep working: PROPFIND still lists the directory.
+	status, body = webdavRequest(t, base+"/", "PROPFIND", "", "", []byte(`<?xml version="1.0"?><D:propfind xmlns:D="DAV:"><D:prop><D:displayname/></D:prop></D:propfind>`))
+	if status != http.StatusMultiStatus || !strings.Contains(body, "hello.txt") {
+		t.Fatalf("PROPFIND / after GET = %d %q, want 207", status, body)
+	}
+}
+
+// TestWebDAV_BrowserGetAuth verifies the browser GET surface still enforces
+// configured credentials.
+func TestWebDAV_BrowserGetAuth(t *testing.T) {
+	root := t.TempDir()
+	os.WriteFile(filepath.Join(root, "f.txt"), []byte("x"), 0o644)
+	base, stop := startTestWebDAVServer(t, root, freePort(t), "alice", "s3cret")
+	defer stop()
+
+	if status, _ := webdavRequest(t, base+"/", "GET", "", "", nil); status != http.StatusUnauthorized {
+		t.Fatalf("GET / no auth = %d, want 401", status)
+	}
+	if status, _ := webdavRequest(t, base+"/", "GET", "alice", "bad", nil); status != http.StatusUnauthorized {
+		t.Fatalf("GET / wrong password = %d, want 401", status)
+	}
+	if status, body := webdavRequest(t, base+"/", "GET", "alice", "s3cret", nil); status != http.StatusOK || !strings.Contains(body, "f.txt") {
+		t.Fatalf("GET / correct auth = %d %q, want 200 listing f.txt", status, body)
+	}
+}
+
 // TestWebDAV_SymlinkEscapeOutsideRoot is the regression test for the
 // containment gap: a symlink inside the served root that resolves outside it
 // must not expose the target's bytes. Unlike webdav.Dir, which follows such
