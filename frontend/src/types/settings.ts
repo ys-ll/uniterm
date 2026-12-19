@@ -108,8 +108,9 @@ export interface TerminalSettings {
   // Suggestions stay silent until this many characters are on the line
   // (issue #576). Undefined reads as 1: the pre-threshold behavior.
   suggestionMinChars?: number
-  // Whether the suggestion popup includes history entries and quick commands
-  // alongside built-in completions (issue #1942). Undefined reads as true.
+  // Whether the suggestion popup includes built-in command completions,
+  // history entries and quick commands (issue #1942). Undefined reads as true.
+  suggestionShowBuiltin?: boolean
   suggestionShowHistory?: boolean
   suggestionShowQuickCommand?: boolean
   inlineHint: boolean
@@ -656,6 +657,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     maxHistoryLines: 2500,
     smartCompletion: true,
     suggestionMinChars: 1,
+    suggestionShowBuiltin: true,
     suggestionShowHistory: true,
     suggestionShowQuickCommand: true,
     inlineHint: true,

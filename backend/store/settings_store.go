@@ -37,10 +37,12 @@ type TerminalSettings struct {
 	// SuggestionMinChars: suggestions stay silent until this many characters
 	// are on the line (issue #576). 0/absent reads as 1 on the frontend.
 	SuggestionMinChars int `json:"suggestionMinChars,omitempty"`
-	// SuggestionShowHistory / SuggestionShowQuickCommand control whether the
-	// suggestion popup includes history entries and quick commands alongside
-	// built-in completions (issue #1942). Pointer + omitempty so older
-	// settings.json files still load; the frontend defaults both to true.
+	// SuggestionShowBuiltin / SuggestionShowHistory / SuggestionShowQuickCommand
+	// control whether the suggestion popup includes built-in command
+	// completions, history entries and quick commands (issue #1942). Pointer +
+	// omitempty so older settings.json files still load; the frontend defaults
+	// all three to true.
+	SuggestionShowBuiltin      *bool `json:"suggestionShowBuiltin,omitempty"`
 	SuggestionShowHistory      *bool `json:"suggestionShowHistory,omitempty"`
 	SuggestionShowQuickCommand *bool `json:"suggestionShowQuickCommand,omitempty"`
 	// CursorBlink controls xterm.js's cursor blink. Pointer + omitempty so

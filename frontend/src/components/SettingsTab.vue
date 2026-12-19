@@ -837,6 +837,16 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.suggestionShowBuiltin') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionShowBuiltinDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.suggestionShowBuiltin ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionShowBuiltin = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.suggestionShowHistory') }}</div>
               <div class="setting-desc">{{ t('settings.suggestionShowHistoryDesc') }}</div>
             </div>
