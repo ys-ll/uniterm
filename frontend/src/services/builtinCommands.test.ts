@@ -72,8 +72,17 @@ describe('completeBuiltin', () => {
   })
 
   it('caps the candidate list', () => {
-    expect(completeBuiltin('git ').length).toBeLessThanOrEqual(8)
-    expect(completeBuiltin('g', 3).length).toBeLessThanOrEqual(3)
+    expect(completeBuiltin('git ').length).toBeLessThanOrEqual(25)
+    expect(completeBuiltin('git ', 3).length).toBeLessThanOrEqual(3)
+  })
+
+  it('offers more than five subcommands for large command trees', () => {
+    // Issue #1943: the popup used to stop at five rows, hiding most of
+    // helm's subcommands.
+    const out = completeBuiltin('helm ')
+    expect(out.length).toBeGreaterThan(5)
+    expect(out.map(c => c.token)).toContain('lint')
+    expect(out.map(c => c.token)).toContain('create')
   })
 
   it('does not repeat a non-repeatable option already on the line', () => {
