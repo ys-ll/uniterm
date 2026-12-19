@@ -15,6 +15,7 @@ const (
 	ServiceTelnet Service = "telnet"
 	ServiceNFS    Service = "nfs"
 	ServiceS3     Service = "s3"
+	ServiceWebDAV Service = "webdav"
 )
 
 // S3Config holds the parameters for the S3-compatible server.
@@ -84,5 +85,15 @@ type FTPConfig struct {
 	Password       string `json:"password"`
 	Anonymous      bool   `json:"anonymous"`
 	UTF8           bool   `json:"utf8"`
+	TimeoutSeconds int    `json:"timeoutSeconds"` // 0 = no auto-stop
+}
+
+// WebDAVConfig holds the parameters for the WebDAV server. Authentication is
+// by HTTP Basic (username/password).
+type WebDAVConfig struct {
+	RootDir        string `json:"rootDir"`
+	Port           int    `json:"port"`
+	Username       string `json:"username"`
+	Password       string `json:"password"`
 	TimeoutSeconds int    `json:"timeoutSeconds"` // 0 = no auto-stop
 }

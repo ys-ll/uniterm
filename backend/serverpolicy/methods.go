@@ -98,6 +98,7 @@ var Methods = map[string]Group{
 	"StartSSHServer":     GroupLocalServices,
 	"StartTFTPServer":    GroupLocalServices,
 	"StartTelnetServer":  GroupLocalServices,
+	"StartWebDAVServer":  GroupLocalServices,
 	"StopLocalServer":    GroupLocalServices,
 	// externalEditor
 	"LaunchMstsc":             GroupExternalEditor,

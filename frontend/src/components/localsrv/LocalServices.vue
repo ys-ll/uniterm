@@ -50,7 +50,7 @@
 
         <div class="detail-form">
           <!-- Root directory (file-sharing services only) -->
-          <div v-if="['http','tftp','ssh','ftp','s3'].includes(selected)" class="form-row">
+          <div v-if="['http','tftp','ssh','ftp','s3','webdav'].includes(selected)" class="form-row">
             <label class="form-label">{{ t('localsrv.rootDir') }}</label>
             <el-input
               v-model="config[selected].rootDir"
@@ -169,6 +169,25 @@
             </div>
           </template>
 
+          <!-- WebDAV settings -->
+          <template v-if="selected === 'webdav'">
+            <div class="form-row">
+              <label class="form-label">{{ t('localsrv.port') }}</label>
+              <el-input-number v-model="config.webdav.port" :min="1" :max="65535" :disabled="isRunning('webdav')" controls-position="right" />
+            </div>
+            <div class="form-row">
+              <label class="form-label">{{ t('localsrv.webdav.username') }}</label>
+              <el-input v-model="config.webdav.username" :disabled="isRunning('webdav')" class="cred-input" :placeholder="t('localsrv.webdav.userPlaceholder')" />
+            </div>
+            <div class="form-row">
+              <label class="form-label">{{ t('localsrv.webdav.password') }}</label>
+              <el-input v-model="config.webdav.password" type="password" show-password :disabled="isRunning('webdav')" class="cred-input" :placeholder="t('localsrv.webdav.passPlaceholder')" />
+            </div>
+            <div class="form-row">
+              <span class="form-hint">{{ t('localsrv.webdav.hint') }}</span>
+            </div>
+          </template>
+
           <!-- Timeout auto-stop (all services, shared) -->
           <div class="form-row timeout-row">
             <el-checkbox
@@ -213,7 +232,7 @@ import { Events } from '@wailsio/runtime'
 import { FolderOpen, Play, Pause } from '@lucide/vue'
 import {
   StartHTTPServer, StartTFTPServer, StartSSHServer, StartFTPServer,
-  StartTelnetServer, StartNFSServer, StartS3Server,
+  StartTelnetServer, StartNFSServer, StartS3Server, StartWebDAVServer,
   StopLocalServer, OpenDirectoryDialog
 } from '../../../bindings/github.com/ys-ll/uniterm/app'
 import { useI18n } from '../../i18n'
@@ -230,7 +249,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-type ServiceKey = 'http' | 'tftp' | 'ssh' | 'ftp' | 'telnet' | 'nfs' | 's3'
+type ServiceKey = 'http' | 'tftp' | 'ssh' | 'ftp' | 'telnet' | 'nfs' | 's3' | 'webdav'
 
 const services: { key: ServiceKey }[] = [
   { key: 'tftp' },
@@ -239,7 +258,8 @@ const services: { key: ServiceKey }[] = [
   { key: 'ssh' },
   { key: 'telnet' },
   { key: 'nfs' },
-  { key: 's3' }
+  { key: 's3' },
+  { key: 'webdav' }
 ]
 
 const selected = ref<ServiceKey>('tftp')
@@ -252,18 +272,19 @@ const config = reactive({
   ftp:    { rootDir: '', port: 21, username: '', password: '', anonymous: true, utf8: true, timeoutSeconds: 0 },
   telnet: { port: 23, password: '', timeoutSeconds: 0 },
   nfs:    { port: 2049, timeoutSeconds: 0 },
-  s3:     { rootDir: '', port: 9000, accessKey: '', secretKey: '', timeoutSeconds: 0 }
+  s3:     { rootDir: '', port: 9000, accessKey: '', secretKey: '', timeoutSeconds: 0 },
+  webdav: { rootDir: '', port: 8080, username: '', password: '', timeoutSeconds: 0 }
 })
 
 // Per-service runtime state.
 const serverIds = reactive<Record<ServiceKey, string>>({
-  http: '', tftp: '', ssh: '', ftp: '', telnet: '', nfs: '', s3: ''
+  http: '', tftp: '', ssh: '', ftp: '', telnet: '', nfs: '', s3: '', webdav: ''
 })
 const running = reactive<Record<ServiceKey, boolean>>({
-  http: false, tftp: false, ssh: false, ftp: false, telnet: false, nfs: false, s3: false
+  http: false, tftp: false, ssh: false, ftp: false, telnet: false, nfs: false, s3: false, webdav: false
 })
 const logs = reactive<Record<ServiceKey, string[]>>({
-  http: [], tftp: [], ssh: [], ftp: [], telnet: [], nfs: [], s3: []
+  http: [], tftp: [], ssh: [], ftp: [], telnet: [], nfs: [], s3: [], webdav: []
 })
 
 const logViewportRef = ref<HTMLElement | null>(null)
@@ -286,13 +307,13 @@ async function browseDir(key: ServiceKey) {
 }
 
 const serviceLabel: Record<ServiceKey, string> = {
-  http: 'HTTP', tftp: 'TFTP', ssh: 'SSH/SFTP', ftp: 'FTP', telnet: 'Telnet', nfs: 'NFS', s3: 'S3'
+  http: 'HTTP', tftp: 'TFTP', ssh: 'SSH/SFTP', ftp: 'FTP', telnet: 'Telnet', nfs: 'NFS', s3: 'S3', webdav: 'WebDAV'
 }
 
 async function startServer(key: ServiceKey) {
   const rootDir = config[key].rootDir
   // Some services (telnet, nfs) don't need a root directory.
-  const needsRootDir = ['http', 'tftp', 'ssh', 'ftp', 's3'].includes(key)
+  const needsRootDir = ['http', 'tftp', 'ssh', 'ftp', 's3', 'webdav'].includes(key)
   if (needsRootDir && !rootDir) {
     msg.warning(t('localsrv.missingRootDir'))
     return
@@ -329,6 +350,9 @@ async function startServer(key: ServiceKey) {
         break
       case 's3':
         id = await StartS3Server(config.s3.rootDir, config.s3.port, config.s3.accessKey, config.s3.secretKey, config.s3.timeoutSeconds)
+        break
+      case 'webdav':
+        id = await StartWebDAVServer(config.webdav.rootDir, config.webdav.port, config.webdav.username, config.webdav.password, config.webdav.timeoutSeconds)
         break
     }
     serverIds[key] = id
@@ -394,7 +418,7 @@ function handleState(ev: any) {
 
 // Root directories survive restarts (issue #1703): restore them from the
 // local state when the dialog opens, and save whenever one changes.
-const dirServices = ['http', 'tftp', 'ssh', 'ftp', 's3'] as const
+const dirServices = ['http', 'tftp', 'ssh', 'ftp', 's3', 'webdav'] as const
 const localState = useLocalStateStore()
 let dirsRestored = false
 
