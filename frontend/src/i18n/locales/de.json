@@ -224,6 +224,8 @@
   "conn.logOnConnectDesc": "Startet das Sitzungsprotokoll beim Öffnen des Tabs.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "Lokales Terminal",
+  "conn.setDefaultLocalTerminal": "Als Standard",
+  "conn.defaultLocalTerminal": "Standard",
   "conn.shell": "Shell-Typ",
   "conn.shellArgs": "Startargumente",
   "conn.shellArgsPlaceholder": "Zusätzliche Kommandozeilenargumente, z. B. -NoExit oder ein Programm mit Parametern",

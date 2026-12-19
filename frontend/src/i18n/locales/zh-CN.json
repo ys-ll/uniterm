@@ -225,6 +225,8 @@
   "conn.logOnConnectDesc": "打开标签时自动开始记录会话日志。",
   "conn.localTerminal": "本地终端",
   "conn.startLocalTerminal": "本地终端",
+  "conn.setDefaultLocalTerminal": "设为默认",
+  "conn.defaultLocalTerminal": "默认",
   "conn.shell": "终端类型",
   "conn.shellArgs": "启动参数",
   "conn.shellArgsPlaceholder": "传给 shell 的命令行参数，如 -NoExit 或要启动的程序及其参数",

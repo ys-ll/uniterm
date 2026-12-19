@@ -225,6 +225,8 @@
   "conn.logOnConnectDesc": "Inicia el registro de la sesión al abrir la pestaña.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "Terminal local",
+  "conn.setDefaultLocalTerminal": "Establecer como predeterminado",
+  "conn.defaultLocalTerminal": "Predeterminado",
   "conn.shell": "Tipo de terminal",
   "conn.shellArgs": "Argumentos de inicio",
   "conn.shellArgsPlaceholder": "Argumentos de línea de comandos adicionales, p. ej. -NoExit o un programa con sus parámetros",

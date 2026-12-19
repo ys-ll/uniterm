@@ -225,6 +225,8 @@
   "conn.logOnConnectDesc": "Démarre le journal de session à l'ouverture de l'onglet.",
   "conn.localTerminal": "Local",
   "conn.startLocalTerminal": "Terminal local",
+  "conn.setDefaultLocalTerminal": "Définir par défaut",
+  "conn.defaultLocalTerminal": "Par défaut",
   "conn.shell": "Type de terminal",
   "conn.shellArgs": "Arguments de lancement",
   "conn.shellArgsPlaceholder": "Arguments de ligne de commande supplémentaires, ex. -NoExit ou un programme avec ses paramètres",

@@ -224,6 +224,8 @@
   "conn.logOnConnectDesc": "Bắt đầu ghi nhật ký phiên khi thẻ được mở.",
   "conn.localTerminal": "Cục bộ",
   "conn.startLocalTerminal": "Terminal cục bộ",
+  "conn.setDefaultLocalTerminal": "Đặt làm mặc định",
+  "conn.defaultLocalTerminal": "Mặc định",
   "conn.shell": "Loại Terminal",
   "conn.shellArgs": "Đối số khởi chạy",
   "conn.shellArgsPlaceholder": "Đối số dòng lệnh bổ sung, vd. -NoExit hoặc chương trình cần chạy cùng tham số",

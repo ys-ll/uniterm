@@ -225,6 +225,8 @@
   "conn.logOnConnectDesc": "開啟索引標籤時自動開始記錄工作階段日誌。",
   "conn.localTerminal": "本地終端",
   "conn.startLocalTerminal": "本地終端",
+  "conn.setDefaultLocalTerminal": "設為預設",
+  "conn.defaultLocalTerminal": "預設",
   "conn.shell": "終端類型",
   "conn.shellArgs": "啟動參數",
   "conn.shellArgsPlaceholder": "傳給 shell 的命令列參數，如 -NoExit 或要啟動的程式及其參數",
