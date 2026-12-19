@@ -528,7 +528,17 @@ async function repromptFileCredentials(cfg: ConnectionConfig) {
   )
   if (!result) return
   panel.value!.config = await applyRetryCredentials(cfg, result)
-  await reconnectFileTransferPanel(props.panelId)
+  const newId = await reconnectFileTransferPanel(props.panelId)
+  // The fresh session starts at root; restore the directory the pane was in
+  // (same as the connection-loss auto-reconnect path). We load explicitly here
+  // because the 'session:status connected' event for the retry session is
+  // suppressed by the first-connect probeRan guard and may also race ahead of
+  // bindSession, so relying on it to load leaves the panel empty until a manual
+  // refresh.
+  if (newId) {
+    const prev = cwd.value || '/'
+    await onRemoteNavigate(prev)
+  }
 }
 
 onMounted(async () => {
