@@ -216,7 +216,7 @@ import {
   useEditorBridge, useNativeFileDrop, remoteFileOps, localFileOps, createSendToOther,
   resolveRemoteTarget, resolveLocalTarget, joinPath,
 } from '../composables/useFilePanel'
-import { reconnectFileTransferPanel, isPanelReconnecting } from '../composables/usePanelReconnect'
+import { reconnectFileTransferPanel, invalidateReconnect, isPanelReconnecting } from '../composables/usePanelReconnect'
 import { isConnectionLostError, supportsRemoteSymlink, supportsShareLink } from '../utils/fileTransferUtils'
 import { bindExtEditUploadedToast } from '../composables/useFilePanel'
 import { Events } from '@wailsio/runtime'
@@ -410,6 +410,9 @@ async function onRemoteListError(err: string): Promise<boolean> {
       // share + subpath in one change-dir step, so this restores the spot).
       const prev = cwd.value || '/'
       await onRemoteNavigate(prev)
+      // Refresh the local listing too; the new session's 'connected' event is
+      // not wired to reload it, so leave it alone would keep the stale cwd.
+      onRefreshLocal()
     }
     // A returned null means the reconnect session failed: failSessionConnect
     // already emitted session:status 'error', which handleConnectError turned
@@ -508,11 +511,11 @@ const PASSWORD_AUTH_TYPES = ['sftp', 'scp', 'ftp', 'smb', 'webdav']
 
 function handleConnectError(errorMessage?: string) {
   const cfg = panel.value?.config
-  const message = errorMessage || t('sftp.connectError')
-  const isAuthRejection = !!cfg
+  const isPasswordAuthPanel = !!cfg
     && PASSWORD_AUTH_TYPES.includes(cfg.type)
     && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(cfg.authType)
-    && isAuthFailureError(message)
+  const message = errorMessage || t('sftp.connectError')
+  const isAuthRejection = isPasswordAuthPanel && isAuthFailureError(message)
   if (isAuthRejection && cfg) {
     // A real credential rejection surfaced. The backend emits a bare StatusError
     // (no errorMessage) before the one carrying "webdav connect: ...401", so
@@ -524,6 +527,12 @@ function handleConnectError(errorMessage?: string) {
     repromptFileCredentials(cfg).finally(() => { authPromptOpen = false })
     return
   }
+  // A bare failure with no concrete error text (e.g. probe detecting the
+  // session went 'error'/'disconnected') on a password-auth panel: don't toast
+  // the generic "SFTP 连接失败" here — the concrete error (the real 401) arrives
+  // through the event channel a moment later and drives the auth dialog. Toasting
+  // now only adds noise ahead of that prompt.
+  if (!errorMessage && isPasswordAuthPanel) return
   if (connectErrorHandled) return
   connectErrorHandled = true
   msg.error(message)
@@ -539,6 +548,11 @@ async function repromptFileCredentials(cfg: ConnectionConfig) {
   )
   if (!result) return
   panel.value!.config = await applyRetryCredentials(cfg, result)
+  // Drop any in-flight reconnect first: a previous attempt may still be
+  // polling a session the backend already closed, and returning it would
+  // swallow this retry with the stale (wrong) password. The fresh reconnect
+  // below then reads the just-updated config and builds a new session.
+  invalidateReconnect(props.panelId)
   const newId = await reconnectFileTransferPanel(props.panelId)
   // The fresh session starts at root; restore the directory the pane was in
   // (same as the connection-loss auto-reconnect path). We load explicitly here
@@ -549,6 +563,10 @@ async function repromptFileCredentials(cfg: ConnectionConfig) {
   if (newId) {
     const prev = cwd.value || '/'
     await onRemoteNavigate(prev)
+    // Same guard applies to the local pane: the retry session's 'connected'
+    // event is suppressed, so explicitly reload the local listing too, or its
+    // cwd stays empty and the breadcrumb falls back to showing "/".
+    onRefreshLocal()
   }
 }
 

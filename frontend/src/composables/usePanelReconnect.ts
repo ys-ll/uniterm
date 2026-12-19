@@ -34,9 +34,23 @@ export function isPanelReconnecting(panelId: string): boolean {
 export function reconnectFileTransferPanel(panelId: string): Promise<string | null> {
   const existing = inflight.get(panelId)
   if (existing) return existing
-  const attempt = doReconnect(panelId).finally(() => inflight.delete(panelId))
+  const attempt = doReconnect(panelId).finally(() => {
+    // Only release the slot if this attempt is still the one registered — a
+    // stale attempt's cleanup must not delete a newer (credential-retry)
+    // reconnect that replaced it.
+    if (inflight.get(panelId) === attempt) inflight.delete(panelId)
+  })
   inflight.set(panelId, attempt)
   return attempt
+}
+
+// Drop an in-flight reconnect so the next reconnectFileTransferPanel call
+// always starts a FRESH doReconnect (which re-reads the panel's current
+// config). Used before a credential-retry reconnect: the previous attempt may
+// still be polling a session that the backend already closed, and returning
+// it would swallow the retry with the stale (wrong) credentials.
+export function invalidateReconnect(panelId: string): void {
+  inflight.delete(panelId)
 }
 
 async function doReconnect(panelId: string): Promise<string | null> {
@@ -68,8 +82,16 @@ async function waitUntilConnected(sid: string): Promise<boolean> {
       const sessions = await ListSessions()
       // ListSessions comes from the untyped Wails bindings (same as callers
       // like FileTabContent's probe), so the shape is annotated locally.
-      const status = (sessions as Array<{ id: string; status: string }>)
-        .find(s => s.id === sid)?.status
+      const session = (sessions as Array<{ id: string; status: string }>)
+        .find(s => s.id === sid)
+      // A session that no longer appears at all has been closed by the backend
+      // after a connect failure. Treat it as terminal immediately — otherwise
+      // this polls ListSessions for the whole CONNECT_TIMEOUT window, keeping
+      // the in-flight reconnect entry alive and swallowing a later
+      // credential-retry reconnect (which would otherwise build a fresh session
+      // with the newly entered password).
+      if (!session) return false
+      const status = session.status
       if (status === 'connected') return true
       if (status === 'error' || status === 'disconnected') return false
     } catch { /* transient IPC failure — keep polling until the deadline */ }
