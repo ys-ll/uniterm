@@ -35,9 +35,20 @@
             </div>
             <div class="setting-control">
               <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
-                <el-option :label="t('settings.themeDark')" value="dark" />
-                <el-option :label="t('settings.themeLight')" value="light" />
-                <el-option :label="t('settings.themeSystem')" value="system" />
+                <template #prefix>
+                  <Monitor v-if="settingsStore.settings.theme === 'system'" :size="14" />
+                  <Moon v-else-if="settingsStore.settings.theme === 'dark'" :size="14" />
+                  <Sun v-else :size="14" />
+                </template>
+                <el-option :label="t('settings.themeSystem')" value="system">
+                  <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.themeSystem') }}</span>
+                </el-option>
+                <el-option :label="t('settings.themeDark')" value="dark">
+                  <span class="select-option"><el-icon><Moon /></el-icon>{{ t('settings.themeDark') }}</span>
+                </el-option>
+                <el-option :label="t('settings.themeLight')" value="light">
+                  <span class="select-option"><el-icon><Sun /></el-icon>{{ t('settings.themeLight') }}</span>
+                </el-option>
               </el-select>
             </div>
           </div>
@@ -88,13 +99,21 @@
             </div>
             <div class="setting-control">
               <el-select :model-value="settingsStore.settings.language" @change="settingsStore.updateLanguage">
+                <template #prefix>
+                  <Monitor v-if="settingsStore.settings.language === 'system'" :size="14" />
+                  <LanguageGlyph v-else :lang="settingsStore.settings.language" :size="16" />
+                </template>
+                <el-option :label="t('settings.langSystem')" value="system">
+                  <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.langSystem') }}</span>
+                </el-option>
                 <el-option
                   v-for="lang in LANGUAGE_OPTIONS"
                   :key="lang.value"
                   :label="lang.native"
                   :value="lang.value"
-                />
-                <el-option :label="t('settings.langSystem')" value="system" />
+                >
+                  <span class="select-option"><LanguageGlyph :lang="lang.value" :size="16" />{{ lang.native }}</span>
+                </el-option>
               </el-select>
             </div>
           </div>
@@ -2236,7 +2255,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database, Bot } from '@lucide/vue'
+import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database, Bot, Moon, Sun } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -2266,6 +2285,7 @@ import GitHubLogo from './icons/GitHubLogo.vue'
 import GiteeLogo from './icons/GiteeLogo.vue'
 import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings, ThemeColorPreset } from '../types/settings'
 import { THEME_COLOR_PRESETS, getPresetSwatchColor, colorToHue, hueToColor } from '../utils/themePresets'
+import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, MAX_AI_REQUEST_TIMEOUT_SECONDS, normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { DEFAULT_MCP_SETTINGS } from '../types/mcp'
 import type { MCPStatus, MCPTokenView } from '../types/mcp'

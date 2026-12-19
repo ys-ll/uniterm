@@ -237,10 +237,9 @@
             v-for="lang in LANGUAGE_OPTIONS"
             :key="lang.value"
             iconic
-            :icon="Globe"
             :class="{ active: settingsStore.settings.language === lang.value }"
             @click="applyLanguage(lang.value)"
-          >{{ lang.native }}</MenuItem>
+          ><LanguageGlyph :lang="lang.value" :size="18" />{{ lang.native }}</MenuItem>
         </MenuSubmenu>
 
         <MenuDivider />
@@ -320,7 +319,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h } from 'vue'
-import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, Globe, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus, Unplug } from '@lucide/vue'
+import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { useTabStore } from '../stores/tabStore'

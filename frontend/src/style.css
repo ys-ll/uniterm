@@ -305,6 +305,12 @@ pre, code, kbd, samp {
 html {
   font-size: 16px;
 }
+.select-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 /* Hue-only color picker track used by the theme-color custom selector. */
 .hue-range {
   -webkit-appearance: none;
