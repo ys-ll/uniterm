@@ -499,10 +499,14 @@ function markTransferTasksDisconnected() {
 // panel registers its listeners — probeConnectAndLoad detects the 'error' state
 // and calls in here too.
 let connectErrorHandled = false
+// Guards the credential-reprompt dialog against re-entry. Kept separate from
+// connectErrorHandled because the backend emits a bare StatusError (no error
+// message) ahead of the one carrying the real 401; relying on the shared
+// connectErrorHandled there would swallow the 401 and never show the dialog.
+let authPromptOpen = false
 const PASSWORD_AUTH_TYPES = ['sftp', 'scp', 'ftp', 'smb', 'webdav']
 
 function handleConnectError(errorMessage?: string) {
-  if (connectErrorHandled) return
   const cfg = panel.value?.config
   const message = errorMessage || t('sftp.connectError')
   const isAuthRejection = !!cfg
@@ -510,10 +514,17 @@ function handleConnectError(errorMessage?: string) {
     && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(cfg.authType)
     && isAuthFailureError(message)
   if (isAuthRejection && cfg) {
-    connectErrorHandled = true
-    repromptFileCredentials(cfg).finally(() => { connectErrorHandled = false })
+    // A real credential rejection surfaced. The backend emits a bare StatusError
+    // (no errorMessage) before the one carrying "webdav connect: ...401", so
+    // connectErrorHandled is already true and would swallow this 401 — leaving
+    // the panel without an auth dialog until a manual refresh. Gate re-entry on
+    // authPromptOpen instead so the concrete 401 always reaches the dialog.
+    if (authPromptOpen) return
+    authPromptOpen = true
+    repromptFileCredentials(cfg).finally(() => { authPromptOpen = false })
     return
   }
+  if (connectErrorHandled) return
   connectErrorHandled = true
   msg.error(message)
 }
