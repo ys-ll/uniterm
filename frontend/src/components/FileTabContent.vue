@@ -185,9 +185,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 
 import { msg } from '../services/message'
+import { isAuthFailureError } from '../utils/authError'
+import { applyRetryCredentials } from '../composables/applyRetryCredentials'
+import type { CredentialResult } from './CredentialPrompt.vue'
+import type { ConnectionConfig } from '../types/session'
 import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
@@ -271,6 +275,16 @@ function onDividerEnd() {
 const { t } = useI18n()
 bindExtEditUploadedToast()
 const panel = computed(() => panelStore.getPanel(props.panelId))
+// Provided by App.vue; same credential dialog the SSH terminal panels use to
+// re-prompt on an auth rejection. Defaults to a no-op so this component keeps
+// working in any test/preview context that lacks the provider.
+const showCredentialDialog = inject<(
+  title: string,
+  subtitle: string,
+  fields: ('user' | 'password')[],
+  initialUser?: string,
+  initialPassword?: string
+) => Promise<CredentialResult | null>>('showCredentialDialog', () => Promise.resolve(null))
 // "New link" exists only for backends with link semantics (SFTP/SCP/WSL).
 const remoteSupportsSymlink = computed(() => supportsRemoteSymlink(panel.value?.config ?? undefined))
 // "Share link" exists only for S3 (presigned URLs).
@@ -473,15 +487,58 @@ function markTransferTasksDisconnected() {
   }
 }
 
+// File-transfer panels connect asynchronously in a backend goroutine, so a
+// failure surfaces as a 'session:status' event (carrying errorMessage) followed
+// by a 'session:data' line ("[Connection failed: ...]"). Both routes funnel
+// here so one failure is handled exactly once: an auth rejection re-prompts for
+// credentials and reconnects; anything else toasts the concrete error text
+// (instead of the protocol-agnostic "SFTP 连接失败" which mislabels WebDAV/FTP).
+// connectErrorHandled also covers the race where the session fails before this
+// panel registers its listeners — probeConnectAndLoad detects the 'error' state
+// and calls in here too.
+let connectErrorHandled = false
+const PASSWORD_AUTH_TYPES = ['sftp', 'scp', 'ftp', 'smb', 'webdav']
+
+function handleConnectError(errorMessage?: string) {
+  if (connectErrorHandled) return
+  const cfg = panel.value?.config
+  const message = errorMessage || t('sftp.connectError')
+  const isAuthRejection = !!cfg
+    && PASSWORD_AUTH_TYPES.includes(cfg.type)
+    && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(cfg.authType)
+    && isAuthFailureError(message)
+  if (isAuthRejection && cfg) {
+    connectErrorHandled = true
+    repromptFileCredentials(cfg).finally(() => { connectErrorHandled = false })
+    return
+  }
+  connectErrorHandled = true
+  msg.error(message)
+}
+
+async function repromptFileCredentials(cfg: ConnectionConfig) {
+  const result = await showCredentialDialog(
+    t('credential.title'),
+    t('credential.authFailedSubtitle'),
+    ['user', 'password'],
+    cfg.user || '',
+    ''
+  )
+  if (!result) return
+  panel.value!.config = await applyRetryCredentials(cfg, result)
+  await reconnectFileTransferPanel(props.panelId)
+}
+
 onMounted(async () => {
-  unsubscribeStatus =Events.On('session:status', (ev) => { const payload: { id: string; status: string } = ev.data;
+  unsubscribeStatus =Events.On('session:status', (ev) => { const payload: { id: string; status: string; errorMessage?: string } = ev.data;
     if (payload.id === panel.value?.sessionId) {
       if (payload.status === 'connected') {
+        connectErrorHandled = false
         onRefreshLocal()
         onRefreshRemote().then(() => doInitialAutoNav())
       } else if (payload.status === 'error') {
         markTransferTasksDisconnected()
-        msg.error(t('sftp.connectError'))
+        handleConnectError(payload.errorMessage)
       } else if (payload.status === 'disconnected') {
         markTransferTasksDisconnected()
       }
@@ -490,10 +547,13 @@ onMounted(async () => {
 
   unsubscribe =Events.On('session:data', (ev) => { const payload: { id: string; data: string } = ev.data;
     if (payload.id !== panel.value?.sessionId) return
-    // Connection failed messages from backend (SFTP/FTP async connect errors)
+    // Connection failed messages from backend (SFTP/FTP async connect errors).
+    // session:status already carries errorMessage; this route is a fallback for
+    // the race where the status event was missed, so funnel through the same
+    // dedup'd handler instead of toasting a duplicate.
     const connMatch = payload.data.match(/\[Connection failed: ([^\]]+)\]/)
     if (connMatch) {
-      msg.error(connMatch[1])
+      handleConnectError(connMatch[1])
       return
     }
   })
@@ -569,6 +629,14 @@ async function probeConnectAndLoad() {
       probeRan = true
       onRefreshLocal()
       onRefreshRemote().then(() => doInitialAutoNav())
+    } else if (sess && sess.status === 'error') {
+      // Race: the session failed before this panel registered its event
+      // listeners (a fast auth rejection such as a 401 returns immediately),
+      // so both the 'session:status' and 'session:data' events were missed.
+      // Surface the failure from the polled state instead of leaving the panel
+      // silent until the user manually refreshes.
+      probeRan = true
+      handleConnectError()
     }
   } catch { /* ignore */ }
 }
