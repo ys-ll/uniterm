@@ -11,9 +11,12 @@ uniTerm provides rich personalization options to make the terminal fit your work
 | Theme | Description |
 |------|------|
 | Dark | Classic dark theme, easy on the eyes |
-| Deep Blue | Deep blue tech feel |
 | Light | Bright and refreshing |
 | System | Automatically follows the operating system's light/dark mode |
+
+### Theme Color
+
+A 360-hue custom theme color generator: pick a preset or drag the hue slider (0–359°) as the seed color to generate a full matching palette (backgrounds, text, borders, accent, and more), adapted separately for the current dark / light mode.
 
 ### Interface Font Size
 
@@ -21,7 +24,7 @@ The entire interface scales from a unified base size. "Interface Font Size" in t
 
 ### Language
 
-Supports 11 interface languages. Changes take effect immediately without restart:
+Supports 12 interface languages. Changes take effect immediately without restart:
 
 - 简体中文
 - 繁體中文
@@ -34,6 +37,7 @@ Supports 11 interface languages. Changes take effect immediately without restart
 - Português
 - Русский
 - Tiếng Việt
+- Türkçe
 
 ## Terminal Settings
 

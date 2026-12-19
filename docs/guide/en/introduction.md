@@ -100,13 +100,13 @@ Automatic failover between GitHub and Gitee sources — download, verify, and in
 
 #### Themes
 
-A variety of terminal themes and UI themes, with customizable interface font size, font family, and colors.
+A variety of terminal themes, Dark / Light UI modes with a 360-hue custom theme color generator, and customizable interface font size, font family, and colors.
 
 ![Terminal Settings](/imgs/terminal_settings_light.webp)
 
 #### Multi-Language
 
-11 interface languages: Simplified Chinese, Traditional Chinese, English, 日本語, 한국어, Deutsch, Español, Français, Русский, Português, Tiếng Việt.
+12 interface languages: Simplified Chinese, Traditional Chinese, English, 日本語, 한국어, Deutsch, Español, Français, Русский, Português, Tiếng Việt, Türkçe.
 
 
 ## Next Steps

@@ -75,7 +75,7 @@ Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas 
 - **Workspace** — Arraste abas de terminal para a área de conteúdo para dividir livremente e combiná-las em um workspace; arraste as bordas dos painéis para redimensionar e reorganizar.
 - **Caixa de Ferramentas de Rede** — Varredura de rede, túneis de encaminhamento de porta SSH, captura de tráfego, gerenciamento de firewall e serviços locais para executar servidores temporários para outros dispositivos.
 - **Sincronização em Nuvem** — Sincronização em nuvem criptografada em cinco modos: repositório Git, WebDAV, SFTP, S3 e SMB — sem se preocupar com perda ou vazamento de dados, e retome seu trabalho perfeitamente entre dispositivos.
-- **Temas e Internacionalização** — 28 temas de terminal, além de 3 temas de UI (Escuro / Azul Profundo / Claro) e uma imagem de fundo personalizável; UI em 11 idiomas: chinês simplificado, chinês tradicional, inglês, japonês, coreano, alemão, espanhol, francês, russo, português, vietnamita.
+- **Temas e Internacionalização** — 28 temas de terminal, além de modos de UI (Escuro / Claro) com um gerador de cores de tema personalizadas de 360 matizes e uma imagem de fundo personalizável; UI em 12 idiomas: chinês simplificado, chinês tradicional, inglês, japonês, coreano, alemão, espanhol, francês, russo, português, vietnamita, turco.
 
 ## Protocolos Suportados
 
@@ -389,6 +389,8 @@ Agradecemos às seguintes pessoas por contribuírem com código e melhorias, e a
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/Sammi-code-cloud">@Sammi-code-cloud</a></td>
+    <td align="center"><a href="https://github.com/syioo1994">@syioo1994</a></td>
+    <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
   </tr>
 </table>
 

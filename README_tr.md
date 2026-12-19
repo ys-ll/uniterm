@@ -75,7 +75,7 @@ Bağlantı yönetimi, bölünmüş bölmeler, bulut eşitleme, temalar ve çoklu
 - **Çalışma Alanı** — Terminal sekmelerini serbestçe bölmek ve bir çalışma alanında birleştirmek için içerik alanına sürükleyin; yeniden boyutlandırmak ve yeniden düzenlemek için panel kenarlarını sürükleyin.
 - **Ağ Araç Kutusu** — Diğer cihazlar için geçici sunucular çalıştırmak üzere ağ taraması, SSH port yönlendirme tünelleri, trafik yakalama, güvenlik duvarı yönetimi ve yerel servisler.
 - **Bulut Eşitleme** — Beş modda şifreli bulut eşitleme: Git deposu, WebDAV, SFTP, S3 ve SMB — veri kaybı veya sızıntısı endişesi olmadan cihazlar arasında çalışmanıza kesintisiz devam edin.
-- **Temalar ve Uluslararasılaştırma** — 28 terminal teması, 3 arayüz teması (Koyu / Koyu Mavi / Açık) ve özelleştirilebilir arka plan görseli; 11 dilli arayüz: Basitleştirilmiş Çince, Geleneksel Çince, İngilizce, Japonca, Korece, Almanca, İspanyolca, Fransızca, Rusça, Portekizce, Vietnamca.
+- **Temalar ve Uluslararasılaştırma** — 28 terminal teması, arayüz modları (Koyu / Açık), 360 tonlu özel tema renk oluşturucu ve özelleştirilebilir arka plan görseli; 12 dilli arayüz: Basitleştirilmiş Çince, Geleneksel Çince, İngilizce, Japonca, Korece, Almanca, İspanyolca, Fransızca, Rusça, Portekizce, Vietnamca, Türkçe.
 
 ## Desteklenen Protokoller
 
@@ -389,6 +389,8 @@ Kod ve iyileştirme katkısında bulunan aşağıdaki kişilere ve sorun bildiri
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/Sammi-code-cloud">@Sammi-code-cloud</a></td>
+    <td align="center"><a href="https://github.com/syioo1994">@syioo1994</a></td>
+    <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
   </tr>
 </table>
 
