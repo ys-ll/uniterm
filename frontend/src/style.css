@@ -78,10 +78,14 @@
   --font-ui: -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', monospace;
 
-  /* Spacing - two-tier radius: 8px controls, 8px surfaces */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.5rem;
+  /* Spacing - two-tier radius driven by the UI corner-radius settings
+     (0-12 sliders converted to rem: 6 = 0.375rem controls, 8 = 0.5rem surfaces). The JS side
+     overrides --ui-control-radius / --ui-panel-radius on :root. */
+  --ui-control-radius: 6;
+  --ui-panel-radius: 8;
+  --radius-sm: calc(var(--ui-control-radius) * 0.0625rem);
+  --radius-md: calc(var(--ui-panel-radius) * 0.0625rem);
+  --radius-lg: var(--radius-md);
 
   /* Scrollbar */
   --scrollbar-thumb: rgba(255, 255, 255, 0.22);

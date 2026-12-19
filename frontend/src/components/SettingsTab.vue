@@ -80,6 +80,44 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiControlRadius') }}</div>
+              <div class="setting-desc">{{ t('settings.uiControlRadiusDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="radius-slider">
+                <el-slider
+                  v-model="settingsStore.settings.uiControlRadius"
+                  :min="0"
+                  :max="12"
+                  :step="2"
+                  @change="settingsStore.save()"
+                />
+                <span class="radius-value">{{ settingsStore.settings.uiControlRadius }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiPanelRadius') }}</div>
+              <div class="setting-desc">{{ t('settings.uiPanelRadiusDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="radius-slider">
+                <el-slider
+                  v-model="settingsStore.settings.uiPanelRadius"
+                  :min="0"
+                  :max="12"
+                  :step="2"
+                  @change="settingsStore.save()"
+                />
+                <span class="radius-value">{{ settingsStore.settings.uiPanelRadius }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.uiFontFamily') }}</div>
               <div class="setting-desc">{{ t('settings.uiFontFamilyDesc') }}</div>
             </div>
@@ -4556,6 +4594,24 @@ async function onToggleSystemTitleBar(v: boolean) {
 .setting-control {
   flex-shrink: 0;
   min-width: 13.125rem;
+}
+
+.radius-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.radius-slider .el-slider {
+  flex: 1;
+}
+
+.radius-value {
+  min-width: 1.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
 }
 
 /* Action-button controls (e.g. the model list's "Add model") hug the right

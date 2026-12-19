@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { AppSettings, AIModelConfig, CustomTerminalTheme } from '../types/settings'
-import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval } from '../types/settings'
+import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
 import { SaveSettings, LoadSettings, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import { setLocale } from '../i18n'
@@ -144,6 +144,23 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  // Apply the UI corner-radius levels (0-10) as the numeric CSS variables
+  // consumed by --radius-sm / --radius-md in style.css, and cache them for
+  // the pre-paint script in index.html.
+  function applyUiRadius() {
+    const control = normalizeUiRadius(settings.value.uiControlRadius, DEFAULT_UI_CONTROL_RADIUS)
+    const panel = normalizeUiRadius(settings.value.uiPanelRadius, DEFAULT_UI_PANEL_RADIUS)
+    const rootStyle = document.documentElement.style
+    rootStyle.setProperty('--ui-control-radius', String(control))
+    rootStyle.setProperty('--ui-panel-radius', String(panel))
+    try {
+      localStorage.setItem('uiControlRadius', String(control))
+      localStorage.setItem('uiPanelRadius', String(panel))
+    } catch {
+      // private mode etc. — the loaded values still apply this session
+    }
+  }
+
   function applyTheme() {
     let theme = settings.value.theme
     if (theme === 'system') {
@@ -196,6 +213,7 @@ export const useSettingsStore = defineStore('settings', () => {
     // probe (which spawns wsl.exe) below must not delay data-theme past the
     // first paint. applyTheme() only depends on the loaded settings.
     applyTheme()
+    applyUiRadius()
     await useAIConfigStore().load()
     recomposeAi()
     if (settingsRead) {
@@ -262,6 +280,7 @@ export const useSettingsStore = defineStore('settings', () => {
     }
     applyUiFontSize()
     applyUiFontFamily()
+    applyUiRadius()
     applyTheme()
     setLocale(settings.value.language)
   }
@@ -407,6 +426,12 @@ export const useSettingsStore = defineStore('settings', () => {
     applyUiFontFamily
   )
 
+  // Apply the UI corner-radius levels as soon as they change (no restart needed)
+  watch(
+    () => [settings.value.uiControlRadius, settings.value.uiPanelRadius],
+    applyUiRadius
+  )
+
   // Listen for system color scheme changes
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
     systemPrefersDark.value = e.matches
@@ -429,6 +454,7 @@ export const useSettingsStore = defineStore('settings', () => {
       loaded.value = true
       applyUiFontSize()
       applyUiFontFamily()
+      applyUiRadius()
       applyTheme()
     }
   })
@@ -511,6 +537,8 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     uiFontFamily: loaded.uiFontFamily ?? DEFAULT_SETTINGS.uiFontFamily,
     uiFallbackFont: loaded.uiFallbackFont ?? DEFAULT_SETTINGS.uiFallbackFont,
     uiMonoFontFamily: loaded.uiMonoFontFamily ?? DEFAULT_SETTINGS.uiMonoFontFamily,
+    uiControlRadius: normalizeUiRadius(loaded.uiControlRadius, DEFAULT_UI_CONTROL_RADIUS),
+    uiPanelRadius: normalizeUiRadius(loaded.uiPanelRadius, DEFAULT_UI_PANEL_RADIUS),
     terminal: {
       ...DEFAULT_SETTINGS.terminal,
       ...loaded.terminal,

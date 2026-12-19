@@ -292,11 +292,20 @@ type AppSettings struct {
 	// written by older builds still loads; nil/empty means "use the built-in
 	// default" (JetBrains Mono Variable). Stored per device on purpose —
 	// settings.json is not synced.
-	UiMonoFontFamily *string               `json:"uiMonoFontFamily,omitempty"`
-	Terminal         TerminalSettings      `json:"terminal"`
-	AI               AISettings            `json:"ai"`
-	Keyboard         map[string]KeyBinding `json:"keyboard"`
-	AutoCheckUpdate  *bool                 `json:"autoCheckUpdate"`
+	UiMonoFontFamily *string `json:"uiMonoFontFamily,omitempty"`
+	// UiControlRadius is the corner-radius level for UI controls (buttons,
+	// inputs, tags) on a 0-12 scale, converted to rem (value/16) for --radius-sm. Pointer +
+	// omitempty so settings.json written by older builds still loads; nil
+	// means the default (6). Stored per device on purpose.
+	UiControlRadius *int `json:"uiControlRadius,omitempty"`
+	// UiPanelRadius is the corner-radius level for panels, cards and dialogs
+	// on a 0-12 scale, converted to rem (value/16) for --radius-md/--radius-lg. Same semantics as
+	// UiControlRadius; nil means the default (8).
+	UiPanelRadius   *int                  `json:"uiPanelRadius,omitempty"`
+	Terminal        TerminalSettings      `json:"terminal"`
+	AI              AISettings            `json:"ai"`
+	Keyboard        map[string]KeyBinding `json:"keyboard"`
+	AutoCheckUpdate *bool                 `json:"autoCheckUpdate"`
 	// UpdateSource selects where update checks and downloads come from:
 	// "auto" (default, picks by UI language with fallback), "github" or
 	// "gitee" (domestic mirror). Pointer + omitempty so settings.json written
@@ -505,6 +514,14 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 		settings.UiFontSize = &n
 		needsSave = true
 	}
+	if settings.UiControlRadius == nil || *settings.UiControlRadius < 0 || *settings.UiControlRadius > maxUiRadius {
+		settings.UiControlRadius = intPtr(defaultUiControlRadius)
+		needsSave = true
+	}
+	if settings.UiPanelRadius == nil || *settings.UiPanelRadius < 0 || *settings.UiPanelRadius > maxUiRadius {
+		settings.UiPanelRadius = intPtr(defaultUiPanelRadius)
+		needsSave = true
+	}
 	if settings.CloseTabPrompt == nil {
 		settings.CloseTabPrompt = boolPtr(true)
 		needsSave = true
@@ -527,9 +544,11 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 func defaultSettings() AppSettings {
 	n := defaultUiFontSize()
 	return AppSettings{
-		Theme:      "dark",
-		Language:   "system",
-		UiFontSize: &n,
+		Theme:           "dark",
+		Language:        "system",
+		UiFontSize:      &n,
+		UiControlRadius: intPtr(defaultUiControlRadius),
+		UiPanelRadius:   intPtr(defaultUiPanelRadius),
 		Terminal: TerminalSettings{
 			Theme:                "follow-app",
 			FontFamily:           "JetBrains Mono Variable",
@@ -568,6 +587,9 @@ const (
 	defaultMaxTurns        = 20
 	defaultAIRetryCount    = 5
 	defaultAIRetryInterval = 2
+	defaultUiControlRadius = 6
+	defaultUiPanelRadius   = 8
+	maxUiRadius            = 12
 )
 
 func normalizeAIRetryValue(value *int, fallback, maximum int) *int {

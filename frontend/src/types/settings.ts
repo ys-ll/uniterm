@@ -411,6 +411,10 @@ export interface AppSettings {
   uiFallbackFont: string
   /** Monospace font for UI code blocks/logs/addresses; '' = built-in default. */
   uiMonoFontFamily: string
+  /** Corner-radius level for UI controls (buttons, inputs, tags), 0-12 (converted to rem via /16). */
+  uiControlRadius: number
+  /** Corner-radius level for panels, cards and dialogs, 0-12 (converted to rem via /16). */
+  uiPanelRadius: number
   terminal: TerminalSettings
   ai: AISettings
   keyboard: KeyboardSettings
@@ -570,6 +574,19 @@ export const DEFAULT_UI_FONT_SIZE = /Mac|iPhone|iPad|iPod/.test(navigator.platfo
 export const DEFAULT_UI_FONT_STACK =
   "-apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif"
 
+// Corner-radius sliders run 0-12 and are converted to rem (value / 16), so
+// the radii scale with the UI font size: 6 = 0.375rem controls,
+// 8 = 0.5rem panels.
+export const MIN_UI_RADIUS = 0
+export const MAX_UI_RADIUS = 12
+export const DEFAULT_UI_CONTROL_RADIUS = 6
+export const DEFAULT_UI_PANEL_RADIUS = 8
+
+export function normalizeUiRadius(value: number | null | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(MAX_UI_RADIUS, Math.max(MIN_UI_RADIUS, Math.round(value)))
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   language: 'system',
@@ -577,6 +594,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   uiFontFamily: '',
   uiFallbackFont: '',
   uiMonoFontFamily: '',
+  uiControlRadius: DEFAULT_UI_CONTROL_RADIUS,
+  uiPanelRadius: DEFAULT_UI_PANEL_RADIUS,
   terminal: {
     theme: FOLLOW_APP_THEME,
     fontFamily: 'JetBrains Mono Variable',

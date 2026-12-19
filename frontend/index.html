@@ -55,6 +55,21 @@
       } catch {
         // storage unavailable — style.css default still applies
       }
+      // Apply the persisted UI corner-radius levels before first paint; the
+      // settings store re-applies the loaded values once settings are in.
+      try {
+        for (const key of ['uiControlRadius', 'uiPanelRadius']) {
+          const cached = parseInt(localStorage.getItem(key) || '', 10)
+          if (Number.isFinite(cached) && cached >= 0 && cached <= 12) {
+            document.documentElement.style.setProperty(
+              key === 'uiControlRadius' ? '--ui-control-radius' : '--ui-panel-radius',
+              String(cached)
+            )
+          }
+        }
+      } catch {
+        // storage unavailable — style.css default still applies
+      }
     </script>
 </head>
 <body>
