@@ -411,9 +411,11 @@ async function onRemoteListError(err: string): Promise<boolean> {
       const prev = cwd.value || '/'
       await onRemoteNavigate(prev)
     }
-    else msg.error(t('tab.reconnectFailed'))
+    // A returned null means the reconnect session failed: failSessionConnect
+    // already emitted session:status 'error', which handleConnectError turned
+    // into the auth dialog / concrete toast — no redundant toast here.
   } catch (e: any) {
-    msg.error(`${t('tab.reconnectFailed')}: ${e?.message || String(e)}`)
+    msg.error(t('tab.reconnectFailed', { error: e?.message || String(e) }))
   }
   return true
 }
@@ -534,6 +536,10 @@ onMounted(async () => {
     if (payload.id === panel.value?.sessionId) {
       if (payload.status === 'connected') {
         connectErrorHandled = false
+        // If the polling probe already detected 'connected' and loaded, don't
+        // double-load; setting probeRan also makes the probe loop exit early.
+        if (probeRan) return
+        probeRan = true
         onRefreshLocal()
         onRefreshRemote().then(() => doInitialAutoNav())
       } else if (payload.status === 'error') {
@@ -614,31 +620,55 @@ watch(() => panel.value?.sessionId, (sid, oldSid) => {
   boundSessionId = sid
 }, { immediate: true })
 
-// A fast-connecting session (e.g. S3) can emit session:status 'connected' before
-// this panel binds its sessionId, so the connected-event handler and a mount-time
-// probe that runs while sid is still undefined both miss it. Once we know the id,
-// check whether the session is already up and, if so, run the initial load.
+// Poll the session until it reaches a terminal state. CreateSession launches
+// the connect in a backend goroutine that, on failure, emits session:status /
+// session:data AND immediately closes (deletes) the session. If those events
+// fire before this panel binds its sessionId or registers its listeners, they
+// are lost — a single ListSessions check then finds the session already gone
+// and reports nothing (the "no prompt until refresh" bug). Polling catches the
+// still-present 'error'/'disconnected' state and the "vanished without ever
+// connecting" case; the latter triggers a reconnect so the real error (with
+// its message) is re-emitted to the now-bound listeners, surfacing the auth
+// dialog immediately instead of waiting for a manual refresh.
 async function probeConnectAndLoad() {
   if (probeRan || initialNavDone) return
   const sid = panel.value?.sessionId
   if (!sid) return
-  try {
-    const sessions = await ListSessions()
-    const sess = sessions.find(s => s.id === sid)
-    if (sess && sess.status === 'connected') {
-      probeRan = true
-      onRefreshLocal()
-      onRefreshRemote().then(() => doInitialAutoNav())
-    } else if (sess && sess.status === 'error') {
-      // Race: the session failed before this panel registered its event
-      // listeners (a fast auth rejection such as a 401 returns immediately),
-      // so both the 'session:status' and 'session:data' events were missed.
-      // Surface the failure from the polled state instead of leaving the panel
-      // silent until the user manually refreshes.
-      probeRan = true
-      handleConnectError()
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (probeRan || initialNavDone) return
+    if (!panelStore.getPanel(props.panelId)) return // tab closed while polling
+    let sessions: Array<{ id: string; status: string }> = []
+    try {
+      sessions = await ListSessions()
+    } catch {
+      await new Promise(r => setTimeout(r, 300))
+      continue
     }
-  } catch { /* ignore */ }
+    const sess = sessions.find((s: { id: string; status: string }) => s.id === sid)
+    if (sess) {
+      if (sess.status === 'connected') {
+        probeRan = true
+        onRefreshLocal()
+        onRefreshRemote().then(() => doInitialAutoNav())
+        return
+      }
+      if (sess.status === 'error' || sess.status === 'disconnected') {
+        probeRan = true
+        handleConnectError()
+        return
+      }
+      // still connecting — keep polling
+    } else {
+      // Vanished without ever connecting: the backend closed it after a
+      // connect failure whose events we missed. Reconnect so the error is
+      // re-emitted to listeners that are now bound (auth dialog / message).
+      probeRan = true
+      reconnectFileTransferPanel(props.panelId)
+      return
+    }
+    await new Promise(r => setTimeout(r, 300))
+  }
 }
 
 onUnmounted(() => {
