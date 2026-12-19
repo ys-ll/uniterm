@@ -328,6 +328,64 @@ function setTabProgressForSession(sessionId: string, state: IProgressState | nul
   }
 }
 
+// ── Remote window title (OSC 0 / OSC 2) ──
+// Opt-in per connection: only connections marked via followRemoteTitle()
+// (telnet:// console links without a ?name=) let the remote side retitle
+// their tab — EVE-NG's console server sends `ESC ]0;<node name> BEL` on
+// connect. Keyed by connection config id, which stays stable across
+// reconnects (session ids do not). The value is the title we last applied
+// (null = nothing applied yet); once the user renames the tab it no longer
+// matches, and following stops for good.
+const REMOTE_TITLE_MAX = 64
+const remoteTitleFollowers = new Map<string, string | null>()
+
+export function followRemoteTitle(configId: string): void {
+  if (configId) remoteTitleFollowers.set(configId, null)
+}
+
+function sanitizeRemoteTitle(raw: string): string {
+  // eslint-disable-next-line no-control-regex
+  const s = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').replace(/\s+/g, ' ').trim()
+  return Array.from(s).slice(0, REMOTE_TITLE_MAX).join('')
+}
+
+function applyRemoteTitle(terminal: Terminal, raw: string): void {
+  if (remoteTitleFollowers.size === 0) return
+  const title = sanitizeRemoteTitle(raw)
+  if (!title) return
+  let sessionId = ''
+  for (const [sid, m] of terminals) {
+    if (m.terminal === terminal) { sessionId = sid; break }
+  }
+  if (!sessionId) return
+  const panelStore = usePanelStore()
+  const tabStore = useTabStore()
+  for (const [panelId, panel] of panelStore.panels) {
+    if (panel.sessionId !== sessionId) continue
+    const configId = panel.config?.id
+    if (!configId) return
+    const last = remoteTitleFollowers.get(configId)
+    if (last === undefined) return // this connection did not opt in
+    const tab = tabStore.tabs.find(t =>
+      (t.type === 'terminal' && t.panelId === panelId) ||
+      (t.type === 'workspace' && t.panelIds.includes(panelId))
+    )
+    const current = tab ? tab.name : panel.title
+    // A rename by the user (or any other title source) ends the follow.
+    if (last !== null && current !== last) {
+      remoteTitleFollowers.delete(configId)
+      return
+    }
+    if (tab) {
+      tabStore.renameTab(tab.id, title)
+    } else {
+      panelStore.updateTitle(panelId, title)
+    }
+    remoteTitleFollowers.set(configId, title)
+    return
+  }
+}
+
 // F-027: scrollback limit applied while the terminal sits in the hidden
 // holding container (between detach and re-attach). Restored on re-attach
 // so users keep their full scrollback when they revisit the tab.
@@ -545,6 +603,11 @@ export function acquireTerminal(
     })
 
     terminals.set(sessionId, m)
+
+    // OSC 0/2 window title → tab title, for opted-in connections only (see
+    // followRemoteTitle). Resolves the session at fire time so it survives
+    // transferTerminal; the listener dies with the terminal.
+    terminal.onTitleChange(title => applyRemoteTitle(terminal, title))
   }
 
   managed.refs.add(ref)

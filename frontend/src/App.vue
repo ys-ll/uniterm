@@ -307,7 +307,7 @@ import { useTunnelCredentials } from './composables/useTunnelCredentials'
 import type { ShortcutAction } from './types/settings'
 import { useI18n } from './i18n'
 import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBackgroundImage, SessionStart, RelaunchApp, ResolveMCPApproval, SessionGetCwd } from '../bindings/github.com/ys-ll/uniterm/app'
-import { waitForTerminalSize } from './services/terminalManager'
+import { waitForTerminalSize, followRemoteTitle } from './services/terminalManager'
 import { msg } from './services/message'
 import { unregisterTransferRoute } from './services/transferTaskCenter'
 import type { ConnectionConfig, SessionStatus } from './types/session'
@@ -1131,7 +1131,7 @@ onMounted(async () => {
   unsubTrayOpenNetscan = Events.On('app:open-netscan', () => openNetscan())
   unsubTrayOpenPacketcap = Events.On('app:open-packetcap', () => openPacketcap())
   unsubDeepLink = Events.On('app:deeplink', (ev) => {
-    const p = ev?.data as { action?: string; connectionId?: string; section?: string } | undefined
+    const p = ev?.data as { action?: string; connectionId?: string; section?: string; telnet?: { host?: unknown; port?: unknown; name?: unknown } } | undefined
     if (!p?.action) return
     if (p.action === 'settings') {
       openSettings(p.section || undefined)
@@ -1143,6 +1143,8 @@ onMounted(async () => {
         const conn = connectionStore.connections.find(c => c.id === p.connectionId)
         if (conn) await onConnect(conn)
       })()
+    } else if (p.action === 'telnet-open') {
+      enqueueTelnetConsole(p.telnet)
     }
   })
   try {
@@ -1981,6 +1983,46 @@ async function connectTerminalSession(config: ConnectionConfig, persist: boolean
     CloseSession(sessionId).catch(() => {})
   }
   return { status: 'ok', panelId: panel.id }
+}
+
+// ── telnet:// console links (EVE-NG / GNS3) ──
+// The backend validates the URL and hands over only { host, port, name }
+// through the same app:deeplink event used by uniterm:// actions. Links open
+// as transient telnet tabs (persist=false keeps them out of the connection
+// list and recent history) in arrival order; each step is capped so an
+// unreachable device cannot hold back the tabs queued behind it.
+let telnetConsoleChain: Promise<unknown> = Promise.resolve()
+
+function enqueueTelnetConsole(target: unknown) {
+  telnetConsoleChain = telnetConsoleChain
+    .then(() => Promise.race([
+      openTelnetConsole(target),
+      new Promise(r => setTimeout(r, 3000)),
+    ]))
+    .catch((e) => console.error('Failed to open telnet link:', e))
+}
+
+async function openTelnetConsole(target: unknown) {
+  const t = (target ?? {}) as { host?: unknown; port?: unknown; name?: unknown }
+  const host = typeof t.host === 'string' ? t.host : ''
+  const port = Number(t.port)
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return
+  const name = typeof t.name === 'string' ? t.name.trim() : ''
+  const label = name || (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
+  const config: ConnectionConfig = {
+    id: `telnet-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: label,
+    type: 'telnet',
+    host,
+    port,
+    user: '',
+    authType: 'password',
+  }
+  // No name in the link (EVE-NG): let the console server's OSC title (it
+  // sends the node name on connect) retitle the tab, the way terminal
+  // emulators do.
+  if (!name) followRemoteTitle(config.id)
+  await connectTerminalSession(config, false, undefined)
 }
 
 // ── Workspace orchestration ──
