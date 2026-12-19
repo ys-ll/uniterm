@@ -33,6 +33,7 @@ const GLYPHS: Record<string, string> = {
   ru: 'RU',
   pt: 'PT',
   vi: 'VI',
+  tr: 'TR',
 }
 
 const glyph = computed(() => GLYPHS[props.lang] || props.lang.slice(0, 2).toUpperCase())
