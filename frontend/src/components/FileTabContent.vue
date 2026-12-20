@@ -700,10 +700,25 @@ async function probeConnectAndLoad() {
       // still connecting — keep polling
     } else {
       // Vanished without ever connecting: the backend closed it after a
-      // connect failure whose events we missed. Reconnect so the error is
-      // re-emitted to listeners that are now bound (auth dialog / message).
+      // connect failure whose events we missed (the session died before the
+      // frontend had bound its sessionId, so the session:status error events
+      // were dropped). Reconnect so the error is re-emitted to the now-bound
+      // listeners — and if that replacement session ALSO fails to come up
+      // (which re-rolls the same fast-connect race for local WebDAV/SFTP),
+      // deterministically surface the credential re-prompt on password-auth
+      // panels instead of leaving the panel silent until a manual refresh.
       probeRan = true
-      reconnectFileTransferPanel(props.panelId)
+      const cfg = panel.value?.config
+      const isPasswordAuthPanel = !!cfg
+        && PASSWORD_AUTH_TYPES.includes(cfg.type)
+        && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(cfg.authType)
+      const newId = await reconnectFileTransferPanel(props.panelId)
+      if (!newId && isPasswordAuthPanel && cfg && !authPromptOpen) {
+        // The listener's repromptFileCredentials (event path) may already be
+        // open; guard re-entry and ensure the dialog shows at least once.
+        authPromptOpen = true
+        repromptFileCredentials(cfg).finally(() => { authPromptOpen = false })
+      }
       return
     }
     await new Promise(r => setTimeout(r, 300))
