@@ -393,6 +393,26 @@ const {
 async function onRemoteListError(err: string): Promise<boolean> {
   const panel = panelStore.getPanel(props.panelId)
   if (!panel?.config) return false
+  // A 401/unauthorized on a listing/refresh means the stored credentials are
+  // stale. For WebDAV/FTP the backend's Connect() only verifies with an
+  // OPTIONS request (often allowed anonymously for CORS), so a wrong password
+  // surfaces on the first read (PROPFIND) — never at connect time. The session
+  // still reports 'connected', so handleConnectError is not triggered and the
+  // listing would otherwise just toast a generic error with no way back.
+  // Reprompt the creds directly here instead.
+  if (isAuthFailureError(err)) {
+    const cfg = panel.config
+    const isPasswordAuthPanel = PASSWORD_AUTH_TYPES.includes(cfg.type)
+      && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(cfg.authType)
+    if (isPasswordAuthPanel) {
+      if (!authPromptOpen) {
+        authPromptOpen = true
+        repromptFileCredentials(cfg).finally(() => { authPromptOpen = false })
+      }
+      return true
+    }
+    // Non-password auth: fall through to the connection-lost / toast handling.
+  }
   let connected = false
   try {
     const sessions = await ListSessions()
@@ -507,7 +527,11 @@ let connectErrorHandled = false
 // message) ahead of the one carrying the real 401; relying on the shared
 // connectErrorHandled there would swallow the 401 and never show the dialog.
 let authPromptOpen = false
-const PASSWORD_AUTH_TYPES = ['sftp', 'scp', 'ftp', 'smb', 'webdav']
+// Monotonic counter used to invalidate stale credential-reprompt loops: every
+// reconnect / connected event bumps it, so a dialog loop superseded by a
+// session that actually connected exits instead of re-asking the user.
+let repromptEpoch = 0
+const PASSWORD_AUTH_TYPES = ['ssh', 'sftp', 'scp', 'ftp', 'smb', 'webdav']
 
 function handleConnectError(errorMessage?: string) {
   const cfg = panel.value?.config
@@ -528,45 +552,76 @@ function handleConnectError(errorMessage?: string) {
     return
   }
   // A bare failure with no concrete error text (e.g. probe detecting the
-  // session went 'error'/'disconnected') on a password-auth panel: don't toast
-  // the generic "SFTP 连接失败" here — the concrete error (the real 401) arrives
-  // through the event channel a moment later and drives the auth dialog. Toasting
-  // now only adds noise ahead of that prompt.
-  if (!errorMessage && isPasswordAuthPanel) return
+  // session went 'error'/'disconnected'). For a password-auth panel this is the
+  // important fallback: the backend deletes a failed session right after
+  // emitting its error events, so the concrete 401 event can be dropped at the
+  // sessionId filter and never reach us — returning here would leave the panel
+  // silent until a manual refresh (the exact bug). Surface the credential
+  // re-prompt instead; authPromptOpen dedupes against the event-driven path and
+  // this still returns without toasting the generic "SFTP 连接失败" noise.
+  if (!errorMessage && isPasswordAuthPanel && cfg) {
+    if (!authPromptOpen) {
+      authPromptOpen = true
+      repromptFileCredentials(cfg).finally(() => { authPromptOpen = false })
+    }
+    return
+  }
   if (connectErrorHandled) return
   connectErrorHandled = true
   msg.error(message)
 }
 
 async function repromptFileCredentials(cfg: ConnectionConfig) {
-  const result = await showCredentialDialog(
-    t('credential.title'),
-    t('credential.authFailedSubtitle'),
-    ['user', 'password'],
-    cfg.user || '',
-    ''
-  )
-  if (!result) return
-  panel.value!.config = await applyRetryCredentials(cfg, result)
-  // Drop any in-flight reconnect first: a previous attempt may still be
-  // polling a session the backend already closed, and returning it would
-  // swallow this retry with the stale (wrong) password. The fresh reconnect
-  // below then reads the just-updated config and builds a new session.
-  invalidateReconnect(props.panelId)
-  const newId = await reconnectFileTransferPanel(props.panelId)
-  // The fresh session starts at root; restore the directory the pane was in
-  // (same as the connection-loss auto-reconnect path). We load explicitly here
-  // because the 'session:status connected' event for the retry session is
-  // suppressed by the first-connect probeRan guard and may also race ahead of
-  // bindSession, so relying on it to load leaves the panel empty until a manual
-  // refresh.
-  if (newId) {
+  // Loop the credential dialog until the user cancels or a retry session
+  // actually comes up. A single attempt is not enough: the first retry session
+  // can itself fail (still-wrong password), and that second failure is only
+  // caught by the racy 'session:status' path (the probe's vanish branch is
+  // gated off by probeRan after the first connect), so re-show the dialog here
+  // instead of leaving the panel silent until a manual refresh.
+  //
+  // The session-epoch guard keeps a successful (correct-password) reconnect
+  // from being re-prompted: 'handled' is bumped on every broadband reconnect /
+  // connected event below, and a retry loop that was superseded by a session
+  // that actually connected exits immediately instead of re-showing the dialog.
+  let working = cfg
+  for (;;) {
+    const epoch = ++repromptEpoch
+    const result = await showCredentialDialog(
+      t('credential.title'),
+      t('credential.authFailedSubtitle'),
+      ['user', 'password'],
+      working.user || '',
+      ''
+    )
+    // User dismissed the dialog — stop asking.
+    if (!result) return
+    working = await applyRetryCredentials(working, result)
+    panel.value!.config = working
+    // Drop any in-flight reconnect first: a previous attempt may still be
+    // polling a session the backend already closed, and returning it would
+    // swallow this retry with the stale (wrong) password. The fresh reconnect
+    // below then reads the just-updated config and builds a new session.
+    invalidateReconnect(props.panelId)
+    const newId = await reconnectFileTransferPanel(props.panelId)
+    // A session came up with a newer epoch while we were still waiting — a
+    // correct password already connected elsewhere; stop asking. Only applies
+    // when this attempt itself did NOT come up (newId null), so a successful
+    // reconnect still completes its explicit directory restore below.
+    if (!newId && repromptEpoch > epoch) return
+    if (!newId) continue // retry session failed to come up — ask again
+    // The fresh session starts at root; restore the directory the pane was in
+    // (same as the connection-loss auto-reconnect path). We load explicitly here
+    // because the 'session:status connected' event for the retry session is
+    // suppressed by the first-connect probeRan guard and may also race ahead of
+    // bindSession, so relying on it to load leaves the panel empty until a manual
+    // refresh.
     const prev = cwd.value || '/'
     await onRemoteNavigate(prev)
     // Same guard applies to the local pane: the retry session's 'connected'
     // event is suppressed, so explicitly reload the local listing too, or its
     // cwd stays empty and the breadcrumb falls back to showing "/".
     onRefreshLocal()
+    return
   }
 }
 
@@ -575,6 +630,12 @@ onMounted(async () => {
     if (payload.id === panel.value?.sessionId) {
       if (payload.status === 'connected') {
         connectErrorHandled = false
+        // A session actually connected: invalidate any pending credential-
+        // reprompt loop and clear the dialog flag so a late (stale) auth-error
+        // event from an earlier failed attempt cannot re-open the dialog after
+        // a successful (correct-password) login.
+        repromptEpoch++
+        authPromptOpen = false
         // If the polling probe already detected 'connected' and loaded, don't
         // double-load; setting probeRan also makes the probe loop exit early.
         if (probeRan) return
