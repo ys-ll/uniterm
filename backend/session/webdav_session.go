@@ -604,7 +604,14 @@ func (s *WebDAVSession) uploadFile(task *TransferTask, localPath, remotePath str
 	pr, pw := io.Pipe()
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- s.client.WriteStream(remotePath, pr, 0644)
+		// WriteStreamWithLength sends the known size up front so net/http
+		// streams the pipe body straight onto the wire instead of buffering
+		// it in memory to compute Content-Length (what plain WriteStream does
+		// for non-seekable readers). Without this, pw.Write below never hits
+		// the real network backpressure: progress races to 100% and the
+		// speed reads as the memory copy burst while the file is still
+		// uploading over TCP.
+		errCh <- s.client.WriteStreamWithLength(remotePath, pr, fi.Size(), 0644)
 	}()
 	buf := make([]byte, 64*1024)
 	totalWritten := int64(0)
