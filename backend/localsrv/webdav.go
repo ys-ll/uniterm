@@ -233,7 +233,7 @@ func (m *Manager) StartWebDAVServer(cfg WebDAVConfig) (string, error) {
 		Handler: handler,
 	}
 
-	ln, err := listen(ctx, "tcp", srv.Addr)
+	ln, err := listen(ctx, srv.Addr)
 	if err != nil {
 		closeRoot()
 		m.finish(id)
