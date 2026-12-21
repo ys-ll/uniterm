@@ -370,6 +370,9 @@ type AppSettings struct {
 	// window stays recoverable. Pointer + omitempty so settings.json written
 	// by older builds still loads; nil means "off" (minimise as usual).
 	MinimizeToTray *bool `json:"minimizeToTray,omitempty"`
+	// CloseToTray hides the main window to the tray instead of quitting when
+	// it is closed; exit fully from the tray menu. Windows desktop only.
+	CloseToTray bool `json:"closeToTray,omitempty"`
 	// HostListMenuStyle selects how the host list opens the connection
 	// menu: "button" (hover buttons) or "rightclick". Empty means the
 	// frontend falls back to `button`.

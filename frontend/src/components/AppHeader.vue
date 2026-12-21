@@ -690,7 +690,7 @@ async function saveWindowState() {
 }
 
 async function onClose() {
-  if (platform.value === 'windows' && localStateStore.state.closeToTray) {
+  if (platform.value === 'windows' && settingsStore.settings.closeToTray) {
     await saveWindowState()
     Window.Hide()
     return
