@@ -52,7 +52,7 @@
       </button>
       <div v-if="supportsLocalTerminal()" class="start-action-btn-group">
         <button class="start-action-btn" @click="handleDefaultLocalTerminal">
-          <el-icon size="0.875rem"><Laptop /></el-icon>
+          <el-icon size="0.875rem"><component :is="getShellIcon(effectiveDefaultShell)" /></el-icon>
           {{ t('conn.startLocalTerminal') }}
         </button>
         <button class="start-action-btn-dropdown-arrow" @click.stop="shellMenuRef?.toggle($event.currentTarget)">
@@ -62,11 +62,28 @@
           <MenuItem
             v-for="sh in settingsStore.availableShells"
             :key="sh"
+            iconic
+            :icon="getShellIcon(sh)"
+            class="shell-menu-item"
+            :class="{ 'is-default': sh === effectiveDefaultShell }"
             @click="onShellPick(sh, $event)"
           >
             {{ getShellLabel(sh) }}
+            <template #trailing>
+              <span v-if="sh === effectiveDefaultShell" class="shell-default-badge" :title="t('conn.defaultLocalTerminal')">
+                <Pin :size="12" fill="currentColor" />
+              </span>
+              <button
+                v-else
+                class="shell-default-btn"
+                :title="t('conn.setDefaultLocalTerminal')"
+                @click.stop="onSetDefaultShell(sh)"
+              >
+                <Pin :size="12" />
+              </button>
+            </template>
           </MenuItem>
-          <MenuItem v-if="settingsStore.availableShells.length === 0" class="disabled">
+          <MenuItem v-if="settingsStore.availableShells.length === 0" iconic :icon="SquareTerminal" class="disabled">
             No shells available
           </MenuItem>
         </Menu>
@@ -343,13 +360,13 @@
     <!-- Start-page layout menu: visibility + order of the home sections -->
     <Menu ref="layoutMenuRef" v-model:visible="layoutMenuVisible" align="end" root-class="start-layout-menu">
       <!-- Brand line toggle (logo show/hide, distinct from the content blocks) -->
-      <MenuItem iconic>
+      <MenuItem iconic :icon="LayoutDashboard">
         <span class="start-layout-label">{{ t('startTab.showLogo') }}</span>
         <span class="start-layout-controls">
           <el-switch size="small" :model-value="startPage.showLogo !== false" @change="toggleShowLogo($event as boolean)" />
         </span>
       </MenuItem>
-      <MenuItem v-for="(b, idx) in layoutRows" :key="b.key" iconic>
+      <MenuItem v-for="(b, idx) in layoutRows" :key="b.key" iconic :icon="b.key === 'favorites' ? Star : b.key === 'recent' ? Clock : FolderTree">
         <span class="start-layout-label">{{ t(START_PAGE_BLOCK_LABEL_KEYS[b.key]) }}</span>
         <span class="start-layout-controls">
           <button class="start-layout-move" :disabled="idx === 0" @click.stop="moveBlock(b.key, -1)" :title="t('startTab.moveUp')"><ChevronUp :size="'0.75rem'" /></button>
@@ -383,11 +400,11 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'
-import { Filter, Plus, Laptop, Server, Zap, MoreHorizontal, ChevronDown, ChevronUp, Settings, Star, LayoutDashboard } from '@lucide/vue'
+import { Filter, Plus, Server, Zap, MoreHorizontal, ChevronDown, ChevronUp, Settings, Star, LayoutDashboard, SquareTerminal, Clock, FolderTree, Pin } from '@lucide/vue'
 
 const props = defineProps<{
   tab: StartTab
@@ -430,6 +447,11 @@ const effectiveDefaultShell = computed(() => {
 function onShellPick(sh: string, e: MouseEvent) {
   shellMenuVisible.value = false
   emit('local-terminal', sh, e.ctrlKey || e.metaKey)
+}
+
+function onSetDefaultShell(sh: string) {
+  settingsStore.settings.defaultLocalShell = sh
+  settingsStore.save()
 }
 
 function handleDefaultLocalTerminal() {
@@ -508,6 +530,13 @@ const shellMenuVisible = ref(false)
 // ── Shell label helper ──
 function getShellLabel(path: string): string {
   return getShellLabelBase(path, 'Local')
+}
+
+// Per-shell brand mark for the dropdown row, falling back to the generic
+// terminal glyph for shells without a dedicated mark (cmd, nushell...).
+function getShellIcon(path: string) {
+  const id = localShellMarkId(path)
+  return id ? SHELL_BRAND_ICONS[id] ?? OS_BRAND_ICONS[id] ?? SquareTerminal : SquareTerminal
 }
 
 // ── Start-page layout ──
@@ -1381,6 +1410,39 @@ function doEditConnection(config: ConnectionConfig | null) {
 .start-layout-move:disabled {
   opacity: 0.3;
   cursor: default;
+}
+
+/* Local terminal dropdown: per-row "set as default" action in MenuItem's
+   trailing slot. Non-default rows reveal the button on hover; the current
+   default keeps its badge visible. */
+.shell-menu-item.is-default .menu-trailing {
+  opacity: 1;
+  pointer-events: auto;
+}
+.shell-default-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.shell-default-btn:hover {
+  background: var(--bg-surface);
+  color: var(--accent);
+}
+.shell-default-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--accent);
 }
 
 .start-action-btns {

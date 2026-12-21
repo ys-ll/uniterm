@@ -10,45 +10,55 @@
        itself. -->
   <Menu ref="menuRef" v-model:visible="visible">
     <template v-if="targetView">
-      <MenuSubmenu v-if="!uiLayout.narrowLayout" :label="t('sidebar.moveTo')">
+      <MenuSubmenu v-if="!uiLayout.narrowLayout" :label="t('sidebar.moveTo')" :icon="ArrowLeftRight">
         <MenuItem
           v-for="loc in DOCKS"
           :key="loc"
           iconic
-          :icon="currentLocation === loc ? Check : undefined"
+          :icon="LOCATION_ICONS[loc]"
           @click="moveTo(loc)"
-        >{{ t(LOCATION_LABELS[loc]) }}</MenuItem>
+        >
+          {{ t(LOCATION_LABELS[loc]) }}
+          <span v-if="currentLocation === loc" class="panel-tab-check">✓</span>
+        </MenuItem>
       </MenuSubmenu>
       <MenuDivider v-if="!uiLayout.narrowLayout" />
     </template>
     <!-- Tab visibility toggles collapsed into a "面板" submenu (shared by the
          sidebar and the bottom panel strips). -->
-    <MenuSubmenu :label="t('sidebar.panelsMenu')">
+    <MenuSubmenu :label="t('sidebar.panelsMenu')" :icon="LayoutGrid">
       <MenuItem
         v-for="tab in stripTabs"
         :key="tab.key"
         iconic
-        :icon="tabVisible(tab.key) ? Check : undefined"
+        :icon="tabIcon(tab.key)"
         @click="onTabVisibilityClick(tab.key)"
-      >{{ t(tab.labelKey) }}</MenuItem>
+      >
+        {{ t(tab.labelKey) }}
+        <span v-if="tabVisible(tab.key)" class="panel-tab-check">✓</span>
+      </MenuItem>
     </MenuSubmenu>
     <!-- Tab-name display mode: icon-only / active tab only / all tabs
          (device-local preference). -->
-    <MenuSubmenu :label="t('sidebar.tabNames')">
+    <MenuSubmenu :label="t('sidebar.tabNames')" :icon="Type">
       <MenuItem
         v-for="mode in TAB_NAME_MODES"
         :key="mode.value"
         iconic
-        :icon="uiLayout.panelTabLabels === mode.value ? Check : undefined"
+        :icon="mode.icon"
         @click="uiLayout.setPanelTabLabels(mode.value)"
-      >{{ t(mode.labelKey) }}</MenuItem>
+      >
+        {{ t(mode.labelKey) }}
+        <span v-if="uiLayout.panelTabLabels === mode.value" class="panel-tab-check">✓</span>
+      </MenuItem>
     </MenuSubmenu>
   </Menu>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check } from '@lucide/vue'
+import type { Component } from 'vue'
+import { ArrowLeftRight, LayoutGrid, Type, PanelLeft, PanelRight, PanelBottom, EyeOff, CircleDot, List, Plug, FolderOpen, Activity, Waypoints, SquareSlash, Clock, Palette, Send, StickyNote, Sparkles, SquareTerminal } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useUiLayoutStore, type PanelLocation } from '../stores/uiLayoutStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -71,11 +81,36 @@ const stripTabs = computed(() =>
 
 const DOCKS: PanelLocation[] = ['sidebar', 'right', 'bottom']
 
+// Leading icons for the dock destinations of the "move to" submenu.
+const LOCATION_ICONS: Record<PanelLocation, Component> = {
+  sidebar: PanelLeft,
+  right: PanelRight,
+  bottom: PanelBottom,
+}
+
+// Per-view icons for the sidebar/bottom-panel tab visibility toggles.
+const TAB_ICONS: Record<string, Component> = {
+  connections: Plug,
+  files: FolderOpen,
+  monitor: Activity,
+  tunnels: Waypoints,
+  quickCommands: SquareSlash,
+  history: Clock,
+  personalization: Palette,
+  commandSend: Send,
+  notes: StickyNote,
+  ai: Sparkles,
+  tmux: SquareTerminal,
+}
+function tabIcon(key: string): Component {
+  return TAB_ICONS[key] || LayoutGrid
+}
+
 // Tab-name display modes (device-local uiLayout preference).
-const TAB_NAME_MODES: { value: 'none' | 'active' | 'all'; labelKey: string }[] = [
-  { value: 'none', labelKey: 'sidebar.tabNamesNone' },
-  { value: 'active', labelKey: 'sidebar.tabNamesActive' },
-  { value: 'all', labelKey: 'sidebar.tabNamesAll' },
+const TAB_NAME_MODES: { value: 'none' | 'active' | 'all'; labelKey: string; icon: Component }[] = [
+  { value: 'none', labelKey: 'sidebar.tabNamesNone', icon: EyeOff },
+  { value: 'active', labelKey: 'sidebar.tabNamesActive', icon: CircleDot },
+  { value: 'all', labelKey: 'sidebar.tabNamesAll', icon: List },
 ]
 
 const LOCATION_LABELS: Record<PanelLocation, string> = {
@@ -118,3 +153,12 @@ function onTabVisibilityClick(key: string) {
 
 defineExpose({ openAt })
 </script>
+
+<style scoped>
+.panel-tab-check {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  font-size: 0.6875rem;
+  color: var(--accent);
+}
+</style>

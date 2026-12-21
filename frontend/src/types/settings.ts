@@ -1,15 +1,35 @@
 
 export const SUPPORTED_LOCALES = [
-  'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'ru', 'pt', 'vi'
+  'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'ru', 'pt', 'vi', 'tr'
 ] as const
 
 export type Locale = typeof SUPPORTED_LOCALES[number]
 export type Language = Locale | 'system'
-export type Theme = 'dark' | 'deep-blue' | 'light' | 'system'
+export type Theme = 'dark' | 'light' | 'system'
+
+// Preset accent colors for the "theme color" setting. Each seed generates a
+// full matching palette (surfaces, text, borders, accent) for the active
+// dark/light base. 'default' keeps the built-in hand-tuned themes; 'custom'
+// derives the same palette from the user-picked themeCustomColor.
+export const THEME_COLOR_PRESET_IDS = ['default', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink', 'brown', 'custom'] as const
+export type ThemeColorPreset = typeof THEME_COLOR_PRESET_IDS[number]
+
+export function normalizeThemeColorPreset(value?: string | null): ThemeColorPreset {
+  return (THEME_COLOR_PRESET_IDS as readonly string[]).includes(value || '')
+    ? (value as ThemeColorPreset)
+    : 'default'
+}
+
+export const DEFAULT_THEME_CUSTOM_COLOR = '#3b82f6'
+
+export function normalizeThemeCustomColor(value?: string | null): string {
+  const raw = (value || '').trim()
+  return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : DEFAULT_THEME_CUSTOM_COLOR
+}
 export type TerminalTheme = 'uniterm-dark' | 'uniterm-darkblue' | 'uniterm-light' | 'solarized-dark' | 'solarized-light' | 'monokai' | 'dracula' | 'molokai' | 'tomorrow-night' | 'tomorrow-night-bright' | 'tomorrow' | 'one-dark' | 'one-light' | 'github-dark' | 'github-light' | 'gotham' | 'hybrid' | 'nord' | 'gruvbox-dark' | 'gruvbox-light' | 'catppuccin-mocha' | 'catppuccin-latte' | 'tokyo-night' | 'tokyo-day' | 'rose-pine' | 'rose-pine-dawn' | 'everforest-dark' | 'everforest-light' | 'xshell-xterm' | 'xshell-ansi-black' | 'xshell-new-black' | 'mobaxterm-default' | 'mobaxterm-ubuntu' | 'finalshell-dark' | 'finalshell-light'
 
 // Magic value for `AppSettings.terminal.theme`: the effective built-in theme
-// is derived from the current app theme (dark / deep-blue -> uniterm-dark,
+// is derived from the current app theme (dark -> uniterm-dark,
 // light -> uniterm-light) instead of being fixed. Kept out of TERMINAL_THEMES
 // because it has no color palette of its own.
 export const FOLLOW_APP_THEME = 'follow-app'
@@ -88,6 +108,11 @@ export interface TerminalSettings {
   // Suggestions stay silent until this many characters are on the line
   // (issue #576). Undefined reads as 1: the pre-threshold behavior.
   suggestionMinChars?: number
+  // Whether the suggestion popup includes built-in command completions,
+  // history entries and quick commands (issue #1942). Undefined reads as true.
+  suggestionShowBuiltin?: boolean
+  suggestionShowHistory?: boolean
+  suggestionShowQuickCommand?: boolean
   inlineHint: boolean
   aiTranscription: boolean
   highlightEnabled: boolean
@@ -157,9 +182,16 @@ export interface TerminalSettings {
 export interface AIModelConfig {
   id: string
   name: string
+  /** Brand icon key shown in the settings model card (see aiBrandIcons.ts). */
+  icon?: string
+  /** Whether the model is offered in the AI chat model picker. Undefined = enabled. */
+  enabled?: boolean
   apiKey: string
   baseURL: string
   model: string
+  // Multiple model names supported by this configuration. `model` mirrors
+  // the first entry for backwards compatibility with older settings.
+  models?: string[]
   protocol: 'anthropic' | 'openai' | 'responses' | 'chatgpt' | 'copilot'
   // Opaque local reference to a Sign in with ChatGPT account; credentials stay
   // in the desktop OS keychain and are never copied into this config.
@@ -180,6 +212,16 @@ export interface AIModelConfig {
   sessionHeader?: string
   // Maximum time in seconds for model inference, including waiting for headers.
   requestTimeoutSeconds?: number
+}
+
+// Resolve the effective model-name list for a configuration: prefer the
+// multi-model `models` array, fall back to the legacy single `model` field.
+export function effectiveModelNames(config?: { model?: string | null; models?: string[] | null } | null): string[] {
+  if (!config) return []
+  const list = (config.models || []).map(name => (name || '').trim()).filter(Boolean)
+  if (list.length) return Array.from(new Set(list))
+  const single = (config.model || '').trim()
+  return single ? [single] : []
 }
 
 export const DEFAULT_AI_REQUEST_TIMEOUT_SECONDS = 600
@@ -402,6 +444,10 @@ export const START_PAGE_DEFAULTS: StartPageSettings = {
 
 export interface AppSettings {
   theme: Theme
+  /** Preset accent palette; 'default' keeps the built-in theme colors. */
+  themeColorPreset: ThemeColorPreset
+  /** Seed color (#rrggbb) used when themeColorPreset is 'custom'. */
+  themeCustomColor: string
   language: Language
   /** UI design baseline in px; the rem root derives from it (uiFontSize/12*16). */
   uiFontSize: number
@@ -411,6 +457,10 @@ export interface AppSettings {
   uiFallbackFont: string
   /** Monospace font for UI code blocks/logs/addresses; '' = built-in default. */
   uiMonoFontFamily: string
+  /** Corner-radius level for UI controls (buttons, inputs, tags), 0-12 (converted to rem via /16). */
+  uiControlRadius: number
+  /** Corner-radius level for panels, cards and dialogs, 0-12 (converted to rem via /16). */
+  uiPanelRadius: number
   terminal: TerminalSettings
   ai: AISettings
   keyboard: KeyboardSettings
@@ -570,13 +620,30 @@ export const DEFAULT_UI_FONT_SIZE = /Mac|iPhone|iPad|iPod/.test(navigator.platfo
 export const DEFAULT_UI_FONT_STACK =
   "-apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'WenQuanYi Micro Hei', sans-serif"
 
+// Corner-radius sliders run 0-12 and are converted to rem (value / 16), so
+// the radii scale with the UI font size: 6 = 0.375rem controls,
+// 8 = 0.5rem panels.
+export const MIN_UI_RADIUS = 0
+export const MAX_UI_RADIUS = 12
+export const DEFAULT_UI_CONTROL_RADIUS = 6
+export const DEFAULT_UI_PANEL_RADIUS = 8
+
+export function normalizeUiRadius(value: number | null | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.min(MAX_UI_RADIUS, Math.max(MIN_UI_RADIUS, Math.round(value)))
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
+  themeColorPreset: 'default',
+  themeCustomColor: DEFAULT_THEME_CUSTOM_COLOR,
   language: 'system',
   uiFontSize: DEFAULT_UI_FONT_SIZE,
   uiFontFamily: '',
   uiFallbackFont: '',
   uiMonoFontFamily: '',
+  uiControlRadius: DEFAULT_UI_CONTROL_RADIUS,
+  uiPanelRadius: DEFAULT_UI_PANEL_RADIUS,
   terminal: {
     theme: FOLLOW_APP_THEME,
     fontFamily: 'JetBrains Mono Variable',
@@ -590,6 +657,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     maxHistoryLines: 2500,
     smartCompletion: true,
     suggestionMinChars: 1,
+    suggestionShowBuiltin: true,
+    suggestionShowHistory: true,
+    suggestionShowQuickCommand: true,
     inlineHint: true,
     aiTranscription: true,
     highlightEnabled: true,
@@ -759,6 +829,7 @@ export const LANGUAGE_OPTIONS: { value: Locale; label: string; native: string }[
   { value: 'ru', label: 'Русский', native: 'Русский' },
   { value: 'pt', label: 'Português', native: 'Português' },
   { value: 'vi', label: 'Tiếng Việt', native: 'Tiếng Việt' },
+  { value: 'tr', label: 'Türkçe', native: 'Türkçe' },
 ]
 
 export interface UpdateAsset {

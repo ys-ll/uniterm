@@ -35,14 +35,14 @@
         </button>
         <!-- New-connection menu — Menu.vue, teleported + anchored right-edge (align=end). -->
         <Menu ref="newConnMenuRef" align="end" v-model:visible="showNewConnMenu">
-          <MenuItem @click="onNewConnSelect('new-connection')">{{ t('header.newConnection') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('new-workspace')">{{ t('workspace.newWorkspace') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('new-group')">{{ t('conn.newGroupTitle') }}</MenuItem>
+          <MenuItem iconic :icon="Plus" @click="onNewConnSelect('new-connection')">{{ t('header.newConnection') }}</MenuItem>
+          <MenuItem iconic :icon="LayoutDashboard" @click="onNewConnSelect('new-workspace')">{{ t('workspace.newWorkspace') }}</MenuItem>
+          <MenuItem iconic :icon="FolderPlus" @click="onNewConnSelect('new-group')">{{ t('conn.newGroupTitle') }}</MenuItem>
           <MenuDivider />
-          <MenuItem @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
+          <MenuItem iconic :icon="Radar" @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
           <MenuDivider />
-          <MenuItem @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
+          <MenuItem iconic :icon="FolderInput" @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
+          <MenuItem iconic :icon="FolderOutput" @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
         </Menu>
       </div>
 
@@ -268,22 +268,40 @@
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.theme') }}</div>
           <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
-            <el-option :label="t('settings.themeDark')" value="dark" />
-            <el-option :label="t('settings.themeDeepBlue')" value="deep-blue" />
-            <el-option :label="t('settings.themeLight')" value="light" />
-            <el-option :label="t('settings.themeSystem')" value="system" />
+            <template #prefix>
+              <Monitor v-if="settingsStore.settings.theme === 'system'" :size="14" />
+              <Moon v-else-if="settingsStore.settings.theme === 'dark'" :size="14" />
+              <Sun v-else :size="14" />
+            </template>
+            <el-option :label="t('settings.themeSystem')" value="system">
+              <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.themeSystem') }}</span>
+            </el-option>
+            <el-option :label="t('settings.themeDark')" value="dark">
+              <span class="select-option"><el-icon><Moon /></el-icon>{{ t('settings.themeDark') }}</span>
+            </el-option>
+            <el-option :label="t('settings.themeLight')" value="light">
+              <span class="select-option"><el-icon><Sun /></el-icon>{{ t('settings.themeLight') }}</span>
+            </el-option>
           </el-select>
         </div>
         <div class="persist-section">
           <div class="persist-label">{{ t('settings.language') }}</div>
           <el-select :model-value="settingsStore.settings.language" @change="settingsStore.updateLanguage">
+            <template #prefix>
+              <Monitor v-if="settingsStore.settings.language === 'system'" :size="14" />
+              <LanguageGlyph v-else :lang="settingsStore.settings.language" :size="16" />
+            </template>
+            <el-option :label="t('settings.langSystem')" value="system">
+              <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.langSystem') }}</span>
+            </el-option>
             <el-option
               v-for="lang in LANGUAGE_OPTIONS"
               :key="lang.value"
               :label="lang.native"
               :value="lang.value"
-            />
-            <el-option :label="t('settings.langSystem')" value="system" />
+            >
+              <span class="select-option"><LanguageGlyph :lang="lang.value" :size="16" />{{ lang.native }}</span>
+            </el-option>
           </el-select>
         </div>
         <div class="persist-section-title">{{ t('settings.terminal') }}</div>
@@ -419,11 +437,11 @@
          "sort this directory" sorts the top-level groups (and ungrouped
          connections) only. -->
     <Menu ref="emptyAreaMenuRef" v-model:visible="emptyAreaMenuVisible">
-      <MenuItem @click="doNewGroup()">{{ t('conn.newGroupTitle') }}</MenuItem>
+      <MenuItem iconic :icon="FolderPlus" @click="doNewGroup()">{{ t('conn.newGroupTitle') }}</MenuItem>
       <MenuDivider />
-      <MenuSubmenu :label="t('sidebar.sort')">
-        <MenuItem @click="connectionStore.sortRootByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortGroup') }}</MenuItem>
-        <MenuItem @click="connectionStore.sortByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortAll') }}</MenuItem>
+      <MenuSubmenu :label="t('sidebar.sort')" :icon="ArrowDownAZ">
+        <MenuItem iconic :icon="ArrowDownAZ" @click="connectionStore.sortRootByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortGroup') }}</MenuItem>
+        <MenuItem iconic :icon="ListTree" @click="connectionStore.sortByName(); closeEmptyAreaMenu()">{{ t('sidebar.sortAll') }}</MenuItem>
       </MenuSubmenu>
     </Menu>
 
@@ -456,7 +474,8 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star } from '@lucide/vue'
+import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree, Monitor, Moon, Sun } from '@lucide/vue'
+import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'

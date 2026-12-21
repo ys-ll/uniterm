@@ -1,5 +1,57 @@
 # Changelog
 
+## v2.2.3
+
+### What's Changed
+
+**Improvements**
+
+- UI: new 360-hue custom theme color generator for freely adjusting the theme colors; the old "Deep Blue" theme is migrated to the dark theme with the blue preset.
+- Settings: new "Control Corner Radius" and "Panel Corner Radius" sliders (0–12) adjust the roundness of buttons, inputs, panels, cards and dialogs.
+- UI: context menus throughout the app now show icons next to their actions, and the language and theme selectors display language glyphs and theme icons.
+- AI: model configurations support selecting multiple models, an enable/disable switch and a brand icon; the model settings page adds provider search and more built-in providers, and reasoning effort is now a slider in the chat model menu.
+- Terminal: completion suggestions can now toggle each source independently — built-in command completions, command history and quick commands; the built-in completion catalog adds 993 subcommands across 49 commands, and the candidate limit rises from 5 to 25.
+- Start page: the local terminal dropdown shows a brand icon per shell and adds a pin action to set a shell as the default local terminal, with the current default marked.
+- Protocols: telnet console links from EVE-NG (`telnet://`) and GNS3 (`gns3+telnet://`) now open directly in uniterm as temporary telnet tabs; both schemes are registered (on Windows, only when no other telnet handler is registered). (@syioo1994)
+- i18n: the French and Spanish locales are now complete. (@mountaa)
+- i18n: added Turkish locale.
+
+**Bug Fixes**
+
+- Windows: restoring the window from minimized on mixed-DPI setups no longer renders the interface at the wrong scale.
+- Terminal: the inline suggestion hint no longer disappears when typing quickly at the start of a line over SSH.
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @syioo1994 and @mountaa for their contributions to this release.
+
+### 更新内容
+
+**改进**
+
+- 界面：新增 360 色相自定义主题配色生成器，可自由调节主题配色；原「深蓝」主题会自动迁移为深色主题 + 蓝色预设。
+- 设置：新增「控件圆角」与「面板圆角」滑块（0–12），可调整按钮、输入框以及面板、卡片、对话框的圆角大小。
+- 界面：应用内各处的右键菜单现在会在操作项前显示图标；语言与主题选择器会显示语言图标与主题图标。
+- AI：模型配置支持选择多个模型、启用 / 停用与品牌图标；模型设置页新增供应商搜索与更多内置供应商，聊天模型菜单的推理强度改为滑块调节。
+- 终端：补全建议现在可以分别开关各来源——内置命令补全、命令历史与快捷命令；内置补全库新增 49 个命令的 993 个子命令，候选上限从 5 提升到 25。
+- 开始页：本地终端下拉菜单为每种 shell 显示品牌图标，并新增固定操作可将某个 shell 设为默认本地终端，当前默认项会有标记。
+- 协议：EVE-NG（`telnet://`）与 GNS3（`gns3+telnet://`）的 telnet 控制台链接现在会直接在 uniterm 中以临时 telnet 标签页打开；两个协议均已注册（Windows 上仅在未注册其他 telnet 处理程序时注册）。(@syioo1994)
+- 多语言：法语与西班牙语语言包已补全。(@mountaa)
+- 多语言：新增土耳其语语言包。
+
+**问题修复**
+
+- Windows：在混合 DPI 环境下将窗口从最小化还原后，界面不再以错误的缩放比例显示。
+- 终端：在 SSH 会话中开始快速输入时，行内建议提示不再消失。
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @syioo1994、@mountaa 对本版本发布的贡献。
+
 ## v2.2.2
 
 ### What's Changed

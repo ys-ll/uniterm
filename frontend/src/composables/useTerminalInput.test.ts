@@ -368,6 +368,107 @@ describe('useTerminalInput', () => {
     })
   })
 
+  describe('password (echo-off) detection', () => {
+    // A terminal whose cursor column can be moved on demand, mimicking the
+    // shell echo arriving after an SSH round trip.
+    function mkCoreTerminal(opts: { x: number; row?: string }) {
+      const listeners: Array<() => void> = []
+      const term: any = {
+        rows: 24,
+        buffer: {
+          active: {
+            y: 0,
+            baseY: 0,
+            cursorX: opts.x,
+            getLine: (y: number) => y === 0 ? {
+              translateToString: () => opts.row ?? 'user@host:~$ ',
+              isWrapped: () => false,
+            } : undefined,
+          },
+        },
+        _core: {
+          buffer: { x: opts.x, y: 0 },
+          _renderService: { dimensions: { css: { cell: { width: 9, height: 17 } } } },
+        },
+        onCursorMove: (cb: () => void) => {
+          listeners.push(cb)
+          return {
+            dispose: () => {
+              const i = listeners.indexOf(cb)
+              if (i >= 0) listeners.splice(i, 1)
+            },
+          }
+        },
+      }
+      return {
+        term,
+        moveCursor: (x: number) => {
+          term._core.buffer.x = x
+          listeners.forEach(cb => cb())
+        },
+      }
+    }
+
+    it('does not treat a lagging echo as a password prompt', () => {
+      vi.useFakeTimers()
+      try {
+        const { term, moveCursor } = mkCoreTerminal({ x: 13 })
+        const t = useTerminalInput(term, { mode: 'ssh', sessionId: 's1' })
+        // Two keystrokes land before the shell has echoed either of them.
+        t.handleInput('c')
+        t.handleInput('d')
+        vi.advanceTimersByTime(50)
+        moveCursor(15)
+        vi.advanceTimersByTime(300)
+        expect(t.isPasswordMode()).toBe(false)
+        t.dispose()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('recognises a password prompt from the prompt row immediately', () => {
+      const { term } = mkCoreTerminal({ x: 27, row: '[sudo] password for root: ' })
+      const t = useTerminalInput(term, { mode: 'ssh', sessionId: 's1' })
+      t.handleInput('s')
+      expect(t.isPasswordMode()).toBe(true)
+      t.dispose()
+    })
+
+    it('detects echo-off input once the cursor stays put past the grace period', () => {
+      vi.useFakeTimers()
+      try {
+        const { term } = mkCoreTerminal({ x: 11, row: 'Enter PIN: ' })
+        const t = useTerminalInput(term, { mode: 'ssh', sessionId: 's1' })
+        t.handleInput('1')
+        expect(t.isPasswordMode()).toBe(false)
+        vi.advanceTimersByTime(200)
+        expect(t.isPasswordMode()).toBe(true)
+        t.dispose()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('clears password mode when a late echo finally moves the cursor', () => {
+      vi.useFakeTimers()
+      try {
+        const { term, moveCursor } = mkCoreTerminal({ x: 13 })
+        const onEchoObserved = vi.fn()
+        const t = useTerminalInput(term, { mode: 'ssh', sessionId: 's1', onEchoObserved })
+        t.handleInput('c')
+        vi.advanceTimersByTime(200)
+        expect(t.isPasswordMode()).toBe(true)
+        moveCursor(14)
+        expect(t.isPasswordMode()).toBe(false)
+        expect(onEchoObserved).toHaveBeenCalledTimes(1)
+        t.dispose()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   describe('tracked modes', () => {
     // Panel.vue maps both local shells and WSL to mode 'local'. They used to be
     // skipped alongside sftp, so the line buffer stayed empty and no suggestion

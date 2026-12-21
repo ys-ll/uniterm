@@ -87,19 +87,23 @@
             <ChevronDown :size="'0.875rem'" />
           </button>
           <Menu ref="encodingMenu" v-model:visible="encodingMenuVisible">
-            <MenuSubmenu :label="t('sftp.edit.reopenWith')">
+            <MenuSubmenu :label="t('sftp.edit.reopenWith')" :icon="FolderOpen">
               <MenuItem
                 v-for="e in ENCODINGS"
                 :key="e.value"
+                iconic
+                :icon="FileText"
                 :class="{ active: e.value === editorEncoding }"
                 @click="onReopenWith(e.value)"
               >{{ e.label }}</MenuItem>
             </MenuSubmenu>
             <MenuDivider />
-            <MenuSubmenu :label="t('sftp.edit.saveWith')">
+            <MenuSubmenu :label="t('sftp.edit.saveWith')" :icon="Save">
               <MenuItem
                 v-for="e in ENCODINGS"
                 :key="e.value"
+                iconic
+                :icon="FileText"
                 :class="{ active: e.value === editorEncoding }"
                 @click="onSaveWith(e.value)"
               >{{ e.label }}</MenuItem>
@@ -140,7 +144,7 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import MenuDivider from './MenuDivider.vue'
-import { Undo2, Redo2, ZoomOut, ZoomIn, WrapText, Search, Scissors, Copy, ClipboardPaste, ChevronDown } from '@lucide/vue'
+import { Undo2, Redo2, ZoomOut, ZoomIn, WrapText, Search, Scissors, Copy, ClipboardPaste, ChevronDown, FolderOpen, Save, FileText } from '@lucide/vue'
 
 const { t } = useI18n()
 const localStateStore = useLocalStateStore()

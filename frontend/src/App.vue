@@ -182,10 +182,10 @@
     />
 
     <Menu ref="inputMenuRef" v-model:visible="inputMenuVisible">
-      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuCut">{{ t('common.cut') }}</MenuItem>
-      <MenuItem @click="inputMenuCopy">{{ t('common.copy') }}</MenuItem>
-      <MenuItem v-if="!inputMenuReadonly" @click="inputMenuPaste">{{ t('common.paste') }}</MenuItem>
-      <MenuItem @click="inputMenuSelectAll">{{ t('input.selectAll') }}</MenuItem>
+      <MenuItem v-if="!inputMenuReadonly" iconic :icon="Scissors" @click="inputMenuCut">{{ t('common.cut') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="inputMenuCopy">{{ t('common.copy') }}</MenuItem>
+      <MenuItem v-if="!inputMenuReadonly" iconic :icon="ClipboardPaste" @click="inputMenuPaste">{{ t('common.paste') }}</MenuItem>
+      <MenuItem iconic :icon="ListChecks" @click="inputMenuSelectAll">{{ t('input.selectAll') }}</MenuItem>
     </Menu>
 
     <MCPApprovalDialog
@@ -219,6 +219,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, provide, h } from 'vue'
+import { Scissors, Copy, ClipboardPaste, ListChecks } from '@lucide/vue'
 import { remoteDesktopOwnsKey } from './utils/remoteKeyboard'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import zhTw from 'element-plus/es/locale/lang/zh-tw'
@@ -229,6 +230,7 @@ import de from 'element-plus/es/locale/lang/de'
 import es from 'element-plus/es/locale/lang/es'
 import fr from 'element-plus/es/locale/lang/fr'
 import ru from 'element-plus/es/locale/lang/ru'
+import tr from 'element-plus/es/locale/lang/tr'
 import AppHeader from './components/AppHeader.vue'
 import Sidebar from './components/Sidebar.vue'
 import TerminalTabContent from './components/TerminalTabContent.vue'
@@ -307,7 +309,7 @@ import { useTunnelCredentials } from './composables/useTunnelCredentials'
 import type { ShortcutAction } from './types/settings'
 import { useI18n } from './i18n'
 import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBackgroundImage, SessionStart, RelaunchApp, ResolveMCPApproval, SessionGetCwd } from '../bindings/github.com/ys-ll/uniterm/app'
-import { waitForTerminalSize } from './services/terminalManager'
+import { waitForTerminalSize, followRemoteTitle } from './services/terminalManager'
 import { msg } from './services/message'
 import { unregisterTransferRoute } from './services/transferTaskCenter'
 import type { ConnectionConfig, SessionStatus } from './types/session'
@@ -457,6 +459,12 @@ const aiStore = useAIStore()
 const companionStore = useCompanionStore()
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
+
+// Mirror the background-mode flag onto <body> so teleported menus (children of
+// body, outside .app-container) can switch to the blurred translucent skin.
+watch(bgVisible, (visible) => {
+  document.body.classList.toggle('has-bg', visible)
+}, { immediate: true })
 const uiLayout = useUiLayoutStore()
 const containerStore = useContainerStore()
 const syncStore = useSyncStore()
@@ -475,7 +483,7 @@ let unsubDeepLink: (() => void) | null = null
 let unsubTerminalCwd: (() => void) | null = null
 const { t, locale } = useI18n()
 const EL_LOCALE_MAP: Record<string, typeof enUs> = {
-  'zh-CN': zhCn, 'zh-TW': zhTw, en: enUs, ja, ko, de, es, fr, ru,
+  'zh-CN': zhCn, 'zh-TW': zhTw, en: enUs, ja, ko, de, es, fr, ru, tr,
 }
 const elLocale = computed(() => EL_LOCALE_MAP[locale.value] || enUs)
 
@@ -1131,7 +1139,7 @@ onMounted(async () => {
   unsubTrayOpenNetscan = Events.On('app:open-netscan', () => openNetscan())
   unsubTrayOpenPacketcap = Events.On('app:open-packetcap', () => openPacketcap())
   unsubDeepLink = Events.On('app:deeplink', (ev) => {
-    const p = ev?.data as { action?: string; connectionId?: string; section?: string } | undefined
+    const p = ev?.data as { action?: string; connectionId?: string; section?: string; telnet?: { host?: unknown; port?: unknown; name?: unknown } } | undefined
     if (!p?.action) return
     if (p.action === 'settings') {
       openSettings(p.section || undefined)
@@ -1143,6 +1151,8 @@ onMounted(async () => {
         const conn = connectionStore.connections.find(c => c.id === p.connectionId)
         if (conn) await onConnect(conn)
       })()
+    } else if (p.action === 'telnet-open') {
+      enqueueTelnetConsole(p.telnet)
     }
   })
   try {
@@ -1983,6 +1993,46 @@ async function connectTerminalSession(config: ConnectionConfig, persist: boolean
   return { status: 'ok', panelId: panel.id }
 }
 
+// ── telnet:// console links (EVE-NG / GNS3) ──
+// The backend validates the URL and hands over only { host, port, name }
+// through the same app:deeplink event used by uniterm:// actions. Links open
+// as transient telnet tabs (persist=false keeps them out of the connection
+// list and recent history) in arrival order; each step is capped so an
+// unreachable device cannot hold back the tabs queued behind it.
+let telnetConsoleChain: Promise<unknown> = Promise.resolve()
+
+function enqueueTelnetConsole(target: unknown) {
+  telnetConsoleChain = telnetConsoleChain
+    .then(() => Promise.race([
+      openTelnetConsole(target),
+      new Promise(r => setTimeout(r, 3000)),
+    ]))
+    .catch((e) => console.error('Failed to open telnet link:', e))
+}
+
+async function openTelnetConsole(target: unknown) {
+  const t = (target ?? {}) as { host?: unknown; port?: unknown; name?: unknown }
+  const host = typeof t.host === 'string' ? t.host : ''
+  const port = Number(t.port)
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return
+  const name = typeof t.name === 'string' ? t.name.trim() : ''
+  const label = name || (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
+  const config: ConnectionConfig = {
+    id: `telnet-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: label,
+    type: 'telnet',
+    host,
+    port,
+    user: '',
+    authType: 'password',
+  }
+  // No name in the link (EVE-NG): let the console server's OSC title (it
+  // sends the node name on connect) retitle the tab, the way terminal
+  // emulators do.
+  if (!name) followRemoteTitle(config.id)
+  await connectTerminalSession(config, false, undefined)
+}
+
 // ── Workspace orchestration ──
 // One connect Member primitive shared by create-from-selection and open-saved;
 // wraps the generic terminal path with workspace targeting.
@@ -2376,7 +2426,7 @@ watch(
   opacity: var(--bg-mask-opacity, 0.6);
 }
 .app-container.has-bg .main-content,
-.app-container.has-bg .main-content :deep(*:not(:where(.xterm-cursor, [class*="xterm-bg-"], .xterm-selection, .xterm-selection *, .cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground, .el-progress-bar__inner, .perf-nav-bar-inner))),
+.app-container.has-bg .main-content :deep(*:not(:where(.xterm-cursor, [class*="xterm-bg-"], .xterm-selection, .xterm-selection *, .cm-selectionBackground, .cm-selectionLayer .cm-selectionBackground, .el-progress-bar__inner, .perf-nav-bar-inner, .theme-swatch, .theme-swatch *, .theme-custom-dot, .theme-menu-dot))),
 .app-container.has-bg .app-header,
 .app-container.has-bg :deep(.app-header *) {
   background-color: transparent !important;
@@ -2394,25 +2444,30 @@ watch(
 .app-container.has-bg :deep(.app-header) {
   backdrop-filter: blur(0.5rem);
 }
-/* 对话框、下拉/右键菜单保持不透明背景（覆盖全局 * 透明规则）*/
+/* 对话框、下拉保持不透明背景（覆盖全局 * 透明规则）*/
 .app-container.has-bg .main-content :deep(.el-dialog),
 .app-container.has-bg .main-content :deep(.el-message-box),
 .app-container.has-bg .main-content :deep(.el-select-dropdown),
-.app-container.has-bg .main-content :deep(.conn-context-menu),
 .app-container.has-bg .main-content :deep(.hash-dropdown),
 .app-container.has-bg .main-content :deep(.skill-dropdown) {
   background-color: var(--bg-surface) !important;
+}
+/* 背景模式下菜单改为毛玻璃半透明（body 下 teleport 的菜单见 style.css） */
+.app-container.has-bg .main-content :deep(.conn-context-menu),
+.app-container.has-bg .main-content :deep(.menu-submenu) {
+  background-color: color-mix(in srgb, var(--bg-surface) 55%, transparent) !important;
+  backdrop-filter: blur(0.75rem) saturate(1.15) !important;
+  -webkit-backdrop-filter: blur(0.75rem) saturate(1.15) !important;
 }
 /* CodeMirror 选区：覆盖 has-bg 通配透明，保证 SQL/语法编辑器选中可见 */
 .app-container.has-bg .main-content :deep(.cm-selectionBackground),
 .app-container.has-bg .main-content :deep(.cm-focused .cm-selectionBackground) {
   background-color: rgba(64, 158, 255, 0.45) !important;
 }
-/* Teleport 到 body 的菜单不在 .main-content 内，单独强制不透明 */
+/* Teleport 到 body 的菜单不在 .main-content 内：非背景模式保持不透明 */
 body > .conn-context-menu {
   background-color: var(--bg-surface) !important;
   opacity: 1 !important;
-  backdrop-filter: none !important;
 }
 /* 设置左侧选中分类：保留强调色高亮（* 规则会清掉）*/
 .app-container.has-bg .main-content :deep(.settings-category.active) {

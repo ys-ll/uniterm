@@ -22,10 +22,10 @@
             <MoreHorizontal :size="'0.875rem'" />
           </button>
           <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible" align="end">
-            <MenuItem @click="onMoreNewCollection">{{ t('mongodb.newCollection') }}</MenuItem>
-            <MenuItem @click="onMoreNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
+            <MenuItem iconic :icon="FolderPlus" @click="onMoreNewCollection">{{ t('mongodb.newCollection') }}</MenuItem>
+            <MenuItem iconic :icon="Database" @click="onMoreNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
             <MenuDivider />
-            <MenuItem @click="onMoreRefresh">{{ t('common.refresh') }}</MenuItem>
+            <MenuItem iconic :icon="RefreshCw" @click="onMoreRefresh">{{ t('common.refresh') }}</MenuItem>
           </Menu>
         </div>
         <div class="tree-content" @contextmenu.prevent="onTreeContextMenu">
@@ -122,6 +122,8 @@
               <MenuItem
                 v-for="tb in tabs"
                 :key="tb.id"
+                iconic
+                :icon="FileText"
                 :class="{ active: tb.id === activeTabId }"
                 @click="onTabMoreSelect(tb.id)"
               >{{ tabTitle(tb) }}</MenuItem>
@@ -208,36 +210,36 @@
     <!-- Context menu -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
       <template v-if="current?.type === 'blank'">
-        <MenuItem @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
+        <MenuItem iconic :icon="Database" @click="onCtxNewDatabase">{{ t('db.newDatabase') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxRefresh">{{ t('common.refresh') }}</MenuItem>
+        <MenuItem iconic :icon="RefreshCw" @click="onCtxRefresh">{{ t('common.refresh') }}</MenuItem>
       </template>
       <template v-else-if="current?.type === 'db'">
-        <MenuItem @click="onCtxNewCollection(current as CtxMenuData)">{{ t('mongodb.newCollection') }}</MenuItem>
+        <MenuItem iconic :icon="FolderPlus" @click="onCtxNewCollection(current as CtxMenuData)">{{ t('mongodb.newCollection') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxRefresh">{{ t('common.refresh') }}</MenuItem>
+        <MenuItem iconic :icon="RefreshCw" @click="onCtxRefresh">{{ t('common.refresh') }}</MenuItem>
         <MenuDivider />
-        <MenuItem class="danger" @click="onCtxDropDatabase(current as CtxMenuData)">{{ t('mongodb.dropDatabase') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="onCtxDropDatabase(current as CtxMenuData)">{{ t('mongodb.dropDatabase') }}</MenuItem>
       </template>
       <template v-else-if="current?.type === 'col'">
-        <MenuItem @click="onCtxOpenColQuery(current as CtxMenuData)">{{ t('mongodb.openQuery') }}</MenuItem>
-        <MenuItem @click="onCtxViewIndexes(current as CtxMenuData)">{{ t('mongodb.indexesTab') }}</MenuItem>
+        <MenuItem iconic :icon="SquareTerminal" @click="onCtxOpenColQuery(current as CtxMenuData)">{{ t('mongodb.openQuery') }}</MenuItem>
+        <MenuItem iconic :icon="List" @click="onCtxViewIndexes(current as CtxMenuData)">{{ t('mongodb.indexesTab') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onCtxCopyName(current as CtxMenuData)">{{ t('mongodb.copyName') }}</MenuItem>
+        <MenuItem iconic :icon="Copy" @click="onCtxCopyName(current as CtxMenuData)">{{ t('mongodb.copyName') }}</MenuItem>
         <MenuDivider />
-        <MenuItem class="danger" @click="onCtxDropCollection(current as CtxMenuData)">{{ t('mongodb.dropCollection') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="onCtxDropCollection(current as CtxMenuData)">{{ t('mongodb.dropCollection') }}</MenuItem>
       </template>
     </Menu>
 
     <!-- Tab context menu -->
     <Menu ref="tabMenuRef" v-model:visible="tabMenuVisible" v-slot="{ current }">
       <template v-if="current">
-        <MenuItem @click="onTabClose(current as number)">{{ t('common.close') }}</MenuItem>
-        <MenuItem :class="{ disabled: tabs.length <= 1 }" @click="onTabCloseOthers(current as number)">{{ t('tab.closeOther') }}</MenuItem>
-        <MenuItem :class="{ disabled: tabIndexFor(current as number) <= 0 }" @click="onTabCloseLeft(current as number)">{{ t('tab.closeLeft') }}</MenuItem>
-        <MenuItem :class="{ disabled: tabIndexFor(current as number) >= tabs.length - 1 }" @click="onTabCloseRight(current as number)">{{ t('tab.closeRight') }}</MenuItem>
+        <MenuItem iconic :icon="X" @click="onTabClose(current as number)">{{ t('common.close') }}</MenuItem>
+        <MenuItem iconic :icon="ListX" :class="{ disabled: tabs.length <= 1 }" @click="onTabCloseOthers(current as number)">{{ t('tab.closeOther') }}</MenuItem>
+        <MenuItem iconic :icon="PanelLeftClose" :class="{ disabled: tabIndexFor(current as number) <= 0 }" @click="onTabCloseLeft(current as number)">{{ t('tab.closeLeft') }}</MenuItem>
+        <MenuItem iconic :icon="PanelRightClose" :class="{ disabled: tabIndexFor(current as number) >= tabs.length - 1 }" @click="onTabCloseRight(current as number)">{{ t('tab.closeRight') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onTabCloseAll">{{ t('tab.closeAll') }}</MenuItem>
+        <MenuItem iconic :icon="SquareX" @click="onTabCloseAll">{{ t('tab.closeAll') }}</MenuItem>
       </template>
     </Menu>
 
@@ -287,7 +289,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, nextTick, onMounted, onUnmounted } from 'vue'
-import { Database, Layers, ChevronRight, ChevronDown, RefreshCw, MoreHorizontal, Plus, Trash2, PanelLeft } from '@lucide/vue'
+import { Database, Layers, ChevronRight, ChevronDown, RefreshCw, MoreHorizontal, Plus, Trash2, PanelLeft, FolderPlus, List, FileText, SquareTerminal, Copy, X, ListX, PanelLeftClose, PanelRightClose, SquareX } from '@lucide/vue'
 import { isNarrowScreen } from '../utils/platform'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'

@@ -75,7 +75,7 @@ Connection management, split panes, cloud sync, themes & i18n — your terminal,
 - **Workspace** — Drag terminal tabs into the content area to split freely and combine them into a workspace; drag panel edges to resize and rearrange.
 - **Network Toolbox** — Network scanning, SSH port forwarding tunnels, traffic capture, firewall management, and local services to run temporary servers for other devices.
 - **Cloud Sync** — Encrypted cloud sync in five modes: Git repository, WebDAV, SFTP, S3 and SMB — no worry about data loss or leaks, and pick up your work seamlessly across devices.
-- **Themes & Internationalization** — 28 terminal themes plus 3 UI themes (Dark / Deep Blue / Light) and a customizable background image; 11-language UI: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, Spanish, French, Russian, Portuguese, Vietnamese.
+- **Themes & Internationalization** — 28 terminal themes plus Dark / Light UI modes with a 360-hue custom theme color generator and a customizable background image; 12-language UI: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, German, Spanish, French, Russian, Portuguese, Vietnamese, Turkish.
 
 ## Supported Protocols
 
@@ -389,6 +389,8 @@ Thanks to the following people for contributing code and improvements, and to ev
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/Sammi-code-cloud">@Sammi-code-cloud</a></td>
+    <td align="center"><a href="https://github.com/syioo1994">@syioo1994</a></td>
+    <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
   </tr>
 </table>
 

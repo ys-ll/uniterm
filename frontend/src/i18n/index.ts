@@ -13,6 +13,7 @@ import fr from './locales/fr.json'
 import ru from './locales/ru.json'
 import pt from './locales/pt.json'
 import vi from './locales/vi.json'
+import tr from './locales/tr.json'
 
 const messages: Record<Locale, Record<string, string>> = {
   'zh-CN': zhCN,
@@ -26,6 +27,7 @@ const messages: Record<Locale, Record<string, string>> = {
   ru,
   pt,
   vi,
+  tr,
 }
 
 const currentLocale = ref<Locale>('en')

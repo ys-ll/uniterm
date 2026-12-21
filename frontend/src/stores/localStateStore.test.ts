@@ -33,14 +33,12 @@ describe('local AI preferences', () => {
     expect(store.state.ai?.activeModelId).toBe('b')
   })
 
-  it('remembers independent model choices after restart', async () => {
+  it('keeps the reasoning effort when switching models and persists it across restart', async () => {
     const store = useLocalStateStore()
     await store.ensureAISelection(['a', 'b'])
-    await Promise.all([
-      store.setAIReasoning('a', { reasoningEffort: 'high' }),
-      store.setAIReasoning('b', { reasoningEffort: 'default' }),
-    ])
+    await store.setAIReasoning('a', { reasoningEffort: 'high' })
     await store.setActiveAIModel('b')
+    expect(store.state.ai?.modelPreferences.b).toEqual({ reasoningEffort: 'high' })
     const saved = vi.mocked(SaveLocalState).mock.calls.at(-1)![0]
     vi.mocked(LoadLocalState).mockResolvedValue(saved)
     setActivePinia(createPinia())
@@ -48,7 +46,7 @@ describe('local AI preferences', () => {
     await restarted.init()
     expect(restarted.state.ai).toEqual({ activeModelId: 'b', modelPreferences: {
       a: { reasoningEffort: 'high' },
-      b: { reasoningEffort: 'default' },
+      b: { reasoningEffort: 'high' },
     } })
   })
 

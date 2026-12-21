@@ -1,24 +1,24 @@
 <template>
   <Menu ref="menuRef" v-model:visible="visible">
-    <MenuItem @click="close(); emit('newGroup')">{{ t('conn.newGroupTitle') }}</MenuItem>
-    <MenuItem @click="close(); emit('newConnection')">{{ t('sidebar.newConnection') }}</MenuItem>
-    <MenuItem @click="onNewWorkspace">{{ t('workspace.newWorkspace') }}</MenuItem>
+    <MenuItem iconic :icon="FolderPlus" @click="close(); emit('newGroup')">{{ t('conn.newGroupTitle') }}</MenuItem>
+    <MenuItem iconic :icon="Plus" @click="close(); emit('newConnection')">{{ t('sidebar.newConnection') }}</MenuItem>
+    <MenuItem iconic :icon="LayoutDashboard" @click="onNewWorkspace">{{ t('workspace.newWorkspace') }}</MenuItem>
     <!-- Sort actions in a flyout: one-shot reorders that persist as the manual
          drag order. The virtual (No Group) pseudo-group's "this directory" is
          the ungrouped connection list. -->
     <MenuDivider />
-    <MenuSubmenu :label="t('sidebar.sort')">
-      <MenuItem @click="close(); emit('sortGroup')">{{ t('sidebar.sortGroup') }}</MenuItem>
-      <MenuItem @click="close(); emit('sortAll')">{{ t('sidebar.sortAll') }}</MenuItem>
+    <MenuSubmenu :label="t('sidebar.sort')" :icon="ArrowDownAZ">
+      <MenuItem iconic :icon="ArrowDownAZ" @click="close(); emit('sortGroup')">{{ t('sidebar.sortGroup') }}</MenuItem>
+      <MenuItem iconic :icon="ListTree" @click="close(); emit('sortAll')">{{ t('sidebar.sortAll') }}</MenuItem>
     </MenuSubmenu>
     <!-- The virtual (No Group) / ungrouped pseudo-group is not a real group:
          rename / move / delete make no sense for it. -->
     <template v-if="!isVirtual">
       <MenuDivider />
-      <MenuItem @click="close(); emit('rename')">{{ t('conn.renameGroup') }}</MenuItem>
-      <MenuItem @click="close(); emit('changeParent')">{{ t('conn.moveTo') }}</MenuItem>
+      <MenuItem iconic :icon="Pencil" @click="close(); emit('rename')">{{ t('conn.renameGroup') }}</MenuItem>
+      <MenuItem iconic :icon="FolderInput" @click="close(); emit('changeParent')">{{ t('conn.moveTo') }}</MenuItem>
       <MenuDivider />
-      <MenuItem class="danger" @click="close(); emit('deleteGroup')">{{ t('conn.deleteGroup') }}</MenuItem>
+      <MenuItem iconic :icon="Trash2" class="danger" @click="close(); emit('deleteGroup')">{{ t('conn.deleteGroup') }}</MenuItem>
     </template>
   </Menu>
 </template>
@@ -27,6 +27,7 @@
 // Shared group context menu. Actions are emitted with the target group; the
 // virtual (No Group) pseudo-group hides the destructive/renaming items.
 import { computed, ref } from 'vue'
+import { FolderPlus, Plus, LayoutDashboard, ArrowDownAZ, ListTree, Pencil, FolderInput, Trash2 } from '@lucide/vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'

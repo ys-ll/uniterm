@@ -10,7 +10,7 @@ describe('resolveInitialTheme', () => {
   it('prefers the cached persisted theme over the OS preference', () => {
     expect(resolveInitialTheme('light', true)).toBe('light')
     expect(resolveInitialTheme('dark', false)).toBe('dark')
-    expect(resolveInitialTheme('deep-blue', false)).toBe('deep-blue')
+    expect(resolveInitialTheme('deep-blue', false)).toBe('dark')
   })
 
   it('falls back to the OS color scheme when nothing is cached', () => {
@@ -30,7 +30,7 @@ describe('isValidAppTheme', () => {
   it('accepts exactly the data-theme values style.css defines', () => {
     expect(isValidAppTheme('dark')).toBe(true)
     expect(isValidAppTheme('light')).toBe(true)
-    expect(isValidAppTheme('deep-blue')).toBe(true)
+    expect(isValidAppTheme('deep-blue')).toBe(false)
     expect(isValidAppTheme('system')).toBe(false)
     expect(isValidAppTheme('')).toBe(false)
     expect(isValidAppTheme(null)).toBe(false)

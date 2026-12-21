@@ -35,8 +35,8 @@
         <!-- Category chip context menu: rename / delete (delete keeps the
              notes, they become uncategorized) -->
         <Menu ref="catMenuRef" v-model:visible="catMenuVisible">
-          <MenuItem @click="startRenameCategory">{{ t('notes.renameCategory') }}</MenuItem>
-          <MenuItem class="danger" @click="onDeleteCategory">{{ t('notes.deleteCategory') }}</MenuItem>
+          <MenuItem iconic :icon="Pencil" @click="startRenameCategory">{{ t('notes.renameCategory') }}</MenuItem>
+          <MenuItem iconic :icon="Trash2" class="danger" @click="onDeleteCategory">{{ t('notes.deleteCategory') }}</MenuItem>
         </Menu>
       </div>
       <div class="notes-list">
@@ -62,7 +62,7 @@
            leads with "new category" — confirming names a fresh tag and moves
            the right-clicked note into it. -->
       <Menu ref="noteMenuRef" v-model:visible="noteMenuVisible">
-        <MenuSubmenu :label="t('notes.moveToCategory')">
+        <MenuSubmenu :label="t('notes.moveToCategory')" :icon="FolderInput">
           <MenuItem iconic :icon="Plus" @click="openNewCategoryForCtxNote">{{ t('notes.newCategory') }}</MenuItem>
           <MenuItem
             iconic
@@ -77,7 +77,7 @@
             @click="moveCtxNote(c)"
           >{{ c }}</MenuItem>
         </MenuSubmenu>
-        <MenuItem class="danger" @click="deleteCtxNote">{{ t('notes.delete') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="deleteCtxNote">{{ t('notes.delete') }}</MenuItem>
       </Menu>
     </div>
 
@@ -161,7 +161,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, Pencil, Plus, Trash2, FolderInput } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useNotesStore, type Note } from '../stores/notesStore'
 import { matchesSearchText } from '../utils/pinyinSearch'

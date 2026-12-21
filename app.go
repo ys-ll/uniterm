@@ -73,7 +73,14 @@ type App struct {
 	forceStartMCP        bool
 	deepLinkMu           stdsync.Mutex
 	deepLinkReady        bool
-	pendingDeepLink      *DeepLinkAction
+	pendingDeepLinks     []DeepLinkAction
+	// launchEcho holds the launch URLs parsed from argv during cold start.
+	// Windows/Linux deliver a single URL argument both in os.Args and (via
+	// Wails) as an ApplicationLaunchedWithUrl event, so the event is matched
+	// against this set and dropped instead of opening the link twice. Cleared
+	// once the frontend is ready.
+	launchEchoMu stdsync.Mutex
+	launchEcho   map[string]struct{}
 	connectionStore      *store.ConnectionStore
 	jdbcPluginStore      *store.JDBCPluginStore
 	aiSessionStore       *store.AISessionStore

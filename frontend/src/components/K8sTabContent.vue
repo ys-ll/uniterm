@@ -70,6 +70,7 @@
           v-for="c in (current as string[]) || []"
           :key="c"
           iconic
+          :icon="Box"
           @click="onContainerPick(c)"
         >{{ c }}</MenuItem>
       </template>
@@ -90,7 +91,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { PanelLeft } from '@lucide/vue'
+import { PanelLeft, Box } from '@lucide/vue'
 import { isNarrowScreen } from '../utils/platform'
 import { useI18n } from '../i18n'
 import { ElMessage } from 'element-plus'

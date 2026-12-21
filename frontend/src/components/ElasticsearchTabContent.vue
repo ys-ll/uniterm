@@ -18,9 +18,9 @@
             <MoreHorizontal :size="'0.875rem'" />
           </button>
           <Menu ref="moreMenuRef" v-model:visible="moreMenuVisible" align="end">
-            <MenuItem @click="onMoreToggleSystem">{{ (hideSystemIndices ? '✓ ' : '') + t('es.hideSystem') }}</MenuItem>
+            <MenuItem iconic :icon="EyeOff" @click="onMoreToggleSystem">{{ (hideSystemIndices ? '✓ ' : '') + t('es.hideSystem') }}</MenuItem>
             <MenuDivider />
-            <MenuItem @click="onMoreNewIndex">{{ t('es.newIndex') }}</MenuItem>
+            <MenuItem iconic :icon="Plus" @click="onMoreNewIndex">{{ t('es.newIndex') }}</MenuItem>
           </Menu>
         </div>
         <div class="tree-content" @contextmenu.prevent="onTreeBlankContextMenu">
@@ -107,6 +107,8 @@
             <MenuItem
               v-for="tb in tabs"
               :key="tb.id"
+              iconic
+              :icon="FileText"
               :class="{ active: tb.id === activeTabId }"
               @click="onTabMoreSelect(tb.id)"
             >{{ tabTitle(tb) }}</MenuItem>
@@ -261,28 +263,28 @@
 
     <!-- Cluster root / tree blank context menu -->
     <Menu ref="clusterMenuRef" v-model:visible="clusterMenuVisible">
-      <MenuItem @click="onClusterNewIndex">{{ t('es.newIndex') }}</MenuItem>
+      <MenuItem iconic :icon="Plus" @click="onClusterNewIndex">{{ t('es.newIndex') }}</MenuItem>
       <MenuDivider />
-      <MenuItem @click="onClusterRefresh">{{ t('common.refresh') }}</MenuItem>
+      <MenuItem iconic :icon="RefreshCw" @click="onClusterRefresh">{{ t('common.refresh') }}</MenuItem>
     </Menu>
 
     <!-- Index context menu -->
     <Menu ref="ctxMenuRef" v-model:visible="ctxMenuVisible" v-slot="{ current }">
-      <MenuItem @click="ctxRefresh(current)">{{ t('common.refresh') }}</MenuItem>
-      <MenuItem @click="ctxToggleIndex(current)">{{ toggleIndexAction(current) }}</MenuItem>
+      <MenuItem iconic :icon="RefreshCw" @click="ctxRefresh(current)">{{ t('common.refresh') }}</MenuItem>
+      <MenuItem iconic :icon="Eye" @click="ctxToggleIndex(current)">{{ toggleIndexAction(current) }}</MenuItem>
       <MenuDivider />
-      <MenuItem class="danger" @click="ctxDeleteIndex(current)">{{ t('es.deleteIndex') }}</MenuItem>
+      <MenuItem iconic :icon="Trash2" class="danger" @click="ctxDeleteIndex(current)">{{ t('es.deleteIndex') }}</MenuItem>
     </Menu>
 
     <!-- Tab context menu -->
     <Menu ref="tabMenuRef" v-model:visible="tabMenuVisible" v-slot="{ current }">
       <template v-if="current">
-        <MenuItem @click="onTabClose(current as number)">{{ t('common.close') }}</MenuItem>
-        <MenuItem :class="{ disabled: indexTabCount <= 1 }" @click="onTabCloseOthers(current as number)">{{ t('tab.closeOther') }}</MenuItem>
-        <MenuItem :class="{ disabled: tabIndexFor(current as number) <= 0 }" @click="onTabCloseLeft(current as number)">{{ t('tab.closeLeft') }}</MenuItem>
-        <MenuItem :class="{ disabled: tabIndexFor(current as number) >= tabs.length - 1 }" @click="onTabCloseRight(current as number)">{{ t('tab.closeRight') }}</MenuItem>
+        <MenuItem iconic :icon="X" @click="onTabClose(current as number)">{{ t('common.close') }}</MenuItem>
+        <MenuItem iconic :icon="ListX" :class="{ disabled: indexTabCount <= 1 }" @click="onTabCloseOthers(current as number)">{{ t('tab.closeOther') }}</MenuItem>
+        <MenuItem iconic :icon="PanelLeftClose" :class="{ disabled: tabIndexFor(current as number) <= 0 }" @click="onTabCloseLeft(current as number)">{{ t('tab.closeLeft') }}</MenuItem>
+        <MenuItem iconic :icon="PanelRightClose" :class="{ disabled: tabIndexFor(current as number) >= tabs.length - 1 }" @click="onTabCloseRight(current as number)">{{ t('tab.closeRight') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="onTabCloseAll">{{ t('tab.closeAll') }}</MenuItem>
+        <MenuItem iconic :icon="SquareX" @click="onTabCloseAll">{{ t('tab.closeAll') }}</MenuItem>
       </template>
     </Menu>
 
@@ -306,7 +308,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { RefreshCw, Layers, MoreHorizontal, ChevronRight, ChevronDown, Database, Plus, Trash2, PanelLeft } from '@lucide/vue'
+import { RefreshCw, Layers, MoreHorizontal, ChevronRight, ChevronDown, Database, Plus, Trash2, PanelLeft, Eye, EyeOff, FileText, X, ListX, PanelLeftClose, PanelRightClose, SquareX } from '@lucide/vue'
 import { isNarrowScreen } from '../utils/platform'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'

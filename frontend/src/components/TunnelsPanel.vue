@@ -49,17 +49,19 @@
     <!-- Row context menu -->
     <Menu ref="rowMenuRef" v-model:visible="rowMenuVisible">
       <template v-if="selectedTunnel">
-        <MenuItem @click="toggleRun(selectedTunnel); rowMenuVisible = false">
+        <MenuItem iconic :icon="store.isActive(selectedTunnel.id) ? Square : Play" @click="toggleRun(selectedTunnel); rowMenuVisible = false">
           {{ store.isActive(selectedTunnel.id) ? t('tunnels.stop') : t('tunnels.start') }}
         </MenuItem>
         <MenuDivider />
         <!-- Active tunnels must be stopped before editing their configuration. -->
         <MenuItem
+          iconic
+          :icon="Pencil"
           :class="{ disabled: selectedActive }"
           :title="selectedActive ? t('tunnels.editDisabledActive') : undefined"
           @click="editTunnel(selectedTunnel.id)"
         >{{ t('tunnels.editTunnel') }}</MenuItem>
-        <MenuItem class="danger" @click="doDeleteTunnel(selectedTunnel)">{{ t('tunnels.deleteTunnel') }}</MenuItem>
+        <MenuItem iconic :icon="Trash2" class="danger" @click="doDeleteTunnel(selectedTunnel)">{{ t('tunnels.deleteTunnel') }}</MenuItem>
       </template>
     </Menu>
 
@@ -69,7 +71,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { Plus, Play, Square } from '@lucide/vue'
+import { Plus, Play, Square, Pencil, Trash2 } from '@lucide/vue'
 import { useTunnelStore, type Tunnel } from '../stores/tunnelStore'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import { useConnectionStore } from '../stores/connectionStore'

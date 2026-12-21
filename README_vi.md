@@ -75,7 +75,7 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 - **Không gian làm việc** — Kéo tab terminal vào vùng nội dung để chia tách tự do và kết hợp chúng thành một không gian làm việc; kéo mép các khung để thay đổi kích thước và sắp xếp lại.
 - **Bộ công cụ mạng** — Quét mạng, đường hầm chuyển tiếp cổng SSH, bắt gói tin, quản lý tường lửa và dịch vụ cục bộ để chạy máy chủ tạm thời cho các thiết bị khác.
 - **Đồng bộ đám mây** — Đồng bộ đám mây mã hóa với năm chế độ: kho lưu trữ Git, WebDAV, SFTP, S3 và SMB — không lo mất dữ liệu hoặc rò rỉ, và tiếp tục công việc liền mạch trên nhiều thiết bị.
-- **Chủ đề & Quốc tế hóa** — 28 chủ đề terminal cùng 3 chủ đề giao diện (Tối / Xanh đậm / Sáng) và hình nền có thể tùy chỉnh; giao diện 11 ngôn ngữ: tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Anh, tiếng Nhật, tiếng Hàn, tiếng Đức, tiếng Tây Ban Nha, tiếng Pháp, tiếng Nga, tiếng Bồ Đào Nha, tiếng Việt.
+- **Chủ đề & Quốc tế hóa** — 28 chủ đề terminal cùng các chế độ giao diện (Tối / Sáng), trình tạo màu chủ đề tùy chỉnh 360 sắc độ và hình nền có thể tùy chỉnh; giao diện 12 ngôn ngữ: tiếng Trung giản thể, tiếng Trung phồn thể, tiếng Anh, tiếng Nhật, tiếng Hàn, tiếng Đức, tiếng Tây Ban Nha, tiếng Pháp, tiếng Nga, tiếng Bồ Đào Nha, tiếng Việt, tiếng Thổ Nhĩ Kỳ.
 
 ## Giao thức được hỗ trợ
 
@@ -389,6 +389,8 @@ Cảm ơn những người đã đóng góp mã nguồn và cải tiến dưới
   </tr>
   <tr>
     <td align="center"><a href="https://github.com/Sammi-code-cloud">@Sammi-code-cloud</a></td>
+    <td align="center"><a href="https://github.com/syioo1994">@syioo1994</a></td>
+    <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
   </tr>
 </table>
 

@@ -100,13 +100,13 @@ GitHub / Gitee 双源自动切换，应用内下载、校验并一键安装。
 
 #### 主题
 
-多款终端主题与界面主题，界面字号、字体与配色均可定制。
+多款终端主题，深色 / 浅色界面模式与 360 色相自定义主题配色生成器，界面字号、字体与配色均可定制。
 
 ![终端设置](/imgs/terminal_settings_light.webp)
 
 #### 多语言
 
-11 种界面语言：简体中文、繁体中文、English、日本語、한국어、Deutsch、Español、Français、Русский、Português、Tiếng Việt。
+12 种界面语言：简体中文、繁体中文、English、日本語、한국어、Deutsch、Español、Français、Русский、Português、Tiếng Việt、Türkçe。
 
 
 ## 下一步

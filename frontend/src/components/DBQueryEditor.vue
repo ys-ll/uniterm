@@ -115,7 +115,7 @@
             v-model:visible="importMenuVisible"
             align="end"
           >
-            <MenuItem @click="openCSVImport">CSV</MenuItem>
+            <MenuItem iconic :icon="Upload" @click="openCSVImport">CSV</MenuItem>
           </Menu>
           <button
             ref="exportBtnRef"
@@ -130,9 +130,9 @@
             v-model:visible="exportMenuVisible"
             align="end"
           >
-            <MenuItem @click="onExportResults('csv')">CSV</MenuItem>
-            <MenuItem @click="onExportResults('txt')">TXT</MenuItem>
-            <MenuItem @click="onExportResults('json')">JSON</MenuItem>
+            <MenuItem iconic :icon="Download" @click="onExportResults('csv')">CSV</MenuItem>
+            <MenuItem iconic :icon="Download" @click="onExportResults('txt')">TXT</MenuItem>
+            <MenuItem iconic :icon="Download" @click="onExportResults('json')">JSON</MenuItem>
           </Menu>
         </div>
       </div>
@@ -298,14 +298,14 @@
       </el-dialog>
     </div>
     <Menu ref="errorCopyMenuRef" v-model:visible="errorCopyMenuVisible">
-      <MenuItem @click="onErrorCopyMenu">{{ t('common.copy') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="onErrorCopyMenu">{{ t('common.copy') }}</MenuItem>
     </Menu>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, nextTick, onMounted } from 'vue'
-import { Sparkles, History, FolderOpen, Download, Upload, Plus, ChevronUp, ChevronDown, ListFilter, X } from '@lucide/vue'
+import { Sparkles, History, FolderOpen, Download, Upload, Plus, ChevronUp, ChevronDown, ListFilter, X, Copy } from '@lucide/vue'
 import { isNarrowScreen } from '../utils/platform'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'

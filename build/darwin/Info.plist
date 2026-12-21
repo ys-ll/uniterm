@@ -56,6 +56,15 @@
                 <string>uniterm</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>net.uniterm.telnet</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>telnet</string>
+                <string>gns3+telnet</string>
+            </array>
+        </dict>
     </array>
 </dict>
 </plist>

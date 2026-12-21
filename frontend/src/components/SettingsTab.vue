@@ -35,11 +35,60 @@
             </div>
             <div class="setting-control">
               <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
-                <el-option :label="t('settings.themeDark')" value="dark" />
-                <el-option :label="t('settings.themeDeepBlue')" value="deep-blue" />
-                <el-option :label="t('settings.themeLight')" value="light" />
-                <el-option :label="t('settings.themeSystem')" value="system" />
+                <template #prefix>
+                  <Monitor v-if="settingsStore.settings.theme === 'system'" :size="14" />
+                  <Moon v-else-if="settingsStore.settings.theme === 'dark'" :size="14" />
+                  <Sun v-else :size="14" />
+                </template>
+                <el-option :label="t('settings.themeSystem')" value="system">
+                  <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.themeSystem') }}</span>
+                </el-option>
+                <el-option :label="t('settings.themeDark')" value="dark">
+                  <span class="select-option"><el-icon><Moon /></el-icon>{{ t('settings.themeDark') }}</span>
+                </el-option>
+                <el-option :label="t('settings.themeLight')" value="light">
+                  <span class="select-option"><el-icon><Sun /></el-icon>{{ t('settings.themeLight') }}</span>
+                </el-option>
               </el-select>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.themeColor') }}</div>
+              <div class="setting-desc">{{ t('settings.themeColorDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="theme-color-control">
+                <div class="theme-swatches">
+                  <button
+                    v-for="preset in THEME_COLOR_PRESETS"
+                    :key="preset.id"
+                    type="button"
+                    class="theme-swatch"
+                    :class="{ active: settingsStore.settings.themeColorPreset === preset.id, default: preset.id === 'default' }"
+                    :title="t(preset.labelKey)"
+                    :aria-label="t(preset.labelKey)"
+                    :style="preset.id === 'default' ? undefined : { background: themeSwatchColor(preset.id) }"
+                    @click="selectThemeColor(preset.id)"
+                  ></button>
+                </div>
+                <div class="theme-custom-row">
+                  <span class="theme-color-name">{{ t(activeThemeColorPresetLabelKey) }}</span>
+                  <input
+                    class="hue-range"
+                    type="range"
+                    min="0"
+                    max="359"
+                    step="1"
+                    :value="customThemeHue"
+                    :title="t('settings.themeColorCustom')"
+                    @input="onCustomHueInput"
+                    @change="onCustomHueChange"
+                  />
+                  <span class="theme-custom-dot" :style="{ background: settingsStore.settings.themeCustomColor }"></span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -50,13 +99,21 @@
             </div>
             <div class="setting-control">
               <el-select :model-value="settingsStore.settings.language" @change="settingsStore.updateLanguage">
+                <template #prefix>
+                  <Monitor v-if="settingsStore.settings.language === 'system'" :size="14" />
+                  <LanguageGlyph v-else :lang="settingsStore.settings.language" :size="16" />
+                </template>
+                <el-option :label="t('settings.langSystem')" value="system">
+                  <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.langSystem') }}</span>
+                </el-option>
                 <el-option
                   v-for="lang in LANGUAGE_OPTIONS"
                   :key="lang.value"
                   :label="lang.native"
                   :value="lang.value"
-                />
-                <el-option :label="t('settings.langSystem')" value="system" />
+                >
+                  <span class="select-option"><LanguageGlyph :lang="lang.value" :size="16" />{{ lang.native }}</span>
+                </el-option>
               </el-select>
             </div>
           </div>
@@ -75,6 +132,44 @@
                 controls-position="right"
                 @change="settingsStore.save()"
               />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiControlRadius') }}</div>
+              <div class="setting-desc">{{ t('settings.uiControlRadiusDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="radius-slider">
+                <el-slider
+                  v-model="settingsStore.settings.uiControlRadius"
+                  :min="0"
+                  :max="12"
+                  :step="2"
+                  @change="settingsStore.save()"
+                />
+                <span class="radius-value">{{ settingsStore.settings.uiControlRadius }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.uiPanelRadius') }}</div>
+              <div class="setting-desc">{{ t('settings.uiPanelRadiusDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <div class="radius-slider">
+                <el-slider
+                  v-model="settingsStore.settings.uiPanelRadius"
+                  :min="0"
+                  :max="12"
+                  :step="2"
+                  @change="settingsStore.save()"
+                />
+                <span class="radius-value">{{ settingsStore.settings.uiPanelRadius }}</span>
+              </div>
             </div>
           </div>
 
@@ -742,6 +837,36 @@
 
           <div class="setting-card">
             <div class="setting-info">
+              <div class="setting-title">{{ t('settings.suggestionShowBuiltin') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionShowBuiltinDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.suggestionShowBuiltin ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionShowBuiltin = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.suggestionShowHistory') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionShowHistoryDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.suggestionShowHistory ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionShowHistory = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.suggestionShowQuickCommand') }}</div>
+              <div class="setting-desc">{{ t('settings.suggestionShowQuickCommandDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.suggestionShowQuickCommand ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.suggestionShowQuickCommand = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
               <div class="setting-title">{{ t('settings.aiTranscription') }}</div>
               <div class="setting-desc">{{ t('settings.aiTranscriptionDesc') }}</div>
             </div>
@@ -1100,8 +1225,10 @@
           </el-table-column>
           <el-table-column :label="t('common.actions')" :width="uiPx(160)">
             <template #default="{ row }">
-              <el-button size="small" @click="openIdentityDialog(row)">{{ t('common.edit') }}</el-button>
-              <el-button size="small" type="danger" @click="removeIdentity(row)">{{ t('common.delete') }}</el-button>
+              <div class="settings-row-actions">
+                <el-button size="small" @click="openIdentityDialog(row)">{{ t('common.edit') }}</el-button>
+                <el-button size="small" type="danger" @click="removeIdentity(row)">{{ t('common.delete') }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1130,8 +1257,10 @@
           </el-table-column>
           <el-table-column :label="t('common.actions')" :width="uiPx(160)">
             <template #default="{ row }">
-              <el-button size="small" @click="openProxyDialog(row)">{{ t('common.edit') }}</el-button>
-              <el-button size="small" type="danger" @click="removeProxy(row)">{{ t('common.delete') }}</el-button>
+              <div class="settings-row-actions">
+                <el-button size="small" @click="openProxyDialog(row)">{{ t('common.edit') }}</el-button>
+                <el-button size="small" type="danger" @click="removeProxy(row)">{{ t('common.delete') }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1174,8 +1303,10 @@
           </el-table-column>
           <el-table-column :label="t('common.actions')" :width="uiPx(150)">
             <template #default="{ row }">
-              <el-button size="small" @click="openJdbcDialog(row)">{{ t('common.edit') }}</el-button>
-              <el-button size="small" type="danger" @click="removeJdbcPlugin(row)">{{ t('common.delete') }}</el-button>
+              <div class="settings-row-actions">
+                <el-button size="small" @click="openJdbcDialog(row)">{{ t('common.edit') }}</el-button>
+                <el-button size="small" type="danger" @click="removeJdbcPlugin(row)">{{ t('common.delete') }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1213,14 +1344,16 @@
           </el-table-column>
           <el-table-column :label="t('common.actions')" :width="uiPx(160)">
             <template #default="{ row }">
-              <!-- Connecting and reconnecting tunnels must also stop before edits. -->
-              <el-button
-                size="small"
-                :disabled="tunnelStore.isActive(row.id)"
-                :title="tunnelStore.isActive(row.id) ? t('tunnels.editDisabledActive') : undefined"
-                @click="openTunnelDialog(row)"
-              >{{ t('common.edit') }}</el-button>
-              <el-button size="small" type="danger" @click="removeTunnel(row)">{{ t('common.delete') }}</el-button>
+              <div class="settings-row-actions">
+                <!-- Connecting and reconnecting tunnels must also stop before edits. -->
+                <el-button
+                  size="small"
+                  :disabled="tunnelStore.isActive(row.id)"
+                  :title="tunnelStore.isActive(row.id) ? t('tunnels.editDisabledActive') : undefined"
+                  @click="openTunnelDialog(row)"
+                >{{ t('common.edit') }}</el-button>
+                <el-button size="small" type="danger" @click="removeTunnel(row)">{{ t('common.delete') }}</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -1583,19 +1716,22 @@
             v-for="model in settingsStore.settings.ai.models"
             :key="model.id"
             class="model-card"
-            :class="{ active: model.id === settingsStore.activeModelId }"
+            :class="{ disabled: model.enabled === false }"
           >
             <div class="model-main">
-              <el-radio
-                :model-value="settingsStore.activeModelId"
-                :value="model.id"
-                @change="settingsStore.setActiveModel(model.id)"
-              >
+              <span class="model-card-title">
+                <el-icon class="model-card-icon"><component :is="aiBrandIcon(model.icon) || Bot" /></el-icon>
                 <span class="model-name">{{ model.name }}</span>
-              </el-radio>
-              <span class="model-detail">{{ model.model }} @ {{ model.baseURL }}</span>
+              </span>
+              <span class="model-detail" :title="`${effectiveModelNames(model).join(' - ')} @ ${model.baseURL}`">{{ effectiveModelNames(model).join(' - ') }} @ {{ model.baseURL }}</span>
             </div>
             <div class="model-actions">
+              <el-switch
+                :model-value="model.enabled !== false"
+                size="small"
+                :title="t('settings.enabled')"
+                @change="(v: boolean) => toggleModelEnabled(model, v)"
+              />
               <el-button link :title="t('common.copy')" @click="duplicateModel(model)">
                 <el-icon size="0.875rem"><Copy /></el-icon>
               </el-button>
@@ -1880,26 +2016,38 @@
     </el-dialog>
 
     <!-- Model Form Dialog -->
-    <el-dialog append-to-body v-model="showModelForm" :title="editingModel ? t('settings.editModel') : t('settings.newModel')" width="25rem">
+    <el-dialog append-to-body v-model="showModelForm" :title="editingModel ? t('settings.editModel') : t('settings.newModel')" width="42rem">
       <el-form label-width="5rem">
+        <div class="model-form-row">
         <el-form-item :label="t('settings.modelProvider')">
           <button type="button" class="provider-trigger" @click.stop="providerMenuRef?.toggle($event.currentTarget)">
-            <span class="provider-trigger-text">{{ providerDisplay }}</span>
+            <span class="provider-trigger-main">
+              <el-icon v-if="providerTriggerIcon" class="provider-trigger-icon"><component :is="providerTriggerIcon" /></el-icon>
+              <span class="provider-trigger-text">{{ providerDisplay }}</span>
+            </span>
             <ChevronDown :size="14" class="menu-icon-trailing" />
           </button>
           <Menu ref="providerMenuRef" v-model:visible="providerMenuVisible">
-            <MenuItem :class="{ active: selectedProvider === 'custom' }" @click="onProviderSelect('custom')">
+            <div class="provider-menu-search" @click.stop>
+              <el-input
+                v-model="providerSearch"
+                size="small"
+                clearable
+                :placeholder="t('settings.providerSearchPlaceholder')"
+              />
+            </div>
+            <MenuItem iconic :icon="Bot" :class="{ active: selectedProvider === 'custom' }" @click="onProviderSelect('custom')">
               {{ t('settings.providerCustom') }}
             </MenuItem>
-            <template v-for="group in providerGroups" :key="group.key">
+            <template v-for="group in filteredProviderGroups" :key="group.key">
               <MenuDivider />
-              <div class="menu-group-label">{{ t(group.nameKey) }}</div>
               <template v-for="e in group.entries" :key="e.key">
                 <!-- Providers with a single access type go straight on the
                      list; only multi-endpoint ones get a submenu. -->
                 <MenuSubmenu
                   v-if="e.provider.endpoints.length > 1"
-                  :label="e.provider.name"
+                  :label="providerName(e.provider)"
+                  :icon="aiBrandIcon(e.key)"
                 >
                   <MenuItem
                     v-for="(endpoint, i) in e.provider.endpoints"
@@ -1910,27 +2058,53 @@
                 </MenuSubmenu>
                 <MenuItem
                   v-else
+                  iconic
+                  :icon="aiBrandIcon(e.key)"
                   :class="{ active: selectedProvider === `${e.key}:0` }"
                   @click="onProviderSelect(`${e.key}:0`)"
-                >{{ e.provider.name }}</MenuItem>
+                >{{ providerName(e.provider) }}</MenuItem>
               </template>
             </template>
+            <div v-if="filteredProviderGroups.length === 0" class="provider-menu-empty">
+              {{ t('settings.providerNoResults') }}
+            </div>
           </Menu>
         </el-form-item>
-        <el-form-item :label="t('settings.modelName')">
-          <el-input v-model="modelForm.name" />
-        </el-form-item>
-        <el-form-item :label="t('settings.modelProtocol')">
-          <el-select v-model="modelForm.protocol" style="width: 100%">
-            <el-option label="Anthropic Messages API" value="anthropic" />
-            <el-option label="OpenAI Chat Completions API" value="openai" />
-            <el-option label="OpenAI Responses API" value="responses" />
-            <el-option label="ChatGPT plan (sign in)" value="chatgpt" />
-            <el-option :label="t('settings.copilotProviderOption')" value="copilot" />
-          </el-select>
-        </el-form-item>
+          <el-form-item :label="t('settings.modelProtocol')">
+            <el-select v-model="modelForm.protocol" style="width: 100%">
+              <el-option label="Anthropic Messages API" value="anthropic" />
+              <el-option label="OpenAI Chat Completions API" value="openai" />
+              <el-option label="OpenAI Responses API" value="responses" />
+              <el-option label="ChatGPT plan (sign in)" value="chatgpt" />
+              <el-option label="GitHub Copilot (sign in)" value="copilot" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="model-form-row">
+          <el-form-item :label="t('settings.modelName')">
+            <el-input v-model="modelForm.name" />
+          </el-form-item>
+          <el-form-item :label="t('settings.modelIcon')">
+            <el-select v-model="modelForm.icon" clearable filterable style="width: 100%" :placeholder="t('settings.modelIconPlaceholder')">
+              <template #label="{ label, value }">
+                <span v-if="value && aiBrandIcon(value)" class="model-icon-option">
+                  <el-icon><component :is="aiBrandIcon(value)" /></el-icon>{{ label }}
+                </span>
+                <span v-else>{{ label }}</span>
+              </template>
+              <el-option v-for="opt in AI_BRAND_ICON_OPTIONS" :key="opt.key" :value="opt.key" :label="brandOptionLabel(opt)">
+                <span class="model-icon-option">
+                  <el-icon><component :is="aiBrandIcon(opt.key)" /></el-icon>{{ brandOptionLabel(opt) }}
+                </span>
+              </el-option>
+            </el-select>
+          </el-form-item>
+        </div>
         <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelBaseURL')">
           <el-input v-model="modelForm.baseURL" :placeholder="modelForm.protocol === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'" />
+        </el-form-item>
+        <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelApiKey')">
+          <el-input v-model="modelForm.apiKey" type="password" show-password />
         </el-form-item>
         <el-form-item v-if="modelForm.protocol === 'chatgpt'" :label="t('settings.chatgptAccount')">
           <div class="inline-add-row">
@@ -2010,79 +2184,123 @@
             </el-button>
           </div>
         </el-form-item>
-        <el-form-item :label="t('settings.modelRequestTimeout')">
-          <el-input-number v-model="modelForm.requestTimeoutSeconds" :min="1" :max="MAX_AI_REQUEST_TIMEOUT_SECONDS" :step="60" :precision="0" controls-position="right" />
-          <span class="setting-desc" style="margin-left: 0.5rem">{{ t('tunnels.seconds') }}</span>
-        </el-form-item>
-        <el-form-item :label="t('settings.modelUserAgent')">
-          <el-select v-model="modelForm.userAgent" style="width: 100%" filterable allow-create>
-            <el-option
-              v-for="ua in USER_AGENT_PRESETS"
-              :key="ua.value"
-              :label="ua.label"
-              :value="ua.value"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelApiKey')">
-          <el-input v-model="modelForm.apiKey" type="password" show-password />
-        </el-form-item>
-        <el-form-item :label="t('conn.proxy')">
-          <div class="inline-add-row">
-            <el-select v-model="modelForm.proxyId" clearable filterable style="flex: 1; min-width: 0" :placeholder="t('settings.modelProxyPlaceholder')">
-              <el-option :label="t('conn.proxySystemOption')" value="system" />
-              <el-option
-                v-for="p in proxyStore.proxies"
-                :key="p.id"
-                :label="`${p.name} (${p.kind} ${p.host}:${p.port})`"
-                :value="p.id"
-                :disabled="p.enabled === false"
-              />
-            </el-select>
-            <el-button class="inline-add-btn" :title="t('conn.newProxy')" @click="modelProxyDialogVisible = true">
-              <Plus :size="'0.875rem'" />
-            </el-button>
-          </div>
-        </el-form-item>
-        <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelSessionHeader')">
-          <el-input v-model="modelForm.sessionHeader" :placeholder="t('settings.modelSessionHeaderPlaceholder')" />
-        </el-form-item>
         <el-form-item :label="t('settings.modelModel')">
           <div class="model-fetch-row">
             <el-select
-              v-model="modelForm.model"
+              :model-value="EMPTY_MODEL_SELECTION"
               class="model-autocomplete"
+              multiple
               filterable
               allow-create
               default-first-option
               :reserve-keyword="false"
               :placeholder="t('settings.modelModelPlaceholder')"
+              @update:model-value="onModelPick"
             >
               <el-option
                 v-for="s in modelSelectOptions"
                 :key="s.value"
                 :label="s.label"
                 :value="s.value"
-              />
+              >
+                <span class="model-option-row">
+                  <span class="model-option-check">
+                    <el-icon v-if="modelForm.models.includes(s.value)"><Check /></el-icon>
+                  </span>
+                  <span>{{ s.label }}</span>
+                </span>
+              </el-option>
             </el-select>
             <el-button :loading="modelFetching" @click="fetchModelList">
               {{ t('settings.fetchModels') }}
             </el-button>
+            <el-button :disabled="modelSuggestions.length === 0" @click="selectAllModels">
+              {{ t('settings.selectAllModels') }}
+            </el-button>
+            <el-button :disabled="modelForm.models.length === 0" @click="clearSelectedModels">
+              {{ t('settings.clearModels') }}
+            </el-button>
+          </div>
+          <div v-if="modelForm.models.length" class="model-selected-list">
+            <span v-for="name in modelForm.models" :key="name" class="model-selected-tag">
+              <span class="model-selected-name">{{ name }}</span>
+              <button
+                type="button"
+                class="model-selected-remove"
+                :title="t('common.delete')"
+                @click="removeSelectedModel(name)"
+              ><el-icon size="0.6875rem"><X /></el-icon></button>
+            </span>
           </div>
         </el-form-item>
-        <el-form-item>
+        <div class="model-advanced">
+          <button
+            type="button"
+            class="model-advanced-toggle"
+            :aria-expanded="modelAdvancedOpen"
+            @click="modelAdvancedOpen = !modelAdvancedOpen"
+          >
+            <el-icon class="model-advanced-arrow" :class="{ open: modelAdvancedOpen }"><ChevronRight /></el-icon>
+            {{ t('settings.modelAdvanced') }}
+          </button>
+          <div v-show="modelAdvancedOpen" class="model-advanced-body">
+            <div class="model-form-row">
+              <el-form-item :label="t('settings.modelRequestTimeout')">
+                <el-input-number v-model="modelForm.requestTimeoutSeconds" :min="1" :max="MAX_AI_REQUEST_TIMEOUT_SECONDS" :step="60" :precision="0" controls-position="right" />
+                <span class="setting-desc" style="margin-left: 0.5rem">{{ t('tunnels.seconds') }}</span>
+              </el-form-item>
+              <el-form-item :label="t('settings.modelUserAgent')">
+                <el-select v-model="modelForm.userAgent" style="width: 100%" filterable allow-create>
+                  <el-option
+                    v-for="ua in USER_AGENT_PRESETS"
+                    :key="ua.value"
+                    :label="ua.label"
+                    :value="ua.value"
+                  />
+                </el-select>
+              </el-form-item>
+            </div>
+            <div class="model-form-row">
+              <el-form-item :label="t('conn.proxy')">
+                <div class="inline-add-row">
+                  <el-select v-model="modelForm.proxyId" clearable filterable style="flex: 1; min-width: 0" :placeholder="t('settings.modelProxyPlaceholder')">
+                    <el-option :label="t('conn.proxySystemOption')" value="system" />
+                    <el-option
+                      v-for="p in proxyStore.proxies"
+                      :key="p.id"
+                      :label="`${p.name} (${p.kind} ${p.host}:${p.port})`"
+                      :value="p.id"
+                      :disabled="p.enabled === false"
+                    />
+                  </el-select>
+                  <el-button class="inline-add-btn" :title="t('conn.newProxy')" @click="modelProxyDialogVisible = true">
+                    <Plus :size="'0.875rem'" />
+                  </el-button>
+                </div>
+              </el-form-item>
+              <el-form-item v-if="modelForm.protocol !== 'chatgpt' && modelForm.protocol !== 'copilot'" :label="t('settings.modelSessionHeader')">
+                <el-input v-model="modelForm.sessionHeader" :placeholder="t('settings.modelSessionHeaderPlaceholder')" />
+              </el-form-item>
+            </div>
+          </div>
+        </div>
+        <div v-if="testResult != null || testError" class="model-test-result">
+          <span v-if="testResult != null" :class="testResult ? 'test-ok' : 'test-fail'">
+            {{ testResult ? t('settings.testSuccess') : t('settings.testFailed') }}
+          </span>
+          <span v-if="testError" class="model-dialog-test-error">{{ testError }}</span>
+        </div>
+      </el-form>
+      <template #footer>
+        <div class="model-dialog-footer">
           <el-button :loading="testingConnection" @click="testConnection">
             {{ t('settings.testConnection') }}
           </el-button>
-          <span v-if="testResult != null" :class="testResult ? 'test-ok' : 'test-fail'" style="margin-left: 0.5rem; font-size: 0.8125rem;">
-            {{ testResult ? t('settings.testSuccess') : t('settings.testFailed') }}
-          </span>
-          <span v-if="testError" style="margin-left: 0.5rem; font-size: 0.75rem; color: var(--error); word-break: break-all;">{{ testError }}</span>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="showModelForm = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" @click="saveModel">{{ t('common.save') }}</el-button>
+          <div class="model-dialog-footer-right">
+            <el-button @click="showModelForm = false">{{ t('common.cancel') }}</el-button>
+            <el-button type="primary" @click="saveModel">{{ t('common.save') }}</el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
 
@@ -2155,7 +2373,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database } from '@lucide/vue'
+import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check, Bot } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -2171,7 +2389,7 @@ import { useLocalStateStore } from '../stores/localStateStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { useI18n, locale } from '../i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS } from '../types/settings'
+import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS, effectiveModelNames } from '../types/settings'
 import { formatFontFamily, normalizeFontFamilyValue, normalizeOptionalFontFamilyValue } from '../utils/formatFontFamily'
 import { backendErrorText } from '../utils/backendError'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
@@ -2183,7 +2401,9 @@ import MenuDivider from './MenuDivider.vue'
 import CommandsManager from './CommandsManager.vue'
 import GitHubLogo from './icons/GitHubLogo.vue'
 import GiteeLogo from './icons/GiteeLogo.vue'
-import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings } from '../types/settings'
+import type { AIModelConfig, ShortcutAction, KeyBinding, KeyboardSettings, ThemeColorPreset } from '../types/settings'
+import { THEME_COLOR_PRESETS, getPresetSwatchColor, colorToHue, hueToColor } from '../utils/themePresets'
+import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { DEFAULT_AI_REQUEST_TIMEOUT_SECONDS, MAX_AI_REQUEST_TIMEOUT_SECONDS, normalizeAIRequestTimeoutSeconds } from '../types/settings'
 import { DEFAULT_MCP_SETTINGS } from '../types/mcp'
 import type { MCPStatus, MCPTokenView } from '../types/mcp'
@@ -2201,6 +2421,7 @@ import ProxyEditDialog from './ProxyEditDialog.vue'
 import JdbcPluginEditDialog from './JdbcPluginEditDialog.vue'
 import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { brandIcon, setJDBCPluginLabels } from '../utils/connectionTypes'
+import { AI_BRAND_ICON_OPTIONS, aiBrandIcon } from '../utils/aiBrandIcons'
 // Local shape of the backend DriverJar scan result (bindings models are JS-only).
 interface JdbcDriverJar { file: string; path: string; size: number; classes: string[]; error?: string }
 import TunnelEditDialog from './TunnelEditDialog.vue'
@@ -2218,6 +2439,36 @@ import type { Proxy } from '../types/proxy'
 import { uiPx } from '../utils/uiScale'
 
 const settingsStore = useSettingsStore()
+
+// Theme-color presets: swatch previews follow the resolved dark/light base so
+// the dots match the palette a click will generate.
+const themeColorMode = computed<'dark' | 'light'>(() =>
+  settingsStore.resolvedAppTheme === 'light' ? 'light' : 'dark'
+)
+const activeThemeColorPreset = computed(() =>
+  THEME_COLOR_PRESETS.find(p => p.id === settingsStore.settings.themeColorPreset) || THEME_COLOR_PRESETS[0]
+)
+function themeSwatchColor(id: ThemeColorPreset) {
+  return id === 'default' ? '' : getPresetSwatchColor(id, themeColorMode.value)
+}
+const activeThemeColorPresetLabelKey = computed(() =>
+  settingsStore.settings.themeColorPreset === 'custom'
+    ? 'settings.themeColorCustom'
+    : activeThemeColorPreset.value.labelKey
+)
+function selectThemeColor(id: ThemeColorPreset) {
+  if (settingsStore.settings.themeColorPreset === id) return
+  settingsStore.settings.themeColorPreset = id
+  settingsStore.save()
+}
+const customThemeHue = computed(() => colorToHue(settingsStore.settings.themeCustomColor))
+function onCustomHueInput(e: Event) {
+  settingsStore.settings.themeCustomColor = hueToColor(Number((e.target as HTMLInputElement).value))
+  settingsStore.settings.themeColorPreset = 'custom'
+}
+function onCustomHueChange() {
+  settingsStore.save()
+}
 const syncStore = useSyncStore()
 const updateCheck = useUpdateCheck()
 const localStateStore = useLocalStateStore()
@@ -3646,12 +3897,31 @@ const modelSuggestions = ref<Array<{ value: string; label: string }>>([])
 // options for values typed during the session, not a pre-set v-model.
 const modelSelectOptions = computed(() => {
   const opts = modelSuggestions.value.slice()
-  const cur = modelForm.model?.trim()
-  if (cur && !opts.some(o => o.value === cur)) {
-    opts.unshift({ value: cur, label: cur })
+  for (const cur of modelForm.models) {
+    const name = cur?.trim()
+    if (name && !opts.some(o => o.value === name)) {
+      opts.unshift({ value: name, label: name })
+    }
   }
   return opts
 })
+const EMPTY_MODEL_SELECTION: string[] = []
+function onModelPick(values: string[]) {
+  if (!values?.length) return
+  const next = new Set(modelForm.models)
+  for (const v of values) {
+    const name = (v || '').trim()
+    if (!name) continue
+    // Toggle: picking an already-selected model removes it.
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+  }
+  modelForm.models = Array.from(next)
+}
+function removeSelectedModel(name: string) {
+  modelForm.models = modelForm.models.filter(n => n !== name)
+}
+const modelAdvancedOpen = ref(false)
 const modelFetching = ref(false)
 const testingConnection = ref(false)
 const testResult = ref<boolean | null>(null)
@@ -3660,8 +3930,10 @@ const editingModel = ref<AIModelConfig | null>(null)
 const modelForm = reactive({
   id: '',
   name: '',
+  icon: '',
   baseURL: '',
   model: '',
+  models: [] as string[],
   apiKey: '',
   protocol: 'anthropic' as 'anthropic' | 'openai' | 'responses' | 'chatgpt' | 'copilot',
   chatGPTAccountID: '' as string,
@@ -3889,9 +4161,15 @@ interface ProviderEndpoint {
 }
 
 interface ProviderPreset {
-  /** Brand name, kept in English everywhere (not translated). */
+  /** Brand name; English by default, localized via nameKey where provided. */
   name: string
+  /** i18n key for the brand name (zh-CN / zh-TW only; others fall back to en). */
+  nameKey?: string
   endpoints: ProviderEndpoint[]
+}
+
+function providerName(provider: ProviderPreset): string {
+  return provider.nameKey ? t(provider.nameKey) : provider.name
 }
 
 const EP_PAYG = 'settings.endpointPayAsYouGo'
@@ -3930,6 +4208,7 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   alibaba: {
     name: 'Alibaba Cloud',
+    nameKey: 'settings.providerAlibaba',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
       { label: 'Coding Plan', protocol: 'anthropic', baseURL: 'https://coding.dashscope.aliyuncs.com/apps/anthropic' },
@@ -3937,6 +4216,7 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   zhipu: {
     name: 'Zhipu AI',
+    nameKey: 'settings.providerZhipu',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://open.bigmodel.cn/api/paas/v4' },
       { label: 'Coding Plan', protocol: 'openai', baseURL: 'https://open.bigmodel.cn/api/coding/paas/v4' },
@@ -3944,6 +4224,7 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   baidu: {
     name: 'Baidu Cloud',
+    nameKey: 'settings.providerBaidu',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://qianfan.baidubce.com/v2' },
       { label: 'Token Plan', protocol: 'openai', baseURL: 'https://qianfan.baidubce.com/v2/tokenplan/personal' },
@@ -3951,6 +4232,7 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   moonshot: {
     name: 'Moonshot AI',
+    nameKey: 'settings.providerMoonshot',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.moonshot.cn/v1' },
       { label: 'Kimi For Coding', protocol: 'anthropic', baseURL: 'https://api.kimi.com/coding/v1' },
@@ -3965,6 +4247,7 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   mimo: {
     name: 'Xiaomi MiMo',
+    nameKey: 'settings.providerMimo',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.xiaomimimo.com/v1' },
       { label: 'Token Plan', protocol: 'openai', baseURL: 'https://token-plan-cn.xiaomimimo.com/v1' },
@@ -3972,10 +4255,12 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   longcat: {
     name: 'LongCat',
+    nameKey: 'settings.providerLongcat',
     endpoints: [{ labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.longcat.chat/openai/v1' }],
   },
   volcengine: {
     name: 'Volcengine',
+    nameKey: 'settings.providerVolcengine',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://ark.cn-beijing.volces.com/api/v3' },
       { label: 'Coding Plan', protocol: 'openai', baseURL: 'https://ark.cn-beijing.volces.com/api/coding/v3' },
@@ -3991,22 +4276,11 @@ const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   },
   tencent: {
     name: 'Tencent Cloud',
+    nameKey: 'settings.providerTencent',
     endpoints: [
       { labelKey: EP_PAYG, protocol: 'openai', baseURL: 'https://api.hunyuan.cloud.tencent.com/v1' },
       { label: 'Token Plan', protocol: 'openai', baseURL: 'https://api.lkeap.cloud.tencent.com/plan/v3' },
     ],
-  },
-  ollama: {
-    name: 'Ollama',
-    endpoints: [{ labelKey: EP_PAYG, protocol: 'openai', baseURL: 'http://localhost:11434/v1' }],
-  },
-  vllm: {
-    name: 'vLLM',
-    endpoints: [{ labelKey: EP_PAYG, protocol: 'openai', baseURL: 'http://localhost:8000/v1' }],
-  },
-  lmstudio: {
-    name: 'LM Studio',
-    endpoints: [{ labelKey: EP_PAYG, protocol: 'openai', baseURL: 'http://localhost:1234/v1' }],
   },
 }
 
@@ -4016,16 +4290,10 @@ const providerMenuVisible = ref(false)
 
 // Menu sections. Cloud vendors (Alibaba/Volcengine/Tencent/Baidu) count as
 // model vendors — they all ship first-party models.
-const PROVIDER_GROUPS: { key: string; nameKey: string; providers: string[] }[] = [
+const PROVIDER_GROUPS: { key: string; providers: string[] }[] = [
   {
     key: 'model',
-    nameKey: 'settings.providerGroupModels',
     providers: ['openai', 'github', 'anthropic', 'google', 'xai', 'mistral', 'deepseek', 'zhipu', 'moonshot', 'minimax', 'mimo', 'longcat', 'alibaba', 'volcengine', 'byteplus', 'tencent', 'baidu'],
-  },
-  {
-    key: 'local',
-    nameKey: 'settings.providerGroupLocal',
-    providers: ['ollama', 'vllm', 'lmstudio'],
   },
 ]
 
@@ -4035,8 +4303,29 @@ const providerGroups = computed(() => PROVIDER_GROUPS.map(group => ({
     .map(key => ({ key, provider: PROVIDER_PRESETS[key] }))
     .filter(e => e.provider)
     // Alphabetical by brand name, so future additions keep the order.
-    .sort((a, b) => a.provider.name.localeCompare(b.provider.name)),
+    .sort((a, b) => providerName(a.provider).localeCompare(providerName(b.provider))),
 })))
+
+const providerSearch = ref('')
+watch(() => providerMenuVisible.value, visible => {
+  if (!visible) providerSearch.value = ''
+})
+const filteredProviderGroups = computed(() => {
+  const q = providerSearch.value.trim().toLowerCase()
+  if (!q) return providerGroups.value
+  return providerGroups.value.map(group => ({
+    ...group,
+    entries: group.entries.flatMap(e => {
+      const nameHit = e.provider.name.toLowerCase().includes(q) || providerName(e.provider).toLowerCase().includes(q) || e.key.toLowerCase().includes(q)
+      if (nameHit) return [e]
+      const endpoints = e.provider.endpoints.filter(ep => {
+        const label = (ep.labelKey ? t(ep.labelKey) : ep.label).toLowerCase()
+        return label.includes(q) || (ep.baseURL || '').toLowerCase().includes(q) || ep.protocol.toLowerCase().includes(q)
+      })
+      return endpoints.length ? [{ ...e, provider: { ...e.provider, endpoints } }] : []
+    }),
+  })).filter(g => g.entries.length > 0)
+})
 
 // Text shown on the trigger button for the current selection.
 const providerDisplay = computed(() => {
@@ -4045,7 +4334,16 @@ const providerDisplay = computed(() => {
   const provider = PROVIDER_PRESETS[selectedProvider.value.slice(0, sep)]
   const endpoint = provider?.endpoints[Number(selectedProvider.value.slice(sep + 1))]
   if (!provider || !endpoint) return t('settings.providerCustom')
-  return `${provider.name} / ${endpoint.labelKey ? t(endpoint.labelKey) : endpoint.label}`
+  return `${providerName(provider)} / ${endpoint.labelKey ? t(endpoint.labelKey) : endpoint.label}`
+})
+
+function brandOptionLabel(opt: { label: string; labelKey?: string }): string {
+  return opt.labelKey ? t(opt.labelKey) : opt.label
+}
+
+const providerTriggerIcon = computed(() => {
+  if (selectedProvider.value === 'custom') return aiBrandIcon(modelForm.icon) || Bot
+  return aiBrandIcon(selectedProvider.value.slice(0, selectedProvider.value.indexOf(':')))
 })
 
 function onProviderSelect(index: string) {
@@ -4056,13 +4354,16 @@ function onProviderSelect(index: string) {
   if (index === 'custom') {
     modelForm.protocol = '' as typeof modelForm.protocol
     modelForm.baseURL = ''
+    modelForm.icon = ''
     return
   }
   const sep = index.indexOf(':')
-  const provider = PROVIDER_PRESETS[index.slice(0, sep)]
+  const providerKey = index.slice(0, sep)
+  const provider = PROVIDER_PRESETS[providerKey]
   const endpoint = provider?.endpoints[Number(index.slice(sep + 1))]
   if (!endpoint) return
-  modelForm.name = provider.name
+  modelForm.name = providerName(provider)
+  modelForm.icon = providerKey
   modelForm.protocol = endpoint.protocol
   modelForm.baseURL = endpoint.baseURL
   if (endpoint.protocol === 'chatgpt') {
@@ -4080,6 +4381,7 @@ function onProviderSelect(index: string) {
     void loadCopilotAccounts()
   }
   modelForm.model = ''
+  modelForm.models = []
   // Clear any stale fetched model suggestions so "Fetch models" starts fresh.
   modelSuggestions.value = []
 }
@@ -4099,7 +4401,13 @@ function editModel(model: AIModelConfig) {
   selectedProvider.value = 'custom'
   testResult.value = null
   testError.value = ''
-  Object.assign(modelForm, { ...model, requestTimeoutSeconds: normalizeAIRequestTimeoutSeconds(model.requestTimeoutSeconds) })
+  const names = effectiveModelNames(model)
+  Object.assign(modelForm, { ...model, icon: model.icon || '', models: names, model: names[0] || '', requestTimeoutSeconds: normalizeAIRequestTimeoutSeconds(model.requestTimeoutSeconds) })
+  modelAdvancedOpen.value = Boolean(
+    model.proxyId || model.sessionHeader ||
+    (model.userAgent && model.userAgent !== 'uniTerm') ||
+    normalizeAIRequestTimeoutSeconds(model.requestTimeoutSeconds) !== DEFAULT_AI_REQUEST_TIMEOUT_SECONDS
+  )
   showModelForm.value = true
 }
 
@@ -4118,6 +4426,10 @@ async function removeModelConfirm(model: AIModelConfig) {
 // Copy an existing model as a new entry (name suffixed with "copy"; a
 // numeric suffix when that name is taken too). The duplicate starts
 // inactive with a fresh id.
+function toggleModelEnabled(model: AIModelConfig, enabled: boolean) {
+  settingsStore.updateModel(model.id, { enabled })
+}
+
 function duplicateModel(model: AIModelConfig) {
   const names = new Set(settingsStore.settings.ai.models.map(m => m.name))
   let name = `${model.name} copy`
@@ -4131,14 +4443,18 @@ function duplicateModel(model: AIModelConfig) {
 
 function saveModel() {
   modelForm.requestTimeoutSeconds = normalizeAIRequestTimeoutSeconds(modelForm.requestTimeoutSeconds)
+  const names = effectiveModelNames({ models: modelForm.models, model: modelForm.model })
+  const savedModels = { ...modelForm, models: names, model: names[0] || '' }
   if (editingModel.value) {
-    settingsStore.updateModel(editingModel.value.id, { ...modelForm })
+    settingsStore.updateModel(editingModel.value.id, savedModels)
   } else {
     settingsStore.addModel({
       id: `model-${Date.now()}`,
       name: modelForm.name || 'Unnamed',
+      icon: modelForm.icon || undefined,
       baseURL: modelForm.baseURL,
-      model: modelForm.model,
+      model: names[0] || '',
+      models: names,
       apiKey: modelForm.apiKey,
       protocol: modelForm.protocol,
       chatGPTAccountID: modelForm.chatGPTAccountID || undefined,
@@ -4155,10 +4471,13 @@ function saveModel() {
 }
 
 function resetModelForm() {
+  modelAdvancedOpen.value = false
   modelForm.id = ''
   modelForm.name = ''
+  modelForm.icon = ''
   modelForm.baseURL = ''
   modelForm.model = ''
+  modelForm.models = []
   modelForm.apiKey = ''
   modelForm.protocol = 'anthropic'
   modelForm.chatGPTAccountID = ''
@@ -4178,6 +4497,17 @@ function modelCredentialRef() {
 
 function modelUsesAccountSignIn() {
   return modelForm.protocol === 'chatgpt' || modelForm.protocol === 'copilot'
+}
+
+function selectAllModels() {
+  const merged = new Set(modelForm.models)
+  for (const s of modelSuggestions.value) {
+    if (s.value) merged.add(s.value)
+  }
+  modelForm.models = Array.from(merged)
+}
+function clearSelectedModels() {
+  modelForm.models = []
 }
 
 async function fetchModelList() {
@@ -4212,7 +4542,8 @@ async function fetchModelList() {
 
 async function testConnection() {
   const credentialRef = modelCredentialRef()
-  if (!credentialRef || (!modelUsesAccountSignIn() && !modelForm.baseURL) || !modelForm.model) {
+  const probeModel = effectiveModelNames({ models: modelForm.models, model: modelForm.model })[0] || ''
+  if (!credentialRef || (!modelUsesAccountSignIn() && !modelForm.baseURL) || !probeModel) {
     msg.warning(t('settings.testConnectionHint'))
     return
   }
@@ -4233,7 +4564,7 @@ async function testConnection() {
       // event, so reasoning models (e.g. Kimi For Coding) pass without having
       // to fit a completion into the tiny max_tokens budget.
       _uniterm_connectivity_probe: true,
-      model: modelForm.model,
+      model: probeModel,
       request_timeout_seconds: normalizeAIRequestTimeoutSeconds(modelForm.requestTimeoutSeconds),
       max_tokens: 10,
       system: 'Reply with exactly the word: ok',
@@ -4242,7 +4573,7 @@ async function testConnection() {
     await ChatCompletion(
       credentialRef,
       modelForm.baseURL,
-      modelForm.model,
+      probeModel,
       testMsg,
       modelForm.protocol,
       modelForm.userAgent || '',
@@ -4558,6 +4889,103 @@ async function onToggleSystemTitleBar(v: boolean) {
   min-width: 13.125rem;
 }
 
+.radius-slider {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.radius-slider .el-slider {
+  flex: 1;
+}
+
+.radius-value {
+  min-width: 1.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.theme-color-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.375rem;
+}
+
+.theme-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.375rem;
+  /* 5 per row: the 10 presets form a tidy 5x2 grid. */
+  max-width: 9rem;
+}
+
+.theme-swatch {
+  position: relative;
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  cursor: pointer;
+  background: var(--bg-surface);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.theme-swatch:hover {
+  transform: scale(1.1);
+}
+
+.theme-swatch.default {
+  background: linear-gradient(135deg, var(--bg-surface) 0 45%, var(--accent) 45% 100%);
+}
+
+.theme-swatch.active {
+  box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 3.5px var(--accent);
+}
+
+.theme-swatch.active::after {
+  content: '';
+  position: absolute;
+  left: 38%;
+  top: 22%;
+  width: 22%;
+  height: 42%;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.5));
+}
+
+.theme-color-name {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.theme-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.theme-custom-row .hue-range {
+  width: 6.5rem;
+}
+
+.theme-custom-dot {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
 /* Action-button controls (e.g. the model list's "Add model") hug the right
    edge too — the select-oriented min-width leaves a lone button floating
    mid-card otherwise. */
@@ -4599,7 +5027,7 @@ async function onToggleSystemTitleBar(v: boolean) {
 .theme-select-row {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.375rem;
   width: 100%;
 }
 
@@ -4625,13 +5053,8 @@ async function onToggleSystemTitleBar(v: boolean) {
   background: var(--bg-hover);
 }
 
-.model-card.active {
-  background: var(--accent-subtle);
-  box-shadow: inset 0.1875rem 0 0 var(--accent);
-}
-
-.model-card.active:hover {
-  background: var(--accent-subtle);
+.model-card.disabled .model-main {
+  opacity: 0.5;
 }
 
 .model-main {
@@ -4649,16 +5072,51 @@ async function onToggleSystemTitleBar(v: boolean) {
 }
 
 .model-detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.6875rem;
   font-family: var(--font-mono);
   color: var(--text-muted);
-  margin-left: 1.5rem;
 }
 
 .model-actions {
   display: flex;
-  gap: 0.25rem;
+  align-items: center;
+  gap: 0.125rem;
   flex-shrink: 0;
+}
+
+/* Icon-only link buttons: the global .el-button padding (0.875rem per side)
+   is far too wide for a 14px icon; keep the hit area compact. */
+.model-actions .el-button.is-link {
+  width: 1.5rem;
+  height: 1.5rem !important;
+  padding: 0.25rem !important;
+}
+
+/* Unified right-side action spacing: Element Plus adds a 12px margin-left
+   between adjacent buttons, which stacks on top of flex gaps. Reset it in
+   every action row so one gap value controls the spacing. */
+.model-actions .el-button + .el-button,
+.settings-row-actions .el-button + .el-button,
+.kb-actions .el-button + .el-button,
+.repo-actions .el-button + .el-button,
+.repo-actions-left .el-button + .el-button,
+.bg-image-row .el-button + .el-button,
+.inline-add-row .el-button + .el-button,
+.theme-select-row .el-button + .el-button,
+.model-fetch-row .el-button + .el-button,
+.model-dialog-footer .el-button + .el-button {
+  margin-left: 0;
+}
+
+.settings-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
 }
 
 .mcp-client-card { gap: 0.75rem; }
@@ -4844,12 +5302,13 @@ async function onToggleSystemTitleBar(v: boolean) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.375rem;
 }
 
 .repo-actions-left {
   display: flex;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.375rem;
 }
 
 /* Sync status */
@@ -4954,13 +5413,151 @@ async function onToggleSystemTitleBar(v: boolean) {
   line-height: 1.4;
 }
 
+.model-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+.model-dialog-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+.model-test-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: -0.25rem 0 0.75rem 5rem;
+  font-size: 0.8125rem;
+}
+
+.model-dialog-test-error {
+  font-size: 0.75rem;
+  color: var(--error);
+  word-break: break-all;
+}
+
+.model-advanced {
+  margin-bottom: 0.75rem;
+}
+
+.model-advanced-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.model-advanced-toggle:hover {
+  color: var(--text-primary);
+}
+
+.model-advanced-arrow {
+  transition: transform 0.15s ease;
+}
+
+.model-advanced-arrow.open {
+  transform: rotate(90deg);
+}
+
+.model-advanced-body {
+  margin-top: 0.75rem;
+}
+
+.model-form-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.model-form-row > .el-form-item {
+  flex: 1;
+  min-width: 0;
+}
+
 .model-fetch-row {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.375rem;
   width: 100%;
+}
+
+.model-fetch-row .el-button,
+.model-dialog-footer .el-button {
+  margin-left: 0;
 }
 .model-autocomplete {
   flex: 1;
+}
+
+.model-option-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.model-option-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.model-selected-list {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  max-height: 8rem;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.model-selected-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.3125rem 0.125rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.model-selected-name {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-selected-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.model-selected-remove:hover {
+  color: var(--error);
 }
 
 /* ── Inline select + "+" rows (proxy quick-create, mirrors ConnectionForm) ── */
@@ -5074,7 +5671,7 @@ async function onToggleSystemTitleBar(v: boolean) {
   margin-left: 0;
 }
 
-.bg-image-row { display: flex; align-items: center; gap: 0.5rem; }
+.bg-image-row { display: flex; align-items: center; gap: 0.375rem; }
 .bg-thumb {
   width: 4rem; height: 2.5rem; border-radius: var(--radius-sm);
   background-size: cover; background-position: center;
@@ -5101,6 +5698,53 @@ async function onToggleSystemTitleBar(v: boolean) {
 }
 .provider-trigger:hover {
   background: var(--bg-hover);
+}
+
+.provider-trigger-main {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.provider-trigger-icon {
+  flex-shrink: 0;
+  font-size: 0.9375rem;
+}
+
+.model-icon-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.model-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.model-card-icon {
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+.provider-menu-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.25rem 0.375rem 0.375rem;
+  background: var(--bg-surface);
+}
+
+.provider-menu-search .el-input {
+  width: 13rem;
+}
+
+.provider-menu-empty {
+  padding: 0.5rem 0.875rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 .provider-trigger-text {
