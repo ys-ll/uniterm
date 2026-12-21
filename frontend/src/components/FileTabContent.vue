@@ -185,9 +185,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 
 import { msg } from '../services/message'
+import { isAuthFailureError, isHttpAuthRejection } from '../utils/authError'
+import { applyRetryCredentials } from '../composables/applyRetryCredentials'
+import type { CredentialResult } from './CredentialPrompt.vue'
+import type { ConnectionConfig } from '../types/session'
 import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
@@ -212,7 +216,7 @@ import {
   useEditorBridge, useNativeFileDrop, remoteFileOps, localFileOps, createSendToOther,
   resolveRemoteTarget, resolveLocalTarget, joinPath,
 } from '../composables/useFilePanel'
-import { reconnectFileTransferPanel, isPanelReconnecting } from '../composables/usePanelReconnect'
+import { reconnectFileTransferPanel, invalidateReconnect, isPanelReconnecting, getReconnectError } from '../composables/usePanelReconnect'
 import { isConnectionLostError, supportsRemoteSymlink, supportsShareLink } from '../utils/fileTransferUtils'
 import { bindExtEditUploadedToast } from '../composables/useFilePanel'
 import { Events } from '@wailsio/runtime'
@@ -271,6 +275,16 @@ function onDividerEnd() {
 const { t } = useI18n()
 bindExtEditUploadedToast()
 const panel = computed(() => panelStore.getPanel(props.panelId))
+// Provided by App.vue; same credential dialog the SSH terminal panels use to
+// re-prompt on an auth rejection. Defaults to a no-op so this component keeps
+// working in any test/preview context that lacks the provider.
+const showCredentialDialog = inject<(
+  title: string,
+  subtitle: string,
+  fields: ('user' | 'password')[],
+  initialUser?: string,
+  initialPassword?: string
+) => Promise<CredentialResult | null>>('showCredentialDialog', () => Promise.resolve(null))
 // "New link" exists only for backends with link semantics (SFTP/SCP/WSL).
 const remoteSupportsSymlink = computed(() => supportsRemoteSymlink(panel.value?.config ?? undefined))
 // "Share link" exists only for S3 (presigned URLs).
@@ -379,6 +393,18 @@ const {
 async function onRemoteListError(err: string): Promise<boolean> {
   const panel = panelStore.getPanel(props.panelId)
   if (!panel?.config) return false
+  // A 401 on a listing/refresh means the stored credentials are stale. For
+  // WebDAV the backend's Connect() only verifies with an OPTIONS request
+  // (often allowed anonymously for CORS), so a wrong password surfaces on the
+  // first read (PROPFIND) — never at connect time. The session still reports
+  // 'connected', so handleConnectError is not triggered and the listing would
+  // otherwise just toast a generic error with no way back. Reprompt the creds
+  // directly here instead. Only HTTP 401 qualifies: "permission denied" on one
+  // directory is an ACL failure, not a stale credential.
+  if (isHttpAuthRejection(err) && isPasswordAuthConfig(panel.config)) {
+    startCredentialReprompt(panel.config)
+    return true
+  }
   let connected = false
   try {
     const sessions = await ListSessions()
@@ -391,15 +417,15 @@ async function onRemoteListError(err: string): Promise<boolean> {
   try {
     const newId = await reconnectFileTransferPanel(props.panelId)
     if (newId) {
-      // A fresh session starts at the root; re-navigate to the directory the
-      // pane was in instead of dumping the user back at the top (SMB mounts
-      // share + subpath in one change-dir step, so this restores the spot).
-      const prev = cwd.value || '/'
-      await onRemoteNavigate(prev)
+      // Restore the previous directory (including SMB share mounts) and
+      // refresh the local pane through the same idempotent connected loader
+      // used by the session:status path.
+      await loadConnectedSession(newId)
     }
-    else msg.error(t('tab.reconnectFailed'))
+    // A returned null means the reconnect session failed. The captured error
+    // was surfaced by handleConnectError (auth dialog / concrete toast).
   } catch (e: any) {
-    msg.error(`${t('tab.reconnectFailed')}: ${e?.message || String(e)}`)
+    msg.error(t('tab.reconnectFailed', { error: e?.message || String(e) }))
   }
   return true
 }
@@ -460,6 +486,14 @@ let unsubscribe: (() => void) | null = null
 let unsubscribeStatus: (() => void) | null = null
 let unsubscribeExt: (() => void) | null = null
 let initialNavDone = false
+// Session id whose connected load or failure handling has already run. Unlike
+// a one-shot boolean, this lets every NEW session (manual tab reconnect,
+// auto-reconnect, credential retry) load again while still suppressing a
+// duplicate load for the same session (connected event + polling probe).
+let loadedSid: string | null = null
+// Session id currently polled by probeConnectAndLoad (single-flight guard so
+// the immediate watcher and onMounted do not start two polling loops).
+let probingSid: string | null = null
 
 // On disconnect/error nothing will ever complete the in-flight transfers, so
 // mark them (and their running files) failed here — otherwise they would sit
@@ -473,15 +507,188 @@ function markTransferTasksDisconnected() {
   }
 }
 
+// File-transfer panels connect asynchronously in a backend goroutine, so a
+// failure surfaces as a 'session:status' event (carrying errorMessage) followed
+// by a 'session:data' line ("[Connection failed: ...]"). Both routes funnel
+// through reportConnectError so one failure is handled exactly once: an auth
+// rejection re-prompts for credentials and reconnects; anything else toasts
+// the concrete error text (instead of the protocol-agnostic "SFTP 连接失败"
+// which mislabels WebDAV/FTP).
+const PASSWORD_AUTH_TYPES = ['ssh', 'sftp', 'scp', 'ftp', 'smb', 'webdav']
+const NON_PASSWORD_AUTH_TYPES = ['key', 'keyText', 'kerberos', 'agent', 'identity']
+
+function isPasswordAuthConfig(cfg: ConnectionConfig | null | undefined): boolean {
+  return !!cfg
+    && PASSWORD_AUTH_TYPES.includes(cfg.type)
+    && !NON_PASSWORD_AUTH_TYPES.includes(cfg.authType)
+}
+
+// Session id whose connect failure was already reported to the user (toast
+// dedupe). Keyed by session id so a manual reconnect's failure is not swallowed
+// by a previous session's handling.
+let handledErrorSid: string | null = null
+let genericToastSid: string | null = null
+// Guards the credential-reprompt dialog against re-entry.
+let authPromptOpen = false
+let promptToken = 0
+// Monotonic counter used to invalidate stale credential-reprompt loops: a
+// connected event bumps it so a dialog loop superseded by a session that
+// actually connected exits instead of re-asking the user.
+let repromptEpoch = 0
+// The backend emits a bare StatusError (from session.Connect's setStatus) ahead
+// of failSessionConnect's event that carries the real errorMessage. Defer the
+// bare one briefly so the concrete message decides auth vs. non-auth.
+let bareErrorTimer: ReturnType<typeof setTimeout> | null = null
+let bareErrorSid: string | null = null
+const BARE_ERROR_GRACE_MS = 200
+
+function clearBareErrorTimer() {
+  if (bareErrorTimer) {
+    clearTimeout(bareErrorTimer)
+    bareErrorTimer = null
+  }
+  bareErrorSid = null
+}
+
+function errorText(e: unknown): string {
+  return (e as any)?.message || String(e)
+}
+
+function toastErrorOnce(sid: string, message: string, generic = false) {
+  if (handledErrorSid === sid) {
+    // A concrete message supersedes an earlier generic fallback toast.
+    if (generic || genericToastSid !== sid) return
+  }
+  handledErrorSid = sid
+  genericToastSid = generic ? sid : null
+  msg.error(message)
+}
+
+function reportConnectError(sid: string, errorMessage?: string) {
+  if (!sid || sid !== panel.value?.sessionId) return
+  if (!errorMessage) {
+    if (bareErrorTimer) clearTimeout(bareErrorTimer)
+    bareErrorSid = sid
+    bareErrorTimer = setTimeout(() => {
+      bareErrorTimer = null
+      const pendingSid = bareErrorSid
+      bareErrorSid = null
+      if (pendingSid && pendingSid === panel.value?.sessionId) {
+        handleConnectError(pendingSid)
+      }
+    }, BARE_ERROR_GRACE_MS)
+    return
+  }
+  clearBareErrorTimer()
+  handleConnectError(sid, errorMessage)
+}
+
+function handleConnectError(sid: string, errorMessage?: string) {
+  if (!sid || sid !== panel.value?.sessionId) return
+  const cfg = panel.value?.config
+  if (!cfg) return
+  if (errorMessage) {
+    if (isPasswordAuthConfig(cfg) && isAuthFailureError(errorMessage)) {
+      // While the reprompt loop is active, a retry failure is consumed by the
+      // loop itself (it re-prompts only for further auth rejections).
+      if (!authPromptOpen) startCredentialReprompt(cfg)
+      return
+    }
+    toastErrorOnce(sid, errorMessage)
+    return
+  }
+  // No concrete error text survived the grace window. Do not assume this is an
+  // auth rejection: report it as a generic failure.
+  toastErrorOnce(sid, t('sftp.connectError'), true)
+}
+
+function startCredentialReprompt(cfg: ConnectionConfig) {
+  if (authPromptOpen) return
+  authPromptOpen = true
+  const token = ++promptToken
+  repromptFileCredentials(cfg)
+    .catch((e: unknown) => { msg.error(t('tab.reconnectFailed', { error: errorText(e) })) })
+    .finally(() => { if (promptToken === token) authPromptOpen = false })
+}
+
+async function repromptFileCredentials(cfg: ConnectionConfig) {
+  // Loop the credential dialog until the user cancels or a retry session
+  // actually comes up. A single attempt is not enough: a still-wrong password
+  // fails again, so re-show the dialog until the retry connects or the failure
+  // is no longer a credential rejection.
+  let working = cfg
+  for (;;) {
+    const epoch = ++repromptEpoch
+    let result: CredentialResult | null
+    try {
+      result = await showCredentialDialog(
+        t('credential.title'),
+        t('credential.authFailedSubtitle'),
+        ['user', 'password'],
+        working.user || '',
+        ''
+      )
+    } catch (e) {
+      msg.error(t('tab.reconnectFailed', { error: errorText(e) }))
+      return
+    }
+    // User dismissed the dialog — stop asking.
+    if (!result) return
+    try {
+      working = await applyRetryCredentials(working, result)
+    } catch (e) {
+      msg.error(t('tab.reconnectFailed', { error: errorText(e) }))
+      return
+    }
+    if (!panel.value) return
+    panel.value.config = working
+    // Drop any in-flight reconnect first: a previous attempt may still be
+    // polling a session the backend already closed, and returning it would
+    // swallow this retry with the stale (wrong) password. The fresh reconnect
+    // below then reads the just-updated config and builds a new session.
+    invalidateReconnect(props.panelId)
+    let newId: string | null
+    try {
+      newId = await reconnectFileTransferPanel(props.panelId)
+    } catch (e) {
+      msg.error(t('tab.reconnectFailed', { error: errorText(e) }))
+      return
+    }
+    if (!panelStore.getPanel(props.panelId)) return
+    // A session came up with a newer epoch while we were still waiting — a
+    // correct password already connected elsewhere; stop asking.
+    if (!newId && repromptEpoch > epoch) return
+    if (newId) {
+      await loadConnectedSession(newId)
+      return
+    }
+    // Retry session failed. Continue prompting only for another credential
+    // rejection; stop and surface the concrete error once for anything else
+    // (network, TLS, permission, ...).
+    const failedSid = panel.value?.sessionId ?? ''
+    if (failedSid && handledErrorSid === failedSid) return
+    const err = getReconnectError(props.panelId)
+    if (err && isAuthFailureError(err) && isPasswordAuthConfig(working)) continue
+    if (err) {
+      if (failedSid) toastErrorOnce(failedSid, err)
+      else msg.error(err)
+    } else if (failedSid) {
+      toastErrorOnce(failedSid, t('sftp.connectError'), true)
+    } else {
+      msg.error(t('sftp.connectError'))
+    }
+    return
+  }
+}
+
 onMounted(async () => {
-  unsubscribeStatus =Events.On('session:status', (ev) => { const payload: { id: string; status: string } = ev.data;
+  unsubscribeStatus =Events.On('session:status', (ev) => { const payload: { id: string; status: string; errorMessage?: string } = ev.data;
     if (payload.id === panel.value?.sessionId) {
       if (payload.status === 'connected') {
-        onRefreshLocal()
-        onRefreshRemote().then(() => doInitialAutoNav())
+        markSessionConnected(payload.id)
       } else if (payload.status === 'error') {
         markTransferTasksDisconnected()
-        msg.error(t('sftp.connectError'))
+        reportConnectError(payload.id, payload.errorMessage)
       } else if (payload.status === 'disconnected') {
         markTransferTasksDisconnected()
       }
@@ -490,10 +697,13 @@ onMounted(async () => {
 
   unsubscribe =Events.On('session:data', (ev) => { const payload: { id: string; data: string } = ev.data;
     if (payload.id !== panel.value?.sessionId) return
-    // Connection failed messages from backend (SFTP/FTP async connect errors)
+    // Connection failed messages from backend (SFTP/FTP async connect errors).
+    // session:status already carries errorMessage; this route is a fallback for
+    // the race where the status event was missed, so funnel through the same
+    // dedup'd handler instead of toasting a duplicate.
     const connMatch = payload.data.match(/\[Connection failed: ([^\]]+)\]/)
     if (connMatch) {
-      msg.error(connMatch[1])
+      reportConnectError(payload.id, connMatch[1])
       return
     }
   })
@@ -514,15 +724,13 @@ onMounted(async () => {
   await probeConnectAndLoad()
 })
 
-// 必须先于 immediate watcher 声明：container-file 的会话绑定发生在挂载前，
-// immediate watcher 会在 setup 期间同步触发并访问本状态。
-let probeRan = false
-
 watch(() => panel.value?.sessionId, async (newId, oldId) => {
-  if (newId && !oldId) {
+  if (!newId) return
+  if (newId !== oldId) {
+    clearBareErrorTimer()
     fetchLocalDrives()
-    await probeConnectAndLoad()
   }
+  await probeConnectAndLoad(newId)
 }, { immediate: true })
 
 // Transfer panel visibility: hidden by default; a NEW task id auto-pops it
@@ -554,27 +762,113 @@ watch(() => panel.value?.sessionId, (sid, oldSid) => {
   boundSessionId = sid
 }, { immediate: true })
 
-// A fast-connecting session (e.g. S3) can emit session:status 'connected' before
-// this panel binds its sessionId, so the connected-event handler and a mount-time
-// probe that runs while sid is still undefined both miss it. Once we know the id,
-// check whether the session is already up and, if so, run the initial load.
-async function probeConnectAndLoad() {
-  if (probeRan || initialNavDone) return
-  const sid = panel.value?.sessionId
-  if (!sid) return
+function markSessionConnected(sid: string) {
+  // A session actually connected: invalidate any pending credential-reprompt
+  // loop and clear the dialog flag so a late (stale) auth-error event from an
+  // earlier failed attempt cannot re-open the dialog after a successful login.
+  clearBareErrorTimer()
+  repromptEpoch++
+  authPromptOpen = false
+  void loadConnectedSession(sid)
+}
+
+// Load the file panes once a session actually connects. Idempotent per session
+// id: the connected event, the polling probe, and reconnect callers can all
+// race to call it, while a NEW session id (manual or automatic reconnect) must
+// load again even though an earlier session already loaded.
+async function loadConnectedSession(sid: string) {
+  if (!sid || loadedSid === sid) return
+  if (panel.value?.sessionId !== sid) return
+  loadedSid = sid
+  onRefreshLocal()
+  // After the first connection restore the directory the pane was in (SMB
+  // mounts share + subpath in one change-dir step). On the initial connection
+  // list the default directory and enter the configured share/bucket.
+  if (initialNavDone && cwd.value) {
+    await onRemoteNavigate(cwd.value)
+  } else {
+    await onRefreshRemote()
+    await doInitialAutoNav()
+  }
+}
+
+// The session failed before this panel observed a concrete error event (the
+// backend closes a failed session right after emitting its events, so they can
+// be filtered out before the panel binds the sessionId). Reconnect once to
+// capture the real error message and classify it; reconnectFileTransferPanel
+// listens globally from before CreateSession, so fast failures are captured
+// even when the component's own listener misses them.
+async function handleFailedSession(sid: string) {
+  if (!sid || panel.value?.sessionId !== sid) return
+  if (handledErrorSid === sid || authPromptOpen) return
+  if (!panel.value?.config) return
+  let newId: string | null
   try {
-    const sessions = await ListSessions()
-    const sess = sessions.find(s => s.id === sid)
-    if (sess && sess.status === 'connected') {
-      probeRan = true
-      onRefreshLocal()
-      onRefreshRemote().then(() => doInitialAutoNav())
+    newId = await reconnectFileTransferPanel(props.panelId)
+  } catch (e) {
+    toastErrorOnce(sid, t('tab.reconnectFailed', { error: errorText(e) }))
+    return
+  }
+  if (!panelStore.getPanel(props.panelId)) return
+  if (newId) {
+    await loadConnectedSession(newId)
+    return
+  }
+  const failedSid = panel.value?.sessionId ?? sid
+  if (handledErrorSid === failedSid || authPromptOpen) return
+  const err = getReconnectError(props.panelId)
+  if (err) {
+    handleConnectError(failedSid, err)
+  } else {
+    toastErrorOnce(failedSid, t('sftp.connectError'), true)
+  }
+}
+
+// Poll the session until it reaches a terminal state. CreateSession launches
+// the connect in a backend goroutine that, on failure, emits session:status /
+// session:data AND immediately closes (deletes) the session. If those events
+// fire before this panel binds its sessionId or registers its listeners, they
+// are lost — a single ListSessions check then finds the session already gone
+// and reports nothing (the "no prompt until refresh" bug). Polling catches the
+// still-present 'error'/'disconnected' state and the "vanished without ever
+// connecting" case, handing the latter to handleFailedSession so the concrete
+// error still surfaces.
+async function probeConnectAndLoad(sid = panel.value?.sessionId) {
+  if (!sid || probingSid === sid || loadedSid === sid) return
+  probingSid = sid
+  const deadline = Date.now() + 30_000
+  while (probingSid === sid && loadedSid !== sid && Date.now() < deadline) {
+    if (panelStore.getPanel(props.panelId)?.sessionId !== sid) break
+    if (handledErrorSid === sid || authPromptOpen) break
+    let sessions: Array<{ id: string; status: string }> = []
+    try {
+      sessions = await ListSessions()
+    } catch {
+      await new Promise(r => setTimeout(r, 300))
+      continue
     }
-  } catch { /* ignore */ }
+    if (probingSid !== sid || loadedSid === sid) break
+    const sess = sessions.find((s: { id: string; status: string }) => s.id === sid)
+    if (sess && sess.status === 'connected') {
+      probingSid = null
+      await loadConnectedSession(sid)
+      return
+    }
+    if (!sess || sess.status === 'error' || sess.status === 'disconnected') {
+      probingSid = null
+      await handleFailedSession(sid)
+      return
+    }
+    // still connecting — keep polling
+    await new Promise(r => setTimeout(r, 300))
+  }
+  if (probingSid === sid) probingSid = null
 }
 
 onUnmounted(() => {
   transferRoutingDisposed = true
+  probingSid = null
+  clearBareErrorTimer()
   const sid = boundSessionId
   if (sid) unregisterTransferRoute(sid)
   panelStore.removeTransferTasks(props.panelId)

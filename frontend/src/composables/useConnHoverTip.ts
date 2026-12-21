@@ -85,10 +85,14 @@ export function useConnHoverTip(options: { suppressedId?: Ref<string | null> } =
     return c.host
   })
   // Port gets its own row (issue #1717 #1); shell-type connections carry a
-  // meaningless 0.
+  // meaningless 0, and URL-hosted types (webdav/s3/web) carry their port inside
+  // the URL (a leftover default like 22 would be misleading here).
+  const URL_HOSTED_TYPES = ['webdav', 's3', 'web']
   const tipPort = computed(() => {
     const c = tipConn.value
-    return c?.port ? String(c.port) : ''
+    if (!c) return ''
+    if (URL_HOSTED_TYPES.includes(c.type)) return ''
+    return c.port ? String(c.port) : ''
   })
   const tipUser = computed(() => {
     const c = tipConn.value
