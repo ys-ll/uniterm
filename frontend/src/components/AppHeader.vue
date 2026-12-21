@@ -47,38 +47,6 @@
       />
     </div>
 
-    <!-- Online MCP sessions only. Disconnected entries are removed at the
-         source (see mcpSessionStore), so this list can never pile up. -->
-    <button
-      v-if="mcpSessions.length"
-      class="header-btn mcp-sessions-btn"
-      :aria-expanded="mcpSessionsVisible"
-      :title="t('mcp.sessions.title')"
-      @click.stop="mcpSessionsMenu?.toggle($event.currentTarget as HTMLElement)"
-    >
-      {{ t('mcp.sessions.title') }} ({{ mcpSessions.length }})
-    </button>
-    <Menu ref="mcpSessionsMenu" v-model:visible="mcpSessionsVisible" align="end">
-      <MenuSubmenu
-        v-for="session in mcpSessions"
-        :key="session.sessionId"
-        class="mcp-session-row"
-        :class="session.status"
-        :label="mcpSessionLabel(session)"
-        :icon="Plug"
-      >
-        <MenuItem
-          iconic
-          :icon="Unplug"
-          :class="{ disabled: session.status === 'connecting' }"
-          :aria-disabled="session.status === 'connecting'"
-          @click="disconnectMcpSession(session.tabId, session.status)"
-        >
-          {{ t('mcp.sessions.disconnect') }}
-        </MenuItem>
-      </MenuSubmenu>
-    </Menu>
-
     <div class="panel-toggles">
       <!-- Right-click any toggle to pick the button placement (all right vs
            split). In split mode the sidebar toggle moves to the header's
@@ -319,14 +287,13 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h } from 'vue'
-import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus } from '@lucide/vue'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useSessionStore } from '../stores/sessionStore'
-import { useMcpSessionStore } from '../stores/mcpSessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatKeyBinding } from '../composables/useKeyboardShortcuts'
 import { isWebServerMode } from '../services/webSftpBridge'
@@ -355,18 +322,6 @@ const { t } = useI18n()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
-const mcpSessionStore = useMcpSessionStore()
-const mcpSessionsMenu = ref<InstanceType<typeof Menu> | null>(null)
-const mcpSessionsVisible = ref(false)
-const mcpSessions = computed(() => mcpSessionStore.sessions)
-// Skip the host when the connection name already carries it, so rows like
-// "prod-db · prod-db · ssh" stay compact.
-function mcpSessionLabel(session: { name: string; host?: string; type: string }): string {
-  const host = session.host && !session.name.toLowerCase().includes(session.host.toLowerCase())
-    ? ` · ${session.host}`
-    : ''
-  return `${session.name}${host} · ${session.type}`
-}
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
 
@@ -571,17 +526,10 @@ const emit = defineEmits<{
   'open-new-connection': []
   'close-tab': [id: string]
   'close-tab-batch': [ids: string[]]
-  'disconnect-mcp-session': [id: string]
   'toggle-ai-lock': [panelId: string]
   'tab-dragstart': [e: DragEvent, tabId: string]
   'new-local-terminal': []
 }>()
-
-function disconnectMcpSession(id: string, status: string) {
-  if (status === 'connecting') return
-  mcpSessionsVisible.value = false
-  emit('disconnect-mcp-session', id)
-}
 
 const platform = ref(detectPlatformSync())
 const isMaximised = ref(false)
@@ -901,12 +849,6 @@ onUnmounted(() => {
   height: 0.875rem;
 }
 
-.mcp-sessions-btn {
-  width: auto;
-  padding-inline: 0.5rem;
-  white-space: nowrap;
-}
-
 .app-header :deep(.window-controls) {
   --wails-draggable: no-drag;
 }
@@ -918,20 +860,4 @@ onUnmounted(() => {
   --wails-draggable: no-drag;
 }
 
-</style>
-
-<!-- The MCP menu is teleported to <body>, so its status dots cannot be
-     reached from the scoped block above. Class names are unique to this menu. -->
-<style>
-.conn-context-menu .menu-item.mcp-session-row::before {
-  content: '';
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
-}
-.conn-context-menu .menu-item.mcp-session-row.connected::before {
-  background: var(--success);
-}
 </style>

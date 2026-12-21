@@ -201,7 +201,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Check, MoreHorizontal, X, Network, FolderTree, Activity, ArrowRightLeft, Zap, Clock, Palette, Send, NotebookPen, Sparkles, SquareTerminal } from '@lucide/vue'
+import { Check, MoreHorizontal, X, Network, FolderTree, Activity, ArrowRightLeft, Zap, Clock, Palette, Send, NotebookPen, Sparkles, SquareTerminal, Radio } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useUiLayoutStore, DOCK_MIN_SIZE, type PanelLocation, type SidebarView } from '../stores/uiLayoutStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -276,6 +276,7 @@ const PANEL_VIEW_ICONS: Record<string, any> = {
   tunnels: ArrowRightLeft,
   quickCommands: Zap,
   history: Clock,
+  mcpSessions: Radio,
   personalization: Palette,
   commandSend: Send,
   notes: NotebookPen,

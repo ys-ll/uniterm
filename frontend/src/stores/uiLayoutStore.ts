@@ -13,6 +13,7 @@ export type SidebarView =
   | 'connections'
   | 'quickCommands'
   | 'history'
+  | 'mcpSessions'
   | 'personalization'
   | 'files'
   | 'monitor'
@@ -102,6 +103,13 @@ export const useUiLayoutStore = defineStore('uiLayout', () => {
   const orderedViews = computed<string[]>(() => {
     const known = SIDEBAR_TAB_ORDER.map(tab => tab.key)
     const saved = panelOrder.value.filter(v => known.includes(v))
+    // Existing devices have a saved order without mcpSessions; insert it at
+    // its canonical slot (right after history) instead of piling it at the
+    // end. Once the user drags the tab, the persisted order takes over.
+    if (!saved.includes('mcpSessions')) {
+      const history = saved.indexOf('history')
+      if (history >= 0) saved.splice(history + 1, 0, 'mcpSessions')
+    }
     const missing = known.filter(k => !saved.includes(k))
     return [...saved, ...missing]
   })

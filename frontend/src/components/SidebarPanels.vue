@@ -241,6 +241,14 @@
       <HistoryPanel v-if="uiLayout.isViewActive('history')" />
     </DockHost>
 
+    <DockHost :location="uiLayout.effectiveLocation('mcpSessions')">
+      <McpSessionsPanel
+        v-if="uiLayout.isViewActive('mcpSessions')"
+        @disconnect="emit('mcpDisconnectSession', $event)"
+        @focus="emit('mcpFocusSession', $event)"
+      />
+    </DockHost>
+
     <DockHost :location="uiLayout.effectiveLocation('files')">
       <FileSidebar v-if="uiLayout.isViewActive('files')" />
     </DockHost>
@@ -490,6 +498,7 @@ import ImportDialog from './ImportDialog.vue'
 import QuickCommandsPanel from './QuickCommandsPanel.vue'
 import TunnelsPanel from './TunnelsPanel.vue'
 import HistoryPanel from './HistoryPanel.vue'
+import McpSessionsPanel from './McpSessionsPanel.vue'
 import CommandSendPanel from './CommandSendPanel.vue'
 import NotesPanel from './NotesPanel.vue'
 import AISidebar from './AISidebar.vue'
@@ -527,7 +536,7 @@ import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import type { SidebarView } from '../stores/uiLayoutStore'
 import { isWebServerMode } from '../services/webSftpBridge'
 
-const emit = defineEmits(['connect', 'connectToWorkspace', 'createWorkspace', 'connectOnly', 'openNetscan', 'openSettings'])
+const emit = defineEmits(['connect', 'connectToWorkspace', 'createWorkspace', 'connectOnly', 'openNetscan', 'openSettings', 'mcpDisconnectSession', 'mcpFocusSession'])
 const connectionStore = useConnectionStore()
 const favoriteStore = useFavoriteStore()
 const settingsStore = useSettingsStore()

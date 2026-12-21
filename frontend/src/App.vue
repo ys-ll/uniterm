@@ -15,7 +15,6 @@
       @open-new-connection="onNewConnectionFromStart"
       @close-tab="closeTab"
       @close-tab-batch="closeTabBatch"
-      @disconnect-mcp-session="disconnectMcpSession"
       @toggle-ai-lock="onToggleAiLock"
       @toggle-bottom-panel="onToggleBottomPanel"
       @tab-dragstart="onTabDragStart"
@@ -25,7 +24,7 @@
       <!-- Left dock: the Sidebar shell (dock="sidebar") hosting the panel
            bodies (SidebarPanels) in its slot. -->
       <Sidebar ref="sidebarRef" dock="sidebar" :visible="sidebarVisible" @collapse="sidebarVisible = !sidebarVisible" @select="onSidebarStripSelect">
-        <SidebarPanels ref="sidebarPanelsRef" @connect="onSidebarConnect" @connect-to-workspace="onSidebarConnectToWorkspace" @create-workspace="(configs: any) => onCreateWorkspaceFromConfigs(configs)" @connect-only="onConnectOnly" @open-netscan="openNetscan" @open-settings="openSettings" />
+        <SidebarPanels ref="sidebarPanelsRef" @connect="onSidebarConnect" @connect-to-workspace="onSidebarConnectToWorkspace" @create-workspace="(configs: any) => onCreateWorkspaceFromConfigs(configs)" @connect-only="onConnectOnly" @open-netscan="openNetscan" @open-settings="openSettings" @mcp-disconnect-session="disconnectMcpSession" @mcp-focus-session="focusMcpSession" />
       </Sidebar>
       <div class="center-column">
       <div class="tab-area" :class="{ frameless: tabAreaFrameless }">
@@ -645,6 +644,23 @@ let unsubMcpApproval: (() => void) | null = null
 let unsubMcpSessionCreated: (() => void) | null = null
 let unsubMcpSessionStatus: (() => void) | null = null
 
+// Subscribe during setup, before any awaited startup work: these events can
+// arrive while the shell is still loading, and a late subscriber silently
+// loses sessions (the sidebar MCP view then looks empty until a reconnect).
+unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
+  void onMcpSessionCreated(ev.data)
+})
+// Status can arrive before mcp:session-created; onCreated reconciles that
+// case, so an unknown id here is simply not a tracked MCP session.
+unsubMcpSessionStatus = Events.On('session:status', (ev) => {
+  const payload: { id?: string; status?: SessionStatus } = ev.data || {}
+  if (!payload.id || !payload.status) return
+  mcpSessionStore.onStatus(payload.id, payload.status)
+  if (payload.status === 'disconnected' || payload.status === 'error') {
+    void autoCleanupMcpSession(payload.id)
+  }
+})
+
 function onMcpApprovalResolve(approved: boolean, always: boolean, reason: string) {
   const req = mcpApprovalRequest.value
   mcpApprovalVisible.value = false
@@ -1162,20 +1178,6 @@ onMounted(async () => {
   unsubMcpApproval = Events.On('mcp:approval-request', (ev) => {
     mcpApprovalRequest.value = ev.data as MCPApprovalRequest
     mcpApprovalVisible.value = true
-  })
-  unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
-    void onMcpSessionCreated(ev.data)
-  })
-  // Keep the MCP status view in sync with the authoritative backend state.
-  // Status can arrive before mcp:session-created; onCreated reconciles that
-  // case, so an unknown id here is simply not a tracked MCP session.
-  unsubMcpSessionStatus = Events.On('session:status', (ev) => {
-    const payload: { id?: string; status?: SessionStatus } = ev.data || {}
-    if (!payload.id || !payload.status) return
-    mcpSessionStore.onStatus(payload.id, payload.status)
-    if (payload.status === 'disconnected' || payload.status === 'error') {
-      void autoCleanupMcpSession(payload.id)
-    }
   })
   // Remember every terminal session's last reported cwd (OSC 7) regardless of
   // the file sidebar's follow toggle — enabling follow or opening an SFTP view
@@ -1703,6 +1705,11 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
   for (const sid of sessionIdsToClose) {
     CloseSession(sid).catch(() => {})
   }
+}
+
+function focusMcpSession(tabId: string) {
+  if (!tabStore.mcpTabs.some(tab => tab.id === tabId)) return
+  tabStore.setActiveTab(tabId)
 }
 
 async function disconnectMcpSession(tabId: string) {
