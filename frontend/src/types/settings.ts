@@ -299,7 +299,6 @@ export type ShortcutAction =
   | 'toggleNotes'        // 切换笔记面板（no default binding — opt-in）
   | 'toggleTunnels'      // 切换隧道边栏（no default binding — opt-in）
   | 'toggleHistory'      // 切换历史命令边栏（no default binding — opt-in）
-  | 'togglePersonalization' // 切换个性化边栏（no default binding — opt-in）
   | 'toggleCommandSend'  // 切换命令发送面板（no default binding — opt-in）
   | 'resetOutput'        // 清空终端输出：wipe screen + scrollback（no default binding — opt-in）
   | 'clearScrollback'    // 清除滚动缓冲（no default binding — opt-in）
@@ -360,7 +359,6 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   toggleNotes: 'shortcut.toggleNotes',
   toggleTunnels: 'shortcut.toggleTunnels',
   toggleHistory: 'shortcut.toggleHistory',
-  togglePersonalization: 'shortcut.togglePersonalization',
   toggleCommandSend: 'shortcut.toggleCommandSend',
   resetOutput: 'shortcut.resetOutput',
   clearScrollback: 'shortcut.clearScrollback',
@@ -400,7 +398,13 @@ export const DEFAULT_KEYBOARD: KeyboardSettings = {
 // defaults.
 export function normalizeKeyBindings(kb: KeyboardSettings): KeyboardSettings {
   const out = { ...DEFAULT_KEYBOARD, ...kb } as KeyboardSettings & Record<string, KeyBinding | undefined>
+  const nonActionKeys = new Set(['tabSwitchModifier', 'panelSwitchModifier', 'trayShowHide'])
   for (const key of Object.keys(out)) {
+    // Drop bindings for actions that no longer exist (e.g. a removed panel).
+    if (!(key in SHORTCUT_LABELS) && !nonActionKeys.has(key)) {
+      delete out[key]
+      continue
+    }
     const b = out[key] as (KeyBinding & { meta?: boolean }) | undefined
     if (b && b.meta) {
       const migrated = { ...b, ctrl: true }
@@ -537,7 +541,6 @@ export const SIDEBAR_TAB_DEFAULTS: Record<string, boolean> = {
   tunnels: true,
   quickCommands: true,
   history: true,
-  personalization: true,
   commandSend: true,
   notes: true,
   ai: true,
@@ -553,7 +556,6 @@ export const SIDEBAR_TAB_ORDER: { key: string; labelKey: string }[] = [
   { key: 'tunnels', labelKey: 'tunnels.tunnelsTab' },
   { key: 'quickCommands', labelKey: 'quickCommands.quickCommandsTab' },
   { key: 'history', labelKey: 'quickCommands.historyTab' },
-  { key: 'personalization', labelKey: 'sidebar.personalization' },
   { key: 'commandSend', labelKey: 'sidebar.commandSend' },
   { key: 'notes', labelKey: 'notes.notesTab' },
   { key: 'ai', labelKey: 'ai.title' },
@@ -571,7 +573,6 @@ export const PANEL_LOCATION_DEFAULTS: Record<string, 'sidebar' | 'right' | 'bott
   history: 'sidebar',
   ai: 'right',
   tunnels: 'right',
-  personalization: 'right',
   quickCommands: 'bottom',
   commandSend: 'bottom',
   notes: 'bottom',

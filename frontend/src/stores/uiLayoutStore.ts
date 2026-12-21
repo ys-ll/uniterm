@@ -13,7 +13,6 @@ export type SidebarView =
   | 'connections'
   | 'quickCommands'
   | 'history'
-  | 'personalization'
   | 'files'
   | 'monitor'
   | 'tunnels'

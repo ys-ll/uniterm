@@ -24,7 +24,6 @@ export const PANEL_VIEW_ACTIONS: Record<string, ShortcutAction> = {
   tunnels: 'toggleTunnels',
   quickCommands: 'openQuickCommands',
   history: 'toggleHistory',
-  personalization: 'togglePersonalization',
   commandSend: 'toggleCommandSend',
   notes: 'toggleNotes',
   ai: 'focusAI',
