@@ -424,6 +424,47 @@
               <el-switch v-model="settingsStore.settings.minimizeToTray" @change="settingsStore.save()" />
             </div>
           </div>
+
+          <template v-if="platform === 'windows' && !webServerMode">
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.loginStartup') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-switch
+                  :aria-label="t('settings.loginStartup')"
+                  :model-value="loginStartup?.enabled ?? false"
+                  :disabled="!loginStartup || loginStartupSaving"
+                  @change="value => updateLoginStartup(value === true, loginStartup?.startInTray ?? false)"
+                />
+              </div>
+            </div>
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.loginStartupInTray') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-switch
+                  :aria-label="t('settings.loginStartupInTray')"
+                  :model-value="loginStartup?.startInTray ?? false"
+                  :disabled="!loginStartup?.enabled || loginStartupSaving"
+                  @change="value => updateLoginStartup(true, value === true)"
+                />
+              </div>
+            </div>
+            <div class="setting-card">
+              <div class="setting-info">
+                <div class="setting-title">{{ t('settings.closeToTray') }}</div>
+              </div>
+              <div class="setting-control">
+                <el-switch
+                  v-model="settingsStore.settings.closeToTray"
+                  :aria-label="t('settings.closeToTray')"
+                  @change="settingsStore.save()"
+                />
+              </div>
+            </div>
+          </template>
         </div>
 
       </div>
@@ -2383,6 +2424,7 @@ import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
 import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPTokenWithScope, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { GetLoginStartup, SetLoginStartup } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -2484,6 +2526,31 @@ async function onGitBashPathChange() {
   await settingsStore.refreshAvailableShells()
 }
 const platform = ref('')
+const loginStartup = ref<{ enabled: boolean; startInTray: boolean }>()
+const loginStartupSaving = ref(false)
+
+watch([platform, webServerMode, () => settingsStore.activeCategory], async ([os, web, category]) => {
+  if (os !== 'windows' || web || category !== 'basic' || loginStartup.value) return
+  try {
+    loginStartup.value = await GetLoginStartup()
+  } catch (error) {
+    msg.error(backendErrorText(error))
+  }
+})
+
+async function updateLoginStartup(enabled: boolean, startInTray: boolean) {
+  if (loginStartupSaving.value) return
+  loginStartupSaving.value = true
+  try {
+    await SetLoginStartup(enabled, startInTray)
+    loginStartup.value = { enabled, startInTray: enabled && startInTray }
+  } catch (error) {
+    msg.error(backendErrorText(error))
+  } finally {
+    loginStartupSaving.value = false
+  }
+}
+
 const isMac = computed(() => platform.value === 'darwin')
 
 // Editors detected on this host (from the backend). The dropdown shows exactly

@@ -67,20 +67,21 @@ type App struct {
 	// quitting marks that the full shutdown sequence (App.shutdown) has begun.
 	// Set by shutdown(); the native-close hook (main.go) reads it to let
 	// already-quitting closes pass through to the default close handler.
-	quitting atomic.Bool
+	quitting    atomic.Bool
+	closeToTray atomic.Bool
 	// Launch / deep-link state (issue #1571).
-	startHidden          bool
-	forceStartMCP        bool
-	deepLinkMu           stdsync.Mutex
-	deepLinkReady        bool
-	pendingDeepLinks     []DeepLinkAction
+	startHidden      bool
+	forceStartMCP    bool
+	deepLinkMu       stdsync.Mutex
+	deepLinkReady    bool
+	pendingDeepLinks []DeepLinkAction
 	// launchEcho holds the launch URLs parsed from argv during cold start.
 	// Windows/Linux deliver a single URL argument both in os.Args and (via
 	// Wails) as an ApplicationLaunchedWithUrl event, so the event is matched
 	// against this set and dropped instead of opening the link twice. Cleared
 	// once the frontend is ready.
-	launchEchoMu stdsync.Mutex
-	launchEcho   map[string]struct{}
+	launchEchoMu         stdsync.Mutex
+	launchEcho           map[string]struct{}
 	connectionStore      *store.ConnectionStore
 	jdbcPluginStore      *store.JDBCPluginStore
 	aiSessionStore       *store.AISessionStore
@@ -484,6 +485,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 		// so a log Enable that lands before the settings UI opens still
 		// respects the user's choice from a prior run.
 		if settings, err := ss.Load(); err == nil {
+			a.applyTraySettings(&settings)
 			a.SetDefaultSessionLogDir(settings.Terminal.SessionLogDir)
 			a.setSessionLogFilename(settings.Terminal.SessionLogFilename)
 			a.setSessionLogAutoStart(settings.Terminal.SessionLogAutoStart != nil && *settings.Terminal.SessionLogAutoStart)
@@ -1945,6 +1947,7 @@ func (a *App) reloadStoresAfterSync() {
 	}
 	if a.settingsStore != nil {
 		if settings, err := a.settingsStore.Load(); err == nil {
+			a.applyTraySettings(&settings)
 			a.emit("store:settings:changed", settings)
 		}
 	}
@@ -2225,6 +2228,7 @@ func (a *App) SaveSettings(settings store.AppSettings) error {
 	}
 	err := a.settingsStore.Save(settings)
 	if err == nil {
+		a.applyTraySettings(&settings)
 		a.SetDefaultSessionLogDir(settings.Terminal.SessionLogDir)
 		a.setSessionLogFilename(settings.Terminal.SessionLogFilename)
 		a.setSessionLogAutoStart(settings.Terminal.SessionLogAutoStart != nil && *settings.Terminal.SessionLogAutoStart)
@@ -2236,11 +2240,6 @@ func (a *App) SaveSettings(settings store.AppSettings) error {
 		// Rebuild the tray menu when the UI language changed (issue #1215).
 		// No-op when the resolved language is unchanged.
 		a.refreshTrayLanguage(settings.Language)
-		// Show/hide the tray icon when that toggle changed; creates the
-		// tray lazily if the app started with it disabled. Minimize-to-tray
-		// leaves no taskbar button, so the tray is the only way back to the
-		// hidden window — it forces the icon on.
-		a.applyTrayVisibility(trayIconEnabled(&settings) || minimizeToTrayEnabled(&settings), settings.Language)
 	}
 	return err
 }
