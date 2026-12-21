@@ -35,7 +35,7 @@ import { computed, onActivated, onMounted, onUnmounted, ref, type Component } fr
 import { useI18n } from '../i18n'
 import {
   CalendarClock, ChevronLeft, ChevronRight, Clock, Dices, FileBraces, FileCode,
-  Hash, KeySquare, Languages, Link, Regex,
+  Hash, KeySquare, Languages, Link, Network, Regex,
 } from '@lucide/vue'
 import JsonTool from './tools/JsonTool.vue'
 import HashTool from './tools/HashTool.vue'
@@ -47,6 +47,7 @@ import UuidTool from './tools/UuidTool.vue'
 import RegexTool from './tools/RegexTool.vue'
 import YamlTool from './tools/YamlTool.vue'
 import TranslateTool from './tools/TranslateTool.vue'
+import IPCalcTool from './tools/IPCalcTool.vue'
 
 const { t } = useI18n()
 
@@ -68,6 +69,7 @@ const TOOLS: ToolEntry[] = [
   { key: 'regex', labelKey: 'tools.regex', icon: Regex, component: RegexTool },
   { key: 'yaml', labelKey: 'tools.yaml', icon: FileCode, component: YamlTool },
   { key: 'translate', labelKey: 'tools.translate', icon: Languages, component: TranslateTool },
+  { key: 'ipcalc', labelKey: 'tools.ipcalc', icon: Network, component: IPCalcTool },
 ]
 
 const activeSubTab = ref('json')
