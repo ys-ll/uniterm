@@ -55,6 +55,10 @@ type LocalState struct {
 	// SystemTitleBar switches the window to the OS native frame instead of
 	// the built-in one. Read at startup only — changing it needs a restart.
 	SystemTitleBar bool `json:"systemTitleBar"`
+	// CloseToTray hides the main window to the tray instead of quitting when
+	// it is closed; exit fully from the tray menu. Local-only preference,
+	// never synced; Windows desktop only.
+	CloseToTray bool `json:"closeToTray"`
 	// ExternalEditor command used to open remote files in an external editor
 	// (SFTP "edit externally"). Local-only preference, never synced.
 	ExternalEditor string `json:"externalEditor"`

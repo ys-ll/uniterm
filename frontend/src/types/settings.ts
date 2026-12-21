@@ -492,10 +492,9 @@ export interface AppSettings {
   showTrayIcon: boolean
   // The minimize button sends the window to the tray instead of the taskbar:
   // tabs and sessions keep running, restore via the tray icon (forced on
-  // while this is enabled). Close paths are untouched and keep quitting.
+  // while this is enabled).
   // Mirrors MinimizeToTray in backend/store/settings_store.go (issue #1556).
   minimizeToTray: boolean
-  closeToTray: boolean
   // How the host list opens the connection menu: hover "⋯"/star buttons
   // ("button") or right-click only, with the hover buttons hidden
   // ("rightclick"). The right-click menu works in both modes.
@@ -718,7 +717,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showTabShortcutHints: true,
   showTrayIcon: true,
   minimizeToTray: false,
-    closeToTray: false,
   hostListMenuStyle: 'button',
   connectionsDisplayMode: 'full',
   quickCommandsDisplayMode: 'buttons',

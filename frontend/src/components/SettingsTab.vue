@@ -429,38 +429,41 @@
             <div class="setting-card">
               <div class="setting-info">
                 <div class="setting-title">{{ t('settings.loginStartup') }}</div>
+                <div class="setting-desc">{{ t('settings.loginStartupDesc') }}</div>
               </div>
               <div class="setting-control">
                 <el-switch
                   :aria-label="t('settings.loginStartup')"
                   :model-value="loginStartup?.enabled ?? false"
                   :disabled="!loginStartup || loginStartupSaving"
-                  @change="value => updateLoginStartup(value === true, loginStartup?.startInTray ?? false)"
+                  @change="(value: boolean) => updateLoginStartup(value === true, loginStartup?.startInTray ?? false)"
                 />
               </div>
             </div>
             <div class="setting-card">
               <div class="setting-info">
                 <div class="setting-title">{{ t('settings.loginStartupInTray') }}</div>
+                <div class="setting-desc">{{ t('settings.loginStartupInTrayDesc') }}</div>
               </div>
               <div class="setting-control">
                 <el-switch
                   :aria-label="t('settings.loginStartupInTray')"
-                  :model-value="loginStartup?.startInTray ?? false"
+                  :model-value="loginStartup?.enabled ? (loginStartup?.startInTray ?? false) : false"
                   :disabled="!loginStartup?.enabled || loginStartupSaving"
-                  @change="value => updateLoginStartup(true, value === true)"
+                  @change="(value: boolean) => updateLoginStartup(true, value === true)"
                 />
               </div>
             </div>
             <div class="setting-card">
               <div class="setting-info">
                 <div class="setting-title">{{ t('settings.closeToTray') }}</div>
+                <div class="setting-desc">{{ t('settings.closeToTrayDesc') }}</div>
               </div>
               <div class="setting-control">
                 <el-switch
-                  v-model="settingsStore.settings.closeToTray"
+                  :model-value="localStateStore.state.closeToTray"
                   :aria-label="t('settings.closeToTray')"
-                  @change="settingsStore.save()"
+                  @update:model-value="(v: boolean) => localStateStore.update({ closeToTray: v })"
                 />
               </div>
             </div>
@@ -2528,11 +2531,14 @@ async function onGitBashPathChange() {
 const platform = ref('')
 const loginStartup = ref<{ enabled: boolean; startInTray: boolean }>()
 const loginStartupSaving = ref(false)
+const rememberedStartInTray = ref(false)
 
 watch([platform, webServerMode, () => settingsStore.activeCategory], async ([os, web, category]) => {
   if (os !== 'windows' || web || category !== 'basic' || loginStartup.value) return
   try {
-    loginStartup.value = await GetLoginStartup()
+    const state = await GetLoginStartup()
+    loginStartup.value = state
+    rememberedStartInTray.value = state.startInTray
   } catch (error) {
     msg.error(backendErrorText(error))
   }
@@ -2541,9 +2547,11 @@ watch([platform, webServerMode, () => settingsStore.activeCategory], async ([os,
 async function updateLoginStartup(enabled: boolean, startInTray: boolean) {
   if (loginStartupSaving.value) return
   loginStartupSaving.value = true
+  const effectiveStartInTray = enabled ? startInTray : rememberedStartInTray.value
   try {
-    await SetLoginStartup(enabled, startInTray)
-    loginStartup.value = { enabled, startInTray: enabled && startInTray }
+    await SetLoginStartup(enabled, effectiveStartInTray)
+    if (enabled) rememberedStartInTray.value = effectiveStartInTray
+    loginStartup.value = { enabled, startInTray: rememberedStartInTray.value }
   } catch (error) {
     msg.error(backendErrorText(error))
   } finally {
