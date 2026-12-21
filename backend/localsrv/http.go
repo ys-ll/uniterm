@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"io/fs"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -191,21 +190,6 @@ func splitPathParts(p string) []string {
 	return out
 }
 
-// listen creates a net.Listener bound to addr on network, and registers a
-// goroutine that closes it when ctx is cancelled. This lets Stop cancel
-// blocking Accept calls cleanly.
-func listen(ctx context.Context, network, addr string) (net.Listener, error) {
-	ln, err := net.Listen(network, addr)
-	if err != nil {
-		return nil, err
-	}
-	go func() {
-		<-ctx.Done()
-		_ = ln.Close()
-	}()
-	return ln, nil
-}
-
 // StartHTTPServer starts an HTTP file server serving rootDir on the given
 // port. With listDir enabled, directory requests render the directory
 // listing (index.html stays reachable under its explicit name). With
@@ -312,7 +296,7 @@ func (m *Manager) StartHTTPServer(cfg HTTPConfig) (string, error) {
 		Handler: handler,
 	}
 
-	ln, err := listen(ctx, "tcp", srv.Addr)
+	ln, err := listen(ctx, srv.Addr)
 	if err != nil {
 		closeRoot()
 		m.finish(id)
