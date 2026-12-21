@@ -324,6 +324,7 @@ func main() {
 	case <-deadline:
 		// Too slow — windowBackgroundColour falls back to the dark default.
 	}
+	app.closeToTray.Store(savedSettings.CloseToTray)
 
 	// Theme for the injected window.__initialTheme: same resolution as
 	// windowBackgroundColour ('' / system → OS preference). Empty only on a
@@ -526,7 +527,7 @@ func main() {
 	// WebView2 controller still alive — the DLL-detach teardown inside
 	// ExitProcess blocks on the browser subprocess, leaving a frozen residual
 	// process that still holds the single-instance lock, so relaunching fails.
-	// Cancel the native close and reroute it through the same
+	// Cancel the native close and either hide the window or run the same
 	// full quit path as the in-app close button. The hook must run on Windows
 	// only: on macOS Cmd+Q terminates via AppKit's terminate (cleanup runs),
 	// and on Linux the GTK delete-event handler calls cleanup directly.
@@ -540,6 +541,10 @@ func main() {
 			}
 			event.Cancel()
 			go func() {
+				if app.closeToTray.Load() && !serverMode {
+					window.Hide()
+					return
+				}
 				app.saveWindowStateFromRuntime()
 				app.app.Quit()
 			}()
@@ -616,7 +621,7 @@ func main() {
 	// exists so the click handlers can drive it. Skipped entirely when the
 	// user turned the icon off; created lazily if re-enabled at runtime
 	// (see applyTrayVisibility).
-	if trayIconEnabled(&savedSettings) || minimizeToTrayEnabled(&savedSettings) || app.startHidden {
+	if trayRequired(&savedSettings) || app.startHidden {
 		setupTray(w3app, app, window, savedSettings.Language)
 	}
 
@@ -901,6 +906,16 @@ func trayIconEnabled(s *store.AppSettings) bool {
 // settings.json without the field) means off — minimise as usual.
 func minimizeToTrayEnabled(s *store.AppSettings) bool {
 	return s.MinimizeToTray != nil && *s.MinimizeToTray
+}
+
+func trayRequired(s *store.AppSettings) bool {
+	return trayIconEnabled(s) || minimizeToTrayEnabled(s) ||
+		(runtime.GOOS == "windows" && !serverMode && s.CloseToTray)
+}
+
+func (a *App) applyTraySettings(s *store.AppSettings) {
+	a.applyTrayVisibility(trayRequired(s) || a.startHidden, s.Language)
+	a.closeToTray.Store(s.CloseToTray)
 }
 
 // applyTrayVisibility shows or hides the tray icon when the setting changes
