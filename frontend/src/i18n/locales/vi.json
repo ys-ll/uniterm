@@ -2864,8 +2864,6 @@
   "tools.ipcalc": "Máy tính mạng IP",
   "tools.ipcalcIp": "Địa chỉ IP",
   "tools.ipcalcMask": "Mặt nạ",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "Thông tin IP",
   "tools.ipcalcMaskInfo": "Thông tin mặt nạ",
   "tools.ipcalcNetworkInfo": "Thông tin mạng",

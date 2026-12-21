@@ -2886,8 +2886,6 @@
   "tools.ipcalc": "IP Ağ Hesaplayıcı",
   "tools.ipcalcIp": "IP adresi",
   "tools.ipcalcMask": "Maske",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP bilgileri",
   "tools.ipcalcMaskInfo": "Maske bilgileri",
   "tools.ipcalcNetworkInfo": "Ağ bilgileri",

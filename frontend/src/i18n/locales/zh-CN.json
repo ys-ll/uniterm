@@ -2886,8 +2886,6 @@
   "tools.ipcalc": "IP 网络计算器",
   "tools.ipcalcIp": "IP 地址",
   "tools.ipcalcMask": "掩码",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP 信息",
   "tools.ipcalcMaskInfo": "掩码信息",
   "tools.ipcalcNetworkInfo": "网络信息",

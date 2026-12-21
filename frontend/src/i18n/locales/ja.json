@@ -2864,8 +2864,6 @@
   "tools.ipcalc": "IPネットワーク計算機",
   "tools.ipcalcIp": "IPアドレス",
   "tools.ipcalcMask": "マスク",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP情報",
   "tools.ipcalcMaskInfo": "マスク情報",
   "tools.ipcalcNetworkInfo": "ネットワーク情報",

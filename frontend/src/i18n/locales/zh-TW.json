@@ -2886,8 +2886,6 @@
   "tools.ipcalc": "IP 網路計算器",
   "tools.ipcalcIp": "IP 位址",
   "tools.ipcalcMask": "遮罩",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP 資訊",
   "tools.ipcalcMaskInfo": "遮罩資訊",
   "tools.ipcalcNetworkInfo": "網路資訊",

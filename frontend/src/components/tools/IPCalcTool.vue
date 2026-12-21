@@ -25,6 +25,7 @@
           v-model="maskInput"
           size="small"
           class="ipcalc-input"
+          :disabled="cidrPrefix !== null"
           spellcheck="false"
         />
       </div>
@@ -133,110 +134,35 @@
 import { computed, ref } from 'vue'
 import { useI18n } from '../../i18n'
 import { useCopyText } from '../../composables/useCopyText'
+import {
+  calculateIpv4,
+  calculateIpv6,
+  longToDotted,
+  longToIpv4,
+  maskToPrefix,
+  normalizeIp6,
+  parseIpv4Input,
+  type Ipv6CalcResult,
+} from '../../utils/ipcalc'
 
 const { t } = useI18n()
 const copy = useCopyText()
 
 const version = ref<'ipv4' | 'ipv6'>('ipv4')
 
-/* ---------------- IPv4 ---------------- */
-
 const ipInput = ref('192.168.1.1')
 const maskInput = ref('24')
 
-interface CalcResult {
-  ipLong: number
-  prefix: number
-  maskLong: number
-  baseLong: number
-  broadcastLong: number
-  firstLong: number
-  lastLong: number
-  size: number
-}
+const parsedIpInput = computed(() => parseIpv4Input(ipInput.value))
+const cidrPrefix = computed(() => parsedIpInput.value?.cidrPrefix ?? null)
+const parsedMaskPrefix = computed(() => maskToPrefix(maskInput.value))
+const parsedPrefix = computed(() => cidrPrefix.value ?? parsedMaskPrefix.value)
 
-function ipv4ToLong(ip: string): number | null {
-  const parts = ip.trim().split('.')
-  if (parts.length !== 4) return null
-  let value = 0
-  for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part)) return null
-    const n = Number(part)
-    if (n < 0 || n > 255) return null
-    value = (value << 8) | n
-  }
-  return value >>> 0
-}
-
-function longToIpv4(v: number): string {
-  return `${(v >>> 24) & 0xff}.${(v >>> 16) & 0xff}.${(v >>> 8) & 0xff}.${v & 0xff}`
-}
-
-function longToDotted(v: number, base: number, prefix: string, width: number): string {
-  const octets: string[] = []
-  for (let i = 3; i >= 0; i--) {
-    const octet = (v >>> (i * 8)) & 0xff
-    octets.push(prefix + octet.toString(base).padStart(width, '0'))
-  }
-  return octets.join('.')
-}
-
-function countLeadingOnes(v: number): number {
-  let count = 0
-  for (let i = 31; i >= 0; i--) {
-    if ((v >>> i) & 1) count++
-    else break
-  }
-  return count
-}
-
-function maskToPrefix(mask: string): number | null {
-  const m = mask.trim()
-  if (/^\d{1,2}$/.test(m)) {
-    const n = Number(m)
-    return n >= 0 && n <= 32 ? n : null
-  }
-  if (m.includes('.')) {
-    const octets = m.split('.')
-    if (octets.length !== 4) return null
-    let maskLong = 0
-    for (const oct of octets) {
-      let n: number | null = null
-      if (oct.startsWith('0b')) {
-        n = parseInt(oct.slice(2), 2)
-      } else if (oct.startsWith('0x')) {
-        n = parseInt(oct.slice(2), 16)
-      } else if (oct.startsWith('0') && oct.length > 1) {
-        n = parseInt(oct.slice(1), 8)
-      } else {
-        n = Number(oct)
-      }
-      if (n === null || Number.isNaN(n) || n < 0 || n > 255) return null
-      maskLong = (maskLong << 8) | n
-    }
-    maskLong >>>= 0
-    const p = countLeadingOnes(maskLong)
-    const expected = (p === 0 ? 0 : (0xffffffff << (32 - p))) >>> 0
-    if (expected !== maskLong) return null
-    return p
-  }
-  return null
-}
-
-const parsedIp = computed<number | null>(() => ipv4ToLong(ipInput.value))
-const parsedPrefix = computed<number | null>(() => maskToPrefix(maskInput.value))
-
-const result = computed<CalcResult | null>(() => {
-  const ipLong = parsedIp.value
+const result = computed(() => {
+  const parsed = parsedIpInput.value
   const prefix = parsedPrefix.value
-  if (ipLong === null || prefix === null) return null
-  const maskLong = (prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0)
-  const baseLong = (ipLong & maskLong) >>> 0
-  const broadcastLong = (ipLong | (~maskLong >>> 0)) >>> 0
-  const size = Math.pow(2, 32 - prefix)
-  const firstLong = prefix >= 31 ? baseLong : ((baseLong + 1) >>> 0)
-  const lastLong = prefix >= 31 ? broadcastLong : ((broadcastLong - 1) >>> 0)
-  return { ipLong, prefix, maskLong, baseLong, broadcastLong, firstLong, lastLong, size }
+  if (!parsed || prefix === null) return null
+  return calculateIpv4(parsed.ipLong, prefix)
 })
 
 const ipRows = computed(() => {
@@ -266,18 +192,15 @@ const maskRows = computed(() => {
 const networkRows = computed(() => {
   const r = result.value
   if (!r) return []
-  const usable = Math.max(r.size - 2, 0)
   return [
     { key: 'network', label: t('tools.ipcalcNetwork'), value: longToIpv4(r.baseLong) },
     { key: 'broadcast', label: t('tools.ipcalcBroadcast'), value: longToIpv4(r.broadcastLong) },
     { key: 'total', label: t('tools.ipcalcTotalHosts'), value: String(r.size) },
-    { key: 'usable', label: t('tools.ipcalcUsableHosts'), value: String(usable) },
+    { key: 'usable', label: t('tools.ipcalcUsableHosts'), value: String(r.usable) },
     { key: 'first', label: t('tools.ipcalcFirstHost'), value: longToIpv4(r.firstLong) },
     { key: 'last', label: t('tools.ipcalcLastHost'), value: longToIpv4(r.lastLong) },
   ]
 })
-
-/* ---------------- IPv6 ---------------- */
 
 const ip6Input = ref('2404:68::')
 const ip6Prefix = ref(64)
@@ -288,132 +211,11 @@ const ip6Prefixes = computed(() => {
   return list
 })
 
-const ip6 = computed<{ normalize: string; abbreviate: string; first: string; last: string; size: string; ptr: string } | null>(() => {
-  const src = ip6Input.value.trim()
-  if (!src) return null
-  const full = normalizeIp6(src)
-  if (!full) return null
-  const group16 = full.split(':').map(h => parseInt(h, 16))
-  const prefix = ip6Prefix.value
-  const addrBits = group16.flatMap(g => [
-    (g >> 8) & 0xff,
-    g & 0xff,
-  ])
-  const addrBig = bytesToBigInt(addrBits)
-
-  const hostBits = 128 - prefix
-  const maskBig = (BigInt(1) << BigInt(hostBits)) - BigInt(1)
-  const baseBig = addrBig & ~maskBig
-  const endBig = baseBig | maskBig
-  const sizeBig = maskBig + BigInt(1)
-
-  return {
-    normalize: full,
-    abbreviate: abbreviateIp6(full),
-    first: bigToIp6(baseBig),
-    last: bigToIp6(endBig),
-    size: sizeBig.toString(),
-    ptr: ptrIp6(full),
-  }
-})
-
-function bytesToBigInt(bytes: number[]): bigint {
-  let v = 0n
-  for (const b of bytes) v = (v << 8n) | BigInt(b)
-  return v
-}
-
-function bigToIp6(v: bigint): string {
-  const groups: string[] = []
-  for (let i = 7; i >= 0; i--) {
-    groups.push(((v >> BigInt(i * 16)) & 0xffffn).toString(16))
-  }
-  return abbreviateIp6(groups.join(':'))
-}
-
-// Expand an IPv6 address to full 8-hextet form with leading zeros.
-// Returns null when the input is not a valid IPv6 address (either form).
-function normalizeIp6(addr: string): string | null {
-  const a = addr.trim()
-  if (!a) return null
-  let head = a
-  let tail: string[] = []
-  let headParts: string[]
-  let doubleColon = false
-  if (a.includes('::')) {
-    if (a.split('::').length > 2) return null
-    doubleColon = true
-    const [h, tl] = a.split('::')
-    head = h
-    if (tl && tl.length) tail = tl.toLowerCase().split(':')
-    else tail = []
-  }
-  headParts = head ? head.toLowerCase().split(':') : []
-  // Reject empty parts unless it was the double colon.
-  for (const p of headParts) if (p === '') return null
-  for (const p of tail) if (p === '') return null
-  const parts = [...headParts, ...tail]
-  if (parts.length > 8) return null
-  const groups: string[] = []
-  for (const p of parts) {
-    if (!/^[0-9a-f]{1,4}$/.test(p)) return null
-    groups.push(p.padStart(4, '0'))
-  }
-  if (doubleColon) {
-    const missing = 8 - groups.length
-    if (missing < 1) return null
-    // Refuse ambiguous shorthand that expands to 0 groups (e.g. "::" alone is 0 missing is invalid here)
-    const fill = Array(missing).fill('0000')
-    return [...groups.slice(0, headParts.length), ...fill, ...groups.slice(headParts.length)].join(':')
-  } else {
-    if (groups.length !== 8) return null
-    return groups.join(':')
-  }
-}
-
-// Compress an already-normalized full address to its shortest "::" form.
-function abbreviateIp6(full: string): string {
-  const groups = full.split(':')
-  let bestStart = -1
-  let bestLen = 0
-  let curStart = -1
-  let curLen = 0
-  for (let i = 0; i < groups.length; i++) {
-    if (groups[i] === '0000' || groups[i] === '0') {
-      if (curStart === -1) { curStart = i; curLen = 1 }
-      else curLen++
-    } else {
-      if (curLen > bestLen || (curLen === bestLen && curStart > bestStart)) {
-        bestLen = curLen; bestStart = curStart
-      }
-      curStart = -1; curLen = 0
-    }
-  }
-  if (curLen > bestLen || (curLen === bestLen && curStart > bestStart)) {
-    bestLen = curLen; bestStart = curStart
-  }
-  const trimmed = groups.map(g => (parseInt(g, 16) === 0 ? '0' : g.replace(/^0+/, '')))
-  if (bestLen < 2) return trimmed.join(':')
-  const left = trimmed.slice(0, bestStart)
-  const right = trimmed.slice(bestStart + bestLen)
-  const leftStr = left.length ? left.join(':') : ''
-  const rightStr = right.length ? right.join(':') : ''
-  return `${leftStr}::${rightStr}`
-}
-
-// Reverse-DNS pointer record: nibbles reversed + ".ip6.arpa"
-function ptrIp6(full: string): string {
-  // full is 8 groups of 4 hex chars
-  const hex = full.replace(/:/g, '')
-  const reversed = hex.split('').reverse().join('.')
-  return `${reversed}.ip6.arpa`
-}
-
-/* ---------------- validation ---------------- */
+const ip6 = computed<Ipv6CalcResult | null>(() => calculateIpv6(ip6Input.value, ip6Prefix.value))
 
 const error = computed<string>(() => {
   if (version.value === 'ipv4') {
-    if (parsedIp.value === null) return t('tools.ipcalcInvalidIp')
+    if (parsedIpInput.value === null) return t('tools.ipcalcInvalidIp')
     if (parsedPrefix.value === null) return t('tools.ipcalcInvalidMask')
     return ''
   }

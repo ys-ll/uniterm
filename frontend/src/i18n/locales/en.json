@@ -2886,8 +2886,6 @@
   "tools.ipcalc": "IP Network Calculator",
   "tools.ipcalcIp": "IP address",
   "tools.ipcalcMask": "Mask",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP information",
   "tools.ipcalcMaskInfo": "Mask information",
   "tools.ipcalcNetworkInfo": "Network information",

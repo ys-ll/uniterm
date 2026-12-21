@@ -2864,8 +2864,6 @@
   "tools.ipcalc": "IP 네트워크 계산기",
   "tools.ipcalcIp": "IP 주소",
   "tools.ipcalcMask": "마스크",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP 정보",
   "tools.ipcalcMaskInfo": "마스크 정보",
   "tools.ipcalcNetworkInfo": "네트워크 정보",

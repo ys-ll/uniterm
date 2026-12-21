@@ -2864,8 +2864,6 @@
   "tools.ipcalc": "IP-Netzwerkrechner",
   "tools.ipcalcIp": "IP-Adresse",
   "tools.ipcalcMask": "Maske",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "IP-Informationen",
   "tools.ipcalcMaskInfo": "Maskeninformationen",
   "tools.ipcalcNetworkInfo": "Netzwerkinformationen",

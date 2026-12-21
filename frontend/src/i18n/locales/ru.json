@@ -2864,8 +2864,6 @@
   "tools.ipcalc": "IP-калькулятор сети",
   "tools.ipcalcIp": "IP-адрес",
   "tools.ipcalcMask": "Маска",
-  "tools.ipcalcIpv4": "IPv4",
-  "tools.ipcalcIpv6": "IPv6",
   "tools.ipcalcIpInfo": "Информация об IP",
   "tools.ipcalcMaskInfo": "Информация о маске",
   "tools.ipcalcNetworkInfo": "Информация о сети",
