@@ -96,6 +96,9 @@ interface LocalState {
   // Tmux panel's key-bindings help section collapsed. Local-only UI
   // preference, never synced; false (default) keeps it expanded.
   tmuxKeysCollapsed: boolean
+  // Closing the main window hides it to the tray instead of quitting; tabs,
+  // sessions and MCP keep running. Per-device, never synced; Windows only.
+  closeToTray: boolean
 }
 
 const DEFAULT: LocalState = {
@@ -138,6 +141,7 @@ const DEFAULT: LocalState = {
   commandSendAppendEnter: true,
   localServiceDirs: {},
   tmuxKeysCollapsed: false,
+  closeToTray: false,
 } as LocalState
 
 export const useLocalStateStore = defineStore('localState', () => {
