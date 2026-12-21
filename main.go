@@ -272,7 +272,6 @@ func main() {
 	winW, winH := 1200, 800 // fallback before any saved geometry is applied
 	savedX, savedY := 0, 0
 	savedMaxed := false
-	savedCloseToTray := false
 	savedTheme := ""
 	var savedSettings store.AppSettings
 
@@ -312,7 +311,6 @@ func main() {
 			}
 			savedX, savedY = state.WindowX, state.WindowY
 			savedMaxed = state.WindowMaximised
-			savedCloseToTray = state.CloseToTray
 		case <-deadline:
 			// Slow disk — paint the defaults. The goroutine continues to load
 			// in the background; its result is discarded because the window
@@ -326,7 +324,7 @@ func main() {
 	case <-deadline:
 		// Too slow — windowBackgroundColour falls back to the dark default.
 	}
-	app.closeToTray.Store(savedCloseToTray)
+	app.closeToTray.Store(savedSettings.CloseToTray)
 
 	// Theme for the injected window.__initialTheme: same resolution as
 	// windowBackgroundColour ('' / system → OS preference). Empty only on a
@@ -623,7 +621,7 @@ func main() {
 	// exists so the click handlers can drive it. Skipped entirely when the
 	// user turned the icon off; created lazily if re-enabled at runtime
 	// (see applyTrayVisibility).
-	if trayRequired(&savedSettings, savedCloseToTray) || app.startHidden {
+	if trayRequired(&savedSettings) || app.startHidden {
 		setupTray(w3app, app, window, savedSettings.Language)
 	}
 
@@ -910,20 +908,14 @@ func minimizeToTrayEnabled(s *store.AppSettings) bool {
 	return s.MinimizeToTray != nil && *s.MinimizeToTray
 }
 
-func trayRequired(s *store.AppSettings, closeToTray bool) bool {
+func trayRequired(s *store.AppSettings) bool {
 	return trayIconEnabled(s) || minimizeToTrayEnabled(s) ||
-		(runtime.GOOS == "windows" && !serverMode && closeToTray)
+		(runtime.GOOS == "windows" && !serverMode && s.CloseToTray)
 }
 
 func (a *App) applyTraySettings(s *store.AppSettings) {
-	closeToTray := a.closeToTray.Load()
-	if a.localStateStore != nil {
-		if state, err := a.localStateStore.Load(); err == nil {
-			closeToTray = state.CloseToTray
-		}
-	}
-	a.closeToTray.Store(closeToTray)
-	a.applyTrayVisibility(trayRequired(s, closeToTray) || a.startHidden, s.Language)
+	a.closeToTray.Store(s.CloseToTray)
+	a.applyTrayVisibility(trayRequired(s) || a.startHidden, s.Language)
 }
 
 // applyTrayVisibility shows or hides the tray icon when the setting changes

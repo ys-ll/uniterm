@@ -495,6 +495,9 @@ export interface AppSettings {
   // while this is enabled).
   // Mirrors MinimizeToTray in backend/store/settings_store.go (issue #1556).
   minimizeToTray: boolean
+  // Closing the main window hides it to the tray instead of quitting; tabs,
+  // sessions and MCP keep running. Windows desktop only.
+  closeToTray: boolean
   // How the host list opens the connection menu: hover "⋯"/star buttons
   // ("button") or right-click only, with the hover buttons hidden
   // ("rightclick"). The right-click menu works in both modes.
@@ -717,6 +720,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showTabShortcutHints: true,
   showTrayIcon: true,
   minimizeToTray: false,
+  closeToTray: false,
   hostListMenuStyle: 'button',
   connectionsDisplayMode: 'full',
   quickCommandsDisplayMode: 'buttons',

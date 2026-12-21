@@ -475,8 +475,6 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 		a.aiSessionStore = ass
 	}
 
-	a.localStateStore = store.NewLocalStateStore(dataDir)
-
 	ss, err := store.NewSettingsStore(dataDir)
 	if err != nil {
 		log.Writef("Failed to init settings store: %v", err)
@@ -527,6 +525,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	a.skillsStore = store.NewSkillsStore(dataDir)
 	a.commandsStore = store.NewCommandsStore(dataDir)
 	a.tunnelStore = store.NewTunnelStore(dataDir)
+	a.localStateStore = store.NewLocalStateStore(dataDir)
 	a.recentStore = store.NewRecentStore(dataDir)
 	if _, err := a.recentStore.Load(); err != nil {
 		log.Writef("recentStore.Load: %v", err)
@@ -1768,11 +1767,6 @@ func (a *App) SaveLocalState(state store.LocalState) error {
 	oldPolicy := a.mcpPolicy()
 	err := a.localStateStore.Save(state)
 	if err == nil {
-		if a.closeToTray.Swap(state.CloseToTray) != state.CloseToTray && a.settingsStore != nil {
-			if settings, err := a.settingsStore.Load(); err == nil {
-				a.applyTraySettings(&settings)
-			}
-		}
 		if a.mcpPolicy() != oldPolicy && a.mcpServer != nil {
 			a.mcpServer.ClearApprovalCache()
 		}

@@ -461,9 +461,9 @@
               </div>
               <div class="setting-control">
                 <el-switch
-                  :model-value="localStateStore.state.closeToTray"
+                  v-model="settingsStore.settings.closeToTray"
                   :aria-label="t('settings.closeToTray')"
-                  @update:model-value="(v: boolean) => localStateStore.update({ closeToTray: v })"
+                  @change="settingsStore.save()"
                 />
               </div>
             </div>
