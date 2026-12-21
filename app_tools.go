@@ -520,3 +520,15 @@ func (a *App) StartS3Server(rootDir string, port int, accessKey, secretKey strin
 		TimeoutSeconds: timeoutSeconds,
 	})
 }
+
+// StartWebDAVServer starts a WebDAV server serving rootDir on port, secured by
+// HTTP Basic authentication (username/password). Returns the server id.
+func (a *App) StartWebDAVServer(rootDir string, port int, username, password string, timeoutSeconds int) (string, error) {
+	return a.localsrvManager.StartWebDAVServer(localsrv.WebDAVConfig{
+		RootDir:        rootDir,
+		Port:           port,
+		Username:       username,
+		Password:       password,
+		TimeoutSeconds: timeoutSeconds,
+	})
+}
