@@ -1385,7 +1385,6 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
   // Tunnels UI is desktop-only; the shortcut is a no-op in web deployments.
   toggleTunnels: () => { if (!webServerMode.value) sidebarViewShortcut('tunnels') },
   toggleHistory: () => sidebarViewShortcut('history'),
-  togglePersonalization: () => sidebarViewShortcut('personalization'),
   toggleCommandSend: () => sidebarViewShortcut('commandSend'),
   focusTerminal: () => {
     const pid = tabStore.getActivePanelId()

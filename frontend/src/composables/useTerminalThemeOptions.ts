@@ -8,8 +8,8 @@ const LIGHT_THEMES = TERMINAL_THEMES.filter(t => t.type === 'light')
 
 /** Grouped terminal theme options for the theme <el-select>: built-in themes
  * split into Dark/Light, SSH client defaults, plus a Custom group for
- * user-defined themes (only shown when at least one exists). Shared by
- * Sidebar.vue's personalization panel and SettingsTab.vue. */
+ * user-defined themes (only shown when at least one exists). Used by
+ * SettingsTab.vue. */
 export function useTerminalThemeOptions() {
   const settingsStore = useSettingsStore()
 

@@ -394,15 +394,14 @@ type AppSettings struct {
 	// frontend defaults" (everything enabled).
 	MonitorSections map[string]bool `json:"monitorSections,omitempty"`
 	// SidebarTabs toggles which connection-sidebar tab icons are visible,
-	// keyed by view id (connections/files/monitor/tunnels/quickCommands/
-	// history/personalization). "connections" is always shown in the UI and
-	// never hidden. Pointer + omitempty so settings.json written by older
-	// builds (which lack this field) still load; a nil map means "use the
-	// frontend defaults" (everything visible).
+	// keyed by view id (see SIDEBAR_TAB_ORDER in the frontend).
+	// "connections" is always shown in the UI and never hidden. Pointer +
+	// omitempty so settings.json written by older builds (which lack this
+	// field) still load; a nil map means "use the frontend defaults"
+	// (everything visible).
 	SidebarTabs map[string]bool `json:"sidebarTabs,omitempty"`
-	// PanelLocations maps sidebar view id (connections/files/monitor/
-	// tunnels/quickCommands/history/personalization) to its dock position:
-	// "sidebar" or "bottom". Nil means "use the frontend defaults"
+	// PanelLocations maps a sidebar view id to its dock position:
+	// "sidebar", "right" or "bottom". Nil means "use the frontend defaults"
 	// (PANEL_LOCATION_DEFAULTS).
 	PanelLocations map[string]string `json:"panelLocations,omitempty"`
 	// PanelOrder is the global tab order across both docks (view ids);

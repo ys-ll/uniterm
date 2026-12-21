@@ -261,132 +261,6 @@
       <NotesPanel v-if="uiLayout.isViewActive('notes')" />
     </DockHost>
 
-    <DockHost :location="uiLayout.effectiveLocation('personalization')">
-    <template v-if="uiLayout.isViewActive('personalization')">
-      <div class="personalization-panel">
-        <div class="persist-section-title">{{ t('settings.app') }}</div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.theme') }}</div>
-          <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
-            <template #prefix>
-              <Monitor v-if="settingsStore.settings.theme === 'system'" :size="14" />
-              <Moon v-else-if="settingsStore.settings.theme === 'dark'" :size="14" />
-              <Sun v-else :size="14" />
-            </template>
-            <el-option :label="t('settings.themeSystem')" value="system">
-              <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.themeSystem') }}</span>
-            </el-option>
-            <el-option :label="t('settings.themeDark')" value="dark">
-              <span class="select-option"><el-icon><Moon /></el-icon>{{ t('settings.themeDark') }}</span>
-            </el-option>
-            <el-option :label="t('settings.themeLight')" value="light">
-              <span class="select-option"><el-icon><Sun /></el-icon>{{ t('settings.themeLight') }}</span>
-            </el-option>
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.language') }}</div>
-          <el-select :model-value="settingsStore.settings.language" @change="settingsStore.updateLanguage">
-            <template #prefix>
-              <Monitor v-if="settingsStore.settings.language === 'system'" :size="14" />
-              <LanguageGlyph v-else :lang="settingsStore.settings.language" :size="16" />
-            </template>
-            <el-option :label="t('settings.langSystem')" value="system">
-              <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.langSystem') }}</span>
-            </el-option>
-            <el-option
-              v-for="lang in LANGUAGE_OPTIONS"
-              :key="lang.value"
-              :label="lang.native"
-              :value="lang.value"
-            >
-              <span class="select-option"><LanguageGlyph :lang="lang.value" :size="16" />{{ lang.native }}</span>
-            </el-option>
-          </el-select>
-        </div>
-        <div class="persist-section-title">{{ t('settings.terminal') }}</div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.colorScheme') }}</div>
-          <div class="theme-select-row">
-            <el-select filterable v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
-              <el-option :label="t('settings.followAppTheme')" :value="FOLLOW_APP_THEME" />
-              <el-option-group v-for="group in terminalThemeGroups" :key="group.label" :label="group.label">
-                <el-option v-for="th in group.options" :key="th.value" :label="th.label" :value="th.value" />
-              </el-option-group>
-            </el-select>
-            <button class="btn btn-ghost btn-icon btn-sm" :title="t('theme.newTitle')" @click="openThemeEditor()">
-              <Plus :size="'0.875rem'" />
-            </button>
-            <button
-              v-if="isCustomTheme(settingsStore.settings.terminal.theme)"
-              class="btn btn-ghost btn-icon btn-sm"
-              :title="t('theme.editTitle')"
-              @click="openThemeEditor(settingsStore.settings.terminal.theme)"
-            >
-              <Pencil :size="'0.875rem'" />
-            </button>
-          </div>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontPrimary') }}</div>
-          <el-select filterable v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
-            <template #header>
-              <div style="padding:0.25rem 0.75rem">
-                <el-checkbox v-model="fontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
-              </div>
-            </template>
-            <el-option
-              v-for="f in personalizationFontOptions"
-              :key="f.value"
-              :label="f.label"
-              :value="f.value"
-              :style="{ fontFamily: formatFontFamily(f.value) }"
-            />
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontFallback') }}</div>
-          <el-select filterable v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
-            <template #header>
-              <div style="padding:0.25rem 0.75rem">
-                <el-checkbox v-model="fallbackFontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
-              </div>
-            </template>
-            <el-option value="" :label="t('settings.fontNone')" />
-            <el-option
-              v-for="f in personalizationFallbackFontOptions"
-              :key="f.value"
-              :label="f.label"
-              :value="f.value"
-              :style="{ fontFamily: formatFontFamily(f.value) }"
-            />
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontWeight') }}</div>
-          <el-select v-model="settingsStore.settings.terminal.fontWeight" @change="settingsStore.save()">
-            <el-option
-              v-for="w in FONT_WEIGHT_OPTIONS"
-              :key="w.value"
-              :label="t(w.labelKey)"
-              :value="w.value"
-            />
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontSize') }}</div>
-          <el-input-number
-            v-model="settingsStore.settings.terminal.fontSize"
-            :min="8"
-            :max="32"
-            controls-position="right"
-            @change="settingsStore.save()"
-          />
-        </div>
-      </div>
-    </template>
-    </DockHost>
-
     <!-- AI assistant: a regular dockable view since #1646. Stays MOUNTED
          (v-show, not v-if) while it lives in one dock — unmounting would
          lose the composer draft and transcript scroll position across tab
@@ -400,7 +274,6 @@
     <ConnectionForm v-model="showForm" :edit-config="editConfig" :default-group-id="newConnGroupId" @save="onSave" @connect="onConnectFromForm" @connect-only="(c: ConnectionConfig) => { showForm = false; editConfig = undefined; emit('connectOnly', c) }" @cancel="editConfig = undefined" />
     <ExportDialog v-model:visible="showExportDialog" />
     <ImportDialog v-model:visible="showImportDialog" />
-    <CustomThemeEditor v-model="themeEditorVisible" :source-theme-id="themeEditorSourceId" />
 
     <!-- Connection context menu -->
     <ConnectionContextMenu
@@ -474,8 +347,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree, Monitor, Moon, Sun } from '@lucide/vue'
-import LanguageGlyph from './icons/LanguageGlyph.vue'
+import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree } from '@lucide/vue'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'
@@ -498,7 +370,6 @@ import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
 import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
 import { useConnHoverTip } from '../composables/useConnHoverTip'
 import { useCompanionStore } from '../stores/companionStore'
-import CustomThemeEditor from './CustomThemeEditor.vue'
 import GroupTreeItem from './GroupTreeItem.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -518,10 +389,6 @@ import GroupContextMenu from './GroupContextMenu.vue'
 import TypeFilterMenu from './TypeFilterMenu.vue'
 import NewGroupDialog from './NewGroupDialog.vue'
 import DeleteGroupDialog from './DeleteGroupDialog.vue'
-import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, FOLLOW_APP_THEME } from '../types/settings'
-import { formatFontFamily, normalizeFontFamilyValue, normalizeOptionalFontFamilyValue } from '../utils/formatFontFamily'
-import { useTerminalThemeOptions } from '../composables/useTerminalThemeOptions'
-import { GetAllFonts } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import type { SidebarView } from '../stores/uiLayoutStore'
@@ -602,36 +469,6 @@ function openTab(view: SidebarView) {
   }
   if (view === 'connections') nextTick(() => focusSearch())
 }
-// ── Personalization panel ──
-// Single source: GetAllFonts returns every installed family with its mono
-// flag (the bundled JetBrains Mono Variable is pinned first). Each select's
-// embedded "monospace only" checkbox filters this client-side.
-const allFonts = ref<{ Name: string; IsMono: boolean }[]>([])
-const fontMonoOnly = ref(true)
-const fallbackFontMonoOnly = ref(true)
-
-const toFontOption = (name: string) => ({ label: name, value: name })
-const personalizationFontOptions = computed(() =>
-  allFonts.value.length > 0
-    ? allFonts.value.filter(f => !fontMonoOnly.value || f.IsMono).map(f => toFontOption(f.Name))
-    : FONT_OPTIONS
-)
-const personalizationFallbackFontOptions = computed(() =>
-  allFonts.value.length > 0
-    ? allFonts.value.filter(f => !fallbackFontMonoOnly.value || f.IsMono).map(f => toFontOption(f.Name))
-    : FONT_OPTIONS
-)
-
-const { terminalThemeGroups, isCustomTheme } = useTerminalThemeOptions()
-
-const themeEditorVisible = ref(false)
-const themeEditorSourceId = ref<string | undefined>(undefined)
-function openThemeEditor(sourceThemeId?: string) {
-  themeEditorSourceId.value = sourceThemeId
-  themeEditorVisible.value = true
-}
-
-
 const searchQuery = ref('')
 const searchInputRef = ref<any>(null)
 const selectedTypeFilter = ref('all')
@@ -1840,34 +1677,6 @@ onMounted(async () => {
   window.addEventListener('app:locate-connection', onLocateConnection)
   // Restore group collapse state from persisted settings
   await initCollapseState()
-  // Load all fonts for personalization panel
-  try {
-    const fonts = await GetAllFonts()
-    if (fonts && fonts.length > 0) {
-      allFonts.value = fonts
-      // Migrate a legacy full-stack fontFamily down to its bare family name so
-      // it matches a dropdown option (and the new single-name default).
-      const names = new Set(allFonts.value.map(f => f.Name))
-      const terminal = settingsStore.settings.terminal
-      let changed = false
-
-      const normalizedPrimary = normalizeFontFamilyValue(terminal.fontFamily, names)
-      if (normalizedPrimary !== terminal.fontFamily) {
-        terminal.fontFamily = normalizedPrimary
-        changed = true
-      }
-      const normalizedFallback = normalizeOptionalFontFamilyValue(terminal.fallbackFont, names)
-      if (normalizedFallback !== terminal.fallbackFont) {
-        terminal.fallbackFont = normalizedFallback
-        changed = true
-      }
-      if (changed) {
-        settingsStore.save()
-      }
-    }
-  } catch {
-    // Fall back to FONT_OPTIONS
-  }
 })
 
 onUnmounted(() => {
@@ -2298,84 +2107,4 @@ defineExpose({
   background: var(--accent-subtle);
 }
 
-/* ── Personalization panel ── */
-.personalization-panel {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.persist-section-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-ui);
-  color: var(--text-secondary);
-  padding: 0 0 0.25rem 0;
-  margin-bottom: -0.25rem;
-}
-
-.persist-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.persist-label {
-  font-size: 0.6875rem;
-  font-family: var(--font-ui);
-  color: var(--text-muted);
-  padding-left: 0.125rem;
-}
-
-.persist-section .el-select,
-.persist-section .el-input-number {
-  width: 100%;
-}
-
-.theme-select-row {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.theme-select-row .el-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.tree-option {
-  padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
-  border-radius: var(--radius-sm);
-}
-.tree-option:hover {
-  background: var(--bg-hover);
-}
-.tree-option.active {
-  color: var(--accent);
-  background: var(--accent-subtle);
-}
-</style>
-
-<style>
-.theme-select-popper .el-select-group__title {
-  font-size: 0.625rem;
-  color: var(--text-disabled);
-  text-align: center;
-  padding: 0.375rem 0.75rem 0.125rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.theme-select-popper .el-select-group__title::before,
-.theme-select-popper .el-select-group__title::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border-subtle);
-}
 </style>

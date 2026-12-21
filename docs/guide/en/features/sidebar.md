@@ -14,7 +14,6 @@ The top of the sidebar is a tab bar containing the following tabs:
 - **Quick Commands** — Save frequently used command snippets and send them to the current terminal with a click. See [Quick Commands and History](#quick-commands-and-history)
 - **History** — View and reuse commands entered in the terminal. See [Quick Commands and History](#quick-commands-and-history)
 - **Notes** — A Markdown notes panel. See [Notes](#notes)
-- **Personalization** — A quick settings panel for theme, language, font, and font size
 
 ![Sidebar Connection List](/imgs/sidebar_connection_light.webp)
 

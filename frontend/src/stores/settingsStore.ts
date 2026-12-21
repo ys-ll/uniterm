@@ -645,18 +645,13 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     },
     newTabAction: loaded.newTabAction || DEFAULT_SETTINGS.newTabAction,
     // Per-key merge so a settings.json written before a view existed (or
-    // with a key dropped) still gets the default for that view.
-    sidebarTabs: {
-      ...DEFAULT_SETTINGS.sidebarTabs,
-      ...(loaded.sidebarTabs || {})
-    },
+    // with a key dropped) still gets the default for that view. Keys for
+    // removed views are dropped rather than carried along.
+    sidebarTabs: mergeKnownViewMap(loaded.sidebarTabs, DEFAULT_SETTINGS.sidebarTabs),
     // Dock layout: per-key merge like sidebarTabs; the tab order is
     // validated against known view ids and backfilled with any missing
     // views (orderedViews computes the append at read time).
-    panelLocations: {
-      ...DEFAULT_SETTINGS.panelLocations,
-      ...(loaded.panelLocations || {})
-    },
+    panelLocations: mergeKnownViewMap(loaded.panelLocations, DEFAULT_SETTINGS.panelLocations),
     panelOrder: (loaded.panelOrder || []).filter(v =>
       Object.keys(DEFAULT_SETTINGS.panelLocations).includes(v)
     ),
@@ -665,6 +660,16 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     // or hand-edited ones).
     startPage: mergeStartPage(loaded.startPage)
   }
+}
+
+// Keep only entries whose view id still exists in the defaults; stale keys
+// from removed views would otherwise inflate the dock tab counts.
+function mergeKnownViewMap<T>(loaded: Record<string, T> | undefined, defaults: Record<string, T>): Record<string, T> {
+  const out: Record<string, T> = { ...defaults }
+  for (const [key, value] of Object.entries(loaded || {})) {
+    if (key in defaults) out[key] = value
+  }
+  return out
 }
 
 function mergeStartPage(loaded: AppSettings['startPage']): AppSettings['startPage'] {
