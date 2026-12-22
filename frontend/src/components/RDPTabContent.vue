@@ -206,6 +206,8 @@ import { queueRemoteKeyboardChange, isRdpPasteKey, REMOTE_KEY_COMBOS, REMOTE_KEY
 import type { LockKeyState } from '../utils/remoteKeyboard'
 import { detectPlatformSync } from '../utils/platform'
 import type { NativeRdpKey } from '../utils/remoteKeyboard'
+import { RdpKeyboard } from '../utils/rdpKeyboard'
+import type { RdpKeyAction, RdpKeyInput } from '../utils/rdpKeyboard'
 import { charToScancode } from '../utils/remoteCharInput'
 import { useRdpCredentials } from '../composables/useRdpCredentials'
 
@@ -252,6 +254,9 @@ const { zoom } = useRemoteDesktopPreferences(() => props.config)
 const isFullscreen = ref(false)
 const keyboardFocused = ref(false)
 let keyboardCaptureId = ''
+let keyboardEpoch = 0
+const suppressedPasteKeys = new Set<number>()
+const rdpKeyboard = new RdpKeyboard({ mac: detectPlatformSync() === 'darwin' })
 // Lock-key state last sent to the server ('' = not yet synchronized). Only
 // Windows WebView2 reliably reports NumLock via getModifierState; elsewhere
 // lock keys keep being forwarded as plain key presses.
@@ -692,6 +697,7 @@ function teardownClient(reason: string) {
   engineLogDiagnostics?.dispose()
   engineLogDiagnostics = null
   onFocusOut()
+  resetKeyboardState()
   ++clientGeneration
   clearConnectTimer()
   stopClipboardPoll()
@@ -851,18 +857,31 @@ function onPaste(e: ClipboardEvent) {
   const hasFiles = (e.clipboardData?.files?.length ?? 0) > 0
   if (!text && !hasFiles) return
   e.preventDefault()
+  const epoch = keyboardEpoch
+  const generation = clientGeneration
   inputQueue.enqueue(async () => {
+    if (!keyDispatchAlive(epoch, generation)) return
     // Prefer copied files over Finder/Explorer's fallback filename text.
     const files = await ClipboardGetFiles()
-    await syncLocalClipboardNow(files.length ? undefined : text)
-  })
-  // A native/menu paste has no forwarded key event of its own.
-  inputQueue.enqueue(() => {
-    const tx = new wasmModule.InputTransaction()
-    for (const [code, down] of [[0x1d, true], [0x2f, true], [0x2f, false], [0x1d, false]] as const) {
-      tx.addEvent(down ? wasmModule.DeviceEvent.keyPressed(code) : wasmModule.DeviceEvent.keyReleased(code))
+    if (!keyDispatchAlive(epoch, generation)) return
+    const sync = clipboardSync
+    if (!sync) {
+      rdpLog('paste clipboard sync unavailable')
+      return
     }
-    session?.applyInputs(tx)
+    let ok = false
+    try {
+      ok = await sync.syncForPaste(files.length ? undefined : text)
+    } catch (error) {
+      rdpLog(`paste clipboard sync failed: ${describeError(error)}`)
+      return
+    }
+    if (!keyDispatchAlive(epoch, generation)) return
+    if (!ok) {
+      rdpLog('paste clipboard sync not ready')
+      return
+    }
+    sendKeyActions(rdpKeyboard.pasteShortcut())
   })
 }
 
@@ -883,6 +902,60 @@ function sendScancode(scancode: number, down: boolean) {
   } catch (err) {
     rdpLog(`key send failed: ${String(err)}`)
   }
+}
+
+function sendKeyActions(actions: RdpKeyAction[]) {
+  for (const action of actions) sendScancode(action.scancode, action.down)
+}
+
+function flushPendingCommandActions() {
+  sendKeyActions(rdpKeyboard.flushPendingCommand())
+}
+
+function resetKeyboardState() {
+  rdpKeyboard.reset()
+  suppressedPasteKeys.clear()
+}
+
+function keyDispatchAlive(epoch: number, generation: number): boolean {
+  return !disposed && generation === clientGeneration && epoch === keyboardEpoch &&
+    status.value === 'connected' && ownsRemoteKeyboard()
+}
+
+// One queued task per key transition: RdpKeyboard stays ordered with any
+// clipboard wait, and a failed paste drops the paste key (plus its repeats
+// and release) while still honoring synthesized modifiers.
+function dispatchKey(input: RdpKeyInput) {
+  if (disposed) return
+  const epoch = keyboardEpoch
+  const generation = clientGeneration
+  inputQueue.enqueue(async () => {
+    if (!keyDispatchAlive(epoch, generation)) return
+    let actions = rdpKeyboard.key(input)
+    const scan = input.scancode
+    if (suppressedPasteKeys.has(scan)) {
+      actions = actions.filter(action => action.scancode !== scan)
+      if (!input.down) suppressedPasteKeys.delete(scan)
+    }
+    if (!actions.length) return
+    if (actions.some(action => action.paste)) {
+      let ok = false
+      try {
+        ok = clipboardSync ? await clipboardSync.syncForPaste() : false
+      } catch (error) {
+        rdpLog(`paste clipboard sync failed: ${describeError(error)}`)
+      }
+      if (!keyDispatchAlive(epoch, generation)) return
+      if (!ok) {
+        const pasteKeys = actions.filter(action => action.paste).map(action => action.scancode)
+        for (const key of pasteKeys) suppressedPasteKeys.add(key)
+        actions = actions.filter(action => !action.paste && !pasteKeys.includes(action.scancode))
+        rdpLog(`paste clipboard not ready; suppressing key ${pasteKeys.map(key => key.toString(16)).join(',')}`)
+      }
+    }
+    if (!actions.length) return
+    sendKeyActions(actions)
+  })
 }
 
 // Push the local Num/Caps/Scroll lock state to the server whenever it differs
@@ -914,7 +987,7 @@ function onKeyDown(e: KeyboardEvent) {
   e.stopPropagation()
   const scancode = KEY_SCANCODES[e.code]
   if (scancode === undefined) return
-  queueKey(scancode, true, e.repeat, e.ctrlKey, e.metaKey, e.shiftKey)
+  dispatchKey({ scancode, down: true, repeat: e.repeat, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey })
 }
 
 function onKeyUp(e: KeyboardEvent) {
@@ -924,7 +997,7 @@ function onKeyUp(e: KeyboardEvent) {
   e.preventDefault()
   e.stopPropagation()
   const scancode = KEY_SCANCODES[e.code]
-  if (scancode !== undefined) queueKey(scancode, false, false, false, false, false)
+  if (scancode !== undefined) dispatchKey({ scancode, down: false })
 }
 
 function queueKey(scancode: number, down: boolean, repeat: boolean, ctrl: boolean, meta: boolean, shift: boolean) {
@@ -967,6 +1040,7 @@ function onFocusIn() {
   const captureID = crypto.randomUUID()
   const sessionID = currentSessionId.value
   keyboardCaptureId = captureID
+  ++keyboardEpoch
   queueRemoteKeyboardChange(() => SetRDPKeyboardCapture(sessionID, captureID, true))
     .then(enabled => {
       rdpLog(`keyboard capture result: enabled=${enabled} current=${keyboardCaptureId === captureID}`)
@@ -992,6 +1066,7 @@ function onFocusIn() {
 function onNativeKey(data: NativeRdpKey) {
   if (data.captureID !== keyboardCaptureId || !ownsRemoteKeyboard()) return
   if (data.reset) {
+    resetKeyboardState()
     onFocusOut()
     onFocusIn()
     return
@@ -999,7 +1074,7 @@ function onNativeKey(data: NativeRdpKey) {
   // Hooked keys bypass the DOM: sync the last known lock state first, or a
   // numpad typed right after connecting hits a remote NumLock that is off.
   if (data.down) syncLockKeys(lastKnownLockKeys())
-  queueKey(data.scancode, data.down, data.repeat, data.ctrl, data.meta, data.shift)
+  dispatchKey(data)
 }
 
 function onVisibilityChange() {
@@ -1013,6 +1088,8 @@ function onFocusOut() {
   keyboardFocused.value = false
   const captureID = keyboardCaptureId
   keyboardCaptureId = ''
+  ++keyboardEpoch
+  resetKeyboardState()
   if (captureID) {
     const sessionID = currentSessionId.value || ''
     queueRemoteKeyboardChange(() => SetRDPKeyboardCapture(sessionID, captureID, false))
@@ -1078,6 +1155,7 @@ function onMouseDown(e: MouseEvent) {
   // Leave native scrollbars available when the desktop is larger than its pane.
   if (!scaleCanvas.value && e.target === viewportEl.value) return
   syncLockKeys(e)
+  flushPendingCommandActions()
   sendMouseButton(e, true)
 }
 function onWindowMouseUp(e: MouseEvent) { sendMouseButton(e, false) }
@@ -1297,6 +1375,7 @@ function stopClipboardPoll() {
   fileTransfer?.dispose()
   fileTransfer = null
   inputQueue.clear()
+  resetKeyboardState()
 }
 
 // ── Adaptive resolution ──
@@ -1678,6 +1757,7 @@ onMounted(() => {
 function disposeComponent(reason: string) {
   if (disposed) return
   disposed = true
+  resetKeyboardState()
   unsubKeyboard?.()
   unsubKeyboard = null
   unsubStatus?.()
