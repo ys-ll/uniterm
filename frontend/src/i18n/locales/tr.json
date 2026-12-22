@@ -2847,7 +2847,7 @@
   "tools.jwtInvalid": "Geçersiz JWT",
   "tools.jwtInputPlaceholder": "Bir JWT yapıştırın (eyJ...)...",
   "tools.timestamp": "Zaman damgası",
-  "tools.timestampInputPlaceholder": "Unix zaman damgası (sn/ms) veya tarih, örn. 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Unix zaman damgası (sn/ms/µs/ns) veya tarih, örn. 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "Dönüştür",
   "tools.tsModeNow": "Şimdi",
   "tools.tsModeCalc": "Hesapla",

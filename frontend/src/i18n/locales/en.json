@@ -2847,7 +2847,7 @@
   "tools.jwtInvalid": "Invalid JWT",
   "tools.jwtInputPlaceholder": "Paste a JWT (eyJ...)...",
   "tools.timestamp": "Timestamp",
-  "tools.timestampInputPlaceholder": "Unix timestamp (s/ms) or date, e.g. 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Unix timestamp (s/ms/us/ns) or date, e.g. 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "Convert",
   "tools.tsModeNow": "Now",
   "tools.tsModeCalc": "Calculate",

@@ -9,8 +9,16 @@
       </el-radio-group>
       <span class="ts-spacer"></span>
       <span class="ts-field-label">{{ t('tools.tsTimeZone') }}</span>
-      <el-select v-model="zone" size="small" class="ts-zone">
-        <el-option v-for="opt in zoneOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+      <el-select
+        v-model="zone"
+        size="small"
+        class="ts-zone"
+        filterable
+        :fit-input-width="false"
+        :filter-method="onZoneFilter"
+        @visible-change="onZoneVisibleChange"
+      >
+        <el-option v-for="opt in filteredZoneOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
       <span class="ts-field-label">{{ t('tools.tsPrecision') }}</span>
       <el-radio-group v-model="precision" size="small">
@@ -47,7 +55,7 @@
         <div v-for="row in resultRows" :key="row.label" class="hash-row" :class="{ 'ts-primary': row.key === precision }">
           <span class="hash-name">{{ row.label }}</span>
           <span class="hash-value">{{ row.value }}</span>
-          <el-button size="small" :title="t('tools.reuse')" @click="reuse(row.value)">{{ t('tools.reuse') }}</el-button>
+          <el-button size="small" :title="t('tools.reuse')" @click="reuse(row.reuse)">{{ t('tools.reuse') }}</el-button>
           <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
         </div>
       </div>
@@ -68,7 +76,7 @@
         <div v-for="row in rowsFor(nowRows)" :key="row.label" class="hash-row" :class="{ 'ts-primary': row.key === precision }">
           <span class="hash-name">{{ row.label }}</span>
           <span class="hash-value">{{ row.value }}</span>
-          <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.value)">{{ t('tools.tsUseAsInput') }}</el-button>
+          <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
           <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
         </div>
       </div>
@@ -102,7 +110,7 @@
         <div v-for="row in rowsFor(calcRows)" :key="row.label" class="hash-row" :class="{ 'ts-primary': row.key === precision }">
           <span class="hash-name">{{ row.label }}</span>
           <span class="hash-value">{{ row.value }}</span>
-          <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.value)">{{ t('tools.tsUseAsInput') }}</el-button>
+          <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
           <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
         </div>
       </div>
@@ -141,17 +149,19 @@ import { useI18n } from '../../i18n'
 import { useCopyText } from '../../composables/useCopyText'
 import {
   addDuration,
+  buildTimeZoneOptions,
   buildTimestampRows,
   DEFAULT_PATTERN,
-  formatTimestamp,
+  matchesTimeZoneQuery,
   parseTimestampValue,
-  TIMEZONE_OPTIONS,
+  timestampRowReuse,
   type TimestampPrecision,
+  type TimestampRowKey,
   type TimestampRows,
   type TimestampValue,
 } from '../../utils/timestampFormat'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const copy = useCopyText()
 
 type WorkbenchMode = 'convert' | 'now' | 'calc' | 'format'
@@ -176,10 +186,23 @@ onUnmounted(() => {
   if (timer !== null) clearInterval(timer)
 })
 
-const zoneOptions = computed(() => TIMEZONE_OPTIONS.map(value => ({
-  value,
-  label: value === 'local' ? t('tools.tsZoneLocal') : value,
-})))
+// Offsets are resolved against the moment the tool was opened; recomputing
+// every second for ~400 zones would be wasteful and DST flips mid-session
+// are not worth chasing.
+const zoneOffsetBase = Date.now()
+const zoneOptions = computed(() => buildTimeZoneOptions(zoneOffsetBase, t('tools.tsZoneLocal'), locale.value))
+const zoneQuery = ref('')
+const filteredZoneOptions = computed(() =>
+  zoneQuery.value
+    ? zoneOptions.value.filter(o => matchesTimeZoneQuery(o, zoneQuery.value))
+    : zoneOptions.value
+)
+function onZoneFilter(query: string) {
+  zoneQuery.value = query
+}
+function onZoneVisibleChange(visible: boolean) {
+  if (!visible) zoneQuery.value = ''
+}
 const zoneLabel = computed(() => zoneOptions.value.find(o => o.value === zone.value)?.label ?? zone.value)
 const precisionOptions = computed<{ value: TimestampPrecision; label: string }[]>(() => [
   { value: 's', label: t('tools.tsPrecisionSecond') },
@@ -217,20 +240,24 @@ const nowRows = computed<TimestampRows>(() => buildTimestampRows(nowValue.value,
 const formatRows = computed<TimestampRows>(() => buildTimestampRows(formatValue.value ?? nowValue.value, zone.value, pattern.value))
 
 interface ResultRow {
-  key: TimestampPrecision | 'formatted' | 'utc' | 'iso' | 'custom'
+  key: TimestampRowKey
   label: string
   value: string
+  reuse: string
 }
 function rowsFor(rows: TimestampRows): ResultRow[] {
+  const row = (key: TimestampRowKey, label: string, value: string): ResultRow => ({
+    key, label, value, reuse: timestampRowReuse(key, rows),
+  })
   return [
-    { key: 'formatted', label: t('tools.tsFormatted'), value: rows.formatted },
-    { key: 'utc', label: t('tools.utcTime'), value: rows.utc },
-    { key: 'iso', label: 'ISO 8601', value: rows.iso },
-    { key: 's', label: t('tools.unixSeconds'), value: rows.seconds },
-    { key: 'ms', label: t('tools.unixMillis'), value: rows.millis },
-    { key: 'us', label: t('tools.unixMicros'), value: rows.micros },
-    { key: 'ns', label: t('tools.unixNanos'), value: rows.nanos },
-    { key: 'custom', label: t('tools.tsCustom'), value: rows.custom },
+    row('formatted', t('tools.tsFormatted'), rows.formatted),
+    row('utc', t('tools.utcTime'), rows.utc),
+    row('iso', 'ISO 8601', rows.iso),
+    row('s', t('tools.unixSeconds'), rows.seconds),
+    row('ms', t('tools.unixMillis'), rows.millis),
+    row('us', t('tools.unixMicros'), rows.micros),
+    row('ns', t('tools.unixNanos'), rows.nanos),
+    row('custom', t('tools.tsCustom'), rows.custom),
   ]
 }
 const resultRows = computed(() => (convertValue.value ? rowsFor(convertRows.value) : []))
@@ -240,7 +267,7 @@ const activeRows = computed(() => {
     case 'convert': return convertValue.value ? resultRows.value : []
     case 'now': return rowsFor(nowRows.value)
     case 'calc': return calcValue.value ? rowsFor(calcRows.value) : []
-    case 'format': return formatValue.value ? [{ key: 'custom' as const, label: t('tools.tsFormatted'), value: formatTimestamp(formatValue.value.ms, zone.value, pattern.value) }] : []
+    case 'format': return formatValue.value ? rowsFor(formatRows.value).filter(r => r.key === 'custom') : []
   }
 })
 const copyText = computed(() => activeRows.value.map(r => `${r.label}: ${r.value}`).join('\n'))
@@ -294,7 +321,7 @@ function onPickDate(v: string | null) {
   white-space: nowrap;
 }
 .ts-zone {
-  width: 11rem;
+  width: 14rem;
 }
 .ts-input-bar {
   flex-wrap: wrap;
