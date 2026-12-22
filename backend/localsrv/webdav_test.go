@@ -20,7 +20,7 @@ import (
 // and returns its base URL plus a stop func.
 func startTestWebDAVServer(t *testing.T, root string, port int, user, pass string) (string, func()) {
 	t.Helper()
-	m := NewManager()
+	m := newTestManager()
 	id, err := m.StartWebDAVServer(WebDAVConfig{
 		RootDir:  root,
 		Port:     port,

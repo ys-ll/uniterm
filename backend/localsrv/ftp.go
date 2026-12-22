@@ -29,7 +29,7 @@ func (m *Manager) StartFTPServer(cfg FTPConfig) (string, error) {
 	id, ctx := m.newServer()
 	m.log(ServiceFTP, id, fmt.Sprintf("Starting FTP server on port %d ...", cfg.Port))
 
-	ln, err := listen(ctx, fmt.Sprintf(":%d", cfg.Port))
+	ln, err := listen(ctx, m.listenAddr(cfg.Port))
 	if err != nil {
 		m.finish(id)
 		return "", fmt.Errorf("failed to listen on port %d: %w", cfg.Port, err)
@@ -69,15 +69,15 @@ func (m *Manager) StartFTPServer(cfg FTPConfig) (string, error) {
 
 // ftpSession holds the per-connection state.
 type ftpSession struct {
-	rootDir    string
-	cwd        string
-	authed     bool
-	username   string
-	dataConn   net.Conn
-	pasvLn     net.Listener
-	pasvAddr   string
+	rootDir      string
+	cwd          string
+	authed       bool
+	username     string
+	dataConn     net.Conn
+	pasvLn       net.Listener
+	pasvAddr     string
 	transferType string // "A" (ASCII) or "I" (binary)
-	renameFrom string
+	renameFrom   string
 }
 
 // handleFTPConn serves one FTP control connection.
@@ -404,7 +404,11 @@ func (m *Manager) ftpPasv(ctx context.Context, sess *ftpSession, controlAddr net
 // ftpEpsv opens an extended passive-mode listener.
 func (m *Manager) ftpEpsv(ctx context.Context, sess *ftpSession, writeFTP func(string, ...any)) {
 	sess.closeData()
-	ln, err := listenTCP(ctx, "tcp", "[::]:0")
+	epsVHost := ""
+	if m.bindHost != "" {
+		epsVHost = m.bindHost
+	}
+	ln, err := listenTCP(ctx, "tcp", net.JoinHostPort(epsVHost, "0"))
 	if err != nil {
 		writeFTP("425 Can't open data connection")
 		return

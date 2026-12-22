@@ -27,7 +27,7 @@ func freePort(t *testing.T) int {
 }
 
 func TestSSHServer_RejectsEmptyCredentials(t *testing.T) {
-	m := NewManager()
+	m := newTestManager()
 	if _, err := m.StartSSHServer(SSHConfig{RootDir: t.TempDir(), Port: freePort(t)}); err == nil {
 		t.Fatal("expected error for empty credentials, got nil")
 	}
@@ -40,7 +40,7 @@ func TestSSHServer_RejectsEmptyCredentials(t *testing.T) {
 }
 
 func TestTelnetServer_RejectsEmptyPassword(t *testing.T) {
-	m := NewManager()
+	m := newTestManager()
 	if _, err := m.StartTelnetServer(TelnetConfig{Port: freePort(t)}); err == nil {
 		t.Fatal("expected error for empty password, got nil")
 	}
@@ -81,7 +81,7 @@ func ptyReqPayload(term string, cols, rows uint32) []byte {
 // (the shared branch closed the channel), surfacing to clients as
 // "shell: EOF". The channel must stay open and serve subsequent requests.
 func TestSSHServer_PtyReqDoesNotCloseChannel(t *testing.T) {
-	m := NewManager()
+	m := newTestManager()
 	port := freePort(t)
 	id, err := m.StartSSHServer(SSHConfig{
 		RootDir:  t.TempDir(),
@@ -117,7 +117,7 @@ func TestSSHServer_PtyReqDoesNotCloseChannel(t *testing.T) {
 // and expects the local shell's prompt output to arrive on the channel. On
 // Unix this exercises the creack/pty path; on Windows the ConPTY path.
 func TestSSHServer_ShellStartsLocalShell(t *testing.T) {
-	m := NewManager()
+	m := newTestManager()
 	port := freePort(t)
 	id, err := m.StartSSHServer(SSHConfig{
 		RootDir:  t.TempDir(),
@@ -187,7 +187,7 @@ func TestSSHServer_ShellStartsLocalShell(t *testing.T) {
 // client over the sftp subsystem.
 func startTestSFTPClient(t *testing.T) (*sftp.Client, func()) {
 	t.Helper()
-	m := NewManager()
+	m := newTestManager()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "emptydir"), 0o755); err != nil {
 		t.Fatal(err)

@@ -55,7 +55,7 @@ func (m *Manager) StartTFTPServer(cfg TFTPConfig) (string, error) {
 	id, ctx := m.newServer()
 	m.log(ServiceTFTP, id, fmt.Sprintf("Starting TFTP server on port %d (block size %d) ...", cfg.Port, blockSize))
 
-	conn, err := listenUDP(fmt.Sprintf(":%d", cfg.Port))
+	conn, err := listenUDP(m.listenAddr(cfg.Port))
 	if err != nil {
 		m.finish(id)
 		return "", fmt.Errorf("failed to listen on UDP port %d: %w", cfg.Port, err)
@@ -147,7 +147,7 @@ func (m *Manager) handleTFTPRequest(ctx context.Context, id string, clientAddr n
 	}
 
 	// Open a new UDP socket for this transfer (TID).
-	conn, err := listenUDP(":0")
+	conn, err := listenUDP(m.listenAddr(0))
 	if err != nil {
 		m.sendTFTPError(clientAddr, tftpErrNotDefined, "no resources")
 		return
@@ -283,10 +283,10 @@ func (m *Manager) tftpWriteFile(ctx context.Context, id string, conn net.PacketC
 	m.log(ServiceTFTP, id, fmt.Sprintf("WRQ %s -> %s", clientAddr, filepath.Base(fullPath)))
 
 	block := uint16(1)
-	idleTimeouts := 0   // consecutive 10s windows with no packet
-	hardErrors := 0     // consecutive non-timeout read errors (e.g. WSAECONNRESET)
-	written := 0        // bytes persisted so far
-	dups := 0           // duplicate blocks re-ACKed
+	idleTimeouts := 0 // consecutive 10s windows with no packet
+	hardErrors := 0   // consecutive non-timeout read errors (e.g. WSAECONNRESET)
+	written := 0      // bytes persisted so far
+	dups := 0         // duplicate blocks re-ACKed
 	for {
 		select {
 		case <-ctx.Done():

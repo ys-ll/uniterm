@@ -302,6 +302,9 @@ type Server struct {
 	httpSrv *http.Server
 	port    int
 	started bool
+	// listenConfig overrides the production bind hosts. Tests use it to cover
+	// remote-mode behavior on loopback without opening wildcard sockets.
+	listenConfig func(allowRemote bool) mcpBindConfig
 	// finishedBg caches sync-completed background results for the unified
 	// uniterm_exec_result poll path (keyed by bg- jobId).
 	finishedBg       map[string]finishedBackground
@@ -448,7 +451,11 @@ func (s *Server) Start(port int, allowRemote bool) error {
 		return srv
 	}, &mcp.StreamableHTTPOptions{DisableLocalhostProtection: allowRemote})
 
-	lns, err := listenMCP(port, allowRemote)
+	bindConfig := mcpBindConfigFor(allowRemote)
+	if s.listenConfig != nil {
+		bindConfig = s.listenConfig(allowRemote)
+	}
+	lns, err := listenMCP(port, bindConfig)
 	if err != nil {
 		s.mu.Lock()
 		s.lastErr = err.Error()
@@ -482,25 +489,45 @@ func (s *Server) Start(port int, allowRemote bool) error {
 	return nil
 }
 
-// listenMCP binds the endpoint's listener set. Local mode binds IPv4 loopback
-// and, when the host supports IPv6, IPv6 loopback on the same port so
+// mcpBindConfig describes the listener set for one mode. Local mode binds IPv4
+// loopback and, when the host supports IPv6, IPv6 loopback on the same port so
 // `localhost` works over either family. Remote mode binds all IPv4 interfaces
 // plus, when available, all IPv6 interfaces (as a separate tcp6 socket, so a
-// host with net.ipv6.bindv6only=1 still serves both). IPv6 listener failures
-// are non-fatal: an IPv4-only host still gets a working endpoint.
-func listenMCP(port int, allowRemote bool) ([]net.Listener, error) {
-	portStr := strconv.Itoa(port)
-	primaryHost, secondaryHost, primaryNet, secondaryNet := "127.0.0.1", "::1", "tcp4", "tcp6"
+// host with net.ipv6.bindv6only=1 still serves both).
+type mcpBindConfig struct {
+	primaryHost   string
+	secondaryHost string
+	primaryNet    string
+	secondaryNet  string
+}
+
+func mcpBindConfigFor(allowRemote bool) mcpBindConfig {
 	if allowRemote {
-		primaryHost, secondaryHost = "0.0.0.0", "::"
+		return mcpBindConfig{
+			primaryHost:   "0.0.0.0",
+			secondaryHost: "::",
+			primaryNet:    "tcp4",
+			secondaryNet:  "tcp6",
+		}
 	}
-	first, err := net.Listen(primaryNet, net.JoinHostPort(primaryHost, portStr))
+	return mcpBindConfig{
+		primaryHost:   "127.0.0.1",
+		secondaryHost: "::1",
+		primaryNet:    "tcp4",
+		secondaryNet:  "tcp6",
+	}
+}
+
+// listenMCP binds the endpoint's listener set. IPv6 listener failures are
+// non-fatal: an IPv4-only host still gets a working endpoint.
+func listenMCP(port int, cfg mcpBindConfig) ([]net.Listener, error) {
+	first, err := net.Listen(cfg.primaryNet, net.JoinHostPort(cfg.primaryHost, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
 	actualPort := first.Addr().(*net.TCPAddr).Port
 	lns := []net.Listener{first}
-	if second, err2 := net.Listen(secondaryNet, net.JoinHostPort(secondaryHost, strconv.Itoa(actualPort))); err2 == nil {
+	if second, err2 := net.Listen(cfg.secondaryNet, net.JoinHostPort(cfg.secondaryHost, strconv.Itoa(actualPort))); err2 == nil {
 		lns = append(lns, second)
 	}
 	return lns, nil
