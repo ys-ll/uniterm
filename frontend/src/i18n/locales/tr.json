@@ -2009,6 +2009,7 @@
   "x11.tab.disconnect": "Bağlantıyı kes",
   "x11.tab.desktopEnv": "Masaüstü ortamı",
   "x11.tab.localXHint": "Masaüstü yerel X sunucu pencerenizde gösterilir. Odaklamak için sistem görev çubuğunu veya Alt+Tab'ı kullanın. Bu sekmeyi kapatmak masaüstü oturumunu sonlandırır. X sunucu penceresini yeniden boyutlandırmayın — masaüstü oturumu çökebilir.",
+  "x11.tab.localXServerUnknown": "Bilinmiyor",
   "db.tabClose": "Sekmeyi kapat",
   "db.pageSize": "Satırlar",
   "db.pagePrev": "Önceki",

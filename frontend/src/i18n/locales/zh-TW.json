@@ -2009,6 +2009,7 @@
   "x11.tab.disconnect": "斷開",
   "x11.tab.desktopEnv": "桌面環境",
   "x11.tab.localXHint": "桌面顯示在本機 X Server 視窗中。使用系統工作列或 Alt+Tab 切換。關閉此頁籤將終止桌面工作階段。請勿調整 X Server 視窗大小，否則可能導致桌面工作階段崩潰。",
+  "x11.tab.localXServerUnknown": "未知",
   "db.tabClose": "關閉分頁",
   "db.pageSize": "每頁",
   "db.pagePrev": "上一頁",

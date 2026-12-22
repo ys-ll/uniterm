@@ -1996,6 +1996,7 @@
   "x11.tab.disconnect": "Déconnecter",
   "x11.tab.desktopEnv": "Environnement de bureau",
   "x11.tab.localXHint": "Le bureau s'affiche dans la fenêtre du serveur X local. Utilisez la barre des tâches ou Alt+Tab pour basculer. La fermeture de cet onglet terminera la session de bureau. Ne redimensionnez pas la fenêtre du serveur X — cela peut faire planter la session de bureau.",
+  "x11.tab.localXServerUnknown": "Inconnu",
   "db.tabClose": "Fermer l'onglet",
   "db.pageSize": "Lignes",
   "db.pagePrev": "Précédent",
@@ -3103,5 +3104,13 @@
   "passwordPrompt.savedTitle": "Remplir un identifiant enregistré",
   "passwordPrompt.savedFilter": "Filtrer les identifiants enregistrés…",
   "passwordPrompt.savedNone": "Aucun résultat",
-  "passwordPrompt.reasonSecretPrompt": "Cette invite concerne un autre secret (base de données, phrase secrète), pas votre connexion — choisissez un identifiant enregistré"
+  "passwordPrompt.reasonSecretPrompt": "Cette invite concerne un autre secret (base de données, phrase secrète), pas votre connexion — choisissez un identifiant enregistré",
+  "settings.providerAlibaba": "Alibaba Cloud",
+  "settings.providerZhipu": "Zhipu AI",
+  "settings.providerBaidu": "Baidu Cloud",
+  "settings.providerMoonshot": "Moonshot AI",
+  "settings.providerMimo": "Xiaomi MiMo",
+  "settings.providerLongcat": "LongCat",
+  "settings.providerVolcengine": "Volcengine",
+  "settings.providerTencent": "Tencent Cloud"
 }

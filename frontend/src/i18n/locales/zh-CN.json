@@ -2009,6 +2009,7 @@
   "x11.tab.disconnect": "断开",
   "x11.tab.desktopEnv": "桌面环境",
   "x11.tab.localXHint": "桌面显示在本地 X Server 窗口中。使用系统任务栏或 Alt+Tab 切换。关闭此标签页将终止桌面会话。请勿调整 X Server 窗口大小，否则可能导致桌面会话崩溃。",
+  "x11.tab.localXServerUnknown": "未知",
   "db.tabClose": "关闭标签页",
   "db.pageSize": "每页",
   "db.pagePrev": "上一页",

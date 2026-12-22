@@ -1996,6 +1996,7 @@
   "x11.tab.disconnect": "Desconectar",
   "x11.tab.desktopEnv": "Entorno de escritorio",
   "x11.tab.localXHint": "El escritorio se muestra en la ventana del servidor X local. Use la barra de tareas o Alt+Tab para cambiar. Cerrar esta pestaña terminará la sesión de escritorio. No redimensione la ventana del servidor X — puede bloquear la sesión de escritorio.",
+  "x11.tab.localXServerUnknown": "Desconocido",
   "db.tabClose": "Cerrar pestaña",
   "db.pageSize": "Filas",
   "db.pagePrev": "Anterior",
@@ -3103,5 +3104,13 @@
   "passwordPrompt.savedTitle": "Rellenar con una credencial guardada",
   "passwordPrompt.savedFilter": "Filtrar credenciales guardadas…",
   "passwordPrompt.savedNone": "Sin coincidencias",
-  "passwordPrompt.reasonSecretPrompt": "Se pide otro secreto (base de datos, frase de contraseña), no su inicio de sesión: elija una credencial guardada"
+  "passwordPrompt.reasonSecretPrompt": "Se pide otro secreto (base de datos, frase de contraseña), no su inicio de sesión: elija una credencial guardada",
+  "settings.providerAlibaba": "Alibaba Cloud",
+  "settings.providerZhipu": "Zhipu AI",
+  "settings.providerBaidu": "Baidu Cloud",
+  "settings.providerMoonshot": "Moonshot AI",
+  "settings.providerMimo": "Xiaomi MiMo",
+  "settings.providerLongcat": "LongCat",
+  "settings.providerVolcengine": "Volcengine",
+  "settings.providerTencent": "Tencent Cloud"
 }
