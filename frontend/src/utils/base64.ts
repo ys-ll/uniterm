@@ -1,8 +1,7 @@
 // UTF-8-safe base64 encoder. Plain btoa() throws InvalidCharacterError for any
 // code point above Latin1 (e.g. Chinese text in the internal file editor), so
 // encode to UTF-8 bytes first. Chunked to stay under the V8 argument-count cap
-// on String.fromCharCode.apply for large files — same pattern as
-// components/toBase64.test.ts (F-028).
+// on String.fromCharCode.apply for large files.
 export function utf8ToBase64(str: string): string {
   const bytes = new TextEncoder().encode(str)
   let binary = ''

@@ -1,9 +1,21 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest'
 
-// The merged module pulls in the terminal manager and the settings store;
+const { managedRef } = vi.hoisted(() => ({
+  managedRef: { current: undefined as undefined | { lineRegistry: { nextNumber: number; entries: Map<number, unknown> } } },
+}))
+
+// notifyGutter dispatches a window CustomEvent; provide a minimal window.
+beforeAll(() => {
+  vi.stubGlobal('window', { dispatchEvent: vi.fn() })
+})
+afterAll(() => {
+  vi.unstubAllGlobals()
+})
+
+// The module pulls in the terminal manager and the settings store;
 // mock both so these registry tests stay hermetic (no xterm / pinia needed).
 vi.mock('./terminalManager', () => ({
-  getManagedTerminal: () => undefined,
+  getManagedTerminal: () => managedRef.current,
 }))
 vi.mock('../stores/settingsStore', () => ({
   useSettingsStore: () => ({ settings: { terminal: { showTimestamps: false } } }),
@@ -11,6 +23,7 @@ vi.mock('../stores/settingsStore', () => ({
 
 import {
   bufferRowSource,
+  clearRegistry,
   createLineRegistry,
   recordWrittenLines,
   realignRegistry,
@@ -257,5 +270,29 @@ describe('bufferRowSource()', () => {
     const src = source([false], ['a'])
     expect(src.isWrapped(99)).toBe(false)
     expect(src.hasContent(99)).toBe(false)
+  })
+})
+
+describe('clearRegistry', () => {
+  it('drops all entries and restarts numbering at 1', () => {
+    const lineRegistry = createLineRegistry()
+    lineRegistry.nextNumber = 7
+    lineRegistry.entries.set(0, { number: 1, ts: 1000 })
+    lineRegistry.entries.set(1, { number: 2, ts: 2000 })
+    lineRegistry.entries.set(5, { number: 6, ts: 3000 })
+    managedRef.current = { lineRegistry }
+    try {
+      clearRegistry('any-session')
+
+      expect(lineRegistry.entries.size).toBe(0)
+      expect(lineRegistry.nextNumber).toBe(1)
+    } finally {
+      managedRef.current = undefined
+    }
+  })
+
+  it('is a no-op when no terminal is managed for the session', () => {
+    managedRef.current = undefined
+    expect(() => clearRegistry('missing-session')).not.toThrow()
   })
 })

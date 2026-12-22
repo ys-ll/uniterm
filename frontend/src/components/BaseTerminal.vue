@@ -182,6 +182,7 @@ import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionW
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
 import { WriteFileBase64, SaveFileDialog, FrontendLog } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useNativeFileDrop } from '../composables/useFilePanel'
+import { utf8ToBase64 } from '../utils/base64'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { isMobilePlatform } from '../utils/platform'
 import { tryAndroidSave } from '../utils/androidSave'
@@ -1041,16 +1042,6 @@ function focus() {
   terminal?.focus()
 }
 
-function toBase64(str: string): string {
-  const encoder = new TextEncoder()
-  const bytes = encoder.encode(str)
-  let binary = ''
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i])
-  }
-  return btoa(binary)
-}
-
 async function exportContent() {
   if (!terminal || exporting) return
   exporting = true
@@ -1070,7 +1061,7 @@ async function exportContent() {
       return
     }
     try {
-      const b64 = toBase64(content)
+      const b64 = utf8ToBase64(content)
       // Android: save through the system "save to" picker instead of the
       // (unsupported) native save dialog.
       const androidOutcome = await tryAndroidSave('terminal.txt', 'text/plain', b64)

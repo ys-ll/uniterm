@@ -24,6 +24,9 @@ const { FakeTerminal, FakeFitAddon } = vi.hoisted(() => {
     onData(_cb: (data: string) => void) {
       return { dispose: () => {} }
     }
+    onTitleChange(_cb: (title: string) => void) {
+      return { dispose: () => {} }
+    }
     resize(cols: number, rows: number) {
       this.cols = cols
       this.rows = rows

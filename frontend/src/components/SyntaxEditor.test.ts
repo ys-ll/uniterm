@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The JSON tool marks the failing line during live validation; SyntaxEditor
-// exposes this as an optional errorLine prop backed by a CodeMirror field.
+// Covers SyntaxEditor's default line wrapping and the optional errorLine
+// prop backed by a CodeMirror field (used by JSON live validation).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive } from 'vue'
 import { createPinia } from 'pinia'
@@ -22,7 +22,7 @@ vi.mock('../stores/settingsStore', () => ({
 
 const mounted: ReturnType<typeof createApp>[] = []
 
-function mountEditor(state: { text: string; errorLine: number }) {
+function mountEditor(props: Record<string, any> | (() => Record<string, any>)) {
   if (!window.matchMedia) {
     window.matchMedia = (() => ({
       matches: false,
@@ -35,7 +35,7 @@ function mountEditor(state: { text: string; errorLine: number }) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const app = createApp({
-    render: () => h(SyntaxEditor, { modelValue: state.text, errorLine: state.errorLine, lang: 'json' }),
+    render: () => h(SyntaxEditor, typeof props === 'function' ? props() : props),
   })
   app.use(createPinia())
   mounted.push(app)
@@ -53,10 +53,26 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+describe('SyntaxEditor wrap default', () => {
+  it('wraps by default when the wrap prop is omitted (notes editor usage)', () => {
+    const root = mountEditor({ modelValue: 'hello\nworld', lang: 'md', compact: true })
+    const content = root.querySelector('.cm-content') as HTMLElement
+    expect(content.className).toContain('cm-lineWrapping')
+    expect(getComputedStyle(content).whiteSpace).not.toBe('pre')
+  })
+
+  it('still allows explicit opt-out via :wrap="false"', () => {
+    const root = mountEditor({ modelValue: 'a\nb', wrap: false })
+    const content = root.querySelector('.cm-content') as HTMLElement
+    expect(content.className).not.toContain('cm-lineWrapping')
+    expect(getComputedStyle(content).whiteSpace).toBe('pre')
+  })
+})
+
 describe('SyntaxEditor errorLine', () => {
   it('marks the configured line and moves or clears the marker', async () => {
     const state = reactive({ text: 'line1\nline2\nline3', errorLine: 2 })
-    const root = mountEditor(state)
+    const root = mountEditor(() => ({ modelValue: state.text, errorLine: state.errorLine, lang: 'json' }))
     await settle()
 
     let marked = root.querySelectorAll('.cm-line.cm-error-line')
@@ -76,7 +92,7 @@ describe('SyntaxEditor errorLine', () => {
 
   it('keeps the marker on the same line number while the document changes', async () => {
     const state = reactive({ text: 'a\nb\nc', errorLine: 2 })
-    const root = mountEditor(state)
+    const root = mountEditor(() => ({ modelValue: state.text, errorLine: state.errorLine, lang: 'json' }))
     await settle()
     expect(root.querySelector('.cm-line.cm-error-line')?.textContent).toBe('b')
 
@@ -90,7 +106,7 @@ describe('SyntaxEditor errorLine', () => {
 
   it('ignores out-of-range line numbers', async () => {
     const state = reactive({ text: 'only', errorLine: 9 })
-    const root = mountEditor(state)
+    const root = mountEditor(() => ({ modelValue: state.text, errorLine: state.errorLine, lang: 'json' }))
     await settle()
     expect(root.querySelectorAll('.cm-line.cm-error-line').length).toBe(0)
   })

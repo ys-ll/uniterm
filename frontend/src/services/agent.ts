@@ -290,7 +290,7 @@ const TOOL_RESULT_MAX_BYTES = 32 * 1024
 const TOOL_RESULT_HEAD_BYTES = 8 * 1024
 const TOOL_RESULT_TAIL_BYTES = 16 * 1024
 
-function capToolResult(text: string): string {
+export function capToolResult(text: string): string {
   if (text.length <= TOOL_RESULT_MAX_BYTES) return text
   const head = text.slice(0, TOOL_RESULT_HEAD_BYTES)
   const tail = text.slice(text.length - TOOL_RESULT_TAIL_BYTES)

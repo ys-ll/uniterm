@@ -41,7 +41,7 @@ export function installVncCursor(rfb: VncCursorTarget, fullscreenRoot: HTMLEleme
     // suppressed so the mirror is the only cursor. When no shape has been
     // delivered (some servers never send one), fall back to the system
     // default arrow on `target` so the pointer is still visible.
-    const showMirror = !!position && hasImage
+    const showMirror = !!position && hasImage && cursor._target === target
     overlay.style.visibility = showMirror ? 'visible' : 'hidden'
     // Setting a non-'' cursor keeps Chrome/WebView2 from resetting it to
     // 'auto' and re-showing the broken data-URI cursor.

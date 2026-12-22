@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useTerminalInput } from '../src/composables/useTerminalInput'
-import { pasteWithScroll } from '../src/utils/terminalPaste'
-import { filterTerminalInput } from '../src/utils/terminalInputFilter'
-import { createKeystrokeReorder } from '../src/utils/imeKeystrokeOrder'
+import { useTerminalInput } from '../composables/useTerminalInput'
+import { pasteWithScroll } from '../utils/terminalPaste'
+import { filterTerminalInput } from '../utils/terminalInputFilter'
+import { createKeystrokeReorder } from '../utils/imeKeystrokeOrder'
 
 // Exercise the component's actual onData callback without mounting Wails,
 // WebGL, and every store used by BaseTerminal.
-const source = readFileSync(new URL('../src/components/BaseTerminal.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('./BaseTerminal.vue', import.meta.url), 'utf8')
 const script = source.match(/<script setup[^>]*>([\s\S]*?)<\/script>/)![1]
 const ast = ts.createSourceFile('BaseTerminal.ts', script, ts.ScriptTarget.Latest, true)
 // onData hands each keystroke to the input-method reorder buffer, which
