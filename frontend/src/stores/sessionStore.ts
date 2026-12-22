@@ -15,6 +15,7 @@ interface SessionData {
   // Icon-oriented distro/vendor id ("windows", "ubuntu", "cisco", ...)
   // reported by the backend (banner classification + async os-release probe).
   remoteDistro?: string
+  sshShellConfirmed?: boolean
   data: string[]
   // Monotonically increasing count of chunks ever appended to this session.
   // Unlike data.length, it is NOT reset when `data` is trimmed from the front,
@@ -73,11 +74,15 @@ const sessionState = reactive<{
   sessions: new Map()
 })
 
-// Module-level un-subscribers for session:status / session:data listeners.
+// Module-level un-subscribers for session listeners.
 // Tracked at module scope so HMR re-imports can detach the previous listener
 // before re-subscribing (FE-03).
 let unsubSessionStatus: (() => void) | null = null
 let unsubSessionData: (() => void) | null = null
+const unsubShellConfirmed = Events.On('session:ssh-shell-confirmed', (ev) => {
+  const s = sessionState.sessions.get(ev.data.id)
+  if (s?.status === 'connected') s.sshShellConfirmed = true
+})
 
 // Register event listeners once at module level
 unsubSessionStatus =Events.On('session:status', (ev) => { const payload: { id: string; status: SessionStatus; remoteOS?: string; remoteDistro?: string } = ev.data;
@@ -87,6 +92,7 @@ unsubSessionStatus =Events.On('session:status', (ev) => { const payload: { id: s
     sessionState.sessions.set(payload.id, s)
   }
   s.status = payload.status
+  if (s.status !== 'connected') s.sshShellConfirmed = false
   if (payload.remoteOS !== undefined) {
     s.remoteOS = payload.remoteOS
   }
@@ -135,8 +141,9 @@ unsubSessionData =Events.On('session:data', (ev) => { const payload: { id: strin
   pushChunk(s, payload.data)
  })
 
-// Detach both session:* listeners. Called from App.vue's onUnmounted.
+// Detach session:* listeners. Called from App.vue's onUnmounted.
 export function disposeSessionStore() {
+  unsubShellConfirmed()
   unsubSessionStatus?.()
   unsubSessionStatus = null
   unsubSessionData?.()
@@ -159,6 +166,7 @@ export const useSessionStore = defineStore('session', () => {
     const s = sessionState.sessions.get(id)
     if (s) {
       s.status = status
+      if (status !== 'connected') s.sshShellConfirmed = false
     }
   }
 

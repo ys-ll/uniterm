@@ -201,6 +201,8 @@ export interface ConnectionConfig {
   // missing $DISPLAY / xauth — see backend x11_forward.go.
   x11Forwarding?: boolean
   agentForwarding?: boolean
+  // Defaults to enabled. Automatic tmux queries also require a confirmed shell.
+  sshDiscoveryEnabled?: boolean
   // Application-level SSH keepalive (a send-only global request per
   // interval). Some servers (MikroTik RouterOS, issue #1696) drop the whole
   // transport on any global request — disable it for those connections and

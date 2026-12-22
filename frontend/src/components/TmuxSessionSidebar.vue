@@ -8,7 +8,7 @@
           class="icon-btn"
           :disabled="!canQuery"
           :title="t('common.refresh')"
-          @click="refresh"
+          @click="refreshAll"
         >
           <el-icon size="0.875rem"><RefreshCw /></el-icon>
         </button>
@@ -31,6 +31,9 @@
     <div v-else-if="!connected" class="tmux-empty">
       <el-icon class="tmux-empty-icon"><Link /></el-icon>
       <p>{{ t('tmux.emptyNotConnected') }}</p>
+    </div>
+    <div v-else-if="!queried" class="tmux-empty">
+      <button class="tmux-retry" @click="refreshAll">{{ t('common.refresh') }} · {{ t('tmux.title') }}</button>
     </div>
     <div v-else-if="loadError" class="tmux-empty">
       <el-icon class="tmux-empty-icon tmux-error-icon"><CircleAlert /></el-icon>
@@ -69,7 +72,7 @@
          live via `tmux list-keys`. A row's send button types <prefix><key>
          into the attached tmux client, triggering the binding. Collapse
          state is device-local (localStateStore). -->
-    <div v-if="canQuery" class="tmux-keys-section">
+    <div v-if="canQuery && queried" class="tmux-keys-section">
       <div class="tmux-keys-header-row">
         <button class="tmux-keys-header" @click="toggleKeys">
           <el-icon :size="'0.75rem'">
@@ -139,9 +142,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { Events } from '@wailsio/runtime'
 import { RefreshCw, Plus, Pencil, Trash2, CircleAlert, TerminalSquare, Link, Send, Check, ChevronDown, ChevronRight } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
@@ -201,9 +203,16 @@ const connected = computed(() =>
   !!sessionId.value && sessionStore.getStatus(sessionId.value) === 'connected'
 )
 const canQuery = computed(() => !!sessionId.value && connected.value)
+const autoQuery = computed(() => {
+  const panel = activePanel.value
+  if (panel?.type === 'local' || panel?.type === 'wsl') return true
+  return panel?.type === 'ssh' && panel.config?.sshDiscoveryEnabled !== false &&
+    !!panel.sessionId && sessionStore.sessions.get(panel.sessionId)?.sshShellConfirmed === true
+})
 
 // ── Listing state ──
 const sessions = ref<TmuxSession[]>([])
+const queried = ref(false)
 const loading = ref(false)
 const loadError = ref('')
 
@@ -212,6 +221,7 @@ async function refresh() {
   const sid = sessionId.value
   if (!sid || !connected.value) return
   const gen = ++listGen
+  queried.value = true
   loading.value = true
   loadError.value = ''
   try {
@@ -243,18 +253,22 @@ function toggleKeys() {
   if (!keysExpanded.value && keys.value.length === 0 && !keysError.value) loadKeys()
 }
 
+let keysGen = 0
 async function loadKeys() {
   const sid = sessionId.value
   if (!sid || !connected.value) return
+  const gen = ++keysGen
   keysLoading.value = true
   keysError.value = ''
   try {
-    keys.value = (await TmuxListKeys(sid)) || []
+    const result = await TmuxListKeys(sid)
+    if (gen === keysGen) keys.value = result || []
   } catch (e: unknown) {
+    if (gen !== keysGen) return
     keys.value = []
     keysError.value = backendErrorText(e)
   } finally {
-    keysLoading.value = false
+    if (gen === keysGen) keysLoading.value = false
   }
 }
 
@@ -375,40 +389,25 @@ const commonKeys = computed(() => {
   return [...inSet].sort((a, b) => order(a.key) - order(b.key))
 })
 
-// Refresh on panel switch and on (re)connect of the owning session; the
-// list is otherwise static — tmux sessions change when the user acts.
-// Key bindings reload alongside (cheap one-shot) when the section is open.
-watch([activePanelId, connected], () => {
-  if (canQuery.value) {
-    refresh()
-    if (keysExpanded.value) loadKeys()
-  } else {
-    sessions.value = []
-    loadError.value = ''
-    keys.value = []
-    keysError.value = ''
-  }
-}, { immediate: true })
+function refreshAll() {
+  refresh()
+  if (keysExpanded.value) loadKeys()
+}
 
-// Reconnect of the SAME panel builds a new session id — the watch above
-// covers it. Status events are still needed when the sidebar is opened
-// while a session is already connecting: the watch fires once with
-// connected=false and the (re)connected transition re-triggers it.
-let unsubStatus: (() => void) | null = null
-onMounted(() => {
-  unsubStatus = Events.On('session:status', (ev: { data?: { id?: string; status?: string } }) => {
-    const p = ev?.data
-    if (!p?.id || p.id !== sessionId.value) return
-    if (p.status === 'connected') {
-      refresh()
-      if (keysExpanded.value) loadKeys()
-    }
-  })
-})
-onUnmounted(() => {
-  unsubStatus?.()
-  unsubStatus = null
-})
+// Both lists use SSH exec channels, which can disconnect CLI-only devices.
+// The session store already observes status events, including reconnects.
+watch([sessionId, connected, autoQuery], () => {
+  ++listGen
+  ++keysGen
+  queried.value = false
+  sessions.value = []
+  loading.value = false
+  loadError.value = ''
+  keys.value = []
+  keysLoading.value = false
+  keysError.value = ''
+  if (canQuery.value && autoQuery.value) refreshAll()
+}, { immediate: true })
 
 // ── Actions ──
 // Attach opens a NEW terminal tab from the owning panel's connection config,

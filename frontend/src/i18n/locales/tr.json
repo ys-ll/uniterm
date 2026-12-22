@@ -1740,6 +1740,8 @@
   "conn.newlineMode": "Yeni satır modu",
   "conn.x11ForwardingDescMac": "XQuartz yüklü ve çalışıyor olmalıdır",
   "conn.x11Forwarding": "X11 Yönlendirme",
+  "conn.sshDiscovery": "SSH Keşfi",
+  "conn.sshDiscoveryDesc": "Çalışma dizinini ve işletim sistemini algılar, uyumlu bir kabuk doğrulandığında tmux’u yeniler. Bu kontroller bağlantıyı keserse kapatın.",
   "conn.agentForwarding": "SSH Agent Yönlendirme",
   "conn.agentForwardingDesc": "Yerel SSH agent'ınızı uzak ana makineye açar; yalnızca güvenilen sunucularla kullanın",
   "conn.sshKeepAlive": "SSH Keepalive",

@@ -1694,6 +1694,8 @@
   "conn.ftpEncryption": "TLS-Verschlüsselung",
   "conn.ftpEncryptionNone": "Keine",
   "conn.x11Forwarding": "X11-Weiterleitung",
+  "conn.sshDiscovery": "SSH-Erkennung",
+  "conn.sshDiscoveryDesc": "Arbeitsverzeichnis und Betriebssystem erkennen und tmux bei kompatibler Shell aktualisieren. Deaktivieren, falls das Gerät dabei die Verbindung trennt.",
   "conn.agentForwarding": "SSH-Agent-Weiterleitung",
   "conn.agentForwardingDesc": "Stellt den lokalen SSH-Agent auf dem Remotehost bereit; nur bei vertrauenswürdigen Servern verwenden",
   "conn.sshKeepAlive": "SSH Keepalive",

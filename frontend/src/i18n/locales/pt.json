@@ -1715,6 +1715,8 @@
   "conn.newlineMode": "Modo de nova linha",
   "conn.x11ForwardingDescMac": "requer o XQuartz instalado e em execução",
   "conn.x11Forwarding": "Encaminhamento X11",
+  "conn.sshDiscovery": "Detecção SSH",
+  "conn.sshDiscoveryDesc": "Detectar o diretório de trabalho e o sistema operacional e atualizar o tmux ao confirmar um shell compatível. Desative se o dispositivo se desconectar durante a detecção.",
   "conn.agentForwarding": "Encaminhamento do agente SSH",
   "conn.agentForwardingDesc": "Expõe seu agente SSH local ao host remoto; use apenas com servidores confiáveis",
   "conn.sshKeepAlive": "Keepalive SSH",

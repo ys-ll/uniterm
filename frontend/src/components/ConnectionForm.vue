@@ -553,6 +553,10 @@
                   <el-switch v-model="form.agentForwarding" />
                   <span class="field-hint hint-after-switch">{{ t('conn.agentForwardingDesc') }}</span>
                 </el-form-item>
+                <el-form-item v-if="form.type === 'ssh'" :label="t('conn.sshDiscovery')">
+                  <el-switch v-model="form.sshDiscoveryEnabled" />
+                  <span class="field-hint hint-after-switch">{{ t('conn.sshDiscoveryDesc') }}</span>
+                </el-form-item>
                 <div v-if="form.type === 'ssh'" class="inline-pair-row">
                   <el-form-item :label="t('conn.sshKeepAlive')">
                     <el-switch v-model="sshKeepAliveOn" />
@@ -1497,6 +1501,7 @@ const form = reactive<ConnectionConfig>({
   fileTransferProto: 'sftp' as 'sftp' | 'scp' | 'none',
   x11Forwarding: false,
   agentForwarding: false,
+  sshDiscoveryEnabled: true,
   sshKeepAliveEnabled: null as boolean | null,
   sshKeepAliveInterval: 0,
   ftpEncryption: 'none',
@@ -1798,6 +1803,7 @@ watch(() => props.editConfig, (config) => {
     // Older connections predate the tier field; they get the default tier.
     form.rdpQuality = config.rdpQuality ?? 'balanced'
     form.agentForwarding = config.agentForwarding ?? false
+    form.sshDiscoveryEnabled = config.sshDiscoveryEnabled ?? true
     // Existing SSH connections without the field default to SFTP (old behavior).
     form.fileTransferProto = config.fileTransferProto ?? 'sftp'
     // Redis key separator defaults to ":" (empty from old connections = ":").
@@ -1990,6 +1996,7 @@ function resetForm() {
   form.fileTransferProto = 'sftp'
   form.x11Forwarding = false
   form.agentForwarding = false
+  form.sshDiscoveryEnabled = true
   form.sshKeepAliveEnabled = null
   form.sshKeepAliveInterval = 0
   form.ftpEncryption = 'none'
@@ -2244,6 +2251,7 @@ function normalizeForm(): ConnectionConfig {
   if (normalized.type !== 'ssh' && normalized.type !== 'telnet' && normalized.type !== 'local') {
     normalized.termType = undefined
   }
+  if (normalized.type !== 'ssh') normalized.sshDiscoveryEnabled = undefined
   // SSH keepalive only applies to the SSH-transport types (mosh is UDP, the
   // tunnel keeps its hops' configs); strip it elsewhere for clean JSON.
   if (!['ssh', 'sftp', 'scp', 'x11-desktop'].includes(normalized.type)) {

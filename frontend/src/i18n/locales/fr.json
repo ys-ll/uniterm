@@ -1706,6 +1706,8 @@
   "conn.ftpEncryption": "Chiffrement TLS",
   "conn.ftpEncryptionNone": "Aucun",
   "conn.x11Forwarding": "Transfert X11",
+  "conn.sshDiscovery": "Détection SSH",
+  "conn.sshDiscoveryDesc": "Détecter le répertoire de travail et le système d’exploitation et actualiser tmux si le shell est compatible. Désactiver si ces vérifications provoquent une déconnexion.",
   "conn.agentForwarding": "Transfert de l’agent SSH",
   "conn.agentForwardingDesc": "Expose l’agent SSH local à l’hôte distant ; à utiliser uniquement avec des serveurs de confiance",
   "conn.sshKeepAlive": "Keepalive SSH",
