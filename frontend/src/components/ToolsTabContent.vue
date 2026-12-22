@@ -221,7 +221,7 @@ onActivated(() => {
 }
 
 .category-label {
-  line-height: 1;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
 }
