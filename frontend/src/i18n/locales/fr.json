@@ -2841,7 +2841,7 @@
   "tools.jwtInvalid": "JWT invalide",
   "tools.jwtInputPlaceholder": "Coller un JWT (eyJ...)...",
   "tools.timestamp": "Horodatage",
-  "tools.timestampInputPlaceholder": "Horodatage Unix (s/ms) ou date, ex. 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Horodatage Unix (s/ms/µs/ns) ou date, ex. 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "Convertir",
   "tools.tsModeNow": "Maintenant",
   "tools.tsModeCalc": "Calculer",

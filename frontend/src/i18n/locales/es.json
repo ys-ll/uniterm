@@ -2841,7 +2841,7 @@
   "tools.jwtInvalid": "JWT no válido",
   "tools.jwtInputPlaceholder": "Pega un JWT (eyJ...)...",
   "tools.timestamp": "Marca de tiempo",
-  "tools.timestampInputPlaceholder": "Marca de tiempo Unix (s/ms) o fecha, p. ej. 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Marca de tiempo Unix (s/ms/µs/ns) o fecha, p. ej. 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "Convertir",
   "tools.tsModeNow": "Ahora",
   "tools.tsModeCalc": "Calcular",

@@ -106,3 +106,6 @@ backend/database/oradsn_tmp_test.go
 backend/database/ch_probe_test.go
 backend/database/jdbc_functional_test.go
 backend/database/jdbcbridge/build/
+
+# Local tool scratch dirs (test reports etc.)
+.workbuddy/

@@ -2825,7 +2825,7 @@
   "tools.jwtInvalid": "Ungültiges JWT",
   "tools.jwtInputPlaceholder": "JWT einfügen (eyJ...)...",
   "tools.timestamp": "Zeitstempel",
-  "tools.timestampInputPlaceholder": "Unix-Zeitstempel (s/ms) oder Datum, z. B. 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Unix-Zeitstempel (s/ms/µs/ns) oder Datum, z. B. 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "Konvertieren",
   "tools.tsModeNow": "Jetzt",
   "tools.tsModeCalc": "Berechnen",

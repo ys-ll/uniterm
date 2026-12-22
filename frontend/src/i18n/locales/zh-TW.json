@@ -2847,7 +2847,7 @@
   "tools.jwtInvalid": "無效的 JWT",
   "tools.jwtInputPlaceholder": "貼上 JWT（eyJ...）…",
   "tools.timestamp": "時間戳轉換",
-  "tools.timestampInputPlaceholder": "Unix 時間戳（秒/毫秒）或日期時間，如 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Unix 時間戳（秒/毫秒/微秒/奈秒）或日期時間，如 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "轉換",
   "tools.tsModeNow": "當前時間",
   "tools.tsModeCalc": "計算",

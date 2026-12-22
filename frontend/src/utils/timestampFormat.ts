@@ -47,12 +47,14 @@ export function parseDateInput(raw: string): Date | null {
     const [, y, mo, d, h = '0', mi = '0', sec = '0', frac = ''] = m
     const ms = frac ? Number(frac.slice(0, 3).padEnd(3, '0')) : 0
     const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(sec), ms)
-    // Reject rolled-over fields such as month 13 or February 30.
+    // Reject rolled-over fields such as month 13, February 30 or second 60.
     if (
       Number.isNaN(date.getTime()) ||
       date.getDate() !== Number(d) ||
       date.getMonth() !== Number(mo) - 1 ||
-      date.getHours() !== Number(h)
+      date.getHours() !== Number(h) ||
+      date.getMinutes() !== Number(mi) ||
+      date.getSeconds() !== Number(sec)
     ) return null
     return date
   }
@@ -187,6 +189,31 @@ export function buildTimestampRows(value: TimestampValue, zone: string, pattern:
   }
 }
 
+export type TimestampRowKey = 'formatted' | 'utc' | 'iso' | 's' | 'ms' | 'us' | 'ns' | 'custom'
+
+/**
+ * Value to feed back into the input so a round trip keeps the same instant.
+ * Zone-dependent text rows (formatted/utc/custom) have no offset attached and
+ * would be re-parsed in local time, so they reuse the ISO form instead.
+ */
+export function timestampRowReuse(key: TimestampRowKey, rows: TimestampRows): string {
+  switch (key) {
+    case 'formatted':
+    case 'utc':
+    case 'iso':
+    case 'custom':
+      return rows.iso
+    case 's':
+      return rows.seconds
+    case 'ms':
+      return rows.millis
+    case 'us':
+      return rows.micros
+    case 'ns':
+      return rows.nanos
+  }
+}
+
 export interface TimeDelta {
   days: number
   hours: number
@@ -202,12 +229,140 @@ export function addDuration(baseMs: number, delta: TimeDelta, sign: 1 | -1 = 1):
   return Number.isFinite(result) ? Math.max(-MAX_DATE_MS, Math.min(MAX_DATE_MS, result)) : baseMs
 }
 
-export const TIMEZONE_OPTIONS = [
-  'local',
-  'UTC',
+export interface TimeZoneOption {
+  value: string
+  label: string
+  /** Localized display name, e.g. "中国标准时间" / "Central European Time". */
+  name: string
+  /** Current offset east of UTC in minutes (e.g. 480 for UTC+08:00). */
+  offsetMinutes: number
+}
+
+const FALLBACK_TIMEZONES = [
   'Asia/Shanghai',
   'Asia/Tokyo',
   'Europe/London',
   'America/New_York',
   'America/Los_Angeles',
-] as const
+]
+
+/**
+ * Every IANA zone the runtime knows about, plus UTC. Sourced from
+ * `Intl.supportedValuesOf` so no timezone table is bundled; falls back to a
+ * short static list on runtimes without it.
+ */
+export function listTimeZones(): string[] {
+  const supportedValuesOf = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf
+  let zones: string[]
+  try {
+    zones = supportedValuesOf ? supportedValuesOf.call(Intl, 'timeZone') : FALLBACK_TIMEZONES
+  } catch {
+    zones = FALLBACK_TIMEZONES
+  }
+  const unique = new Set(zones)
+  unique.add('UTC')
+  return [...unique].sort((a, b) => a.localeCompare(b, 'en'))
+}
+
+/** Current offset of `zone` (or local time) at `ms`, in minutes east of UTC. */
+export function getUtcOffsetMinutes(ms: number, zone: string): number {
+  try {
+    const name = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone === 'local' ? undefined : zone,
+      timeZoneName: 'longOffset',
+    }).formatToParts(ms).find(part => part.type === 'timeZoneName')?.value
+    const m = /^GMT([+-])(\d{2}):(\d{2})$/.exec(name ?? '')
+    if (!m) return 0
+    const minutes = Number(m[2]) * 60 + Number(m[3])
+    return m[1] === '-' ? -minutes : minutes
+  } catch {
+    return 0
+  }
+}
+
+/** Format an offset in minutes as "UTC", "UTC+08:00" or "UTC-03:30". */
+export function formatUtcOffset(offsetMinutes: number): string {
+  if (offsetMinutes === 0) return 'UTC'
+  const sign = offsetMinutes < 0 ? '-' : '+'
+  const abs = Math.abs(offsetMinutes)
+  return `UTC${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
+}
+
+function localizedZoneName(ms: number, zone: string, locale: string): string {
+  for (const style of ['longGeneric', 'long'] as const) {
+    try {
+      const name = new Intl.DateTimeFormat(locale, {
+        timeZone: zone,
+        timeZoneName: style,
+      }).formatToParts(ms).find(part => part.type === 'timeZoneName')?.value
+      // Some zones (e.g. UTC) only resolve to a raw "GMT+00:00" placeholder.
+      if (name && !/^(GMT|UTC)[+-−]?\d/.test(name)) return name
+    } catch {
+      // try next style
+    }
+  }
+  return zone
+}
+
+/** Parse a search query like "+8", "utc+8", "gmt+8" or "+08:00" into minutes. */
+function offsetQueryMinutes(query: string): number | null {
+  const m = /^(?:(?:utc|gmt))?([+-])(\d{1,2})(?::?(\d{2}))?$/.exec(query)
+  if (!m) return null
+  const minutes = Number(m[2]) * 60 + Number(m[3] ?? 0)
+  return m[1] === '-' ? -minutes : minutes
+}
+
+/**
+ * Zone picker entries in the Windows style: "(UTC+08:00) 中国标准时间 (Asia/Shanghai)",
+ * sorted by offset. `local` is pinned first. Every localized zone is tagged
+ * with its full IANA id so the list stays unambiguous.
+ */
+export function buildTimeZoneOptions(nowMs: number, localLabel: string, locale: string = 'en'): TimeZoneOption[] {
+  const localOffset = getUtcOffsetMinutes(nowMs, 'local')
+  const entries = listTimeZones().map(zone => ({
+    zone,
+    offsetMinutes: getUtcOffsetMinutes(nowMs, zone),
+    name: localizedZoneName(nowMs, zone, locale),
+  }))
+  const zones = entries
+    .sort((a, b) =>
+      a.offsetMinutes - b.offsetMinutes
+      || a.name.localeCompare(b.name, locale)
+      || a.zone.localeCompare(b.zone, 'en')
+    )
+    .map(entry => {
+      const display = entry.zone.includes('/') && entry.name !== entry.zone
+        ? `${entry.name} (${entry.zone})`
+        : entry.name
+      return {
+        value: entry.zone,
+        label: `(${formatUtcOffset(entry.offsetMinutes)}) ${display}`,
+        name: entry.name,
+        offsetMinutes: entry.offsetMinutes,
+      }
+    })
+  return [
+    {
+      value: 'local',
+      label: `(${formatUtcOffset(localOffset)}) ${localLabel}`,
+      name: localLabel,
+      offsetMinutes: localOffset,
+    },
+    ...zones,
+  ]
+}
+
+/**
+ * Picker search: matches IANA id and localized name; offset queries such as
+ * "+8", "+08:00", "utc+8" or "gmt-5" match numerically. A bare "utc" matches
+ * only the UTC entry.
+ */
+export function matchesTimeZoneQuery(option: TimeZoneOption, query: string): boolean {
+  const normalize = (s: string) => s.toLowerCase().replace(/[\s_]+/g, '')
+  const q = normalize(query)
+  if (!q) return true
+  const offsetQuery = offsetQueryMinutes(q)
+  if (offsetQuery !== null) return option.offsetMinutes === offsetQuery
+  const labelText = option.label.replace(/^\([^)]*\)\s*/, '')
+  return normalize(`${option.value} ${option.name} ${labelText}`).includes(q)
+}

@@ -2825,7 +2825,7 @@
   "tools.jwtInvalid": "JWT không hợp lệ",
   "tools.jwtInputPlaceholder": "Dán JWT (eyJ...)...",
   "tools.timestamp": "Chuyển đổi timestamp",
-  "tools.timestampInputPlaceholder": "Dấu thời gian Unix (giây/ms) hoặc ngày, vd: 1764828655 / 2026-12-04 15:00:00",
+  "tools.timestampInputPlaceholder": "Dấu thời gian Unix (giây/ms/µs/ns) hoặc ngày, vd: 1764828655 / 2026-12-04 15:00:00",
   "tools.tsModeConvert": "Chuyển đổi",
   "tools.tsModeNow": "Hiện tại",
   "tools.tsModeCalc": "Tính toán",
