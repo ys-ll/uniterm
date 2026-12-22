@@ -14,6 +14,57 @@ export type HighlightCategory =
   | 'success' | 'error' | 'warning' | 'info' | 'brace'
   | 'keyword' | 'ifname'
 
+// The 16 ANSI palette keys every terminal theme defines; highlight colors
+// resolve through the active theme's palette, so a user-picked key follows
+// the theme like normal terminal output does.
+export const HIGHLIGHT_COLOR_KEYS = [
+  'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
+  'brightBlack', 'brightRed', 'brightGreen', 'brightYellow',
+  'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite',
+] as const
+export type HighlightColorKey = typeof HIGHLIGHT_COLOR_KEYS[number]
+
+export const HIGHLIGHT_CATEGORY_ORDER: HighlightCategory[] = [
+  'url', 'host', 'path', 'datetime', 'string',
+  'success', 'error', 'warning', 'info', 'brace',
+  'keyword', 'ifname',
+]
+
+/** Default palette key per highlight category (unchanged legacy colors). */
+export const DEFAULT_HIGHLIGHT_COLOR_KEYS: Record<HighlightCategory, HighlightColorKey> = {
+  url: 'blue',
+  host: 'magenta',
+  path: 'magenta',
+  datetime: 'brightBlue',
+  string: 'yellow',
+  success: 'green',
+  error: 'red',
+  warning: 'yellow',
+  info: 'cyan',
+  brace: 'brightMagenta',
+  keyword: 'cyan',
+  ifname: 'magenta',
+}
+
+export function isHighlightColorKey(value: unknown): value is HighlightColorKey {
+  return typeof value === 'string' && (HIGHLIGHT_COLOR_KEYS as readonly string[]).includes(value)
+}
+
+/** Drop unknown category/color entries loaded from older or hand-edited
+ * settings so only valid overrides survive a save round-trip. */
+export function normalizeHighlightColors(
+  value: unknown,
+): Partial<Record<HighlightCategory, HighlightColorKey>> {
+  const result: Partial<Record<HighlightCategory, HighlightColorKey>> = {}
+  if (!value || typeof value !== 'object') return result
+  const raw = value as Record<string, unknown>
+  for (const category of HIGHLIGHT_CATEGORY_ORDER) {
+    const key = raw[category]
+    if (isHighlightColorKey(key)) result[category] = key
+  }
+  return result
+}
+
 export interface HighlightRule {
   category: HighlightCategory
   noLeadTrim?: boolean

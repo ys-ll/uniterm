@@ -689,16 +689,6 @@
         <div class="settings-group">
           <div class="setting-card">
             <div class="setting-info">
-              <div class="setting-title">{{ t('settings.highlight') }}</div>
-              <div class="setting-desc">{{ t('settings.highlightDesc') }}</div>
-            </div>
-            <div class="setting-control">
-              <el-switch :model-value="settingsStore.settings.terminal.highlightEnabled ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.highlightEnabled = v; settingsStore.save() }" />
-            </div>
-          </div>
-
-          <div class="setting-card">
-            <div class="setting-info">
               <div class="setting-title">{{ t('settings.showLineNumbers') }}</div>
               <div class="setting-desc">{{ t('settings.showLineNumbersDesc') }}</div>
             </div>
@@ -742,6 +732,29 @@
                 controls-position="right"
                 @change="settingsStore.save()"
               />
+            </div>
+          </div>
+        </div>
+
+        <h2 class="section-title">{{ t('settings.highlightSection') }}</h2>
+        <div class="settings-group">
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.highlightEnable') }}</div>
+              <div class="setting-desc">{{ t('settings.highlightDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-switch :model-value="settingsStore.settings.terminal.highlightEnabled ?? true" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.highlightEnabled = v; settingsStore.save() }" />
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-info">
+              <div class="setting-title">{{ t('settings.highlightColors') }}</div>
+              <div class="setting-desc">{{ t('settings.highlightColorsDesc') }}</div>
+            </div>
+            <div class="setting-control">
+              <el-button size="small" @click="highlightColorsDialogVisible = true">{{ t('settings.highlightColorsConfigure') }}</el-button>
             </div>
           </div>
         </div>
@@ -2358,6 +2371,7 @@
     <ChangePasswordDialog />
     <DeleteRepoDialog />
     <CustomThemeEditor v-model="themeEditorVisible" :source-theme-id="themeEditorSourceId" />
+    <HighlightColorsDialog v-model:visible="highlightColorsDialogVisible" />
 
     <!-- Config dialogs -->
     <DataDirDialog v-model:visible="dataDirVisible" :first-run="false" @done="onDataDirChange" />
@@ -2460,6 +2474,7 @@ import EditRepoDialog from './EditRepoDialog.vue'
 import ChangePasswordDialog from './ChangePasswordDialog.vue'
 import DeleteRepoDialog from './DeleteRepoDialog.vue'
 import CustomThemeEditor from './CustomThemeEditor.vue'
+import HighlightColorsDialog from './HighlightColorsDialog.vue'
 import DataDirDialog from './DataDirDialog.vue'
 import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
@@ -2812,6 +2827,8 @@ const uiMonoFontOptions = computed(() => {
 const { terminalThemeGroups, isCustomTheme } = useTerminalThemeOptions()
 
 const cursorStyleOptions = CURSOR_STYLES
+
+const highlightColorsDialogVisible = ref(false)
 
 const themeEditorVisible = ref(false)
 const themeEditorSourceId = ref<string | undefined>(undefined)

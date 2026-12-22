@@ -11,6 +11,7 @@ import { useLocalStateStore } from './localStateStore'
 import { deferToIdle } from '../utils/deferToIdle'
 import { buildUiFontStack } from '../utils/formatFontFamily'
 import { setAndroidSystemBarBackground } from '../utils/androidSystemBars'
+import { normalizeHighlightColors } from '../composables/highlightRules'
 
 // Module-level un-subscriber for the cross-window store:settings:changed listener.
 // Tracked at module scope so re-imports under HMR can detach the previous
@@ -603,6 +604,7 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     terminal: {
       ...DEFAULT_SETTINGS.terminal,
       ...loaded.terminal,
+      highlightColors: normalizeHighlightColors(loaded.terminal?.highlightColors),
       followTerminalPath: loaded.terminal?.followTerminalPath ?? DEFAULT_SETTINGS.terminal.followTerminalPath,
       theme: (loaded.terminal?.theme as string) === 'dark' || (loaded.terminal?.theme as string) === 'light'
         ? DEFAULT_SETTINGS.terminal.theme

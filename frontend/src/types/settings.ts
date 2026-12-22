@@ -1,4 +1,6 @@
 
+import type { HighlightCategory, HighlightColorKey } from '../composables/highlightRules'
+
 export const SUPPORTED_LOCALES = [
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'ru', 'pt', 'vi', 'tr'
 ] as const
@@ -116,6 +118,9 @@ export interface TerminalSettings {
   inlineHint: boolean
   aiTranscription: boolean
   highlightEnabled: boolean
+  // Per-category palette key overrides for keyword highlighting. Absent
+  // categories fall back to DEFAULT_HIGHLIGHT_COLOR_KEYS.
+  highlightColors?: Partial<Record<HighlightCategory, HighlightColorKey>>
   cursorBlink: boolean
   // Cursor shape when the terminal is focused, mapped straight onto xterm's
   // `cursorStyle` option.
@@ -667,6 +672,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     inlineHint: true,
     aiTranscription: true,
     highlightEnabled: true,
+    highlightColors: {},
     cursorBlink: true,
     ctrlWheelZoom: true,
     cursorStyle: 'block',
