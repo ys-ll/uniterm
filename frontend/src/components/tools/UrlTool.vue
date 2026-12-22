@@ -31,10 +31,12 @@
         <div class="hash-row">
           <span class="hash-name">URL</span>
           <span class="hash-value">{{ urlInput }}</span>
+          <el-button size="small" :disabled="!urlInput" @click="copy(urlInput)">{{ t('common.copy') }}</el-button>
         </div>
         <div v-for="part in urlParts" :key="part.name" class="hash-row">
           <span class="hash-name">{{ part.name }}</span>
           <span class="hash-value">{{ part.value }}</span>
+          <el-button size="small" :disabled="part.value === '—'" @click="copy(part.value)">{{ t('common.copy') }}</el-button>
         </div>
       </div>
     </template>
