@@ -77,6 +77,11 @@ describe('query params', () => {
     const result = applyParamsToUrl('https://example.com/search?q=old#top', [{ key: 'q', value: 'new value' }])
     expect(result).toBe('https://example.com/search?q=new%20value#top')
   })
+
+  it('clears all params from the URL', () => {
+    expect(applyParamsToUrl('https://example.com/search?q=old#top', []))
+      .toBe('https://example.com/search#top')
+  })
 })
 
 describe('buildUrl', () => {

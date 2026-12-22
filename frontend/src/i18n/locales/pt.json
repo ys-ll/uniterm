@@ -2832,6 +2832,7 @@
   "tools.urlOrigin": "Origem",
   "tools.urlPath": "Caminho",
   "tools.urlQuery": "Consulta",
+  "tools.urlQueryString": "String de consulta",
   "tools.urlHash": "Fragmento",
   "tools.urlUser": "Usuário",
   "tools.urlDecodedPath": "Caminho decodificado",

@@ -8,7 +8,7 @@
         <el-radio-button value="build">{{ t('tools.urlModeBuild') }}</el-radio-button>
       </el-radio-group>
       <span class="url-spacer"></span>
-      <el-button size="small" :disabled="!copyText" @click="copy(copyText)">{{ t('tools.copyAll') }}</el-button>
+      <el-button v-if="mode === 'inspect'" size="small" :disabled="!copyText" @click="copy(copyText)">{{ t('tools.copyAll') }}</el-button>
     </div>
 
     <template v-if="mode === 'convert'">
@@ -34,7 +34,6 @@
       />
       <div class="url-result-head">
         <span class="pane-label">{{ t('tools.urlResult') }}</span>
-        <el-button size="small" :disabled="!conversion.value" @click="copy(conversion.value)">{{ t('common.copy') }}</el-button>
       </div>
       <div v-if="conversion.error" class="error-line">{{ t('tools.urlDecodeFailed') }}</div>
       <div v-else class="hash-row single">
@@ -76,7 +75,7 @@
         <div class="pane-subtoolbar url-actions">
           <span class="pane-label">{{ t('tools.urlParse') }}</span>
           <el-button size="small" @click="addParam">{{ t('tools.urlAddParam') }}</el-button>
-          <el-button size="small" :disabled="!copyText" @click="applyParams">{{ t('tools.urlApply') }}</el-button>
+          <el-button size="small" @click="applyParams">{{ t('tools.urlApply') }}</el-button>
         </div>
         <div v-if="!paramsList.length" class="url-empty">{{ t('tools.urlEmpty') }}</div>
         <div v-for="(param, index) in paramsList" :key="index" class="hash-row url-param-row">
@@ -86,7 +85,6 @@
         </div>
         <div class="url-result-head">
           <span class="pane-label">{{ t('tools.urlQueryString') }}</span>
-          <el-button size="small" :disabled="!queryString" @click="copy(queryString)">{{ t('common.copy') }}</el-button>
         </div>
         <div class="hash-row single">
           <span class="hash-value">{{ queryString || '—' }}</span>
@@ -125,7 +123,6 @@
       <div class="url-hint">{{ t('tools.urlBuildHint') }}</div>
       <div class="url-result-head">
         <span class="pane-label">{{ t('tools.urlResult') }}</span>
-        <el-button size="small" :disabled="!builtUrl" @click="copy(builtUrl)">{{ t('common.copy') }}</el-button>
       </div>
       <div class="hash-row single">
         <span class="hash-value">{{ builtUrl || '—' }}</span>

@@ -2832,6 +2832,7 @@
   "tools.urlOrigin": "オリジン",
   "tools.urlPath": "パス",
   "tools.urlQuery": "クエリ",
+  "tools.urlQueryString": "クエリ文字列",
   "tools.urlHash": "フラグメント",
   "tools.urlUser": "ユーザー名",
   "tools.urlDecodedPath": "デコード後パス",

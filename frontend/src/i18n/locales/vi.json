@@ -2832,6 +2832,7 @@
   "tools.urlOrigin": "Nguồn",
   "tools.urlPath": "Đường dẫn",
   "tools.urlQuery": "Truy vấn",
+  "tools.urlQueryString": "Chuỗi truy vấn",
   "tools.urlHash": "Đoạn",
   "tools.urlUser": "Người dùng",
   "tools.urlDecodedPath": "Đường dẫn đã giải mã",

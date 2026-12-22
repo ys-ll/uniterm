@@ -2848,6 +2848,7 @@
   "tools.urlOrigin": "Origine",
   "tools.urlPath": "Chemin",
   "tools.urlQuery": "Requête",
+  "tools.urlQueryString": "Chaîne de requête",
   "tools.urlHash": "Fragment",
   "tools.urlUser": "Utilisateur",
   "tools.urlDecodedPath": "Chemin décodé",

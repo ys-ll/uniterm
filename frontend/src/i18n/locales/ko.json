@@ -2832,6 +2832,7 @@
   "tools.urlOrigin": "출처",
   "tools.urlPath": "경로",
   "tools.urlQuery": "쿼리",
+  "tools.urlQueryString": "쿼리 문자열",
   "tools.urlHash": "조각",
   "tools.urlUser": "사용자",
   "tools.urlDecodedPath": "디코딩된 경로",

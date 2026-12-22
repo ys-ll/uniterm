@@ -2854,6 +2854,7 @@
   "tools.urlOrigin": "Origin",
   "tools.urlPath": "Path",
   "tools.urlQuery": "Query",
+  "tools.urlQueryString": "Query string",
   "tools.urlHash": "Fragment",
   "tools.urlUser": "Username",
   "tools.urlDecodedPath": "Decoded path",

@@ -2854,6 +2854,7 @@
   "tools.urlOrigin": "Kaynak",
   "tools.urlPath": "Yol",
   "tools.urlQuery": "Sorgu",
+  "tools.urlQueryString": "Sorgu dizesi",
   "tools.urlHash": "Parça",
   "tools.urlUser": "Kullanıcı",
   "tools.urlDecodedPath": "Çözülmüş yol",

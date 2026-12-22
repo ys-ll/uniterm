@@ -2854,6 +2854,7 @@
   "tools.urlOrigin": "來源",
   "tools.urlPath": "路徑",
   "tools.urlQuery": "查詢字串",
+  "tools.urlQueryString": "查詢字串",
   "tools.urlHash": "片段",
   "tools.urlUser": "使用者名稱",
   "tools.urlDecodedPath": "解碼後路徑",

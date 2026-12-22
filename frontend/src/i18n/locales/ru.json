@@ -2832,6 +2832,7 @@
   "tools.urlOrigin": "Источник",
   "tools.urlPath": "Путь",
   "tools.urlQuery": "Запрос",
+  "tools.urlQueryString": "Строка запроса",
   "tools.urlHash": "Фрагмент",
   "tools.urlUser": "Пользователь",
   "tools.urlDecodedPath": "Декодированный путь",

@@ -2832,6 +2832,7 @@
   "tools.urlOrigin": "Origin",
   "tools.urlPath": "Pfad",
   "tools.urlQuery": "Query",
+  "tools.urlQueryString": "Query-String",
   "tools.urlHash": "Fragment",
   "tools.urlUser": "Benutzer",
   "tools.urlDecodedPath": "Dekodierter Pfad",
