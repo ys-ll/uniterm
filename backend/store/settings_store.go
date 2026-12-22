@@ -34,6 +34,10 @@ type TerminalSettings struct {
 	InlineHint       *bool  `json:"inlineHint"`
 	AiTranscription  *bool  `json:"aiTranscription"`
 	HighlightEnabled *bool  `json:"highlightEnabled"`
+	// HighlightColors maps a highlight category (url, host, path, …) to an
+	// ANSI palette key (blue, brightBlue, red, …). Missing categories use the
+	// frontend defaults.
+	HighlightColors map[string]string `json:"highlightColors,omitempty"`
 	// SuggestionMinChars: suggestions stay silent until this many characters
 	// are on the line (issue #576). 0/absent reads as 1 on the frontend.
 	SuggestionMinChars int `json:"suggestionMinChars,omitempty"`
