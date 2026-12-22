@@ -22,6 +22,12 @@ RDP（Remote Desktop Protocol）是 Windows 系统内置的远程桌面协议。
 | 优先使用 NLA | 默认开启；服务器拒绝 NLA（CredSSP）握手时自动改用 TLS 登录重试 |
 | SSH 隧道 | 选择已有的 SSH 连接作为跳板机 |
 
+### 键盘快捷键
+
+在 macOS 上，Command 键默认作为 Windows 键使用，但 Command+C/X/V/A/Z/F/W 例外，它们会作为 Windows 的 Ctrl 键，让复制、剪切、粘贴、全选、撤销、查找和关闭等快捷键正常工作。物理 Ctrl 键仍然作为 Windows 的 Ctrl 键使用。Win 和 Win+L 保留给终端工具栏的按键菜单。
+
+连接表单 RDP 区域中的 `Capture special keys & shortcuts`（捕获特殊按键和快捷键）选项控制远程会话是否拦截特殊按键和快捷键，默认开启。关闭后本地应用和系统快捷键优先生效，普通输入（包括输入法输入）仍会发送到远程桌面。修改会立即应用到当前会话。
+
 ## VNC
 
 VNC（Virtual Network Computing）广泛用于 Linux 系统远程控制，通过 RFB 协议传输。

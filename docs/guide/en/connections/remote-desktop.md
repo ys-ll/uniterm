@@ -22,6 +22,12 @@ RDP (Remote Desktop Protocol) is the built-in remote desktop protocol of Windows
 | Prefer NLA | Enabled by default; when the server rejects the NLA (CredSSP) handshake, the connection automatically falls back to TLS login |
 | SSH Tunnel | Select an existing SSH connection as a jump host |
 
+### Keyboard shortcuts
+
+On macOS, the Command key acts as the Windows key, except for Command+C/X/V/A/Z/F/W, which act as the Windows Ctrl key so copy, cut, paste, select all, undo, find and close shortcuts work as expected. The physical Ctrl key still works as the Windows Ctrl key. Win and Win+L are reserved for the Keys menu on the terminal toolbar.
+
+The `Capture special keys & shortcuts` option in the RDP section of the connection form controls whether the remote session intercepts special keys and shortcuts. It is enabled by default. Turn it off to give local app and OS shortcuts priority; ordinary typing, including IME input, still reaches the remote desktop. Changes apply to the active session immediately.
+
 ## VNC
 
 VNC (Virtual Network Computing) is widely used for remote control of Linux systems, transmitted via the RFB protocol.
