@@ -1111,6 +1111,8 @@
   "conn.rdpQualityHigh": "Ancho de banda alto",
   "conn.rdpQualityBalanced": "Equilibrada",
   "conn.rdpQualityLow": "Bajo ancho de banda",
+  "conn.rdpKeyboardCapture": "Capturar teclas especiales y atajos",
+  "conn.rdpKeyboardCaptureDesc": "Envía atajos de Ctrl/Cmd/Alt y teclas del sistema al escritorio remoto. Desactívalo para que los atajos locales tengan prioridad; la escritura normal sigue yendo al escritorio remoto.",
   "sidebar.connectRDP": "Conectar RDP",
   "sidebar.openInMstsc": "Abrir con Escritorio remoto de Windows",
   "sidebar.connectVNC": "Conectar VNC",

@@ -1111,6 +1111,8 @@
   "conn.rdpQualityHigh": "Haut débit",
   "conn.rdpQualityBalanced": "Équilibré",
   "conn.rdpQualityLow": "Bande passante faible",
+  "conn.rdpKeyboardCapture": "Capturer les touches spéciales et les raccourcis",
+  "conn.rdpKeyboardCaptureDesc": "Envoie les raccourcis Ctrl/Cmd/Alt et les touches système vers le bureau distant. Désactivez cette option pour donner la priorité aux raccourcis locaux ; la saisie normale continue d’être envoyée au bureau distant.",
   "sidebar.connectRDP": "Connecter en RDP",
   "sidebar.openInMstsc": "Ouvrir avec le Bureau à distance de Windows",
   "sidebar.connectVNC": "Connecter en VNC",

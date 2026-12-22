@@ -3,7 +3,8 @@
     ref="container"
     class="rdp-tab-content"
     tabindex="0"
-    :data-remote-keyboard="(keyboardFocused && status === 'connected') || mobileKbOpen ? 'true' : undefined"
+    :data-remote-keyboard="(keyboardFocused && status === 'connected' && captureKeyboard) || mobileKbOpen ? 'true' : undefined"
+    :data-remote-ime="keyboardFocused && status === 'connected' ? 'true' : undefined"
     @keydown="onKeyDown"
     @keyup="onKeyUp"
     @paste="onPaste"
@@ -1036,6 +1037,7 @@ function ownsRemoteKeyboard(): boolean {
 function onFocusIn() {
   if (!ownsRemoteKeyboard()) return
   keyboardFocused.value = true
+  if (!captureKeyboard.value) return
   if (keyboardCaptureId || !currentSessionId.value) return
   const captureID = crypto.randomUUID()
   const sessionID = currentSessionId.value
@@ -1821,6 +1823,17 @@ watch(zoom, () => nextTick(() => {
 const savedConnection = computed(() => {
   const id = props.config?.id
   return id ? connectionStore.connections.find(c => c.id === id) : undefined
+})
+const captureKeyboard = computed(() => savedConnection.value?.rdpKeyboardCapture ?? props.config?.rdpKeyboardCapture ?? true)
+// Apply a saved capture change to the active session immediately: drop the
+// current native capture (or just the attributes when it was off) and rebuild
+// the focus state on the next tick without reconnecting.
+watch(captureKeyboard, () => {
+  if (!ownsRemoteKeyboard()) return
+  onFocusOut()
+  nextTick(() => {
+    if (!disposed) onFocusIn()
+  })
 })
 watch(() => savedConnection.value?.rdpQuality, (q) => {
   const next = normalizeRdpQuality(q)

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, ref } from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ConnectionConfig } from '../types/session'
 import { rememberViewport } from '../utils/rdpViewportMemory'
@@ -12,6 +12,7 @@ import {
   SetRDPKeyboardCapture,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { readClipboardText } from '../composables/useClipboardWrite'
+import { installGlobalListener, loadKeybindings, uninstallGlobalListener } from '../composables/useKeyboardShortcuts'
 
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -32,6 +33,11 @@ let clipboardReadError: Error | null = null
 let clipboardPublishError: Error | null = null
 let readClipboardImpl: (() => Promise<string>) | null = null
 let shutdownImpl: (() => void) | null = null
+
+const connectionStoreMock = vi.hoisted(() => ({
+  connections: [] as ConnectionConfig[],
+  update: vi.fn(async () => {}),
+}))
 
 vi.mock('@wailsio/runtime', () => ({
   Events: {
@@ -81,11 +87,25 @@ vi.mock('../composables/useClipboardWrite', () => ({
 }))
 
 vi.mock('../stores/connectionStore', () => ({
-  useConnectionStore: () => ({
-    connections: [],
-    update: vi.fn(async () => {}),
-  }),
+  useConnectionStore: () => connectionStoreMock,
 }))
+
+vi.mock('./RemoteMobileControls.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      name: 'RemoteMobileControls',
+      props: { open: { type: Boolean, default: false }, active: Boolean, target: Object, touchEnabled: Boolean },
+      emits: ['update:open'],
+      setup(props, { emit }) {
+        return () => h('button', {
+          class: 'test-mobile-kb-toggle',
+          onClick: () => emit('update:open', !props.open),
+        })
+      },
+    }),
+  }
+})
 
 vi.mock('../composables/useRemoteDesktopPreferences', () => ({
   useRemoteDesktopPreferences: () => ({
@@ -280,14 +300,8 @@ async function markClipboardReady(session: { onClipboardPaste: any }) {
   await flush()
 }
 
-async function mountRdpTab(panelId: string, sessionId: string, ua: string) {
-  setUserAgent(ua)
-  const pinia = createPinia()
-  setActivePinia(pinia)
-  const panelStore = usePanelStore(pinia)
-  panelStore.setProxyAddr(panelId, 'ws://127.0.0.1:43210/test-token')
-
-  const config: ConnectionConfig = {
+function baseConnectionConfig(overrides: Partial<ConnectionConfig> = {}): ConnectionConfig {
+  return {
     id: 'conn-rdp-1',
     name: '20.20.23.91-win7 32',
     type: 'rdp',
@@ -296,7 +310,18 @@ async function mountRdpTab(panelId: string, sessionId: string, ua: string) {
     user: 'Administrator',
     authType: 'password',
     password: 'secret',
+    ...overrides,
   }
+}
+
+async function mountRdpTab(panelId: string, sessionId: string, ua: string, configOverrides: Partial<ConnectionConfig> = {}) {
+  setUserAgent(ua)
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const panelStore = usePanelStore(pinia)
+  panelStore.setProxyAddr(panelId, 'ws://127.0.0.1:43210/test-token')
+
+  const config = baseConnectionConfig(configOverrides)
 
   const root = document.createElement('div')
   document.body.appendChild(root)
@@ -346,17 +371,20 @@ async function connectRdp(
   panelId = 'panel-rdp-kb',
   sessionId = 'sess-rdp-kb',
   ua = MAC_UA,
+  opts: { config?: Partial<ConnectionConfig>; expectCapture?: boolean } = {},
 ) {
-  const mounted = await mountRdpTab(panelId, sessionId, ua)
+  const mounted = await mountRdpTab(panelId, sessionId, ua, opts.config)
   await vi.waitFor(() => expect(connectResolver).not.toBeNull())
   const session = makeSession()
   connectResolver!(session)
   await vi.waitFor(() => expect(runRejecter).not.toBeNull())
   await flush()
   await vi.waitFor(() => expect(document.activeElement).toBe(mounted.container))
-  await vi.waitFor(() => {
-    if (!captureCalls().some(call => call[2] === true)) throw new Error('capture not installed')
-  })
+  if (opts.expectCapture !== false) {
+    await vi.waitFor(() => {
+      if (!captureCalls().some(call => call[2] === true)) throw new Error('capture not installed')
+    })
+  }
   await flush()
   return { ...mounted, session }
 }
@@ -375,6 +403,8 @@ beforeEach(async () => {
   clipboardPublishError = null
   readClipboardImpl = null
   shutdownImpl = null
+  connectionStoreMock.connections = reactive([])
+  connectionStoreMock.update.mockClear()
   setActivePinia(createPinia())
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.stubGlobal('matchMedia', vi.fn(() => ({
@@ -392,6 +422,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  uninstallGlobalListener()
   cleanup?.()
   cleanup = undefined
   await flush(4)
@@ -973,5 +1004,129 @@ describe('RDPTabContent focus, lifecycle, and unchanged paths', () => {
       [SCAN.MetaLeft, true],
       [SCAN.MetaLeft, false],
     ])
+  })
+})
+
+describe('RDPTabContent keyboard capture opt-out', () => {
+  it('treats an omitted rdpKeyboardCapture field as capture on', async () => {
+    const { container, sessionId } = await connectRdp('panel-opt-1', 'sess-opt-1', MAC_UA)
+    expect(container.getAttribute('data-remote-keyboard')).toBe('true')
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+    const captureID = currentCaptureId()
+    expect(SetRDPKeyboardCapture).toHaveBeenCalledWith(sessionId, captureID, true)
+  })
+
+  it('skips native capture when the saved connection sets rdpKeyboardCapture false, keeps data-remote-ime, and forwards plain DOM keys', async () => {
+    connectionStoreMock.connections = reactive([baseConnectionConfig({ rdpKeyboardCapture: false })])
+    const { container, session } = await connectRdp('panel-opt-2', 'sess-opt-2', MAC_UA, { expectCapture: false })
+    expect(captureCalls().filter(call => call[2] === true)).toEqual([])
+    expect(container.getAttribute('data-remote-keyboard')).toBeNull()
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+    expect(session.releaseAllInputs).not.toHaveBeenCalled()
+
+    clearApplied()
+    const down = sendDomKeyDown(container, { code: 'KeyA', key: 'a' })
+    await flush()
+    expect(down.defaultPrevented).toBe(true)
+    expect(keyEvents()).toEqual([[SCAN.KeyA, true]])
+    sendDomKeyUp(container, { code: 'KeyA', key: 'a' })
+    await flush()
+    expect(keyEvents()).toEqual([[SCAN.KeyA, true], [SCAN.KeyA, false]])
+    expect(session.releaseAllInputs).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new Event('blur'))
+    await flush()
+    expect(container.getAttribute('data-remote-keyboard')).toBeNull()
+    expect(container.getAttribute('data-remote-ime')).toBeNull()
+    expect(session.releaseAllInputs).toHaveBeenCalled()
+  })
+
+  it('releases capture and removes data-remote-keyboard when the saved connection changes true->false, then re-captures when set back to true without reconnecting', async () => {
+    connectionStoreMock.connections = reactive([baseConnectionConfig({ rdpKeyboardCapture: true })])
+    const { container, sessionId, session } = await connectRdp('panel-opt-3', 'sess-opt-3', MAC_UA)
+    const firstCapture = currentCaptureId()
+    expect(container.getAttribute('data-remote-keyboard')).toBe('true')
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+    vi.mocked(CloseSession).mockClear()
+
+    connectionStoreMock.connections[0].rdpKeyboardCapture = false
+    await flush()
+    await vi.waitFor(() => {
+      expect(SetRDPKeyboardCapture).toHaveBeenCalledWith(sessionId, firstCapture, false)
+    })
+    await flush()
+    expect(container.getAttribute('data-remote-keyboard')).toBeNull()
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+    expect(captureCalls().filter(call => call[2] === true && call[1] !== firstCapture)).toEqual([])
+
+    clearApplied()
+    sendDomKeyDown(container, { code: 'KeyB', key: 'b' })
+    await flush()
+    sendDomKeyUp(container, { code: 'KeyB', key: 'b' })
+    await flush()
+    expect(keyEvents()).toEqual([[SCAN.KeyB, true], [SCAN.KeyB, false]])
+
+    connectionStoreMock.connections[0].rdpKeyboardCapture = true
+    await flush()
+    await vi.waitFor(() => {
+      if (!captureCalls().some(call => call[2] === true && call[1] !== firstCapture)) {
+        throw new Error('capture not re-installed')
+      }
+    })
+    await flush()
+    expect(container.getAttribute('data-remote-keyboard')).toBe('true')
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+    expect(session.shutdown).not.toHaveBeenCalled()
+    expect(CloseSession).not.toHaveBeenCalled()
+  })
+
+  it('suppresses a real capture-phase global shortcut while capture is on and fires it locally when capture is off', async () => {
+    const zoomFontIn = vi.fn()
+    loadKeybindings(
+      { zoomFontIn: { ctrl: true, shift: false, alt: false, key: '=' } },
+      { zoomFontIn } as any,
+    )
+    installGlobalListener()
+    connectionStoreMock.connections = reactive([baseConnectionConfig({ rdpKeyboardCapture: true })])
+    const { container, sessionId } = await connectRdp('panel-opt-4', 'sess-opt-4', MAC_UA)
+    const captureID = currentCaptureId()
+
+    clearApplied()
+    const suppressed = sendDomKeyDown(container, { code: 'Equal', key: '=', ctrlKey: true })
+    await flush()
+    expect(zoomFontIn).not.toHaveBeenCalled()
+    expect(suppressed.defaultPrevented).toBe(true)
+    expect(keyEvents().some(([scan, down]) => scan === SCAN.Equal && down)).toBe(true)
+    sendDomKeyUp(container, { code: 'Equal', key: '=', ctrlKey: true })
+    await flush()
+
+    connectionStoreMock.connections[0].rdpKeyboardCapture = false
+    await flush()
+    await vi.waitFor(() => {
+      expect(SetRDPKeyboardCapture).toHaveBeenCalledWith(sessionId, captureID, false)
+    })
+    await flush()
+    expect(container.getAttribute('data-remote-keyboard')).toBeNull()
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+
+    clearApplied()
+    const local = sendDomKeyDown(container, { code: 'Equal', key: '=', ctrlKey: true })
+    await flush()
+    expect(zoomFontIn).toHaveBeenCalledTimes(1)
+    expect(local.defaultPrevented).toBe(true)
+    expect(keyEvents()).toEqual([])
+  })
+
+  it('keeps data-remote-keyboard for the mobile soft keyboard even when capture is off', async () => {
+    connectionStoreMock.connections = reactive([baseConnectionConfig({ rdpKeyboardCapture: false })])
+    const { container } = await connectRdp('panel-opt-5', 'sess-opt-5', MAC_UA, { expectCapture: false })
+    expect(container.getAttribute('data-remote-keyboard')).toBeNull()
+    expect(container.getAttribute('data-remote-ime')).toBe('true')
+    const toggle = container.querySelector('.test-mobile-kb-toggle') as HTMLElement
+    expect(toggle).not.toBeNull()
+    toggle.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flush()
+    expect(container.getAttribute('data-remote-keyboard')).toBe('true')
+    expect(captureCalls().filter(call => call[2] === true)).toEqual([])
   })
 })

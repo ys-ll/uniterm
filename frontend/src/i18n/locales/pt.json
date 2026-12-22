@@ -1100,6 +1100,8 @@
   "conn.rdpQualityHigh": "Banda alta",
   "conn.rdpQualityBalanced": "Equilibrada",
   "conn.rdpQualityLow": "Baixa largura de banda",
+  "conn.rdpKeyboardCapture": "Capturar teclas especiais e atalhos",
+  "conn.rdpKeyboardCaptureDesc": "Envia atalhos Ctrl/Cmd/Alt e teclas do sistema para a área de trabalho remota. Desative para que os atalhos locais tenham prioridade; a digitação normal continua indo para a área de trabalho remota.",
   "sidebar.connectRDP": "Conectar RDP",
   "sidebar.openInMstsc": "Abrir com a Área de Trabalho Remota do Windows",
   "sidebar.connectVNC": "Conectar VNC",

@@ -150,6 +150,12 @@ type ConnectionConfig struct {
 	// connection_type + performance flags sent by the webview client; the
 	// backend itself does not act on it.
 	RdpQuality string `json:"rdpQuality,omitempty"`
+	// RdpKeyboardCapture controls whether the RDP session captures special
+	// keys and shortcuts (Ctrl/Cmd/Alt and system-key shortcuts) and sends
+	// them to the remote desktop. Nil or true keeps capture on; false lets
+	// local shortcuts take priority while ordinary typing still reaches the
+	// remote desktop.
+	RdpKeyboardCapture *bool `json:"rdpKeyboardCapture,omitempty"`
 	// Local terminal shell path
 	ShellPath string `json:"shellPath,omitempty"`
 	// Extra command-line arguments appended to the local shell's launch

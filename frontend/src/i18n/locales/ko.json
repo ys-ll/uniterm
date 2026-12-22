@@ -1100,6 +1100,8 @@
   "conn.rdpQualityHigh": "높은 대역폭",
   "conn.rdpQualityBalanced": "균형",
   "conn.rdpQualityLow": "저대역폭",
+  "conn.rdpKeyboardCapture": "특수 키 및 단축키 캡처",
+  "conn.rdpKeyboardCaptureDesc": "Ctrl/Cmd/Alt 및 시스템 키 단축키를 원격 데스크톱으로 보냅니다. 끄면 로컬 단축키가 우선하며 일반 입력은 계속 원격 데스크톱으로 전송됩니다.",
   "sidebar.connectRDP": "RDP 연결",
   "sidebar.openInMstsc": "Windows 원격 데스크톱으로 열기",
   "sidebar.connectVNC": "VNC 연결",

@@ -1100,6 +1100,8 @@
   "conn.rdpQualityHigh": "Băng thông cao",
   "conn.rdpQualityBalanced": "Cân bằng",
   "conn.rdpQualityLow": "Băng thông thấp",
+  "conn.rdpKeyboardCapture": "Bắt phím đặc biệt và phím tắt",
+  "conn.rdpKeyboardCaptureDesc": "Gửi các phím tắt Ctrl/Cmd/Alt và phím hệ thống tới máy tính từ xa. Tắt để ưu tiên phím tắt cục bộ; nhập liệu thông thường vẫn được gửi tới máy tính từ xa.",
   "sidebar.connectRDP": "Kết nối RDP",
   "sidebar.openInMstsc": "Mở bằng Remote Desktop của Windows",
   "sidebar.connectVNC": "Kết nối VNC",
