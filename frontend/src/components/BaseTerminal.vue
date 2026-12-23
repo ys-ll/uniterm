@@ -70,6 +70,9 @@
       <MenuItem iconic :icon="ClipboardPaste" :shortcut="menuShortcut('paste')" @click="menu.pasteFromClipboard">
         {{ t('common.paste') }}
       </MenuItem>
+      <MenuItem v-if="props.mode === 'ssh' || props.mode === 'local'" iconic :icon="ImagePlus" @click="onUploadImageMenu">
+        {{ t('terminal.uploadImageAndPaste') }}
+      </MenuItem>
       <MenuItem iconic :icon="BoxSelect" @click="menu.selectAll">
         {{ t('terminal.selectAll') }}
       </MenuItem>
@@ -177,9 +180,10 @@ import { ref, computed, onMounted, onBeforeUnmount, onUnmounted, onActivated, on
 import type { Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { SessionResize, SessionEndZmodem } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { SessionResize, SessionEndZmodem, PasteClipboardImage } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionWriter'
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
+import { backendErrorText } from '../utils/backendError'
 import { WriteFileBase64, SaveFileDialog, FrontendLog } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useNativeFileDrop } from '../composables/useFilePanel'
 import { utf8ToBase64 } from '../utils/base64'
@@ -248,7 +252,7 @@ import { commandFromScreenLine } from '../services/passwordPrompt'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { Events } from '@wailsio/runtime'
 import type { ISearchOptions } from '@xterm/addon-search'
-import { CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, BoxSelect, Sparkles, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
+import { CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
 
 const props = defineProps<{
   mode: 'ssh' | 'sftp' | 'local'
@@ -1288,9 +1292,7 @@ function handleTerminalKey(e: KeyboardEvent): boolean {
   if (isMac && e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'v' || e.key === 'V') && e.type === 'keydown') {
     e.preventDefault()
     if (props.mode === 'ssh' || props.mode === 'local') {
-      readClipboardText().then(text => {
-        if (text) pasteToSession(text)
-      })
+      pasteClipboardToSession()
     }
     return false
   }
@@ -1930,11 +1932,9 @@ onMounted(() => {
     if (action !== 'paste') return
     event.preventDefault()
     event.stopPropagation()
-    readClipboardText().then(text => {
-      if (text && props.sessionId) {
-        pasteToSession(text)
-      }
-    })
+    if (props.sessionId && (props.mode === 'ssh' || props.mode === 'local')) {
+      pasteClipboardToSession()
+    }
   }
   document.addEventListener('auxclick', onTerminalAuxClick)
 
@@ -2166,9 +2166,7 @@ onMounted(() => {
     const detail = (e as CustomEvent).detail
     if (detail?.panelId && detail.panelId !== props.panelId) return
     if (props.mode === 'ssh' || props.mode === 'local') {
-      readClipboardText().then(text => {
-        if (text) pasteToSession(text)
-      })
+      pasteClipboardToSession()
     }
   }
   window.addEventListener('terminal:paste', onTerminalPaste)
@@ -2665,6 +2663,57 @@ onUnmounted(() => {
 })
 
 // Paste handling
+let imagePasteBusy = false
+
+function writeSessionPastedText(text: string) {
+  const sid = props.sessionId
+  if (!sid) return
+  const managed = getManagedTerminal(sid)
+  pasteWithScroll(
+    {
+      bracketedPasteMode: managed?.terminal.modes.bracketedPasteMode ?? false,
+      write: (payload) => queuedSessionWrite(sid, payload),
+      scrollToBottom: () => terminal?.scrollToBottom(),
+    },
+    text,
+  )
+}
+
+// Clipboard paste entry for ssh/local terminals: text wins when present,
+// otherwise an image on the clipboard is uploaded/staged and its shell path
+// is pasted.
+async function pasteClipboardToSession() {
+  if (props.mode !== 'ssh' && props.mode !== 'local') return
+  const text = await readClipboardText()
+  if (text) {
+    await pasteToSession(text)
+    return
+  }
+  await uploadClipboardImageToTerminal(false)
+}
+
+async function uploadClipboardImageToTerminal(explicit: boolean) {
+  const sid = props.sessionId
+  if (!sid || (props.mode !== 'ssh' && props.mode !== 'local')) return
+  if (webServerMode.value) return
+  if (imagePasteBusy) return
+  imagePasteBusy = true
+  try {
+    const result = await PasteClipboardImage(sid)
+    if (result?.hasImage && result.input) {
+      writeSessionPastedText(result.input)
+      msg.success(t('terminal.imagePasted'))
+    } else if (explicit) {
+      msg.info(t('terminal.noClipboardImage'))
+    }
+  } catch (e) {
+    msg.error(t('terminal.imagePasteFailed', { error: backendErrorText(e) }))
+  } finally {
+    imagePasteBusy = false
+    focus()
+  }
+}
+
 async function pasteToTerminal(text: string) {
   if (props.mode === 'sftp' && terminal) {
     // Multi-line paste protection (issue #1370): ask before writing several
@@ -2867,6 +2916,15 @@ const menu = useTerminalMenu({
   onSelectAll: () => terminal?.selectAll(),
   clearSelection: () => terminal?.clearSelection(),
   openAt: (x, y) => terminalMenuRef.value?.openAt(x, y),
+  onPasteFromClipboard: async () => {
+    if (props.mode === 'ssh' || props.mode === 'local') {
+      await pasteClipboardToSession()
+    } else {
+      const text = await readClipboardText()
+      if (text) await pasteToTerminal(text)
+    }
+    focus()
+  },
   onPaste: async (text) => {
     if (props.mode === 'ssh' || props.mode === 'local') {
       await pasteToSession(text)
@@ -2889,6 +2947,11 @@ const terminalMenuVisible = computed({
   get: () => menu.menuVisible.value,
   set: (v: boolean) => { menu.menuVisible.value = v },
 })
+
+async function onUploadImageMenu() {
+  menu.closeMenu()
+  await uploadClipboardImageToTerminal(true)
+}
 
 defineExpose({
   getSelection,

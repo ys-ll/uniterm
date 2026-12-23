@@ -6,6 +6,9 @@ import { writeClipboard, readClipboardText } from './useClipboardWrite'
 export interface UseTerminalMenuOptions {
   getSelection: () => string
   onPaste: (text: string) => Promise<void> | void
+  /** Host-provided clipboard paste path (may include image upload). When
+   *  absent, pasteFromClipboard falls back to reading clipboard text. */
+  onPasteFromClipboard?: () => Promise<void> | void
   onAskAI?: (text: string) => void
   /** Select the entire scrollback buffer. Host wires it to term.selectAll(). */
   onSelectAll?: () => void
@@ -139,6 +142,14 @@ export function useTerminalMenu(options: UseTerminalMenuOptions): UseTerminalMen
     // floats over the dialog (issue #1481). Closing first also covers the
     // clipboard-read failure path.
     closeMenu()
+    if (options.onPasteFromClipboard) {
+      try {
+        await options.onPasteFromClipboard()
+      } catch {
+        // host handles clipboard errors
+      }
+      return
+    }
     try {
       // readClipboardText, not navigator.clipboard.readText() — the latter pops
       // a system "Paste" confirmation on macOS WKWebView. It also retries once

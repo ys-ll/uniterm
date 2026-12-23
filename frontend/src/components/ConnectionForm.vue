@@ -1365,20 +1365,6 @@ function onDialogClosed() {
 
 const hostInputRef = ref<InstanceType<typeof ElInput> | null>(null)
 
-watch(visible, (val) => {
-  if (val) {
-    testStatus.value = 'idle'
-    passwordInputKey.value++
-    // Apply group on open: the defaultGroupId watch won't fire when the value
-    // is unchanged, so restore it here to avoid losing the group on the second
-    // consecutive create within the same group.
-    if (!props.editConfig) {
-      selectedGroupId.value = props.defaultGroupId
-      form.groupId = props.defaultGroupId
-    }
-  }
-}, { immediate: true })
-
 function onDialogOpened() {
   // Every open starts collapsed: the SQL extra-types grid never carries over
   // from a previous dialog session.
@@ -1685,6 +1671,23 @@ watch([rdpCustomWidth, rdpCustomHeight], ([w, h]) => {
 })
 
 const selectedGroupId = ref<string | undefined>(undefined)
+
+// Runs immediately when the dialog mounts already open, so it must sit after
+// form and selectedGroupId are initialized (otherwise touching them throws a
+// temporal-dead-zone ReferenceError inside the watcher).
+watch(visible, (val) => {
+  if (val) {
+    testStatus.value = 'idle'
+    passwordInputKey.value++
+    // Apply group on open: the defaultGroupId watch won't fire when the value
+    // is unchanged, so restore it here to avoid losing the group on the second
+    // consecutive create within the same group.
+    if (!props.editConfig) {
+      selectedGroupId.value = props.defaultGroupId
+      form.groupId = props.defaultGroupId
+    }
+  }
+}, { immediate: true })
 
 // Tree data for el-tree-select
 interface TreeOption {

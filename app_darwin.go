@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +19,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/ys-ll/uniterm/backend/log"
+	"golang.org/x/image/tiff"
 )
 
 func (a *App) findMainWindow() uintptr {
@@ -371,4 +374,63 @@ func (a *App) setClipboardFiles(paths []string) error {
 		return fmt.Errorf("NSPasteboard.writeObjects failed")
 	}
 	return nil
+}
+
+// readClipboardImages reads image files copied in Finder first, then raw image
+// payloads published by screenshots and image editors.
+func readClipboardImages() ([]clipboardImage, error) {
+	if paths, err := readClipboardFiles(); err == nil && len(paths) > 0 {
+		return readClipboardImageFiles(paths)
+	}
+	if err := ensureDarwinAppKit(); err != nil {
+		return nil, err
+	}
+	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
+	defer pool.Send(objc.RegisterName("drain"))
+
+	pb := objc.ID(objc.GetClass("NSPasteboard")).Send(objc.RegisterName("generalPasteboard"))
+	if pb == 0 {
+		return nil, fmt.Errorf("NSPasteboard.generalPasteboard unavailable")
+	}
+	selDataForType := objc.RegisterName("dataForType:")
+	selLength := objc.RegisterName("length")
+	selBytes := objc.RegisterName("bytes")
+	readType := func(utType string) []byte {
+		nsType := darwinNSString(utType)
+		if nsType == 0 {
+			return nil
+		}
+		data := pb.Send(selDataForType, nsType)
+		if data == 0 {
+			return nil
+		}
+		length := objc.Send[uintptr](data, selLength)
+		if length == 0 || length > maxClipboardImageBytes {
+			return nil
+		}
+		ptr := objc.Send[*byte](data, selBytes)
+		if ptr == nil {
+			return nil
+		}
+		out := make([]byte, length)
+		copy(out, unsafe.Slice(ptr, length))
+		return out
+	}
+
+	if data := readType("public.png"); bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return []clipboardImage{{MIME: "image/png", Data: data}}, nil
+	}
+	if data := readType("public.jpeg"); len(data) >= 2 && data[0] == 0xff && data[1] == 0xd8 {
+		return []clipboardImage{{MIME: "image/jpeg", Data: data}}, nil
+	}
+	if data := readType("public.tiff"); len(data) > 0 {
+		img, err := tiff.Decode(bytes.NewReader(data))
+		if err == nil {
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, img); err == nil {
+				return []clipboardImage{{MIME: "image/png", Data: buf.Bytes()}}, nil
+			}
+		}
+	}
+	return nil, nil
 }
