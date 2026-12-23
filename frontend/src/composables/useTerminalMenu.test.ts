@@ -222,6 +222,23 @@ describe('useTerminalMenu.writeClipboard', () => {
     expect(m.menuVisible.value).toBe(false)
   })
 
+  it('pasteFromClipboard prefers host onPasteFromClipboard over text reading', async () => {
+    const paste = vi.fn()
+    const fromClipboard = vi.fn()
+    const m = useTerminalMenu({
+      getSelection: () => '',
+      onPaste: paste,
+      onPasteFromClipboard: fromClipboard,
+    })
+    m.menuVisible.value = true
+    vi.mocked(Clipboard.Text).mockClear()
+    await m.pasteFromClipboard()
+    expect(fromClipboard).toHaveBeenCalledOnce()
+    expect(Clipboard.Text).not.toHaveBeenCalled()
+    expect(paste).not.toHaveBeenCalled()
+    expect(m.menuVisible.value).toBe(false)
+  })
+
   it('copyAndPaste closes the menu while the paste is still pending', async () => {
     const paste = vi.fn(() => new Promise<void>(() => {})) // dialog never resolves
     const m = useTerminalMenu({ getSelection: () => 'selected-text', onPaste: paste })

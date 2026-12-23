@@ -2,13 +2,16 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	goruntime "runtime"
@@ -17,12 +20,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"go.bug.st/serial"
 
 	"github.com/google/uuid"
-	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
+	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/recorder"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
@@ -1643,6 +1647,7 @@ func isTransientFileLockError(err error) bool {
 	}
 	return false
 }
+
 // app_recorder.go exposes the terminal recorder (asciinema cast v2) as Wails
 // bindings. The frontend terminalRecorder.ts service calls these to start
 // recording a session, stream session:data into the cast file, and later
@@ -1995,4 +2000,486 @@ func (a *App) TmuxSendKey(sessionID, key string) error {
 		return fmt.Errorf("unsupported tmux key: %s", key)
 	}
 	return s.Write(append(prefixBytes, keyBytes...))
+}
+
+const (
+	maxClipboardImageBytes = 32 << 20
+	maxClipboardImages     = 8
+)
+
+// clipboardImage is one image read from the OS clipboard. Name is a suggested
+// filename (empty for bitmap-only clipboard payloads such as screenshots).
+type clipboardImage struct {
+	Name string
+	MIME string
+	Data []byte
+}
+
+// ClipboardImagePasteResult is returned by PasteClipboardImage. HasImage is
+// false when the clipboard holds no image; Input is the shell-ready quoted path
+// list meant to be written into the terminal.
+type ClipboardImagePasteResult struct {
+	HasImage bool     `json:"hasImage"`
+	Paths    []string `json:"paths,omitempty"`
+	Input    string   `json:"input,omitempty"`
+}
+
+// clipboardImageUploader is implemented by companion file-transfer sessions
+// that can write a pasted image into a private remote directory. dir is a
+// remote directory name (empty selects a private directory under the session
+// home); the returned path is absolute and shell-addressable.
+type clipboardImageUploader interface {
+	UploadPastedImage(dir, filename string, content []byte) (string, error)
+}
+
+// PasteClipboardImage reads an image from the local clipboard and makes it
+// available to the terminal session:
+//   - SSH sessions upload it through the session's companion SFTP/SCP channel
+//     and return the quoted remote path.
+//   - Local and WSL sessions stage it in a local temp directory and return a
+//     path formatted and quoted for the session's shell.
+func (a *App) PasteClipboardImage(sessionID string) (ClipboardImagePasteResult, error) {
+	if serverMode {
+		return ClipboardImagePasteResult{}, fmt.Errorf("clipboard image paste is unavailable in server mode")
+	}
+	if a.sessionManager == nil {
+		return ClipboardImagePasteResult{}, fmt.Errorf("session manager not initialized")
+	}
+	s, ok := a.sessionManager.Get(sessionID)
+	if !ok {
+		return ClipboardImagePasteResult{}, fmt.Errorf("session %s not found", sessionID)
+	}
+
+	raw, err := readClipboardImages()
+	if err != nil {
+		return ClipboardImagePasteResult{}, err
+	}
+	if len(raw) == 0 {
+		return ClipboardImagePasteResult{}, nil
+	}
+	images := prepareClipboardImages(raw, time.Now())
+	if len(images) == 0 {
+		return ClipboardImagePasteResult{}, nil
+	}
+
+	switch sess := s.(type) {
+	case *session.WSLSession:
+		return a.pasteLocalClipboardImages(sess, images, true)
+	case *session.LocalSession:
+		return a.pasteLocalClipboardImages(sess, images, false)
+	case *session.SSHSession:
+		return a.pasteSSHClipboardImages(sess, images)
+	default:
+		return ClipboardImagePasteResult{}, fmt.Errorf("session %s does not support pasting images", sessionID)
+	}
+}
+
+func (a *App) pasteLocalClipboardImages(sess session.Session, images []clipboardImage, isWSL bool) (ClipboardImagePasteResult, error) {
+	dir, err := clipboardImageTempDir()
+	if err != nil {
+		return ClipboardImagePasteResult{}, err
+	}
+	shell, shellPath := "", ""
+	if ls, ok := sess.(interface {
+		ForegroundShell() string
+		ShellPath() string
+	}); ok {
+		shell = ls.ForegroundShell()
+		shellPath = ls.ShellPath()
+	}
+
+	res := ClipboardImagePasteResult{HasImage: true}
+	var input []string
+	for _, img := range images {
+		localPath, err := writeLocalPastedImage(dir, img.Name, img.Data)
+		if err != nil {
+			return ClipboardImagePasteResult{}, err
+		}
+		res.Paths = append(res.Paths, localPath)
+		input = append(input, formatLocalImagePath(localPath, isWSL, shell, shellPath))
+	}
+	res.Input = strings.Join(input, " ")
+	return res, nil
+}
+
+func (a *App) pasteSSHClipboardImages(ssh *session.SSHSession, images []clipboardImage) (ClipboardImagePasteResult, error) {
+	if ssh.Status() != session.StatusConnected {
+		return ClipboardImagePasteResult{}, fmt.Errorf("ssh session is not connected")
+	}
+	fs, err := a.mcpEnsureFileSession(ssh)
+	if err != nil {
+		return ClipboardImagePasteResult{}, err
+	}
+	uploader, ok := fs.(clipboardImageUploader)
+	if !ok {
+		return ClipboardImagePasteResult{}, fmt.Errorf("file transfer session does not support image upload")
+	}
+
+	remoteWindows := ssh.RemoteOS() == "windows-openssh"
+	dir := ""
+	if !remoteWindows {
+		user := sanitizePathSegment(ssh.ConnectionConfig().User)
+		dir = "/tmp/uniterm-paste-" + user
+	}
+
+	res := ClipboardImagePasteResult{HasImage: true}
+	var input []string
+	for _, img := range images {
+		remotePath, err := uploader.UploadPastedImage(dir, img.Name, img.Data)
+		if err != nil {
+			return ClipboardImagePasteResult{}, fmt.Errorf("upload image %s: %w", img.Name, err)
+		}
+		res.Paths = append(res.Paths, remotePath)
+		if remoteWindows {
+			input = append(input, quoteCmdArg(remotePath))
+		} else {
+			input = append(input, quotePosix(remotePath))
+		}
+	}
+	res.Input = strings.Join(input, " ")
+	return res, nil
+}
+
+// readClipboardImageFiles reads image files copied from a file manager,
+// skipping non-image files and directories. It is shared by the platform
+// clipboard readers.
+func readClipboardImageFiles(paths []string) ([]clipboardImage, error) {
+	var images []clipboardImage
+	for _, p := range paths {
+		if len(images) >= maxClipboardImages {
+			break
+		}
+		if !isClipboardImagePath(p) {
+			continue
+		}
+		st, err := os.Stat(p)
+		if err != nil || st.IsDir() {
+			continue
+		}
+		if st.Size() <= 0 {
+			continue
+		}
+		if st.Size() > maxClipboardImageBytes {
+			return nil, fmt.Errorf("clipboard image %s is too large (max %d MB)", filepath.Base(p), maxClipboardImageBytes>>20)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil, fmt.Errorf("read clipboard image %s: %w", filepath.Base(p), err)
+		}
+		if len(data) > maxClipboardImageBytes {
+			return nil, fmt.Errorf("clipboard image %s is too large (max %d MB)", filepath.Base(p), maxClipboardImageBytes>>20)
+		}
+		ext := strings.ToLower(filepath.Ext(p))
+		images = append(images, clipboardImage{
+			Name: filepath.Base(p),
+			MIME: clipboardImageMIMEByExt(ext),
+			Data: data,
+		})
+	}
+	return images, nil
+}
+
+func isClipboardImagePath(p string) bool {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".png", ".jpg", ".jpeg", ".jfif", ".gif", ".bmp", ".webp", ".tif", ".tiff":
+		return true
+	}
+	return false
+}
+
+func clipboardImageMIMEByExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg", ".jfif":
+		return "image/jpeg"
+	case ".gif":
+		return "image/gif"
+	case ".bmp":
+		return "image/bmp"
+	case ".webp":
+		return "image/webp"
+	case ".tif", ".tiff":
+		return "image/tiff"
+	default:
+		return "image/png"
+	}
+}
+
+func clipboardImageExt(mime string) string {
+	switch strings.ToLower(mime) {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/bmp":
+		return ".bmp"
+	case "image/webp":
+		return ".webp"
+	case "image/tiff":
+		return ".tiff"
+	default:
+		return ".png"
+	}
+}
+
+func prepareClipboardImages(images []clipboardImage, now time.Time) []clipboardImage {
+	out := make([]clipboardImage, 0, len(images))
+	seen := make(map[string]int)
+	for _, img := range images {
+		if len(img.Data) == 0 {
+			continue
+		}
+		if len(out) >= maxClipboardImages {
+			break
+		}
+		name := sanitizeClipboardImageName(img.Name, img.MIME)
+		if name == "" {
+			name = "image-" + now.Format("20060102-150405") + "-" + randomImageSuffix() + clipboardImageExt(img.MIME)
+		}
+		name = dedupeImageName(name, seen)
+		img.Name = name
+		out = append(out, img)
+	}
+	return out
+}
+
+func sanitizeClipboardImageName(name, mime string) string {
+	name = strings.TrimSpace(name)
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r < 32 || r == 127:
+			continue
+		case strings.ContainsRune(`<>:"|?*`, r):
+			b.WriteRune('_')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	name = strings.Trim(b.String(), " .")
+	if name == "" || name == "." || name == ".." {
+		return ""
+	}
+	if path.Ext(name) == "" {
+		name += clipboardImageExt(mime)
+	}
+	if isWindowsReservedName(name) {
+		name = "_" + name
+	}
+	if utf8.RuneCountInString(name) > 120 {
+		ext := path.Ext(name)
+		stem := []rune(strings.TrimSuffix(name, ext))
+		maxStem := 120 - utf8.RuneCountInString(ext)
+		if maxStem < 1 {
+			maxStem = 1
+		}
+		if len(stem) > maxStem {
+			stem = stem[:maxStem]
+		}
+		name = string(stem) + ext
+	}
+	return name
+}
+
+func isWindowsReservedName(name string) bool {
+	base := strings.ToLower(strings.TrimSuffix(name, path.Ext(name)))
+	switch base {
+	case "con", "prn", "aux", "nul", "clock$":
+		return true
+	}
+	if len(base) == 4 && (strings.HasPrefix(base, "com") || strings.HasPrefix(base, "lpt")) {
+		c := base[3]
+		return c >= '1' && c <= '9'
+	}
+	return false
+}
+
+func dedupeImageName(name string, seen map[string]int) string {
+	key := strings.ToLower(name)
+	if seen[key] == 0 {
+		seen[key] = 1
+		return name
+	}
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for i := 2; ; i++ {
+		candidate := fmt.Sprintf("%s-%d%s", stem, i, ext)
+		ckey := strings.ToLower(candidate)
+		if seen[ckey] == 0 {
+			seen[ckey] = 1
+			return candidate
+		}
+	}
+}
+
+func randomImageSuffix() string {
+	var b [3]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return fmt.Sprintf("%06x", time.Now().UnixNano()&0xffffff)
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func sanitizePathSegment(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), "._-")
+	if out == "" {
+		return "user"
+	}
+	return out
+}
+
+func clipboardImageTempDir() (string, error) {
+	user := os.Getenv("USERNAME")
+	if user == "" {
+		user = os.Getenv("USER")
+	}
+	if user == "" {
+		user = os.Getenv("LOGNAME")
+	}
+	dir := filepath.Join(os.TempDir(), "uniterm-paste-"+sanitizePathSegment(user))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	_ = os.Chmod(dir, 0o700)
+	return dir, nil
+}
+
+func writeLocalPastedImage(dir, name string, data []byte) (string, error) {
+	ext := path.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for i := 0; i < 1000; i++ {
+		candidate := name
+		if i > 0 {
+			candidate = fmt.Sprintf("%s-%d%s", stem, i+1, ext)
+		}
+		p := filepath.Join(dir, candidate)
+		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, werr := f.Write(data)
+		cerr := f.Close()
+		if werr != nil {
+			_ = os.Remove(p)
+			return "", werr
+		}
+		if cerr != nil {
+			_ = os.Remove(p)
+			return "", cerr
+		}
+		_ = os.Chmod(p, 0o600)
+		return p, nil
+	}
+	return "", fmt.Errorf("failed to allocate temp file for %s", name)
+}
+
+func formatLocalImagePath(localPath string, isWSL bool, shell, shellPath string) string {
+	if isWSL {
+		return quotePosix(windowsPathToWSL(localPath))
+	}
+	if goruntime.GOOS != "windows" {
+		return quotePosix(localPath)
+	}
+	lowerShell := strings.ToLower(shell)
+	lowerPath := strings.ToLower(strings.ReplaceAll(shellPath, `\`, "/"))
+	switch {
+	case lowerShell == "powershell" || lowerShell == "pwsh":
+		return quotePowerShell(localPath)
+	case isPosixLikeShell(lowerShell):
+		if strings.Contains(lowerPath, "cygwin") || strings.Contains(lowerShell, "cygwin") {
+			return quotePosix(windowsPathToCygdrive(localPath))
+		}
+		return quotePosix(windowsPathToMSYS(localPath))
+	default:
+		return quoteCmdArg(localPath)
+	}
+}
+
+func isPosixLikeShell(shell string) bool {
+	switch shell {
+	case "bash", "sh", "zsh", "fish", "ash", "dash", "ksh", "mksh", "busybox":
+		return true
+	}
+	return strings.Contains(shell, "bash")
+}
+
+func isASCIILetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func windowsDriveRest(p string) (letter string, rest string, ok bool) {
+	p = strings.TrimPrefix(p, `\\?\`)
+	if len(p) >= 2 && p[1] == ':' && isASCIILetter(p[0]) {
+		return strings.ToLower(p[:1]), strings.TrimLeft(strings.ReplaceAll(p[2:], `\`, "/"), "/"), true
+	}
+	return "", "", false
+}
+
+func windowsPathToMSYS(p string) string {
+	if drive, rest, ok := windowsDriveRest(p); ok {
+		if rest == "" {
+			return "/" + drive
+		}
+		return "/" + drive + "/" + rest
+	}
+	return strings.ReplaceAll(p, `\`, "/")
+}
+
+func windowsPathToCygdrive(p string) string {
+	if drive, rest, ok := windowsDriveRest(p); ok {
+		if rest == "" {
+			return "/cygdrive/" + drive
+		}
+		return "/cygdrive/" + drive + "/" + rest
+	}
+	return strings.ReplaceAll(p, `\`, "/")
+}
+
+func windowsPathToWSL(p string) string {
+	clean := strings.TrimPrefix(p, `\\?\`)
+	lower := strings.ToLower(clean)
+	for _, prefix := range []string{`\\wsl.localhost\`, `\\wsl$\`} {
+		if strings.HasPrefix(lower, strings.ToLower(prefix)) {
+			rest := clean[len(prefix):]
+			if i := strings.IndexAny(rest, `\/`); i >= 0 {
+				tail := strings.TrimLeft(strings.ReplaceAll(rest[i:], `\`, "/"), "/")
+				if tail == "" {
+					return "/"
+				}
+				return "/" + tail
+			}
+		}
+	}
+	if drive, rest, ok := windowsDriveRest(clean); ok {
+		if rest == "" {
+			return "/mnt/" + drive
+		}
+		return "/mnt/" + drive + "/" + rest
+	}
+	return strings.ReplaceAll(clean, `\`, "/")
+}
+
+func quotePosix(p string) string {
+	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+}
+
+func quotePowerShell(p string) string {
+	return "'" + strings.ReplaceAll(p, "'", "''") + "'"
+}
+
+func quoteCmdArg(p string) string {
+	return `"` + p + `"`
 }

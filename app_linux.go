@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -208,4 +209,40 @@ func readClipboardFiles() ([]string, error) {
 
 func (a *App) setClipboardFiles(paths []string) error {
 	return fmt.Errorf("clipboard file transfer is not supported on Linux")
+}
+
+// readClipboardImages reads a clipboard image through the standard Wayland or
+// X11 command-line helpers. Returns no image when neither helper is installed
+// or the clipboard has no image target.
+func readClipboardImages() ([]clipboardImage, error) {
+	if paths, err := readClipboardFiles(); err == nil && len(paths) > 0 {
+		return readClipboardImageFiles(paths)
+	}
+	probes := []struct {
+		name string
+		args []string
+	}{
+		{"wl-paste", []string{"--no-newline", "--type", "image/png"}},
+		{"wl-paste", []string{"--no-newline", "--type", "image/jpeg"}},
+		{"xclip", []string{"-selection", "clipboard", "-t", "image/png", "-o"}},
+		{"xclip", []string{"-selection", "clipboard", "-t", "image/jpeg", "-o"}},
+	}
+	for _, probe := range probes {
+		if _, err := exec.LookPath(probe.name); err != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		out, err := exec.CommandContext(ctx, probe.name, probe.args...).Output()
+		cancel()
+		if err != nil || len(out) == 0 || len(out) > maxClipboardImageBytes {
+			continue
+		}
+		if bytes.HasPrefix(out, []byte("\x89PNG\r\n\x1a\n")) {
+			return []clipboardImage{{MIME: "image/png", Data: out}}, nil
+		}
+		if len(out) >= 2 && out[0] == 0xff && out[1] == 0xd8 {
+			return []clipboardImage{{MIME: "image/jpeg", Data: out}}, nil
+		}
+	}
+	return nil, nil
 }

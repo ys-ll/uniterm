@@ -21,6 +21,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/ys-ll/uniterm/backend/platform"
 	"github.com/ys-ll/uniterm/backend/session"
+	"golang.org/x/image/bmp"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -479,9 +480,9 @@ type openAsInfo struct {
 }
 
 const (
-	oaifAllowRegistration   = 0x00000001 // offer the "always use this app" checkbox
-	oaifExec                = 0x00000004 // execute the picked application
-	coinitApartmentThreaded = 0x2        // COINIT_APARTMENTTHREADED
+	oaifAllowRegistration   = 0x00000001          // offer the "always use this app" checkbox
+	oaifExec                = 0x00000004          // execute the picked application
+	coinitApartmentThreaded = 0x2                 // COINIT_APARTMENTTHREADED
 	hresultCanceled         = uintptr(0x800704C7) // HRESULT_FROM_WIN32(ERROR_CANCELLED)
 )
 
@@ -885,6 +886,182 @@ func (a *App) setClipboardFiles(paths []string) error {
 
 func readClipboardFiles() ([]string, error) {
 	return readClipboardHDROP()
+}
+
+// readClipboardImages reads image files copied in Explorer first, then falls
+// back to bitmap formats published by screenshots and image editors.
+func readClipboardImages() ([]clipboardImage, error) {
+	if paths, err := readClipboardHDROP(); err == nil && len(paths) > 0 {
+		return readClipboardImageFiles(paths)
+	}
+	return readClipboardBitmapImage()
+}
+
+func readClipboardBitmapImage() ([]clipboardImage, error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	const (
+		cfDIB   = 8
+		cfDIBV5 = 17
+	)
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	openClipboard := user32.NewProc("OpenClipboard")
+	closeClipboard := user32.NewProc("CloseClipboard")
+	getClipboardData := user32.NewProc("GetClipboardData")
+	registerClipboardFormat := user32.NewProc("RegisterClipboardFormatW")
+	kernel32 := windows.NewLazySystemDLL("kernel32.dll")
+	globalLock := kernel32.NewProc("GlobalLock")
+	globalUnlock := kernel32.NewProc("GlobalUnlock")
+	globalSize := kernel32.NewProc("GlobalSize")
+
+	if err := openClipboard.Find(); err != nil {
+		return nil, err
+	}
+	if err := registerClipboardFormat.Find(); err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(150 * time.Millisecond)
+	for {
+		r, _, _ := openClipboard.Call(0)
+		if r != 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("OpenClipboard failed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	defer closeClipboard.Call()
+
+	readFormat := func(format uintptr) ([]byte, bool, error) {
+		r, _, _ := getClipboardData.Call(format)
+		if r == 0 {
+			return nil, false, nil
+		}
+		locked, _, _ := globalLock.Call(r)
+		if locked == 0 {
+			return nil, false, fmt.Errorf("GlobalLock failed")
+		}
+		defer globalUnlock.Call(r)
+		total, _, _ := globalSize.Call(r)
+		if total == 0 || total > maxClipboardImageBytes {
+			return nil, false, fmt.Errorf("bad clipboard image size %d", total)
+		}
+		data := make([]byte, total)
+		copy(data, unsafe.Slice((*byte)(unsafe.Pointer(locked)), total))
+		return data, true, nil
+	}
+
+	if pngName, err := windows.UTF16PtrFromString("PNG"); err == nil {
+		if formatID, _, _ := registerClipboardFormat.Call(uintptr(unsafe.Pointer(pngName))); formatID != 0 {
+			data, ok, err := readFormat(formatID)
+			if err != nil {
+				return nil, err
+			}
+			if ok && bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+				return []clipboardImage{{MIME: "image/png", Data: data}}, nil
+			}
+		}
+	}
+
+	var decodeErr error
+	for _, format := range []uintptr{cfDIBV5, cfDIB} {
+		data, ok, err := readFormat(format)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		pngData, err := dibToPNG(data)
+		if err != nil {
+			decodeErr = err
+			continue
+		}
+		return []clipboardImage{{MIME: "image/png", Data: pngData}}, nil
+	}
+	if decodeErr != nil {
+		return nil, decodeErr
+	}
+	return nil, nil
+}
+
+func dibToPNG(dib []byte) ([]byte, error) {
+	bmpData, err := dibToBMP(dib)
+	if err != nil {
+		return nil, err
+	}
+	img, err := bmp.Decode(bytes.NewReader(bmpData))
+	if err != nil {
+		return nil, fmt.Errorf("decode clipboard bitmap: %w", err)
+	}
+	// Some clipboard producers put a V4/V5 header on an opaque bitmap and
+	// leave every alpha byte zero; rendering that as RGBA would be invisible.
+	if nrgba, ok := img.(*image.NRGBA); ok {
+		hasAlpha := false
+		for i := 3; i < len(nrgba.Pix); i += 4 {
+			if nrgba.Pix[i] != 0 {
+				hasAlpha = true
+				break
+			}
+		}
+		if !hasAlpha {
+			for i := 3; i < len(nrgba.Pix); i += 4 {
+				nrgba.Pix[i] = 0xff
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// dibToBMP wraps a clipboard DIB in a 14-byte BMP file header so x/image/bmp
+// can decode it.
+func dibToBMP(dib []byte) ([]byte, error) {
+	if len(dib) < 40 {
+		return nil, fmt.Errorf("clipboard DIB header too small")
+	}
+	headerSize := int(binary.LittleEndian.Uint32(dib[0:4]))
+	if headerSize != 40 && headerSize != 108 && headerSize != 124 {
+		return nil, fmt.Errorf("unsupported clipboard DIB header size %d", headerSize)
+	}
+	if len(dib) < headerSize {
+		return nil, fmt.Errorf("truncated clipboard DIB header")
+	}
+	bpp := int(binary.LittleEndian.Uint16(dib[14:16]))
+	compression := binary.LittleEndian.Uint32(dib[16:20])
+	clrUsed := binary.LittleEndian.Uint32(dib[32:36])
+	colors := clrUsed
+	if colors == 0 && bpp > 0 && bpp <= 8 {
+		colors = 1 << uint(bpp)
+	}
+	if colors > 1<<16 {
+		return nil, fmt.Errorf("invalid clipboard DIB palette size %d", colors)
+	}
+	paletteBytes := int(colors) * 4
+	maskBytes := 0
+	if headerSize == 40 {
+		if compression == 3 {
+			maskBytes = 12
+		} else if compression == 6 {
+			maskBytes = 16
+		}
+	}
+	offset := 14 + headerSize + paletteBytes + maskBytes
+	total := 14 + len(dib)
+	if offset > total {
+		return nil, fmt.Errorf("invalid clipboard DIB pixel offset %d", offset)
+	}
+	out := make([]byte, total)
+	out[0], out[1] = 'B', 'M'
+	binary.LittleEndian.PutUint32(out[2:6], uint32(total))
+	binary.LittleEndian.PutUint32(out[10:14], uint32(offset))
+	copy(out[14:], dib)
+	return out, nil
 }
 
 // readClipboardHDROP enumerates the CF_HDROP file list on the clipboard.

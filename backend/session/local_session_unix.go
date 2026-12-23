@@ -123,6 +123,13 @@ func (s *LocalSession) ForegroundShell() string {
 	return strings.TrimSuffix(strings.ToLower(shellBasename(shell)), ".exe")
 }
 
+// ShellPath returns the shell executable path the session was started with.
+func (s *LocalSession) ShellPath() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.foregroundShell
+}
+
 func (s *LocalSession) Connect(config ConnectionConfig) error {
 	s.SetLogOnConnect(config.LogOnConnect)
 	s.setStatus(StatusConnecting)

@@ -332,6 +332,7 @@ var Methods = map[string]Group{
 	"ClipboardReadFileChunk":            GroupRemote,
 	"ClipboardReadFileChunkByID":        GroupRemote,
 	"ClipboardWriteFileChunk":           GroupRemote,
+	"PasteClipboardImage":               GroupRemote,
 	"CloseSession":                      GroupRemote,
 	"ContainerAction":                   GroupRemote,
 	"ContainerCancelImageOperation":     GroupRemote,

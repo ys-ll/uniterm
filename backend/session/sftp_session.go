@@ -980,6 +980,67 @@ func (s *SFTPSession) putContentUnlocked(remotePath string, content []byte) erro
 	return err
 }
 
+// UploadPastedImage stages a clipboard image in a private remote directory and
+// returns the absolute remote path. An empty dir selects .uniterm-paste under
+// the session's current directory (used for Windows OpenSSH remotes).
+func (s *SFTPSession) UploadPastedImage(dir, filename string, content []byte) (string, error) {
+	type outcome struct {
+		p   string
+		err error
+	}
+	ch := make(chan outcome, 1)
+	go func() {
+		p, err := s.uploadPastedImageUnlocked(dir, filename, content)
+		ch <- outcome{p, err}
+	}()
+	select {
+	case out := <-ch:
+		return out.p, out.err
+	case <-time.After(25 * time.Second):
+		return "", fmt.Errorf("upload pasted image timeout")
+	}
+}
+
+func (s *SFTPSession) uploadPastedImageUnlocked(dir, filename string, content []byte) (string, error) {
+	if err := s.requireClient(); err != nil {
+		return "", err
+	}
+	base := dir
+	if base == "" {
+		base = joinRemotePath(s.cwd, ".uniterm-paste")
+	} else if !remoteAbs(base) {
+		base = joinRemotePath(s.cwd, base)
+	}
+	if err := s.sftpClient.MkdirAll(base); err != nil {
+		return "", err
+	}
+	_ = s.sftpClient.Chmod(base, 0o700)
+
+	target := joinRemotePath(base, filename)
+	ext := path.Ext(filename)
+	stem := strings.TrimSuffix(filename, ext)
+	for i := 2; i < 1000; i++ {
+		if _, err := s.sftpClient.Lstat(target); err != nil {
+			break
+		}
+		target = joinRemotePath(base, fmt.Sprintf("%s-%d%s", stem, i, ext))
+	}
+	f, err := s.sftpClient.Create(target)
+	if err != nil {
+		return "", err
+	}
+	_, werr := f.Write(content)
+	cerr := f.Close()
+	if werr != nil {
+		return "", werr
+	}
+	if cerr != nil {
+		return "", cerr
+	}
+	_ = s.sftpClient.Chmod(target, 0o600)
+	return target, nil
+}
+
 // GetContent reads the full content of a remote file.
 // Like ListRemote, it is bounded by a timeout: a wedged connection (remote
 // stall, half-open TCP) must surface an error instead of hanging the caller
