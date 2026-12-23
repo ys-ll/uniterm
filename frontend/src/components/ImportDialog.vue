@@ -83,7 +83,7 @@ const FILTERS: Record<string, { display: string; pattern: string }> = {
 
 watch(() => props.visible, (v) => {
   if (v) { format.value = 'uniterm'; srcPath.value = ''; password.value = '' }
-})
+}, { immediate: true })
 
 function onCancel() { emit('update:visible', false) }
 

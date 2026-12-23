@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport to="body" :disabled="!teleported">
     <!-- .stop keeps the app-wide "close menus" capture handler in main.ts from
          firing on a right-click inside the menu; .prevent suppresses the
          native context menu that would otherwise pop over our rows. -->
@@ -119,13 +119,18 @@ function pauseDocClose(): () => void {
   }
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   visible: boolean
   align?: 'start' | 'end'
   /** Extra class(es) merged onto the teleported root; lets hosts keep
    *  per-menu skin modifiers. */
   rootClass?: string
-}>()
+  /** Render into <body> by default. Set false to keep the menu inside the
+   *  host DOM — required in fullscreen, where a body portal is invisible. */
+  teleported?: boolean
+}>(), {
+  teleported: true,
+})
 const emit = defineEmits<{
   (e: 'update:visible', v: boolean): void
 }>()
@@ -147,14 +152,46 @@ provide('menuSubmenu', submenu)
 const closeFn = () => emit('update:visible', false)
 const menuController: ActiveMenu = { el: () => menuEl.value, close: closeFn }
 
+// Non-teleported menus stay inside their host. A transformed/filtered ancestor
+// becomes the containing block for position: fixed, so inline coordinates must
+// be expressed relative to that ancestor instead of the viewport.
+function fixedContainingBlock(el: HTMLElement): HTMLElement | null {
+  let p = el.parentElement
+  while (p) {
+    const s = getComputedStyle(p)
+    const contain = s.getPropertyValue('contain')
+    const willChange = s.getPropertyValue('will-change')
+    if (
+      (s.transform && s.transform !== 'none') ||
+      (s.perspective && s.perspective !== 'none') ||
+      (s.filter && s.filter !== 'none') ||
+      (s.getPropertyValue('backdrop-filter') || 'none') !== 'none' ||
+      /(^|\s)(paint|layout|strict|content)(\s|$)/.test(contain) ||
+      /(^|\s)(transform|perspective|filter|backdrop-filter)(\s|,|$)/.test(willChange)
+    ) return p
+    p = p.parentElement
+  }
+  return null
+}
+
 async function position(x: number, y: number) {
   const m = menuEl.value
   if (!m) return
   const mr = m.getBoundingClientRect()
   overflow.value = mr.height > window.innerHeight - 8
+  let left = Math.max(4, Math.min(x, window.innerWidth - mr.width - 4))
+  let top = Math.max(4, Math.min(y, window.innerHeight - mr.height - 4))
+  if (!props.teleported) {
+    const cb = fixedContainingBlock(m)
+    if (cb) {
+      const cr = cb.getBoundingClientRect()
+      left -= cr.left + cb.clientLeft
+      top -= cr.top + cb.clientTop
+    }
+  }
   menuStyle.value = {
-    left: Math.max(4, Math.min(x, window.innerWidth - mr.width - 4)) + 'px',
-    top: Math.max(4, Math.min(y, window.innerHeight - mr.height - 4)) + 'px',
+    left: left + 'px',
+    top: top + 'px',
   }
 }
 

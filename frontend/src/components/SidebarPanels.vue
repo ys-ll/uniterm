@@ -268,15 +268,16 @@
          exists. Embedded mode drops the floating sidebar's own width and
          collapse chrome; the dock's tab strip provides title + close. -->
     <DockHost :location="uiLayout.effectiveLocation('ai')">
-      <AISidebar ref="aiRef" v-show="uiLayout.isViewActive('ai')" embedded @open-settings="emit('openSettings')" />
+      <AISidebar v-if="aiMounted" ref="aiRef" v-show="uiLayout.isViewActive('ai')" embedded @open-settings="emit('openSettings')" />
     </DockHost>
 
-    <ConnectionForm v-model="showForm" :edit-config="editConfig" :default-group-id="newConnGroupId" @save="onSave" @connect="onConnectFromForm" @connect-only="(c: ConnectionConfig) => { showForm = false; editConfig = undefined; emit('connectOnly', c) }" @cancel="editConfig = undefined" />
-    <ExportDialog v-model:visible="showExportDialog" />
-    <ImportDialog v-model:visible="showImportDialog" />
+    <ConnectionForm v-if="connectionFormMounted" v-model="showForm" :edit-config="editConfig" :default-group-id="newConnGroupId" @save="onSave" @connect="onConnectFromForm" @connect-only="(c: ConnectionConfig) => { showForm = false; editConfig = undefined; emit('connectOnly', c) }" @cancel="editConfig = undefined" />
+    <ExportDialog v-if="exportDialogMounted" v-model:visible="showExportDialog" />
+    <ImportDialog v-if="importDialogMounted" v-model:visible="showImportDialog" />
 
     <!-- Connection context menu -->
     <ConnectionContextMenu
+      v-if="connMenuMounted"
       ref="menuRef"
       :config="selectedConn"
       :targets="ctxTargets"
@@ -294,6 +295,7 @@
 
     <!-- Group context menu -->
     <GroupContextMenu
+      v-if="groupMenuMounted"
       ref="groupMenuRef"
       :group="selectedGroup"
       v-model:visible="groupMenuVisible"
@@ -318,7 +320,7 @@
       </MenuSubmenu>
     </Menu>
 
-    <DeleteGroupDialog v-model:visible="showDeleteGroupDialog" :group="selectedGroup" @confirm="confirmDeleteGroup" />
+    <DeleteGroupDialog v-if="deleteGroupDialogMounted" v-model:visible="showDeleteGroupDialog" :group="selectedGroup" @confirm="confirmDeleteGroup" />
 
     <!-- Move to dialog -->
     <el-dialog append-to-body v-model="showChangeGroupDialog" :title="t('conn.group')" width="25rem">
@@ -337,15 +339,15 @@
       </template>
     </el-dialog>
 
-    <NewGroupDialog v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="confirmNewGroup" />
+    <NewGroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="confirmNewGroup" />
 
-    <NewGroupDialog v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
+    <NewGroupDialog v-if="changeNewGroupDialogMounted" v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
 
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide, defineAsyncComponent } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree } from '@lucide/vue'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
@@ -356,18 +358,25 @@ import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
-import ConnectionForm from './ConnectionForm.vue'
-import ExportDialog from './ExportDialog.vue'
-import ImportDialog from './ImportDialog.vue'
-import QuickCommandsPanel from './QuickCommandsPanel.vue'
-import TunnelsPanel from './TunnelsPanel.vue'
-import HistoryPanel from './HistoryPanel.vue'
-import CommandSendPanel from './CommandSendPanel.vue'
-import NotesPanel from './NotesPanel.vue'
-import AISidebar from './AISidebar.vue'
-import FileSidebar from './FileSidebar.vue'
-import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
-import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
+import { useLazyMount } from '../composables/useLazyMount'
+import type QuickCommandsPanelComponent from './QuickCommandsPanel.vue'
+import type AISidebarComponent from './AISidebar.vue'
+import type ConnectionContextMenuComponent from './ConnectionContextMenu.vue'
+import type GroupContextMenuComponent from './GroupContextMenu.vue'
+const ConnectionForm = defineAsyncComponent(() => import('./ConnectionForm.vue'))
+const ExportDialog = defineAsyncComponent(() => import('./ExportDialog.vue'))
+const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
+const QuickCommandsPanel = defineAsyncComponent(() => import('./QuickCommandsPanel.vue'))
+const TunnelsPanel = defineAsyncComponent(() => import('./TunnelsPanel.vue'))
+const HistoryPanel = defineAsyncComponent(() => import('./HistoryPanel.vue'))
+const CommandSendPanel = defineAsyncComponent(() => import('./CommandSendPanel.vue'))
+const NotesPanel = defineAsyncComponent(() => import('./NotesPanel.vue'))
+const AISidebar = defineAsyncComponent(() => import('./AISidebar.vue'))
+const FileSidebar = defineAsyncComponent(() => import('./FileSidebar.vue'))
+const TmuxSessionSidebar = defineAsyncComponent(() => import('./TmuxSessionSidebar.vue'))
+const MonitorOverviewSidebar = defineAsyncComponent(() => import('./MonitorOverviewSidebar.vue'))
+const ConnectionContextMenu = defineAsyncComponent(() => import('./ConnectionContextMenu.vue'))
+const GroupContextMenu = defineAsyncComponent(() => import('./GroupContextMenu.vue'))
 import { useConnHoverTip } from '../composables/useConnHoverTip'
 import { useCompanionStore } from '../stores/companionStore'
 import GroupTreeItem from './GroupTreeItem.vue'
@@ -379,16 +388,14 @@ import DockHost from './DockHost.vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import ConnectionContextMenu from './ConnectionContextMenu.vue'
 import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
 import RenameInput from './RenameInput.vue'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
-import GroupContextMenu from './GroupContextMenu.vue'
 import TypeFilterMenu from './TypeFilterMenu.vue'
-import NewGroupDialog from './NewGroupDialog.vue'
-import DeleteGroupDialog from './DeleteGroupDialog.vue'
+const NewGroupDialog = defineAsyncComponent(() => import('./NewGroupDialog.vue'))
+const DeleteGroupDialog = defineAsyncComponent(() => import('./DeleteGroupDialog.vue'))
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import type { SidebarView } from '../stores/uiLayoutStore'
@@ -426,6 +433,9 @@ const openPanelConnIds = computed<Set<string>>(() => {
 const showForm = ref(false)
 const showExportDialog = ref(false)
 const showImportDialog = ref(false)
+const connectionFormMounted = useLazyMount(showForm)
+const exportDialogMounted = useLazyMount(showExportDialog)
+const importDialogMounted = useLazyMount(showImportDialog)
 const editConfig = ref<ConnectionConfig | undefined>(undefined)
 // Each dock has its own active view in the uiLayout store (left sidebar and
 // bottom panel show content simultaneously). `activeView` here is the
@@ -433,8 +443,34 @@ const editConfig = ref<ConnectionConfig | undefined>(undefined)
 // uiLayout.bottomActiveView.
 const uiLayout = useUiLayoutStore()
 const { sidebarActiveView: activeView } = storeToRefs(uiLayout)
-const quickCommandsRef = ref<InstanceType<typeof QuickCommandsPanel> | null>(null)
-const aiRef = ref<InstanceType<typeof AISidebar> | null>(null)
+const quickCommandsRef = ref<InstanceType<typeof QuickCommandsPanelComponent> | null>(null)
+const aiRef = ref<InstanceType<typeof AISidebarComponent> | null>(null)
+const aiActive = computed(() => uiLayout.isViewActive('ai'))
+const aiMounted = useLazyMount(aiActive)
+let pendingAiFocus = false
+let pendingQuickCommandsFocus = false
+
+watch(aiRef, (r) => {
+  if (r && pendingAiFocus) {
+    pendingAiFocus = false
+    nextTick(() => r.focusInput())
+  }
+})
+
+watch(quickCommandsRef, (r) => {
+  if (r && pendingQuickCommandsFocus) {
+    pendingQuickCommandsFocus = false
+    nextTick(() => r.focusSearch())
+  }
+})
+
+function focusAIInput() {
+  if (aiRef.value) {
+    aiRef.value.focusInput()
+    return
+  }
+  pendingAiFocus = true
+}
 
 // Point a view's activation at the dock it currently lives in.
 function setActiveViewForDock(view: SidebarView) {
@@ -446,7 +482,10 @@ function setActiveViewForDock(view: SidebarView) {
 
 function openQuickCommands() {
   setActiveViewForDock('quickCommands')
-  nextTick(() => quickCommandsRef.value?.focusSearch())
+  nextTick(() => {
+    if (quickCommandsRef.value) quickCommandsRef.value.focusSearch()
+    else pendingQuickCommandsFocus = true
+  })
 }
 
 // ── SSH companion: files / monitor folded into this sidebar ──
@@ -1202,7 +1241,26 @@ function getSelectedConnectionIds(): string[] {
 // ── Connection context menu ──
 const menuVisible = ref(false)
 const selectedConn = ref<ConnectionConfig | null>(null)
-const menuRef = ref<InstanceType<typeof ConnectionContextMenu> | null>(null)
+const menuRef = ref<InstanceType<typeof ConnectionContextMenuComponent> | null>(null)
+const connMenuMounted = ref(false)
+let pendingConnMenuPos: { x: number; y: number } | null = null
+
+watch(menuRef, (menu) => {
+  if (menu && pendingConnMenuPos) {
+    const pos = pendingConnMenuPos
+    pendingConnMenuPos = null
+    nextTick(() => menu.openAt(pos.x, pos.y))
+  }
+})
+
+function openConnMenuAt(x: number, y: number) {
+  if (menuRef.value) {
+    menuRef.value.openAt(x, y)
+    return
+  }
+  pendingConnMenuPos = { x, y }
+  connMenuMounted.value = true
+}
 
 function onContextMenu(e: MouseEvent, conn: ConnectionConfig) {
   e.stopPropagation()
@@ -1212,7 +1270,7 @@ function onContextMenu(e: MouseEvent, conn: ConnectionConfig) {
     selectedIds.value = new Set([conn.id])
     focusedId.value = conn.id
   }
-  menuRef.value?.openAt(e.clientX, e.clientY)
+  openConnMenuAt(e.clientX, e.clientY)
 }
 
 function onConnMoreClick(e: MouseEvent, conn: ConnectionConfig) {
@@ -1223,7 +1281,7 @@ function onConnMoreClick(e: MouseEvent, conn: ConnectionConfig) {
     selectedIds.value = new Set([conn.id])
     focusedId.value = conn.id
   }
-  menuRef.value?.openAt(rect.right + 4, rect.top)
+  openConnMenuAt(rect.right + 4, rect.top)
 }
 
 function closeMenu() {
@@ -1339,6 +1397,7 @@ const { onMouseOver: onListMouseOver, hideConnTip } = useConnHoverTip({ suppress
 
 // ── Standalone new group ──
 const showNewGroupDialog = ref(false)
+const newGroupDialogMounted = useLazyMount(showNewGroupDialog)
 
 const newConnGroupId = ref<string | undefined>(undefined)
 const newGroupParentId = ref<string | undefined>(undefined)
@@ -1410,6 +1469,7 @@ function doChangeParentGroup() {
 const showChangeGroupDialog = ref(false)
 const changeGroupTargetId = ref<string | undefined>(undefined)
 const showChangeNewGroupDialog = ref(false)
+const changeNewGroupDialogMounted = useLazyMount(showChangeNewGroupDialog)
 const changeNewGroupParentId = ref<string | undefined>(undefined)
 const externalChangeGroupIds = ref<string[]>([])
 
@@ -1484,7 +1544,26 @@ watch(showChangeGroupDialog, (open) => {
 // ── Group context menu ──
 const groupMenuVisible = ref(false)
 const selectedGroup = ref<ConnectionGroup | null>(null)
-const groupMenuRef = ref<InstanceType<typeof GroupContextMenu> | null>(null)
+const groupMenuRef = ref<InstanceType<typeof GroupContextMenuComponent> | null>(null)
+const groupMenuMounted = ref(false)
+let pendingGroupMenuPos: { x: number; y: number } | null = null
+
+watch(groupMenuRef, (menu) => {
+  if (menu && pendingGroupMenuPos) {
+    const pos = pendingGroupMenuPos
+    pendingGroupMenuPos = null
+    nextTick(() => menu.openAt(pos.x, pos.y))
+  }
+})
+
+function openGroupMenuAt(x: number, y: number) {
+  if (groupMenuRef.value) {
+    groupMenuRef.value.openAt(x, y)
+    return
+  }
+  pendingGroupMenuPos = { x, y }
+  groupMenuMounted.value = true
+}
 
 function onGroupContextMenu(e: MouseEvent, group: ConnectionGroup) {
   e.stopPropagation()
@@ -1492,7 +1571,7 @@ function onGroupContextMenu(e: MouseEvent, group: ConnectionGroup) {
   // F2 / arrow keys land on the group the menu was opened from (#1717).
   setFocusedNavId(groupFocusId(group.id))
   selectedGroup.value = group
-  groupMenuRef.value?.openAt(e.clientX, e.clientY)
+  openGroupMenuAt(e.clientX, e.clientY)
 }
 
 // Header click selects the group (keyboard-focus visual) and toggles it, the
@@ -1527,7 +1606,7 @@ function closeEmptyAreaMenu() {
 function onVirtualGroupContextMenu(e: MouseEvent) {
   e.stopPropagation()
   selectedGroup.value = { id: '__ungrouped__', name: t('conn.noGroup') }
-  groupMenuRef.value?.openAt(e.clientX, e.clientY)
+  openGroupMenuAt(e.clientX, e.clientY)
 }
 
 // ── Rename group ──
@@ -1540,6 +1619,7 @@ function doRenameGroup() {
 
 // ── Delete group ──
 const showDeleteGroupDialog = ref(false)
+const deleteGroupDialogMounted = useLazyMount(showDeleteGroupDialog)
 
 
 function doDeleteGroup() {
@@ -1737,7 +1817,7 @@ defineExpose({
   openChangeGroupFor,
   openChangeGroupForGroup,
   activeView,
-  focusAIInput: () => aiRef.value?.focusInput(),
+  focusAIInput,
 })
 </script>
 

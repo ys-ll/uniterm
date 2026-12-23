@@ -79,11 +79,10 @@
       width="37.5rem"
     >
       <div v-if="editCommand" class="command-edit">
-        <el-alert
+        <SimpleAlert
           v-if="editCommand.locked"
           :title="t('settings.commandsEditLocked')"
           type="info"
-          :closable="false"
           show-icon
           style="margin-bottom: 0.75rem"
         />
@@ -136,6 +135,7 @@ import { useI18n } from '../i18n'
 import { useCommandStore } from '../stores/commandStore'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import CommandCreateDialog from './CommandCreateDialog.vue'
+import SimpleAlert from './SimpleAlert.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'

@@ -1327,7 +1327,7 @@ const visible = computed({
 // see plugins configured after launch.
 watch(visible, (v) => {
   if (v) reloadJdbcPlugins()
-})
+}, { immediate: true })
 
 // Dismissal bookkeeping: close routed through save/connect/connectOnly is
 // "handled" (the host already cleared its state); any other close — cancel
@@ -1345,7 +1345,7 @@ watch(visible, (v) => {
   } else if (!handled) {
     emit('cancel')
   }
-})
+}, { immediate: true })
 
 // Fires after the close transition finishes, so the reset below can't flash
 // default values (port 22, no group) while the dialog is still fading out.
@@ -1373,7 +1373,7 @@ watch(visible, (val) => {
       form.groupId = props.defaultGroupId
     }
   }
-})
+}, { immediate: true })
 
 function onDialogOpened() {
   // Every open starts collapsed: the SQL extra-types grid never carries over
@@ -1851,7 +1851,7 @@ watch(() => props.defaultGroupId, (gid) => {
     selectedGroupId.value = gid
     form.groupId = gid
   }
-})
+}, { immediate: true })
 
 // Auto-switch default port when changing type
 watch(() => form.type, (newType) => {

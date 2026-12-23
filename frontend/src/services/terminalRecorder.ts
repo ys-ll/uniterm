@@ -58,6 +58,12 @@ export function getSessionRecorder(sessionId: string): TerminalRecorder {
   return rec
 }
 
+/** Feed live output to a running recorder without creating one for idle
+ * sessions (the recorder is only instantiated on explicit start()). */
+export function recordSessionData(sessionId: string, data: string): void {
+  recorders.get(sessionId)?.writeData(data)
+}
+
 /** Stop and drop the recorder for a session (called on terminal release). */
 export async function disposeSessionRecorder(sessionId: string): Promise<void> {
   const rec = recorders.get(sessionId)

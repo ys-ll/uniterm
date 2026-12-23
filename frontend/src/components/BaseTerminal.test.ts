@@ -74,6 +74,7 @@ function setup(overrides: SetupOverrides = {}) {
     acceptGhostSuggestion: overrides.acceptGhostSuggestion ?? (() => {}),
     ghostShown: overrides.ghostShown ?? null,
     setTimeout: () => 0,
+    scheduleTimeout: () => 0,
     writeTerminalInput: (data: string, inAlt: boolean) => {
       const filtered = filterTerminalInput(data, inAlt)
       if (filtered) writes.push(filtered)

@@ -65,7 +65,7 @@ watch(() => props.visible, (open) => {
   name.value = ''
   parentId.value = props.parentId
   nextTick(() => nameInputRef.value?.focus())
-})
+}, { immediate: true })
 
 // Group tree for the parent selector, shared shape across consumers.
 const groupTreeData = computed<TreeOption[]>(() => {

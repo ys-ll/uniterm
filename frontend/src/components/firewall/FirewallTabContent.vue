@@ -69,19 +69,17 @@
       </div>
 
       <template v-if="selectedRemoteConn">
-        <el-alert
+        <SimpleAlert
           v-if="notInstalled"
           :title="t('firewall.notInstalled')"
           type="warning"
-          :closable="false"
           show-icon
           class="fw-alert"
         />
-        <el-alert
+        <SimpleAlert
           v-else-if="noPermission"
           :title="t('firewall.noPermission')"
           type="error"
-          :closable="false"
           show-icon
           class="fw-alert"
         />
@@ -174,6 +172,7 @@ import { msg } from '../../services/message'
 import { useI18n } from '../../i18n'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useRemoteCaptureCredentials } from '../../composables/useRemoteCaptureCredentials'
+import SimpleAlert from '../SimpleAlert.vue'
 
 defineOptions({ name: 'FirewallTabContent' })
 

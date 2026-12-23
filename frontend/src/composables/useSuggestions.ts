@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { SaveTerminalHistory, LoadTerminalHistory, LoadShellHistory } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { chat } from '../services/llm'
-import { completeBuiltin, getLocalizedText, type BuiltinCandidate } from '../services/builtinCommands'
+import type { BuiltinCandidate } from '../services/builtinCommands'
 import { useQuickCommandStore } from '../stores/quickCommandStore'
 import { shouldSkipHistoryCommand } from '../utils/commandHistoryFilter'
 import { useI18n, locale } from '../i18n'
@@ -53,6 +53,26 @@ const historyEntries = ref<HistoryEntry[]>([])
 let shellHistory: string[] = []
 let shellHistoryLoaded = false
 
+type BuiltinCommandsModule = typeof import('../services/builtinCommands')
+let builtinCommandsModule: BuiltinCommandsModule | null = null
+let builtinCommandsPromise: Promise<BuiltinCommandsModule> | null = null
+
+function loadBuiltinCommands(): Promise<BuiltinCommandsModule> {
+  if (builtinCommandsModule) return Promise.resolve(builtinCommandsModule)
+  if (!builtinCommandsPromise) {
+    builtinCommandsPromise = import('../services/builtinCommands')
+      .then((mod) => {
+        builtinCommandsModule = mod
+        return mod
+      })
+      .catch((err) => {
+        builtinCommandsPromise = null
+        throw err
+      })
+  }
+  return builtinCommandsPromise
+}
+
 function syncHistoryEntries() {
   // Reverse: newest first
   historyEntries.value = Array.from(historyCache.values()).reverse()
@@ -72,6 +92,7 @@ export function useSuggestions() {
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let saveDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  let suggestionGeneration = 0
 
   async function loadHistory(): Promise<HistoryEntry[]> {
     if (historyLoaded) {
@@ -309,11 +330,12 @@ export function useSuggestions() {
     return matches.slice(0, 5)
   }
 
-  function getBuiltinCompletionSuggestions(line: string): SuggestionItem[] {
+  async function getBuiltinCompletionSuggestions(line: string): Promise<SuggestionItem[]> {
     // The completion engine matches the whole line, unlike history which
     // prefix/fuzzy-matches a full stored command. Highlight covers the part
     // of the completed token that was typed; the rest is what accepting the
     // row appends.
+    const { completeBuiltin, getLocalizedText } = await loadBuiltinCommands()
     const candidates: BuiltinCandidate[] = completeBuiltin(line)
     return candidates.map(c => {
       const tokenStart = c.full.length - c.token.length
@@ -383,6 +405,7 @@ export function useSuggestions() {
     if (debounceTimer) {
       clearTimeout(debounceTimer)
     }
+    const generation = ++suggestionGeneration
     // Issue #576: suggestions stay silent until the user has typed a few
     // characters; below the threshold behaves exactly like an empty line.
     if (!token || suppressedUntilNextCommand || token.length < minChars) {
@@ -396,7 +419,11 @@ export function useSuggestions() {
       // completion would offer), then quick commands, then history. The
       // completion engine gets the un-trimmed line so that "git " reads as
       // "about to type the next word" and lists subcommands.
-      const completionItems = showBuiltin ? getBuiltinCompletionSuggestions(builtinLine ?? token) : []
+      const completionPromise = showBuiltin
+        ? getBuiltinCompletionSuggestions(builtinLine ?? token).catch(() => [])
+        : Promise.resolve([])
+      const [completionItems] = await Promise.all([completionPromise])
+      if (generation !== suggestionGeneration) return
       const quickCommandItems = showQuickCommand ? getQuickCommandSuggestions(token) : []
       const historyItems = showHistory ? getHistorySuggestions(token, includeShellHistory) : []
       const items: SuggestionItem[] = [...completionItems, ...quickCommandItems, ...historyItems]
@@ -421,6 +448,7 @@ export function useSuggestions() {
     if (state.value.items.length === 0) return
     // Cancel any pending suggestion update to prevent the debounced
     // timer from resetting selectedIndex after the user has navigated.
+    suggestionGeneration++
     if (debounceTimer) {
       clearTimeout(debounceTimer)
       debounceTimer = null
@@ -436,6 +464,7 @@ export function useSuggestions() {
     if (state.value.items.length === 0) return
     // Cancel any pending suggestion update to prevent the debounced
     // timer from resetting selectedIndex after the user has navigated.
+    suggestionGeneration++
     if (debounceTimer) {
       clearTimeout(debounceTimer)
       debounceTimer = null
@@ -453,6 +482,7 @@ export function useSuggestions() {
   }
 
   function close() {
+    suggestionGeneration++
     if (debounceTimer) {
       clearTimeout(debounceTimer)
       debounceTimer = null

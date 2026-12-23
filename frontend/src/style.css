@@ -1351,23 +1351,19 @@ body.drag-active .zone {
   white-space: nowrap;
 }
 
-/* --- Theme select group labels --- */
-.theme-select-popper .el-select-group__title {
-  font-size: 0.625rem;
-  line-height: 1.2;
-  color: var(--text-disabled);
-  text-align: center;
-  padding: 0.125rem 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+/* --- Theme select group dividers --- */
+.theme-select-popper .el-select-dropdown__item.theme-option-divider {
+  position: relative;
 }
-.theme-select-popper .el-select-group__title::before,
-.theme-select-popper .el-select-group__title::after {
+.theme-select-popper .el-select-dropdown__item.theme-option-divider::before {
   content: '';
-  flex: 1;
+  position: absolute;
+  top: 0;
+  left: 0.5rem;
+  right: 0.5rem;
   height: 1px;
   background: var(--border-subtle);
+  pointer-events: none;
 }
 
 /* --- Encryption-mode select options (two-line: title + hint) ---
@@ -1497,29 +1493,14 @@ button:not(:disabled),
 .el-checkbox-button__inner,
 .el-radio-button__inner,
 .el-check-tag,
-.el-pager li,
-.el-pagination .btn-prev:not(:disabled),
-.el-pagination .btn-next:not(:disabled),
-.el-tabs__item,
 .el-collapse-item__header,
 .el-tree-node__content,
-.el-segmented__item,
 .el-transfer-panel__item,
-.el-date-table td,
-.el-month-table td,
-.el-year-table td,
-.el-quarter-table td,
-.el-picker-panel__btn,
-.el-picker-panel__shortcut,
-.el-time-spinner__item:not(.is-disabled),
-.el-date-picker__header-label,
-.el-alert__close-btn,
 .el-message__closeBtn,
 .el-notification__closeBtn,
 .el-drawer__close-btn,
 .el-dialog__headerbtn,
 .el-message-box__headerbtn,
-.el-color-picker__trigger,
 .el-backtop,
 .el-scrollbar__thumb {
   cursor: default !important;
@@ -1535,8 +1516,7 @@ button:disabled,
 .el-select-dropdown__item.is-disabled,
 .el-menu-item.is-disabled,
 .el-dropdown-menu__item.is-disabled,
-.el-cascader-node.is-disabled,
-.el-time-spinner__item.is-disabled {
+.el-cascader-node.is-disabled {
   cursor: not-allowed !important;
 }
 

@@ -17,12 +17,10 @@
     <div class="packetcap-content">
       <!-- ── Control toolbar: local/remote toggle, interface selector, filter, start/stop, export ── -->
       <div class="packet-toolbar">
-        <el-segmented
-          v-model="captureMode"
-          class="mode-seg"
-          :options="modeOptions"
-          :disabled="capturing"
-        />
+        <el-radio-group v-model="captureMode" class="mode-seg" size="small" :disabled="capturing">
+          <el-radio-button value="local">{{ t('packetcap.modeLocal') }}</el-radio-button>
+          <el-radio-button value="remote">{{ t('packetcap.modeRemote') }}</el-radio-button>
+        </el-radio-group>
 
         <template v-if="captureMode === 'local'">
           <span class="ctl-label">{{ t('packetcap.interface') }}</span>
@@ -123,17 +121,17 @@
         <el-button class="flat-btn" :disabled="packets.length === 0" @click="clearPackets">
           {{ t('packetcap.clear') }}
         </el-button>
-        <el-dropdown trigger="click" :disabled="packets.length === 0" @command="handleExport">
-          <el-button class="flat-btn" :disabled="packets.length === 0">
-            {{ t('packetcap.export') }}<span class="export-caret">▾</span>
-          </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="csv">.csv</el-dropdown-item>
-              <el-dropdown-item command="pcap">.pcap</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <el-button
+          class="flat-btn"
+          :disabled="packets.length === 0"
+          @click.stop="exportMenuRef?.toggle($event.currentTarget)"
+        >
+          {{ t('packetcap.export') }}<span class="export-caret">▾</span>
+        </el-button>
+        <Menu ref="exportMenuRef" v-model:visible="exportMenuVisible" align="end">
+          <MenuItem @click="onExportCommand('csv')">.csv</MenuItem>
+          <MenuItem @click="onExportCommand('pcap')">.pcap</MenuItem>
+        </Menu>
       </div>
 
       <!-- ── Live status bar ── -->
@@ -249,6 +247,8 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useRemoteCaptureCredentials } from '../../composables/useRemoteCaptureCredentials'
 import FieldTree from './FieldTree.vue'
 import type { FieldTreeNode } from './FieldTree.vue'
+import Menu from '../Menu.vue'
+import MenuItem from '../MenuItem.vue'
 
 defineOptions({ name: 'PacketCaptureTabContent' })
 
@@ -261,11 +261,8 @@ const { t } = useI18n()
 
 // ── Mode toggle: local vs remote (SSH tcpdump) ──
 const captureMode = ref<'local' | 'remote'>('local')
-const modeOptions = [
-  { label: t('packetcap.modeLocal'), value: 'local' },
-  { label: t('packetcap.modeRemote'), value: 'remote' }
-]
-
+const exportMenuRef = ref<InstanceType<typeof Menu> | null>(null)
+const exportMenuVisible = ref(false)
 // ── Remote host / interface selection ──
 const connectionStore = useConnectionStore()
 const { resolveRemoteCaptureCredentials, invalidRemoteCaptureCredentials } = useRemoteCaptureCredentials()
@@ -822,6 +819,11 @@ function buildCsv(): string {
   return '﻿' + all.join('\n')
 }
 
+function onExportCommand(command: 'csv' | 'pcap') {
+  exportMenuVisible.value = false
+  void handleExport(command)
+}
+
 async function handleExport(command: string) {
   if (command === 'csv') await exportCsv()
   else if (command === 'pcap') await exportPcap()
@@ -1042,15 +1044,9 @@ watch(() => props.visible, (v) => {
 }
 .iface-select { width: 12.5rem; flex-shrink: 0; }
 .filter-input { width: 11rem; flex-shrink: 0; }
-.mode-seg { margin-right: 0.5rem; flex-shrink: 0; }
-/* 去掉 el-segmented 本地/远程切换的 hover 底色变化，避免“灰底白字/白底白字”看不清 */
-.mode-seg :deep(.el-segmented__item:hover) {
-  background: transparent;
-  color: var(--text-primary);
-}
-.mode-seg :deep(.el-segmented__item.is-selected:hover) {
-  background: var(--accent);
-  color: #fff;
+.mode-seg {
+  margin-right: 0.5rem;
+  flex-shrink: 0;
 }
 .remote-host-select { width: 12.5rem; flex-shrink: 0; }
 .remote-iface-select { width: 10rem; flex-shrink: 0; }

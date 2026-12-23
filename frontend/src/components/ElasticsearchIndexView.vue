@@ -115,15 +115,12 @@
             <span class="result-count" v-if="searchResult">
               {{ filteredTableData.length }}{{ resultFilter ? ` / ${tableData.length}` : '' }} hits · {{ searchResult.took }}ms
             </span>
-            <el-pagination
-              background
-              layout="sizes, prev, pager, next"
+            <SimplePagination
               :page-sizes="[10, 20, 50, 100]"
               :page-size="pageSize"
               :total="searchResult?.total || 0"
               :current-page="currentPage"
               :pager-count="5"
-              size="small"
               @size-change="onPageSizeChange"
               @current-change="onPageChange"
             />
@@ -186,6 +183,7 @@ import {
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { EsSearchResult } from '../types/elasticsearch'
 import SyntaxEditor from './SyntaxEditor.vue'
+import SimplePagination from './SimplePagination.vue'
 
 defineOptions({ name: 'ElasticsearchIndexView' })
 

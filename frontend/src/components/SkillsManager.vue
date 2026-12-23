@@ -79,11 +79,10 @@
       width="37.5rem"
     >
       <div v-if="editSkill" class="skill-edit">
-        <el-alert
+        <SimpleAlert
           v-if="editSkill.locked"
           :title="t('settings.skillsEditLocked')"
           type="info"
-          :closable="false"
           show-icon
           style="margin-bottom: 0.75rem"
         />
@@ -128,6 +127,7 @@ import { useI18n } from '../i18n'
 import { useSkillStore } from '../stores/skillStore'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import SkillCreateDialog from './SkillCreateDialog.vue'
+import SimpleAlert from './SimpleAlert.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'

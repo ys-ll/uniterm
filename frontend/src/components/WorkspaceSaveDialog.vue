@@ -40,7 +40,7 @@
 // Shared「工作区名称 + 分组」dialog (save / edit / create-empty workspace).
 // State lives in composables/workspaceNameDialog.ts; this component is the
 // single mounted instance (App.vue).
-import { computed, ref, nextTick } from 'vue'
+import { computed, ref, nextTick, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { useConnectionStore, type GroupTreeNode } from '../stores/connectionStore'
 import { useWorkspaceNameDialogState, finishWorkspaceNameDialog } from '../composables/workspaceNameDialog'
@@ -86,6 +86,12 @@ function onOpen() {
   groupValue.value = state.groupId || NO_GROUP
   nextTick(() => nameInputRef.value?.focus())
 }
+
+// The dialog may be lazy-mounted while already visible, so initialize state
+// on the visibility edge rather than relying on el-dialog's @open event.
+watch(() => state.visible, (open) => {
+  if (open) onOpen()
+}, { immediate: true })
 
 function onConfirm() {
   const name = state.name.trim()

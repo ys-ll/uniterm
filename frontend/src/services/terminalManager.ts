@@ -17,7 +17,8 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useZmodemStore } from '../stores/zmodemStore'
 import { queuedSessionWrite } from './sessionWriter'
 import { SessionResize } from '../../bindings/github.com/ys-ll/uniterm/app'
-import { disposeSessionRecorder, getSessionRecorder } from './terminalRecorder'
+import { disposeSessionRecorder } from './terminalRecorder'
+import { disposeOverlayHighlighter } from '../composables/overlayHighlight'
 import type { CustomTerminalTheme } from '../types/settings'
 import { formatFontFamily } from '../utils/formatFontFamily'
 import { ensureFontsLoaded } from '../utils/fontPreload'
@@ -86,6 +87,8 @@ export interface ManagedTerminal {
   progressDispose: { dispose(): void } | null
   /** IME compatibility patch installed on this terminal (macOS only). */
   imeDispose: { dispose(): void } | null
+  /** Pending double-rAF fit after attach/font load, cancelled on dispose. */
+  fitFrame: number | null
   /** Whether the terminal has had its first real fit — the font-ready
    * measurement in attachTerminal, not the xterm.js constructor defaults
    * (80x24). getTerminalSize reports 0x0 until this is set so callers
@@ -133,18 +136,17 @@ function keepImageLayerSynchronized(addon: ImageAddon): void {
 }
 
 // ---------------------------------------------------------------------------
-// Headless mirror terminal (AI output path)
+// Headless mirror terminal (on-demand, AI command path)
 // ---------------------------------------------------------------------------
 // While a panel is deactivated, its visible terminal's buffer freezes (live
 // session:data writes are gated on component activity and replayed on
-// reactivation). The AI executor still needs emulator-faithful output:
-// raw-stream text reconstruction cannot resolve ConPTY cursor-positioning
-// redraws (the issue-624 class), which glues prompt redraws onto output rows
-// and silently drops them. A second, never-rendered Terminal instance per
-// session parses the same stream continuously, so its buffer always matches
-// what the screen would show. Cost: one extra headless parse per session —
-// no DOM, no renderer.
-const MIRROR_SCROLLBACK_CAP = 2000
+// reactivation). The AI executor can target a background panel, so it asks
+// for a never-rendered Terminal instance that parses the same stream and
+// always matches what the screen would show. Mirrors are created lazily by
+// ensureTerminalMirror() only when an AI terminal tool runs — sessions that
+// never run AI commands pay nothing. Each mirror keeps only the latest
+// output (MIRROR_SCROLLBACK_CAP), enough for AI output windows.
+const MIRROR_SCROLLBACK_CAP = 200
 
 interface TerminalMirror {
   terminal: Terminal
@@ -174,9 +176,9 @@ function createMirror(sessionId: string, options: TerminalOptions, source: Termi
     // Unicode11Addon needs the proposed API (unicode.activeVersion), same as
     // the visible terminal's constructor.
     allowProposedApi: true,
-    // Bound mirror memory independently of the user's scrollback setting;
-    // absolute rows stay self-consistent within the mirror.
-    scrollback: Math.min(options.scrollback ?? 2500, MIRROR_SCROLLBACK_CAP),
+    // Only the latest output matters for AI commands; keep the buffer tiny
+    // regardless of the user's scrollback setting.
+    scrollback: Math.min(options.scrollback ?? MIRROR_SCROLLBACK_CAP, MIRROR_SCROLLBACK_CAP),
   })
   // Match the visible terminal's CJK width behavior (see acquireTerminal):
   // the addon must be loaded before switching unicode.activeVersion, or xterm
@@ -199,6 +201,20 @@ function createMirror(sessionId: string, options: TerminalOptions, source: Termi
     terminal.resize(cols, rows)
   })
   terminal.resize(source.cols, source.rows)
+  // Seed with the session's buffered stream so the mirror starts at the
+  // current screen state. Mute generated device replies while the historical
+  // seed parses: re-answering old queries would inject garbage into the PTY.
+  let seeding = false
+  try {
+    const seed = useSessionStore().getData(sessionId)
+    if (seed) {
+      seeding = true
+      terminal.write(seed, () => { seeding = false })
+    }
+  } catch (e) {
+    seeding = false
+    console.warn('[terminalManager] headless mirror seed failed', e)
+  }
   // Track scrollback trimming so absolute rows stay stable — same internal
   // API and guard as the visible terminal's lineOffset bookkeeping.
   try {
@@ -214,10 +230,6 @@ function createMirror(sessionId: string, options: TerminalOptions, source: Termi
   mirror.unsub = Events.On('session:data', (ev: any) => {
     const payload = ev?.data
     if (!payload || payload.id !== sessionId || typeof payload.data !== 'string') return
-    // Central recording hook: the mirror receives every session:data event
-    // regardless of panel visibility, so a running recording keeps capturing
-    // output while the terminal sits in the background.
-    getSessionRecorder(sessionId).writeData(payload.data)
     // Same zmodem cancel-window swallow as sessionStore: residual binary
     // garbage from an aborted transfer must not reach the mirror buffer.
     try {
@@ -230,21 +242,54 @@ function createMirror(sessionId: string, options: TerminalOptions, source: Termi
   // panel reactivates falls back to the visible terminal — worst case the
   // remote's read falls back on its own timeout, same as before the handoff.
   mirror.replyDispose = terminal.onData((data) => {
-    if (isTerminalActive(sessionId)) return
+    if (seeding || isTerminalActive(sessionId)) return
     if (data) queuedSessionWrite(sessionId, data)
   })
   return mirror
+}
+
+/**
+ * Create the headless mirror for a session on demand (AI terminal tools).
+ * Does nothing when the session has no visible terminal to follow; returns
+ * whether a mirror now exists.
+ */
+export function ensureTerminalMirror(sessionId: string): boolean {
+  if (mirrors.has(sessionId)) return true
+  const managed = terminals.get(sessionId)
+  if (!managed) return false
+  try {
+    mirrors.set(sessionId, createMirror(sessionId, managed.options, managed.terminal))
+    return true
+  } catch (e) {
+    console.warn('[terminalManager] headless mirror creation failed', e)
+    return false
+  }
+}
+
+function safeCleanup(label: string, cleanup: () => void): void {
+  try {
+    cleanup()
+  } catch (e) {
+    // Teardown must continue: a broken listener or addon must never keep the
+    // terminal reachable from the module maps or skip the remaining releases.
+    console.warn(`[terminalManager] ${label} cleanup failed`, e)
+  }
 }
 
 function disposeMirror(sessionId: string): void {
   const mirror = mirrors.get(sessionId)
   if (!mirror) return
   mirrors.delete(sessionId)
-  mirror.unsub()
-  mirror.trimDispose?.dispose()
-  mirror.resizeDispose?.dispose()
-  mirror.replyDispose?.dispose()
-  mirror.terminal.dispose()
+  safeCleanup(`mirror subscription (${sessionId})`, () => mirror.unsub())
+  safeCleanup(`mirror trim (${sessionId})`, () => mirror.trimDispose?.dispose())
+  mirror.trimDispose = null
+  safeCleanup(`mirror resize (${sessionId})`, () => mirror.resizeDispose?.dispose())
+  mirror.resizeDispose = null
+  safeCleanup(`mirror reply (${sessionId})`, () => mirror.replyDispose?.dispose())
+  mirror.replyDispose = null
+  safeCleanup(`mirror highlighter (${sessionId})`, () => disposeOverlayHighlighter(mirror.terminal))
+  safeCleanup(`mirror terminal (${sessionId})`, () => mirror.terminal.dispose())
+  safeCleanup(`mirror element (${sessionId})`, () => mirror.terminal.element?.remove())
 }
 
 // Cursor line + absolute row on the mirror buffer — prompt snapshot source
@@ -546,20 +591,11 @@ export function acquireTerminal(
       resizeDispose: null,
       progressDispose: null,
       imeDispose: null,
+      fitFrame: null,
       hasFitted: false,
       lastSyncedCols: 0,
       lastSyncedRows: 0,
     }
-    // Headless mirror starts parsing the session stream immediately so its
-    // buffer is always current when the panel goes to the background. Never
-    // let a mirror failure break terminal creation — the AI path degrades to
-    // the raw-stream fallback when no mirror exists.
-    try {
-      mirrors.set(sessionId, createMirror(sessionId, options, terminal))
-    } catch (e) {
-      console.warn('[terminalManager] headless mirror creation failed', e)
-    }
-
     // Track scrollback trimming so line-numbers / timestamps stay continuous
     // as old lines drop off the top of the buffer. Internal API — guarded.
     // Doesn't survive terminal re-creation, but a fresh terminal restarts at 0.
@@ -624,46 +660,67 @@ export function releaseTerminal(sessionId: string, ref: string): void {
     // Delay disposal to survive drag-and-drop lifecycle race.
     // If acquireTerminal is called within 500ms, the timer is cancelled.
     managed.disposeTimer = setTimeout(() => {
-      disposeMirror(sessionId)
-      // Terminal is gone: finalize any running recording for this session.
-      void disposeSessionRecorder(sessionId)
-      managed.trimDispose?.dispose()
-      managed.trimDispose = null
-      managed.resizeDispose?.dispose()
-      managed.resizeDispose = null
-      managed.progressDispose?.dispose()
-      managed.progressDispose = null
-      setTabProgressForSession(sessionId, null)
-      managed.imeDispose?.dispose()
-      managed.imeDispose = null
-      disposeCommandWraps(managed.terminal)
-      managed.terminal.dispose()
-      terminals.delete(sessionId)
+      managed.disposeTimer = null
+      if (terminals.get(sessionId) !== managed) return
+      disposeManagedTerminal(sessionId, managed)
     }, 500)
   }
 }
 
-export function disposeTerminal(sessionId: string): void {
-  const managed = terminals.get(sessionId)
-  if (!managed) return
+function releaseHolding(sessionId: string): void {
+  const el = holding.get(sessionId)
+  if (!el) return
+  holding.delete(sessionId)
+  if (typeof el.replaceChildren === 'function') el.replaceChildren()
+}
+
+function disposeManagedTerminal(sessionId: string, managed: ManagedTerminal): void {
   if (managed.disposeTimer) {
     clearTimeout(managed.disposeTimer)
+    managed.disposeTimer = null
   }
-  disposeMirror(sessionId)
+  if (managed.fitFrame !== null) {
+    cancelAnimationFrame(managed.fitFrame)
+    managed.fitFrame = null
+  }
+  safeCleanup(`mirror (${sessionId})`, () => disposeMirror(sessionId))
   // Terminal is gone: finalize any running recording for this session.
-  void disposeSessionRecorder(sessionId)
-  managed.trimDispose?.dispose()
+  void disposeSessionRecorder(sessionId).catch(e => {
+    console.warn(`[terminalManager] recorder (${sessionId}) cleanup failed`, e)
+  })
+  safeCleanup(`trim listener (${sessionId})`, () => managed.trimDispose?.dispose())
   managed.trimDispose = null
-  managed.resizeDispose?.dispose()
+  safeCleanup(`resize listener (${sessionId})`, () => managed.resizeDispose?.dispose())
   managed.resizeDispose = null
-  managed.progressDispose?.dispose()
+  safeCleanup(`progress listener (${sessionId})`, () => managed.progressDispose?.dispose())
   managed.progressDispose = null
-  setTabProgressForSession(sessionId, null)
-  managed.imeDispose?.dispose()
+  safeCleanup(`tab progress (${sessionId})`, () => setTabProgressForSession(sessionId, null))
+  safeCleanup(`ime patch (${sessionId})`, () => managed.imeDispose?.dispose())
   managed.imeDispose = null
-  disposeCommandWraps(managed.terminal)
-  managed.terminal.dispose()
-  terminals.delete(sessionId)
+  safeCleanup(`command wraps (${sessionId})`, () => disposeCommandWraps(managed.terminal))
+  safeCleanup(`overlay highlighter (${sessionId})`, () => disposeOverlayHighlighter(managed.terminal))
+  safeCleanup(`terminal (${sessionId})`, () => managed.terminal.dispose())
+  safeCleanup(`terminal element (${sessionId})`, () => managed.terminal.element?.remove())
+  if (terminals.get(sessionId) === managed) terminals.delete(sessionId)
+  safeCleanup(`holding container (${sessionId})`, () => releaseHolding(sessionId))
+  managed.container = null
+  managed.refs.clear()
+  managed.activeRefs.clear()
+}
+
+export function disposeTerminal(sessionId: string): void {
+  const managed = terminals.get(sessionId)
+  if (managed) {
+    disposeManagedTerminal(sessionId, managed)
+    return
+  }
+  // Session-scoped resources can outlive the visible terminal (e.g. a lazy
+  // mirror or hidden holding container); always release them on close.
+  safeCleanup(`mirror (${sessionId})`, () => disposeMirror(sessionId))
+  void disposeSessionRecorder(sessionId).catch(e => {
+    console.warn(`[terminalManager] recorder (${sessionId}) cleanup failed`, e)
+  })
+  safeCleanup(`holding container (${sessionId})`, () => releaseHolding(sessionId))
 }
 
 // Transfer a terminal from oldSessionId to newSessionId so the
@@ -671,10 +728,16 @@ export function disposeTerminal(sessionId: string): void {
 export function transferTerminal(oldSessionId: string, newSessionId: string): boolean {
   const managed = terminals.get(oldSessionId)
   if (!managed) return false
-  // Migrate the mirror: its event subscription filters by sessionId and the
-  // new session's history lives in the sessionStore — rebuild for the new id,
-  // seeded with everything buffered so far.
+  // Migrate any on-demand mirror: its event subscription filters by sessionId
+  // and the new session's history lives in the sessionStore — rebuild for the
+  // new id (seeded by createMirror) only when a mirror was active.
+  const hadMirror = mirrors.has(oldSessionId)
   disposeMirror(oldSessionId)
+  const held = holding.get(oldSessionId)
+  if (held) {
+    holding.delete(oldSessionId)
+    holding.set(newSessionId, held)
+  }
   terminals.delete(oldSessionId)
   terminals.set(newSessionId, managed)
   // Re-target the progress subscription: its closure captured oldSessionId,
@@ -685,16 +748,12 @@ export function transferTerminal(oldSessionId: string, newSessionId: string): bo
     setTabProgressForSession(newSessionId, state.state === 0 ? null : state)
   })
   setTabProgressForSession(oldSessionId, null)
-  try {
-    const mirror = createMirror(newSessionId, managed.options, managed.terminal)
-    mirrors.set(newSessionId, mirror)
-    // Seed with the new session's buffered history (reconnect replay reaches
-    // the visible terminal directly, not through session:data events).
-    const sessionStore = useSessionStore()
-    const total = sessionStore.getChunkCount(newSessionId)
-    if (total > 0) mirror.terminal.write(sessionStore.getDataFromChunk(newSessionId, 0))
-  } catch (e) {
-    console.warn('[terminalManager] headless mirror re-creation failed', e)
+  if (hadMirror) {
+    try {
+      mirrors.set(newSessionId, createMirror(newSessionId, managed.options, managed.terminal))
+    } catch (e) {
+      console.warn('[terminalManager] headless mirror re-creation failed', e)
+    }
   }
   return true
 }
@@ -721,6 +780,7 @@ export function attachTerminal(sessionId: string, container: HTMLElement): void 
   } else {
     container.appendChild(managed.terminal.element)
   }
+  holding.delete(sessionId)
 
   // IME compatibility (macOS): deliver single-char input directly when an
   // IME marks keystrokes with the phantom keyCode 229, instead of relying on
@@ -751,11 +811,28 @@ export function attachTerminal(sessionId: string, container: HTMLElement): void 
     typeof t.options.fontWeight === 'number' ? t.options.fontWeight : 400
   )
   fontReady.finally(() => {
-    // Two rAFs: one for the .xterm element to receive its size, one for
-    // the canvas to render with the now-loaded font.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (terminals.get(sessionId) !== managed) return
+    scheduleFitAfterPaint(sessionId, managed)
+  })
+}
+
+// Two rAFs: one for the .xterm element to receive its size, one for the
+// canvas to render with the now-loaded font. Tracked on the managed terminal
+// so disposal cancels it; otherwise a hidden/minimized window (where rAF is
+// throttled) could retain a closed terminal through this closure.
+function scheduleFitAfterPaint(
+  sessionId: string,
+  managed: ManagedTerminal,
+  beforeFit?: () => void
+): void {
+  if (managed.fitFrame !== null) cancelAnimationFrame(managed.fitFrame)
+  managed.fitFrame = requestAnimationFrame(() => {
+    managed.fitFrame = requestAnimationFrame(() => {
+      managed.fitFrame = null
+      if (terminals.get(sessionId) !== managed) return
+      beforeFit?.()
       fitAndSync(sessionId, managed)
-    }))
+    })
   })
 }
 
@@ -801,15 +878,14 @@ function installFontReloadListener(): void {
       if (!managed.hasFitted) continue
       // Two rAFs let the DOM relayout with the newly loaded face before we
       // re-measure (mirrors attachTerminal's font-ready chain).
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      scheduleFitAfterPaint(sessionId, managed, () => {
         // Re-measure cell size: xterm only measures on fontFamily/fontSize
         // option changes, never on font loads. Internal API — same one
         // useTerminal.ts reads render dimensions from; a future xterm that
         // drops it just skips the re-measure and keeps the refit.
         const core = (managed.terminal as unknown as { _core?: { _charSizeService?: { measure?: () => void } } })._core
         core?._charSizeService?.measure?.()
-        fitAndSync(sessionId, managed)
-      }))
+      })
     }
   })
 }

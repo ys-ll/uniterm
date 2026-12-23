@@ -25,7 +25,7 @@
       </div>
 
       <div v-if="updateCheck.updatePhase === 'downloading' || updateCheck.updatePhase === 'verifying'" class="update-dialog-progress">
-        <el-progress :percentage="updateCheck.downloadProgress.percent" :stroke-width="10" :indeterminate="updateCheck.downloadProgress.total <= 0" />
+        <SimpleProgress :percentage="updateCheck.downloadProgress.percent" :stroke-width="10" :indeterminate="updateCheck.downloadProgress.total <= 0" />
         <div class="update-dialog-progress-label">
           {{ updateCheck.updatePhase === 'verifying' ? t('settings.updateVerifying') : t('settings.updateDownloading') }}
           <span v-if="updateCheck.updatePhase === 'downloading' && updateCheck.downloadProgress.received > 0" class="update-dialog-progress-size">
@@ -69,6 +69,7 @@ import { openExternalUrl } from '../services/webSftpBridge'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { useI18n, locale } from '../i18n'
 import { renderMarkdownHtml, sanitizeRenderedHtml } from '../utils/markdown'
+import SimpleProgress from './SimpleProgress.vue'
 
 const { t } = useI18n()
 const updateCheck = useUpdateCheck()
@@ -186,9 +187,8 @@ function fmtSize(bytes: number): string {
   margin-bottom: 0.625rem;
   word-break: break-word;
 }
-.update-dialog-progress :deep(.el-progress__text) {
-  /* el-progress sets an inline font-size from stroke-width (16px here); force it down */
-  font-size: 0.75rem !important;
+.update-dialog-progress :deep(.simple-progress__text) {
+  font-size: 0.75rem;
   min-width: 2.5rem;
 }
 .update-dialog-progress-label {

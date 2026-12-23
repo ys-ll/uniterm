@@ -249,7 +249,7 @@ const FILE_DROP_ID = 'file-sidebar-drop'
 
 const sessionId = computed(() => companionStore.currentSftpSessionId)
 const transferKey = computed(() => companionStore.transferKey || 'companion-sftp')
-const transferTasks = computed(() => panelStore.getTransferTasks(transferKey.value))
+const transferTasks = computed(() => panelStore.peekTransferTasks(transferKey.value))
 // Auto-expand the collapsed panel whenever a NEW transfer task appears.
 watchNewTransferTasks(() => transferTasks.value, () => { sidebarTransferCollapsed.value = false })
 const LIST_TIMEOUT_MS = 20000

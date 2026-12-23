@@ -8,22 +8,37 @@
     @opened="onOpened"
   >
     <div v-if="error" class="algo-error">{{ error }}</div>
-    <el-tabs v-model="activeTab">
-      <el-tab-pane v-for="dim in dimensions" :key="dim.key" :name="dim.key">
-        <template #label>
+    <div class="algo-tabs">
+      <div class="algo-tab-list" role="tablist">
+        <button
+          v-for="dim in dimensions"
+          :key="dim.key"
+          type="button"
+          role="tab"
+          class="algo-tab"
+          :class="{ active: activeTab === dim.key }"
+          :aria-selected="activeTab === dim.key"
+          @click="activeTab = dim.key"
+        >
           <span :class="{ 'algo-tab-invalid': draft[dim.key].length === 0 }">{{ t(dim.label) }}</span>
-        </template>
+        </button>
+      </div>
+      <div class="algo-tab-panel" role="tabpanel">
         <div class="algo-dim-hint">{{ t('conn.sshAlgoOrderHint') }}</div>
-        <div v-if="draft[dim.key].length === 0" class="algo-empty">{{ t('conn.sshAlgoEmptyList') }}</div>
+        <div v-if="draft[activeTab].length === 0" class="algo-empty">{{ t('conn.sshAlgoEmptyList') }}</div>
         <div class="algo-list">
-          <div v-for="(id, idx) in draft[dim.key]" :key="id" class="algo-item">
+          <div v-for="(id, idx) in draft[activeTab]" :key="id" class="algo-item">
             <span class="algo-index">{{ idx + 1 }}</span>
             <span class="algo-id">{{ id }}</span>
-            <el-tag :type="levelTag(levelOf(dim.key, id))" size="small">{{ t(levelLabel(levelOf(dim.key, id))) }}</el-tag>
+            <el-tag :type="levelTag(levelOf(activeTab, id))" size="small">{{ t(levelLabel(levelOf(activeTab, id))) }}</el-tag>
             <span class="algo-actions">
-              <el-button size="small" text :disabled="idx === 0" @click="move(dim.key, idx, -1)">↑</el-button>
-              <el-button size="small" text :disabled="idx === draft[dim.key].length - 1" @click="move(dim.key, idx, 1)">↓</el-button>
-              <el-button size="small" text type="danger" @click="remove(dim.key, idx)">
+              <el-button size="small" text :disabled="idx === 0" @click="move(activeTab, idx, -1)">
+                <ArrowUp size="0.8125rem" />
+              </el-button>
+              <el-button size="small" text :disabled="idx === draft[activeTab].length - 1" @click="move(activeTab, idx, 1)">
+                <ArrowDown size="0.8125rem" />
+              </el-button>
+              <el-button size="small" text type="danger" @click="remove(activeTab, idx)">
                 <Trash2 size="13" />
               </el-button>
             </span>
@@ -32,14 +47,14 @@
         <div class="algo-add">
           <span>{{ t('conn.sshAlgoAdd') }}</span>
           <el-select
-            v-model="addSelection[dim.key]"
+            v-model="addSelection[activeTab]"
             filterable
             size="small"
             class="algo-add-select"
-            @change="onAddSelect(dim.key)"
+            @change="onAddSelect(activeTab)"
           >
             <el-option
-              v-for="opt in candidates(dim.key)"
+              v-for="opt in candidates(activeTab)"
               :key="opt.id"
               :value="opt.id"
               :label="opt.id"
@@ -49,8 +64,8 @@
             </el-option>
           </el-select>
         </div>
-      </el-tab-pane>
-    </el-tabs>
+      </div>
+    </div>
     <template #footer>
       <el-button @click="restoreDefaults">{{ t('conn.sshAlgoRestoreDefault') }}</el-button>
       <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
@@ -64,7 +79,7 @@ import { computed, reactive, ref } from 'vue'
 import { useI18n } from '../i18n'
 import { GetSupportedSSHAlgorithms } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { SSHAlgoConfig } from '../types/session'
-import { Trash2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue'
 
 type DimKey = 'keyExchanges' | 'ciphers' | 'macs' | 'hostKeys'
 
@@ -261,6 +276,32 @@ function onSave() {
   color: var(--el-color-danger);
   font-size: 0.6875rem;
   margin-bottom: 0.5rem;
+}
+.algo-tab-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.algo-tab {
+  padding: 0.5rem 0;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.algo-tab:hover {
+  color: var(--accent);
+}
+.algo-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.algo-tab-panel {
+  padding-top: 0.75rem;
 }
 .algo-tab-invalid {
   color: var(--el-color-danger);
