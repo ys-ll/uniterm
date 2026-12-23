@@ -262,7 +262,7 @@
           <MenuItem v-if="features.enabled('firewall')" iconic :icon="Shield" @click="openFirewall">{{ t('firewall.title') }}</MenuItem>
           <!-- Tunnels bind their forward ports on the worker host, which a
                browser user cannot reach — desktop-only. -->
-          <MenuItem v-if="!webServerMode" iconic :icon="Waypoints" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
+          <MenuItem v-if="!webServerMode" iconic :icon="ArrowRightLeft" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
         </MenuSubmenu>
 
         <!-- 开发者工具箱：JSON 格式化 / 哈希与编码 -->
@@ -272,7 +272,7 @@
         <MenuSubmenu :label="t('menu.ai')" :icon="Sparkles">
           <MenuItem iconic :icon="Bot" @click="openCategory('ai')">{{ t('settings.ai') }}</MenuItem>
           <MenuItem iconic :icon="WandSparkles" @click="openCategory('skills')">{{ t('settings.skills') }}</MenuItem>
-          <MenuItem iconic :icon="SquareTerminal" @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
+          <MenuItem iconic :icon="SquareSlash" @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
           <!-- MCP features have no mobile backend; the built-in MCP server is
                also hidden in server deployments (binds a worker loopback port). -->
           <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpClientProcess')" iconic :icon="Plug" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
@@ -319,7 +319,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
-import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
