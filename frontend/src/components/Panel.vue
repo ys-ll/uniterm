@@ -15,7 +15,7 @@
     >
       <div class="panel-header-left">
         <span class="panel-icon-wrapper">
-          <component :is="panelIcon" class="panel-type-icon" :class="{ 'ai-locked-icon': isAILocked }" />
+          <component :is="panelIcon" class="panel-type-icon" :class="{ 'ai-locked-icon': isAILocked }" :title="isAILocked ? t('terminal.aiOccupied') : undefined" />
           <span
             v-if="isOutputLogOn"
             class="panel-log-dot"
@@ -76,9 +76,6 @@
                  folding as the tab context menu; hidden when every child is. -->
             <MenuSubmenu v-if="hasPanelTabMenu" :label="t('tab.tabMenu')" :icon="PanelTop">
               <MenuItem v-if="serverHost" iconic :icon="Copy" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
-              <MenuItem iconic :icon="Lock" :shortcut="menuShortcut('lockAI')" @click="toggleAiLockFromMenu">
-                {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
-              </MenuItem>
               <MenuItem iconic :icon="Pencil" @click="renamePanel">{{ t('tab.rename') }}</MenuItem>
               <MenuItem v-if="panel.config?.id" iconic :icon="LocateFixed" @click="locateConnection">{{ t('tab.locate') }}</MenuItem>
               <MenuItem
@@ -157,7 +154,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onMounted, onUnmounted, inject } from 'vue'
-import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2, Copy, CopyPlus, RefreshCw, PanelTop, Lock, Pencil, LocateFixed, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, CirclePlay, CircleStop, ListVideo, ArrowLeftRight, Upload, Activity } from '@lucide/vue'
+import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2, Copy, CopyPlus, RefreshCw, PanelTop, Pencil, LocateFixed, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, CirclePlay, CircleStop, ListVideo, ArrowLeftRight, Upload, Activity } from '@lucide/vue'
 import BaseTerminal from './BaseTerminal.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -218,7 +215,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [panelId: string]
   dragstart: [e: DragEvent]
-  toggleAiLock: [panelId: string]
   duplicate: [panelId: string]
   rename: [panelId: string, newName: string]
   connectSftp: [panelId: string]
@@ -353,11 +349,6 @@ const hasPanelTabMenu = computed(
 const isPanelBroadcastTarget = computed(() =>
   tabStore.isPanelBroadcasting(props.panel.id)
 )
-
-function toggleAiLockFromMenu() {
-  emit('toggleAiLock', props.panel.id)
-  moreMenuVisible.value = false
-}
 
 // Equivalent to Ctrl+click on the header broadcast button: toggle THIS panel
 // (not the whole workspace) as a broadcast target.

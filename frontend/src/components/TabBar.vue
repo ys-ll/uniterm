@@ -21,7 +21,6 @@
           :progress="tabStore.getTabProgress(tab.id)"
           @activate="setActiveTab"
           @close="closeTab"
-          @toggle-ai-lock="onToggleAiLock"
           @dragstart="onTabDragStart($event, tab.id)"
           @dragover.prevent="onTabDragOver($event, index)"
           @dragleave="onTabDragLeave"
@@ -159,18 +158,10 @@ async function closeTab(id: string) {
   }
 
   const panelIds = tabStore.closeTab(id)
-  panelIds.forEach(pid => panelStore.removePanel(pid))
+  panelIds.forEach(pid => { tabStore.releaseAIPanelLock(pid); panelStore.removePanel(pid) })
 
   if (desktopSessionId) {
     CloseSession(desktopSessionId).catch(() => {})
-  }
-}
-
-function onToggleAiLock(panelId: string) {
-  if (tabStore.isPanelAILocked(panelId)) {
-    tabStore.removeAILockedPanel(panelId)
-  } else {
-    tabStore.addAILockedPanel(panelId)
   }
 }
 

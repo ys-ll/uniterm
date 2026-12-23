@@ -71,7 +71,7 @@ export function truncateOutput(
   return `${head}\n\n─────── [TRUNCATED: ${total} lines total, ${omitted} lines omitted] ────────\nAdjust head_lines / tail_lines to see more content.\n\n${tail}`
 }
 
-function resolveActiveSession(panelTitle?: string): { sessionId: string; shellPath?: string; remoteOS?: string } {
+function resolveActiveSession(panelTitle?: string, panelScope?: string[]): { sessionId: string; shellPath?: string; remoteOS?: string } {
   const tabStore = useTabStore()
   const panelStore = usePanelStore()
 
@@ -113,26 +113,37 @@ function resolveActiveSession(panelTitle?: string): { sessionId: string; shellPa
     if (!panel || !panel.sessionId) {
       throw new Error(`Panel "${panelTitle}" not found or has no active session`)
     }
-  } else {
-    // Default logic: first locked panel > active panel
-    const lockedPanels = tabStore.getAILockedPanels()
-    if (lockedPanels.length > 0) {
-      panel = panelStore.getPanel(lockedPanels[0])
+    if (panelScope && panelScope.length > 0 && !panelScope.includes(panel.id)) {
+      throw new Error(`Panel "${panelTitle}" is not associated with this AI session`)
     }
-    if (!panel) {
+  } else {
+    // Session-scoped resolution: pick the first live terminal among the
+    // session's associated panels, falling back to the active tab when no
+    // scope was supplied (legacy callers/tests).
+    if (panelScope && panelScope.length > 0) {
+      for (const panelId of panelScope) {
+        const candidate = panelStore.getPanel(panelId)
+        if (candidate?.sessionId) {
+          panel = candidate
+          break
+        }
+      }
+      if (!panel) throw new Error('No active terminal session')
+    } else {
       const activeTab = tabStore.activeTab
       if (activeTab?.type === 'terminal' || activeTab?.type === 'settings') {
         panel = panelStore.getPanel(activeTab.panelId)
       } else if (activeTab?.type === 'workspace' && activeTab.activePanelId) {
         panel = panelStore.getPanel(activeTab.activePanelId)
       }
-    }
-    if (!panel || !panel.sessionId) {
-      throw new Error('No active terminal session')
+      if (!panel || !panel.sessionId) {
+        throw new Error('No active terminal session')
+      }
     }
   }
 
-  const sessionId = panel.sessionId
+  const sessionId = panel?.sessionId
+  if (!sessionId) throw new Error('No active terminal session')
   // AI terminal tools are the only consumer of the headless mirror: create it
   // lazily here so idle sessions never pay for a second emulator.
   ensureTerminalMirror(sessionId)
@@ -149,9 +160,10 @@ export async function executeCommand(
   headLines: number = 50,
   tailLines: number = 300,
   shouldCancel?: () => boolean,
-  panelTitle?: string
+  panelTitle?: string,
+  panelScope?: string[]
 ): Promise<ExecuteResult> {
-  const { sessionId, shellPath, remoteOS } = resolveActiveSession(panelTitle)
+  const { sessionId, shellPath, remoteOS } = resolveActiveSession(panelTitle, panelScope)
   // Single execution engine: the backend MCP foreground job registry types the command
   // into the live terminal, watches via an additive data tap, and resolves
   // output through a screen emulator — so ConPTY redraw duplication (Windows
@@ -234,8 +246,8 @@ function foregroundBytes(base64: string): Uint8Array {
   return Uint8Array.from(atob(base64), c => c.charCodeAt(0))
 }
 
-export async function startCommand(command: string, panelTitle?: string): Promise<StartResult> {
-  const { sessionId, shellPath, remoteOS } = resolveActiveSession(panelTitle)
+export async function startCommand(command: string, panelTitle?: string, panelScope?: string[]): Promise<StartResult> {
+  const { sessionId, shellPath, remoteOS } = resolveActiveSession(panelTitle, panelScope)
   // Same engine as executeCommand; start_command just samples the job's
   // screen-resolved output after a short window and returns while the
   // command and output capture keep running until shell completion or retention expiry.
@@ -264,8 +276,8 @@ export interface CaptureResult {
   output: string
 }
 
-export async function captureTerminal(tailLines: number = 200, panelTitle?: string): Promise<CaptureResult> {
-  const { sessionId } = resolveActiveSession(panelTitle)
+export async function captureTerminal(tailLines: number = 200, panelTitle?: string, panelScope?: string[]): Promise<CaptureResult> {
+  const { sessionId } = resolveActiveSession(panelTitle, panelScope)
   return { output: await CaptureScreen(sessionId, tailLines) }
 }
 
@@ -281,9 +293,10 @@ export async function collectOutput(
   headLines: number = 100,
   tailLines: number = 300,
   shouldCancel?: () => boolean,
-  panelTitle?: string
+  panelTitle?: string,
+  panelScope?: string[]
 ): Promise<CollectResult> {
-  const { sessionId } = resolveActiveSession(panelTitle)
+  const { sessionId } = resolveActiveSession(panelTitle, panelScope)
   const jobId = await StartForegroundCapture(sessionId, timeoutMs)
   let cursor = foregroundCursors.get(sessionId)
   if (!cursor || cursor.jobId !== jobId) {
@@ -306,8 +319,8 @@ interface SendKeyResult {
 // session's tracked job. Killing the foreground process with Ctrl+C prevents
 // the shell acknowledgement from ever printing, so interrupt_command must
 // close the watcher explicitly or the session stays locked until the job TTL.
-export async function interruptJob(panelTitle?: string): Promise<void> {
-  const { sessionId } = resolveActiveSession(panelTitle)
+export async function interruptJob(panelTitle?: string, panelScope?: string[]): Promise<void> {
+  const { sessionId } = resolveActiveSession(panelTitle, panelScope)
   const cursor = foregroundCursors.get(sessionId)
   if (cursor) {
     await InterruptForeground(cursor.jobId, 'SIGINT').catch(() => {})
@@ -318,9 +331,10 @@ export async function sendTerminalKey(
   input?: string,
   control?: 'ctrl_c' | 'ctrl_d' | 'enter',
   sendEnter: boolean = true,
-  panelTitle?: string
+  panelTitle?: string,
+  panelScope?: string[]
 ): Promise<SendKeyResult> {
-  const { sessionId } = resolveActiveSession(panelTitle)
+  const { sessionId } = resolveActiveSession(panelTitle, panelScope)
   await SendKey(sessionId, input ?? '', control ?? '', sendEnter)
   if (control === 'ctrl_c' || control === 'ctrl_d') {
     await new Promise(r => setTimeout(r, 1000))

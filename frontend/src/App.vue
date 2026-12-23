@@ -16,7 +16,6 @@
       @close-tab="closeTab"
       @close-tab-batch="closeTabBatch"
       @disconnect-mcp-session="disconnectMcpSession"
-      @toggle-ai-lock="onToggleAiLock"
       @toggle-bottom-panel="onToggleBottomPanel"
       @tab-dragstart="onTabDragStart"
       @new-local-terminal="createNewTab"
@@ -1455,17 +1454,6 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
     tabStore.toggleWorkspacePanelMaximize(tab.id)
     nextTick(() => focusPanelTerminal(panelId))
   },
-  lockAI: () => {
-    const t = tabStore.activeTab
-    if (!t) return
-    let panelId: string | null = null
-    if (t.type === 'workspace') {
-      panelId = t.activePanelId || t.panelIds[0] || null
-    } else if (t.type === 'terminal') {
-      panelId = t.panelId
-    }
-    if (panelId) onToggleAiLock(panelId)
-  },
   focusAI: () => toggleAISidebar(),
   closePanel: () => {
     const t = tabStore.activeTab
@@ -1750,7 +1738,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
     if (p?.sessionId) unregisterTransferRoute(p.sessionId)
     panelStore.removeTransferTasks(pid)
   })
-  panelIds.forEach(pid => panelStore.removePanel(pid))
+  panelIds.forEach(pid => { tabStore.releaseAIPanelLock(pid); panelStore.removePanel(pid) })
   nextTick(() => {
     if (tabStore.tabs.length === 0) {
       tabStore.createStartTab()
@@ -2254,14 +2242,6 @@ function onChangeGroupFromStartIds(ids: string[]) {
 
 function onChangeGroupParentFromStart(groupId: string) {
   sidebarPanelsRef.value?.openChangeGroupForGroup(groupId)
-}
-
-function onToggleAiLock(panelId: string) {
-  if (tabStore.isPanelAILocked(panelId)) {
-    tabStore.removeAILockedPanel(panelId)
-  } else {
-    tabStore.addAILockedPanel(panelId)
-  }
 }
 
 function onTabDragStart(_e: DragEvent, _tabId: string) {

@@ -194,7 +194,7 @@ describe('tabStore.dissolveWorkspace', () => {
   it('clears broadcast participation but keeps AI lock', () => {
     const { store, ws, panelIds } = seedWorkspace(2)
     const [a, b] = panelIds
-    store.addAILockedPanel(a)
+    expect(store.acquireAILocks('session-1', [a]).ok).toBe(true)
     store.toggleBroadcastPanel(a)
     store.toggleBroadcastPanel(b)
     expect([...store.getAllBroadcastPanelIds()].sort()).toEqual([a, b].sort())

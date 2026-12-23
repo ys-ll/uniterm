@@ -130,16 +130,25 @@ describe('session default naming from the active terminal (#1036)', () => {
     expect(s.name).toBe('test')
   })
 
-  it('prefers the AI-locked panel over the active tab', () => {
+  it('prefers the session\'s associated terminal over the active tab', () => {
     const ai = useAIStore()
     const tabStore = useTabStore()
-    setupTerminalPanel(sshConfig()) // active tab: prod-web
-    const lockedPanelId = setupTerminalPanel(sshConfig({ id: 'conn-2', name: 'db', host: '10.0.0.2' }))
-    tabStore.addAILockedPanel(lockedPanelId)
-
+    const panelStore = usePanelStore()
+    const prodPanelId = setupTerminalPanel(sshConfig()) // active tab: prod-web
     ai.createSession()
     const s = ai.sessions.find(s => s.id === ai.currentSessionId)!
-    expect(s.name).toBe('db')
+
+    const dbPanel = panelStore.createPanel(sshConfig({ id: 'conn-2', name: 'db', host: '10.0.0.2' }), 'ssh')
+    const dbTab = tabStore.createTerminalTab('db', dbPanel.id)
+    ai.ensureBoundPanel(s.id, dbPanel.id)
+    // Move focus back to the prod tab; the bound terminal still wins.
+    const prodTab = tabStore.tabs.find(tab => tab.type === 'terminal' && tab.panelId === prodPanelId)!
+    tabStore.setActiveTab(prodTab.id)
+    expect(dbTab.id).not.toBe(prodTab.id)
+    tabStore.setActiveTab(prodTab.id)
+
+    ai.addMessage({ id: 'msg-1', role: 'user', content: 'ping' })
+    expect(s.name.startsWith('db')).toBe(true)
   })
 
   it('the first user message combines the host label with the first sentence', () => {
@@ -178,37 +187,141 @@ describe('session default naming from the active terminal (#1036)', () => {
   })
 })
 
-describe('AI session changes clear the terminal binding', () => {
-  beforeEach(() => {
+describe('session terminal association persists across session changes', () => {
+  beforeEach(async () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     closeAllTabs()
+    setupTerminalPanel(sshConfig())
+    await useAIStore().init()
   })
 
-  it('createSession clears the locked panel', () => {
+  it('createSession keeps other sessions\' bound terminals and running locks', () => {
     const ai = useAIStore()
     const tabStore = useTabStore()
-    tabStore.addAILockedPanel('panel-1')
-    expect(tabStore.getAILockedPanels()).toEqual(['panel-1'])
-
-    ai.createSession()
-
-    expect(tabStore.getAILockedPanels()).toEqual([])
-  })
-
-  it('switchSession clears the locked panel', () => {
-    const ai = useAIStore()
-    const tabStore = useTabStore()
-    ai.createSession()
     const firstId = ai.currentSessionId!
+    ai.ensureBoundPanel(firstId, 'panel-1')
+    expect(tabStore.acquireAILocks(firstId, ['panel-1']).ok).toBe(true)
+
     ai.createSession()
 
-    tabStore.addAILockedPanel('panel-1')
-    expect(tabStore.getAILockedPanels()).toEqual(['panel-1'])
+    expect(ai.getBoundPanelIds(firstId)).toEqual(['panel-1'])
+    expect(tabStore.getAIPanelOwner('panel-1')).toBe(firstId)
+    expect(tabStore.isPanelAILocked('panel-1')).toBe(true)
+  })
+
+  it('switchSession keeps each session\'s bound terminals', () => {
+    const ai = useAIStore()
+    const firstId = ai.currentSessionId!
+    ai.ensureBoundPanel(firstId, 'panel-1')
+    ai.createSession()
+    const secondId = ai.currentSessionId!
+    ai.ensureBoundPanel(secondId, 'panel-2')
 
     ai.switchSession(firstId)
+    expect(ai.getBoundPanelIds()).toEqual(['panel-1'])
+    ai.switchSession(secondId)
+    expect(ai.getBoundPanelIds()).toEqual(['panel-2'])
+  })
+})
 
-    expect(tabStore.getAILockedPanels()).toEqual([])
+describe('session status and runtime isolation', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    closeAllTabs()
+    setupTerminalPanel(sshConfig())
+    await useAIStore().init()
+  })
+
+  it('marks sessions blank, active and running independently', () => {
+    const ai = useAIStore()
+    const blankId = ai.currentSessionId!
+    ai.createSession()
+    const activeId = ai.currentSessionId!
+    ai.addMessage({ id: 'a1', role: 'user', content: 'hi' })
+    ai.createSession()
+    const runningId = ai.currentSessionId!
+    const rt = ai.getRuntime(runningId)
+    rt.isRunning = true
+    ai.addMessage({ id: 'b1', role: 'user', content: 'working' })
+
+    expect(ai.sessionStatus(blankId)).toBe('blank')
+    expect(ai.sessionStatus(activeId)).toBe('active')
+    expect(ai.sessionStatus(runningId)).toBe('running')
+  })
+
+  it('keeps per-session messages, pending confirmation and context separate', () => {
+    const ai = useAIStore()
+    const firstId = ai.currentSessionId!
+    ai.addMessage({ id: 'f1', role: 'user', content: 'first' })
+    ai.setPendingCommand({
+      messageId: 'f1', toolId: 't1', toolName: 'execute_command',
+      command: 'ls', risk: 'read', dangerous: false,
+    })
+    ai.createSession()
+    const secondId = ai.currentSessionId!
+    ai.addMessage({ id: 's1', role: 'user', content: 'second' })
+
+    expect(ai.getMessages(firstId).map(m => m.id)).toEqual(['f1'])
+    expect(ai.getMessages(secondId).map(m => m.id)).toEqual(['s1'])
+    expect(ai.getRuntime(firstId).pendingCommand?.toolId).toBe('t1')
+    expect(ai.pendingCommand).toBeNull()
+    expect(ai.sessionStatus(firstId)).toBe('running')
+    expect(ai.sessionStatus(secondId)).toBe('active')
+  })
+
+  it('marks background completions unread until the session is opened', () => {
+    const ai = useAIStore()
+    const backgroundId = ai.currentSessionId!
+    ai.createSession()
+    const foregroundId = ai.currentSessionId!
+    ai.markSessionCompleted(foregroundId)
+    expect(ai.isSessionCompletedUnread(foregroundId)).toBe(false)
+    expect(ai.hasUnreadCompletedSessions).toBe(false)
+
+    ai.markSessionCompleted(backgroundId)
+    expect(ai.isSessionCompletedUnread(backgroundId)).toBe(true)
+    expect(ai.hasUnreadCompletedSessions).toBe(true)
+
+    ai.switchSession(backgroundId)
+    expect(ai.isSessionCompletedUnread(backgroundId)).toBe(false)
+    expect(ai.hasUnreadCompletedSessions).toBe(false)
+  })
+
+  it('keeps lock notices per session and clears them explicitly', () => {
+    const ai = useAIStore()
+    const firstId = ai.currentSessionId!
+    ai.setLockNotice('occupied A')
+    ai.createSession()
+    const secondId = ai.currentSessionId!
+    expect(ai.lockNotice).toBeNull()
+    ai.setLockNotice('occupied B')
+    expect(ai.lockNotice).toBe('occupied B')
+    ai.switchSession(firstId)
+    expect(ai.lockNotice).toBe('occupied A')
+    ai.clearLockNotice()
+    expect(ai.lockNotice).toBeNull()
+    ai.switchSession(secondId)
+    expect(ai.lockNotice).toBe('occupied B')
+  })
+
+  it('restores bound terminals from persisted sessions', async () => {
+    const loadSessions = vi.mocked((await import('../../bindings/github.com/ys-ll/uniterm/app')).LoadAISessions)
+    loadSessions.mockResolvedValueOnce({
+      sessions: [{
+        id: 'saved', name: 'saved', createdAt: 1, updatedAt: 1, boundPanelIds: ['panel-a', 'panel-b'],
+        messages: [{ id: 'm1', role: 'user', content: 'saved', createdAt: 1 }],
+      }],
+      currentSessionId: 'saved',
+    } as any)
+    const ai = useAIStore()
+    ai.sessions = []
+    ai.currentSessionId = null
+    await ai.init()
+    expect(ai.getBoundPanelIds('saved')).toEqual(['panel-a', 'panel-b'])
+    // Loaded history is inactive until used in this launch.
+    expect(ai.sessionStatus('saved')).toBe('blank')
   })
 })
 

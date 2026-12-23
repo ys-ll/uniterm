@@ -24,6 +24,7 @@ type AISessionEntry struct {
 	CreatedAt      int64             `json:"createdAt"`
 	UpdatedAt      int64             `json:"updatedAt"`
 	Messages       []AIMessageEntry  `json:"messages"`
+	BoundPanelIDs  []string          `json:"boundPanelIds,omitempty"`
 	ContextSummary *AIContextSummary `json:"contextSummary,omitempty"`
 }
 

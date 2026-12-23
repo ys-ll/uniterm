@@ -263,7 +263,7 @@ function setupActiveTerminalPanel(): string {
   return panel.id
 }
 
-describe('runAgent auto-locks the active panel', () => {
+describe('runAgent locks associated terminals while running', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
@@ -272,17 +272,22 @@ describe('runAgent auto-locks the active panel', () => {
     useTabStore().clearAILockedPanels()
   })
 
-  it('locks the panel active at conversation start when nothing is locked', async () => {
+  it('binds the active panel on first run and releases the lock after completion', async () => {
     const tabStore = useTabStore()
     const panelId = setupActiveTerminalPanel()
+    const store = useAIStore()
+    store.createSession()
+    store.setLockNotice('stale conflict')
     expect(tabStore.getAILockedPanels()).toEqual([])
 
     await runAgent('hello')
 
-    expect(tabStore.getAILockedPanels()).toEqual([panelId])
+    expect(store.getBoundPanelIds()).toEqual([panelId])
+    expect(store.lockNotice).toBeNull()
+    expect(tabStore.getAILockedPanels()).toEqual([])
   })
 
-  it('does not touch an existing lock (manual lock wins)', async () => {
+  it('keeps an existing associated panel instead of retargeting the active tab', async () => {
     const panelStore = usePanelStore()
     const tabStore = useTabStore()
     const panelA = panelStore.createPanel(null, 'local')
@@ -291,14 +296,131 @@ describe('runAgent auto-locks the active panel', () => {
     panelStore.bindSession(panelB.id, 'sess-b')
     const tabA = tabStore.createTab('terminal', 'T-A', panelA.id)
     tabStore.createTab('terminal', 'T-B', panelB.id)
-
-    // User manually locked panel B, but panel A's tab is currently active
-    tabStore.addAILockedPanel(panelB.id)
+    const store = useAIStore()
+    store.createSession()
+    store.replaceBoundPanelIds(store.currentSessionId!, [panelB.id])
     tabStore.setActiveTab(tabA.id)
 
     await runAgent('hello')
 
-    expect(tabStore.getAILockedPanels()).toEqual([panelB.id])
+    expect(store.getBoundPanelIds()).toEqual([panelB.id])
+    expect(tabStore.getAIPanelOwner(panelB.id)).toBeNull()
+    expect(tabStore.getAIPanelOwner(panelA.id)).toBeNull()
+  })
+
+  it('blocks without writing messages when a bound terminal is occupied', async () => {
+    const tabStore = useTabStore()
+    const panelId = setupActiveTerminalPanel()
+    const store = useAIStore()
+    store.createSession()
+    const sid = store.currentSessionId!
+    store.replaceBoundPanelIds(sid, [panelId])
+    expect(tabStore.acquireAILocks('other-session', [panelId]).ok).toBe(true)
+
+    const before = store.messages.length
+    const result = await runAgent('hello')
+
+    expect(result).toEqual({ blocked: [{ panelId, ownerSessionId: 'other-session' }] })
+    expect(store.messages).toHaveLength(before)
+    expect(store.isRunning).toBe(false)
+    expect(tabStore.getAIPanelOwner(panelId)).toBe('other-session')
+    expect(chat).not.toHaveBeenCalled()
+  })
+
+  it('holds the lock while waiting for confirmation and releases it on stop', async () => {
+    const tabStore = useTabStore()
+    const panelId = setupActiveTerminalPanel()
+    const store = useAIStore()
+    store.createSession()
+    const sid = store.currentSessionId!
+    store.mode = 'confirm_all'
+    vi.mocked(chat).mockImplementationOnce(async (opts: any) => {
+      opts.onToolUse({ id: 'tu-1', name: 'execute_command', input: { command: 'rm -rf /tmp/x', risk: 'dangerous' } })
+    })
+
+    await runAgent('clean up')
+
+    expect(store.pendingCommand?.toolId).toBe('tu-1')
+    expect(store.sessionStatus(sid)).toBe('running')
+    expect(tabStore.getAIPanelOwner(panelId)).toBe(sid)
+
+    store.stop()
+
+    expect(store.pendingCommand).toBeNull()
+    expect(store.sessionStatus(sid)).not.toBe('running')
+    expect(tabStore.getAIPanelOwner(panelId)).toBeNull()
+  })
+
+  it('runs another session concurrently while a background session waits on a tool', async () => {
+    const panelStore = usePanelStore()
+    const tabStore = useTabStore()
+    const panelA = panelStore.createPanel(null, 'local')
+    panelStore.bindSession(panelA.id, 'sess-a')
+    const panelB = panelStore.createPanel(null, 'local')
+    panelStore.bindSession(panelB.id, 'sess-b')
+    tabStore.createTab('terminal', 'T-A', panelA.id)
+    tabStore.createTab('terminal', 'T-B', panelB.id)
+    const store = useAIStore()
+    store.createSession()
+    const firstId = store.currentSessionId!
+    store.replaceBoundPanelIds(firstId, [panelA.id])
+
+    let releaseTool!: () => void
+    const toolGate = new Promise<void>(resolve => { releaseTool = resolve })
+    let toolStarted!: () => void
+    const toolStartedPromise = new Promise<void>(resolve => { toolStarted = resolve })
+    let releaseSecond!: () => void
+    const secondGate = new Promise<void>(resolve => { releaseSecond = resolve })
+    vi.mocked(captureTerminal).mockImplementationOnce(async () => {
+      toolStarted()
+      await toolGate
+      return { output: 'A output' }
+    })
+    vi.mocked(chat)
+      .mockImplementationOnce(async (opts: any) => {
+        opts.onToolUse({ id: 't-bg', name: 'capture_terminal', input: {} })
+      })
+      .mockImplementationOnce(async (opts: any) => {
+        opts.onChunk?.('second done')
+        await secondGate
+      })
+      .mockImplementationOnce(async (opts: any) => {
+        opts.onChunk?.('first done')
+      })
+
+    const firstRun = runAgent('first question')
+    await toolStartedPromise
+    expect(tabStore.getAIPanelOwner(panelA.id)).toBe(firstId)
+    expect(store.sessionStatus(firstId)).toBe('running')
+
+    // While session 1 is blocked inside a tool, session 2 starts on panel B.
+    store.createSession()
+    const secondId = store.currentSessionId!
+    store.replaceBoundPanelIds(secondId, [panelB.id])
+    const secondRun = runAgent('second question')
+
+    await vi.waitFor(() => {
+      expect(store.getMessages(secondId).some(m => m.content === 'second done')).toBe(true)
+    })
+    expect(store.sessionStatus(firstId)).toBe('running')
+    expect(tabStore.getAIPanelOwner(panelA.id)).toBe(firstId)
+    expect(tabStore.getAIPanelOwner(panelB.id)).toBe(secondId)
+    expect(store.getMessages(firstId).some(m => m.content === 'first done')).toBe(false)
+
+    releaseTool()
+    releaseSecond()
+    await Promise.all([firstRun, secondRun])
+
+    expect(store.getMessages(firstId).some(m => m.content === 'first done')).toBe(true)
+    expect(store.getMessages(secondId).some(m => m.content === 'second done')).toBe(true)
+    expect(tabStore.getAILockedPanels()).toEqual([])
+    // The background run finished unread; the foreground run was already seen.
+    expect(store.isSessionCompletedUnread(firstId)).toBe(true)
+    expect(store.isSessionCompletedUnread(secondId)).toBe(false)
+    expect(store.hasUnreadCompletedSessions).toBe(true)
+    store.switchSession(firstId)
+    expect(store.isSessionCompletedUnread(firstId)).toBe(false)
+    expect(store.hasUnreadCompletedSessions).toBe(false)
   })
 })
 
@@ -307,6 +429,10 @@ describe('approveTool replays the confirmed command on its original panel', () =
     setActivePinia(createPinia())
     vi.clearAllMocks()
     setupActiveTerminalPanel()
+    useTabStore().clearAILockedPanels()
+    const store = useAIStore()
+    store.createSession()
+    store.ensureBoundPanel(store.currentSessionId!, usePanelStore().panels.keys().next().value as string)
     mockExecuteCommand.mockResolvedValue({ output: 'ok', exitCode: 0, timedOut: false })
     mockStartCommand.mockResolvedValue({ output: 'started', started: true })
   })
@@ -335,7 +461,8 @@ describe('approveTool replays the confirmed command on its original panel', () =
     expect(args[2]).toBe(10)
     expect(args[3]).toBe(20)
     expect(args[5]).toBe('Panel B')
-    expect(args).toHaveLength(6)
+    expect(args).toHaveLength(7)
+    expect(args[6]).toEqual([expect.any(String)])
     // Pending command cleared and a tool result recorded for the model.
     expect(store.pendingCommand).toBeNull()
   })
@@ -358,6 +485,7 @@ describe('approveTool replays the confirmed command on its original panel', () =
     const args = mockStartCommand.mock.calls[0]
     expect(args[0]).toBe('npm run dev')
     expect(args[1]).toBe('Panel A')
+    expect(args[2]).toEqual([expect.any(String)])
   })
 
   it('replays without a panel when the model never specified one', async () => {
@@ -455,8 +583,9 @@ describe('request retry and recovery', () => {
     expect(store.messages.filter(m => m.role === 'user').map(m => m.content)).toEqual(['inspect', 'queued instruction', 'later instruction'])
   })
 
-  it.each(['resolve', 'reject'])('ignores a command that completes after session switch (%s)', async (outcome) => {
+  it.each(['resolve', 'reject'])('keeps running in the background after session switch (%s)', async (outcome) => {
     const store = useAIStore()
+    const originalId = store.currentSessionId!
     vi.mocked(chat).mockImplementationOnce(async (opts) => {
       opts.onToolUse?.({ id: 'running', name: 'execute_command', input: { command: 'pwd', risk: 'read' } })
     })
@@ -466,18 +595,20 @@ describe('request retry and recovery', () => {
       return { output: 'late result', exitCode: 0, timedOut: false }
     })
     await runAgent('inspect')
+    const original = store.getMessages(originalId)
+    expect(original.some(m => m.role === 'tool' && (outcome === 'resolve' ? m.content.includes('late result') : m.content.includes('late failure')))).toBe(true)
+    // The newly selected session stays clean; the background run finished on its own.
     expect(store.messages).toEqual([])
     expect(store.isRunning).toBe(false)
-    expect(chat).toHaveBeenCalledOnce()
+    expect(chat).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['switch', 'stop', 'edit', 'new input'])('invalidates recovery after %s', async (action) => {
+  it.each(['stop', 'edit', 'new input'])('invalidates recovery after %s', async (action) => {
     const store = useAIStore()
     vi.mocked(chat).mockRejectedValueOnce(new Error('offline'))
     await runAgent('inspect')
     const failed = store.failedRequest!
     expect(failed).not.toBeNull()
-    if (action === 'switch') store.createSession()
     if (action === 'stop') store.stop()
     if (action === 'edit') store.deleteMessage(store.messages[0].id)
     if (action === 'new input') store.addMessage({ id: 'new', role: 'user', content: 'new question' })
@@ -487,14 +618,24 @@ describe('request retry and recovery', () => {
     expect(chat).toHaveBeenCalledOnce()
   })
 
-  it.each(['switch', 'stop'])('cancels only its request and ignores late tools after %s', async (action) => {
+  it('keeps failed recovery available on the original session after switching away', async () => {
+    const store = useAIStore()
+    const originalId = store.currentSessionId!
+    vi.mocked(chat).mockRejectedValueOnce(new Error('offline'))
+    await runAgent('inspect')
+    const failed = store.failedRequest!
+    store.createSession()
+    expect(store.failedRequest).toBeNull()
+    expect(store.getRuntime(originalId).failedRequest?.retry).toBe(failed.retry)
+  })
+
+  it('cancels only its request and ignores late tools after stop', async () => {
     const store = useAIStore()
     vi.mocked(chat).mockImplementationOnce(async (opts) => {
       opts.onRetry?.({ retryNumber: 2, maxRetries: 5, delaySeconds: 2 })
       expect(store.status).toBe('retrying')
       expect(store.retryStatus?.retryNumber).toBe(2)
-      if (action === 'switch') store.createSession()
-      else store.stop()
+      store.stop()
       expect(CancelAIRequest).toHaveBeenCalledWith(opts.requestId)
       opts.onChunk?.('late text')
       opts.onToolUse?.({ id: 'late', name: 'execute_command', input: { command: 'pwd', risk: 'read' } })
@@ -505,6 +646,20 @@ describe('request retry and recovery', () => {
     expect(store.failedRequest).toBeNull()
     expect(store.retryStatus).toBeNull()
     expect(store.isRunning).toBe(false)
+  })
+
+  it('does not cancel the request when switching sessions', async () => {
+    const store = useAIStore()
+    const originalId = store.currentSessionId!
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      store.createSession()
+      expect(CancelAIRequest).not.toHaveBeenCalled()
+      opts.onChunk?.('background text')
+    })
+    await runAgent('inspect')
+    expect(CancelAIRequest).not.toHaveBeenCalled()
+    expect(store.messages).toEqual([])
+    expect(store.getMessages(originalId).some(m => m.content === 'background text')).toBe(true)
   })
 
   it('filters live output by request ID and retains partial output on failure', async () => {
@@ -577,6 +732,7 @@ describe('output provenance gate', () => {
     settings.ai.maxTurns = 20
     setupActiveTerminalPanel()
     useTabStore().clearAILockedPanels()
+    useAIStore().createSession()
     mockExecuteCommand.mockResolvedValue({ output: 'ok', exitCode: 0, timedOut: false })
     mockStartCommand.mockResolvedValue({ output: 'started', started: true })
   })

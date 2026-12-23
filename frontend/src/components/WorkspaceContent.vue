@@ -23,7 +23,6 @@
       :maximized-panel-id="tab.maximizedPanelId || null"
       :tab-id="tab.id"
       @close-panel="closePanel"
-      @toggle-ai-lock="onToggleAiLock"
       @duplicate="onDuplicatePanel"
       @rename="onRenamePanel"
       @panel-drag-start="onPanelDragStart"
@@ -88,6 +87,7 @@ async function closePanel(panelId: string) {
   panelStore.removeTransferTasks(panelId)
   tabStore.removePanelFromWorkspaceTab(props.tab.id, panelId)
   if (panel) {
+    tabStore.releaseAIPanelLock(panel.id)
     panelStore.removePanel(panel.id)
   }
   // Release session-scoped frontend resources immediately, matching
@@ -96,14 +96,6 @@ async function closePanel(panelId: string) {
     disposeTerminal(sid)
     sessionStore.removeSession(sid)
     clearForegroundCursor(sid)
-  }
-}
-
-function onToggleAiLock(panelId: string) {
-  if (tabStore.isPanelAILocked(panelId)) {
-    tabStore.removeAILockedPanel(panelId)
-  } else {
-    tabStore.addAILockedPanel(panelId)
   }
 }
 

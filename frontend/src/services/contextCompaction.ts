@@ -97,24 +97,27 @@ function stubOversizedToolResults(
   return out
 }
 
-export async function prepareAgentContext(system: string, tools: unknown[], skipCompaction = false, isCurrent = () => true, modelSnapshot?: AIModelConfig, force = false): Promise<{
+export async function prepareAgentContext(system: string, tools: unknown[], skipCompaction = false, isCurrent = () => true, modelSnapshot?: AIModelConfig, force = false, targetSessionId?: string): Promise<{
   messages: Array<Record<string, unknown>>
   failed: boolean
 }> {
   const store = useAIStore()
   const settings = useSettingsStore()
   const preferences = settings.ai
-  const sessionId = store.currentSessionId
-  const revision = store.contextRevision
+  const sessionId = targetSessionId ?? store.currentSessionId
+  const rt = store.getRuntime(sessionId || '')
+  const revision = rt.contextRevision
   const started = performance.now()
+  const pendingCommandMessageId = rt.pendingCommand?.messageId
   if (!force && preferences?.autoCompact === false) {
     checkCurrent()
     // Explicit manual checkpoints remain active; old automatic ones retain
     // the existing opt-out behavior of restoring the full request history.
-    const manual = store.contextSummary?.source === 'manual' ? store.contextSummary : undefined
-    if (!manual) store.contextRecord = null
-    store.contextStats = null
-    return { messages: store.buildConversation(activeHistory(store.messages, manual), manual), failed: false }
+    const currentSummary = store.contextSummaryFor(sessionId)
+    const manual = currentSummary?.source === 'manual' ? currentSummary : undefined
+    if (!manual) rt.contextRecord = null
+    rt.contextStats = null
+    return { messages: store.buildConversation(activeHistory(store.getMessages(sessionId), manual), manual, pendingCommandMessageId), failed: false }
   }
   const configuredBudget = preferences?.contextTokenBudget
   const triggerTokens = typeof configuredBudget === 'number' && Number.isFinite(configuredBudget)
@@ -131,10 +134,10 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
     return stubOversizedToolResults(messages, triggerTokens)
   }
 
-  const prior = store.contextSummary
-  const history = activeHistory(store.messages, prior)
+  const prior = store.contextSummaryFor(sessionId)
+  const history = activeHistory(store.getMessages(sessionId), prior)
   checkCurrent()
-  const original = store.buildConversation(history, prior)
+  const original = store.buildConversation(history, prior, pendingCommandMessageId)
   const inputTokens = estimateRequestTokens(system, original, tools)
   if (!force && inputTokens < triggerTokens) return { messages: original, failed: false }
 
@@ -150,7 +153,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
   }
 
   function checkCurrent() {
-    if (!isCurrent() || store.stopRequested || store.currentSessionId !== sessionId || store.contextRevision !== revision) {
+    if (!isCurrent() || rt.stopRequested || !store.hasSession(sessionId) || store.getRuntime(sessionId || '') !== rt || rt.contextRevision !== revision) {
       throw new ChatCancelledError()
     }
   }
@@ -165,9 +168,9 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
       || modelSnapshot || settings.activeModel
     const model = configuredModel ? { ...configuredModel } : undefined
     const requestId = `compact-${crypto.randomUUID()}`
-    store.compactionRequestId = requestId
-    store.status = 'compacting'
-    store.compactionStartedAt = Date.now()
+    rt.compactionRequestId = requestId
+    rt.status = 'compacting'
+    rt.compactionStartedAt = Date.now()
     try {
       if (!model) throw new Error('AI model not configured')
       const credentialRef = model.protocol === 'chatgpt'
@@ -192,6 +195,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
         const messages = store.buildConversation(
           summaryGroups[i],
           i === 0 ? prior : undefined,
+          pendingCommandMessageId,
         )
         messages.push({ role: 'user', content: instruction })
         const body = buildChatRequestBody(model.model, system, messages, tools)
@@ -216,7 +220,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
       // keeps the request over budget: the checkpoint permanently shrinks
       // what future turns have to carry, and an oversized latest group is
       // dealt with by stubbing, not by discarding the summary.
-      if (!store.applyContextSummary(summary, revision)) throw new ChatCancelledError()
+      if (!store.applyContextSummary(summary, revision, sessionId ?? undefined)) throw new ChatCancelledError()
       await store.doSave()
       checkCurrent()
     } catch (error) {
@@ -226,14 +230,14 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
       summary = undefined
       failureReason = error instanceof Error && error.message ? error.message : String(error)
       if (force) {
-        store.contextRecord = { text: `${t('ai.manualCompactionFailed')} (${failureReason})`, afterId: history[cut - 1].id, failed: true }
+        rt.contextRecord = { text: `${t('ai.manualCompactionFailed')} (${failureReason})`, afterId: history[cut - 1].id, failed: true }
         return { messages: original, failed: true }
       }
     } finally {
-      if (store.compactionRequestId === requestId) {
-        store.compactionRequestId = ''
-        store.compactionStartedAt = 0
-        if (store.status === 'compacting') store.status = 'thinking'
+      if (rt.compactionRequestId === requestId) {
+        rt.compactionRequestId = ''
+        rt.compactionStartedAt = 0
+        if (rt.status === 'compacting') rt.status = 'thinking'
       }
     }
   }
@@ -249,26 +253,26 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
     throughMessageId: history[cut - 1].id,
     createdAt: Date.now(),
   } : prior)
-  const messages = finalize(store.buildConversation(recent, requestSummary))
+  const messages = finalize(store.buildConversation(recent, requestSummary, pendingCommandMessageId))
   const outputTokens = estimateRequestTokens(system, messages, tools)
   const durationMs = Math.round(performance.now() - started)
   if (failed) {
     // Later steps of the same turn re-enter with skipCompaction; do not
     // overwrite the reason captured by the attempt that actually failed.
-    if (failureReason || !store.contextRecord?.failed) {
-      store.contextRecord = {
+    if (failureReason || !rt.contextRecord?.failed) {
+      rt.contextRecord = {
         text: `${t('ai.compactionFailed')}${withDuration(` (${failureReason})`, durationMs)}`,
         afterId: history[cut - 1].id,
         failed: true,
       }
     }
   } else if (summary) {
-    store.contextRecord = {
+    rt.contextRecord = {
       text: withDuration(t('ai.compactionDone'), durationMs),
       afterId: summary.throughMessageId,
       failed: false,
     }
   }
-  store.contextStats = { beforeTokens: inputTokens, afterTokens: outputTokens, durationMs, fallback: failed }
+  rt.contextStats = { beforeTokens: inputTokens, afterTokens: outputTokens, durationMs, fallback: failed }
   return { messages, failed }
 }
