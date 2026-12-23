@@ -28,7 +28,6 @@ func TestDefaultsAllowOnlySafeGroups(t *testing.T) {
 		"ChatCompletion",     // AI
 		"CancelAIRequest",    // request-scoped AI cancellation
 		"SyncNow",            // sync
-		"TranslateText",      // remote translator call
 		"LoadSettings",       // settings store
 		"SaveSettings",       // settings store
 		"StartIPScan",        // netscan
