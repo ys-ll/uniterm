@@ -27,6 +27,23 @@ var (
 	errCwdProbeUnavailable = errors.New("SSH cwd probe unavailable")
 )
 
+// Some CLI appliances tolerate one SFTP refusal but disconnect on repeats.
+// Remember only explicit refusals, never transient connection failures.
+var rejectedCwdSFTP sync.Map // cwdEndpoint -> struct{}, process lifetime
+
+type cwdEndpoint struct {
+	host, user, jump, proxy string
+	port                    int
+}
+
+func cwdEndpointFor(c ConnectionConfig) cwdEndpoint {
+	host, port := c.Host, c.Port
+	if c.TunnelTargetHost != "" {
+		host, port = c.TunnelTargetHost, c.TunnelTargetPort
+	}
+	return cwdEndpoint{host: strings.ToLower(host), port: port, user: c.User, jump: c.TunnelSSHConnID, proxy: c.ProxyId}
+}
+
 // A PID alone is not an identity: Linux can reuse it after the terminal exits.
 type cwdProcessID struct {
 	pid   int
@@ -208,6 +225,7 @@ func readTerminalCwd(fs cwdProcFS, want cwdProcess) (string, error) {
 // Timeouts never close the interactive terminal or its transport.
 type sshCwdProbe struct {
 	mu            sync.Mutex
+	endpoint      cwdEndpoint
 	fs            cwdProcFS
 	channel       *ssh.Session
 	client        *sftp.Client
@@ -230,6 +248,9 @@ func (p *sshCwdProbe) open(client *ssh.Client, useExec bool) error {
 	if useExec {
 		p.fs = newCwdExecFS(client)
 		return nil
+	}
+	if _, rejected := rejectedCwdSFTP.Load(p.endpoint); rejected {
+		return errors.New("skipping SFTP cwd probe after previous rejection")
 	}
 	type result struct {
 		session *ssh.Session
@@ -266,7 +287,13 @@ func (p *sshCwdProbe) open(client *ssh.Client, useExec bool) error {
 			stdout, err = sess.StdoutPipe()
 		}
 		if err == nil {
-			err = sess.RequestSubsystem("sftp")
+			// RequestSubsystem collapses a negative reply into an untyped error.
+			var ok bool
+			ok, err = sess.SendRequest("subsystem", true, ssh.Marshal(struct{ Subsystem string }{"sftp"}))
+			if err == nil && !ok {
+				rejectedCwdSFTP.Store(p.endpoint, struct{}{})
+				err = errors.New("SSH server rejected the SFTP cwd probe")
+			}
 		}
 		var sc *sftp.Client
 		if err == nil {

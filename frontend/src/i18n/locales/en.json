@@ -1740,6 +1740,8 @@
   "conn.newlineMode": "Newline Mode",
   "conn.x11ForwardingDescMac": "requires XQuartz installed and running",
   "conn.x11Forwarding": "X11 Forwarding",
+  "conn.sshDiscovery": "SSH Discovery",
+  "conn.sshDiscoveryDesc": "Detect the working directory and OS, and refresh tmux when a compatible shell is confirmed. Turn off if these checks disconnect the device.",
   "conn.agentForwarding": "SSH Agent Forwarding",
   "conn.agentForwardingDesc": "Exposes your local SSH agent to the remote host; use only with trusted servers",
   "conn.sshKeepAlive": "SSH Keepalive",

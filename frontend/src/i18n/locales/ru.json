@@ -1694,6 +1694,8 @@
   "conn.ftpEncryption": "Шифрование TLS",
   "conn.ftpEncryptionNone": "Нет",
   "conn.x11Forwarding": "Перенаправление X11",
+  "conn.sshDiscovery": "Автоопределение SSH",
+  "conn.sshDiscoveryDesc": "Определять рабочий каталог и операционную систему и обновлять tmux при обнаружении совместимой оболочки. Отключите, если при проверке устройство разрывает соединение.",
   "conn.agentForwarding": "Перенаправление SSH-агента",
   "conn.agentForwardingDesc": "Предоставляет удалённому узлу доступ к локальному SSH-агенту; включайте только для доверенных серверов",
   "conn.sshKeepAlive": "SSH Keepalive",

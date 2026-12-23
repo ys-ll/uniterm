@@ -1740,6 +1740,8 @@
   "conn.newlineMode": "换行模式",
   "conn.x11ForwardingDescMac": "需要安装并启动 XQuartz",
   "conn.x11Forwarding": "X11 转发",
+  "conn.sshDiscovery": "SSH 自动探测",
+  "conn.sshDiscoveryDesc": "自动探测工作目录和操作系统，确认 Shell 兼容后刷新 tmux 侧栏。如果探测导致设备断开连接，请关闭此选项。",
   "conn.agentForwarding": "SSH Agent 转发",
   "conn.agentForwardingDesc": "将本机 SSH Agent 提供给远端主机，仅在可信服务器上启用",
   "conn.sshKeepAlive": "SSH 保活",

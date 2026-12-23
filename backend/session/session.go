@@ -286,6 +286,9 @@ type ConnectionConfig struct {
 	// (the equivalent of OpenSSH's -A option). The private keys remain in the
 	// local agent; only signing requests are forwarded.
 	AgentForwarding bool `json:"agentForwarding,omitempty"`
+	// SSHDiscoveryEnabled permits automatic directory and OS probes on extra
+	// SSH channels. CLI-only devices may disconnect when a probe is attempted.
+	SSHDiscoveryEnabled *bool `json:"sshDiscoveryEnabled,omitempty"`
 	// SSHKeepAliveEnabled toggles the application-level SSH keepalive (a
 	// send-only "keepalive@openssh.com" global request, one per interval).
 	// nil / true keeps it on — the historical default. Some SSH servers
@@ -432,6 +435,11 @@ const (
 	MinSSHKeepAliveInterval     = 10 * time.Second
 	MaxSSHKeepAliveInterval     = 60 * time.Minute
 )
+
+// SSHDiscoveryOn defaults to enabled for connections without a saved preference.
+func (c ConnectionConfig) SSHDiscoveryOn() bool {
+	return c.SSHDiscoveryEnabled == nil || *c.SSHDiscoveryEnabled
+}
 
 // SSHKeepAliveOn reports whether the application-level SSH keepalive should
 // run for this connection. nil (old saved connections) means enabled — the

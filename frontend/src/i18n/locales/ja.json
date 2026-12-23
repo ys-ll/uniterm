@@ -1715,6 +1715,8 @@
   "conn.newlineMode": "改行モード",
   "conn.x11ForwardingDescMac": "XQuartz のインストールと起動が必要",
   "conn.x11Forwarding": "X11 転送",
+  "conn.sshDiscovery": "SSH 自動検出",
+  "conn.sshDiscoveryDesc": "作業ディレクトリと OS を検出し、互換性のあるシェルを確認後に tmux を更新します。検出時に接続が切れる場合はオフにしてください。",
   "conn.agentForwarding": "SSH Agent 転送",
   "conn.agentForwardingDesc": "ローカル SSH Agent をリモートホストに公開します。信頼できるサーバーでのみ有効にしてください",
   "conn.sshKeepAlive": "SSH キープアライブ",

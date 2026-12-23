@@ -332,10 +332,19 @@ func (a *App) launchConnectGoroutine(s session.Session, sessionType string, conf
 		}
 		// ── End SSH Tunnel ──────────────────────────────────────
 
-		if err := s.Connect(config); err != nil {
-			a.failSessionConnect(s, err)
-		}
+		a.connectAndReportShell(s, config)
 	}()
+}
+
+func (a *App) connectAndReportShell(s session.Session, config session.ConnectionConfig) {
+	if err := s.Connect(config); err != nil {
+		a.failSessionConnect(s, err)
+		return
+	}
+	// Connected is emitted before discovery. Don't replay it to signal readiness.
+	if ssh, ok := s.(*session.SSHSession); ok && ssh.HasConfirmedShell() {
+		a.emit("session:ssh-shell-confirmed", map[string]string{"id": s.ID()})
+	}
 }
 
 // failSessionConnect is the shared error path inside launchConnectGoroutine
@@ -545,9 +554,7 @@ func (a *App) SessionStart(sessionID string, config session.ConnectionConfig) er
 					log.Writef("session %s connect panic: %v\n%s", s.ID(), r, string(debug.Stack()))
 				}
 			}()
-			if err := s.Connect(config); err != nil {
-				a.failSessionConnect(s, err)
-			}
+			a.connectAndReportShell(s, config)
 		}()
 		return nil
 	}

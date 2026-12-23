@@ -1715,6 +1715,8 @@
   "conn.newlineMode": "Chế độ xuống dòng",
   "conn.x11ForwardingDescMac": "yêu cầu XQuartz được cài đặt và đang chạy",
   "conn.x11Forwarding": "Chuyển tiếp X11",
+  "conn.sshDiscovery": "Tự động phát hiện qua SSH",
+  "conn.sshDiscoveryDesc": "Phát hiện thư mục làm việc và hệ điều hành, rồi làm mới tmux khi xác nhận shell tương thích. Tắt nếu thiết bị ngắt kết nối trong quá trình kiểm tra.",
   "conn.agentForwarding": "Chuyển tiếp SSH Agent",
   "conn.agentForwardingDesc": "Phơi bày SSH agent cục bộ của bản cho máy chủ từ xa; chỉ dùng với máy chủ đáng tin cậy",
   "conn.sshKeepAlive": "SSH Keepalive",
