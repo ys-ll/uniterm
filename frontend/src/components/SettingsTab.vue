@@ -1879,7 +1879,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check, Bot } from '@lucide/vue'
+import { Settings, Monitor, Bot, Info, Cloud, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, WandSparkles, SquareSlash, SquareTerminal, FolderOpen, Key, KeyRound, Route, ChevronLeft, ChevronRight, ChevronDown, Plug, ServerCog, ArrowRightLeft, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -3293,12 +3293,12 @@ const categories = computed(() => {
   void settingsStore.settings.language
   const cats = [
     { key: 'basic', label: t('settings.basic'), icon: Settings, group: 'app' },
-    { key: 'terminal', label: t('settings.terminal'), icon: Monitor, group: 'app' },
+    { key: 'terminal', label: t('settings.terminal'), icon: SquareTerminal, group: 'app' },
     // Keyboard shortcuts still WORK on mobile (physical keyboards), but the
     // rebinding UI is desktop-only and hidden from the category list there.
     ...(!isMobile ? [{ key: 'keyboard', label: t('shortcut.title'), icon: Keyboard, group: 'app' }] : []),
-    { key: 'ai', label: t('settings.ai'), icon: MessageCircleMore, group: 'ai' },
-    { key: 'skills', label: t('settings.skills'), icon: Wrench, group: 'ai' },
+    { key: 'ai', label: t('settings.ai'), icon: Bot, group: 'ai' },
+    { key: 'skills', label: t('settings.skills'), icon: WandSparkles, group: 'ai' },
     { key: 'commands', label: t('settings.commands'), icon: SquareSlash, group: 'ai' },
     // MCP features have no mobile backend — hidden from the category list there.
     // Both MCP surfaces are policy-gated feature groups: a default-deny web
@@ -3307,9 +3307,9 @@ const categories = computed(() => {
     // MCP server exposure binds a worker's loopback port and is unreachable
     // from outside the container — pointless in a web deployment even when
     // the operator enables the group, so keep the server-mode hide as well.
-    ...(!isMobile && features.enabled('mcpServer') && !webServerMode.value ? [{ key: 'mcp', label: t('settings.mcp'), icon: Server, group: 'ai' }] : []),
-    { key: 'identities', label: t('settings.identities'), icon: Key, group: 'net' },
-    { key: 'proxies', label: t('settings.proxies'), icon: Network, group: 'net' },
+    ...(!isMobile && features.enabled('mcpServer') && !webServerMode.value ? [{ key: 'mcp', label: t('settings.mcp'), icon: ServerCog, group: 'ai' }] : []),
+    { key: 'identities', label: t('settings.identities'), icon: KeyRound, group: 'net' },
+    { key: 'proxies', label: t('settings.proxies'), icon: Route, group: 'net' },
     // Tunnels bind their forward ports on the worker host — desktop-only.
     ...(!webServerMode.value ? [{ key: 'tunnels', label: t('settings.tunnels'), icon: ArrowRightLeft, group: 'net' }] : []),
     // JDBC database plugins (databases that only ship a JDBC driver): the
@@ -3325,7 +3325,7 @@ const categories = computed(() => {
     // Local data (data dir / encryption mode / master password) is managed
     // by the gateway in server mode — the tab has nothing to configure there.
     ...(!isMobile && !webServerMode.value ? [{ key: 'local-data', label: t('settings.localData'), icon: HardDrive, group: 'data' }] : []),
-    { key: 'sync', label: t('settings.sync'), icon: RefreshCw, group: 'data' },
+    { key: 'sync', label: t('settings.sync'), icon: Cloud, group: 'data' },
     { key: 'about', label: t('settings.about'), icon: Info, group: 'other' },
   ]
   return cats
