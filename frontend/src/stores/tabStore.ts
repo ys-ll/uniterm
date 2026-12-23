@@ -5,6 +5,11 @@ import type { IProgressState } from '@xterm/addon-progress'
 import { usePanelStore } from './panelStore'
 import { t } from '../i18n'
 
+export interface AILockConflict {
+  panelId: string
+  ownerSessionId: string
+}
+
 const tabState = reactive<{
   tabs: Tab[]
   mcpTabs: Map<string, TerminalTab>
@@ -16,7 +21,9 @@ const tabState = reactive<{
   // Id of the workspace panel currently being dragged — same rationale as
   // draggingTabId: dragover handlers need it to detect "over itself".
   draggingPanelId: string | null
-  aiLockedPanelIds: Set<string>
+  // Runtime AI occupancy: panelId -> sessionId of the running session that
+  // currently owns the terminal. Cleared on run completion/stop/error.
+  aiPanelOwners: Map<string, string>
   broadcastPanelIds: Set<string>
   tabNotifications: Record<string, boolean>
   /** OSC 9;4 progress state per tab (null = no active progress). Fed by the
@@ -31,7 +38,7 @@ const tabState = reactive<{
   activeTabId: null,
   draggingTabId: null,
   draggingPanelId: null,
-  aiLockedPanelIds: new Set<string>(),
+  aiPanelOwners: new Map<string, string>(),
   broadcastPanelIds: new Set<string>(),
   tabNotifications: {},
   tabProgress: {},
@@ -62,11 +69,6 @@ export const useTabStore = defineStore('tab', () => {
   const activeTab = computed(() =>
     tabState.tabs.find(t => t.id === tabState.activeTabId) ?? null
   )
-  const aiLockedPanelId = computed(() => {
-    const ids = [...tabState.aiLockedPanelIds]
-    return ids.length > 0 ? ids[0] : null
-  })
-  const aiLockedPanelIds = computed(() => tabState.aiLockedPanelIds)
   const broadcastPanelIds = computed(() => tabState.broadcastPanelIds)
 
   // Panel-level: whether a specific panel is participating in broadcast.
@@ -225,7 +227,7 @@ export const useTabStore = defineStore('tab', () => {
     const tab = tabState.mcpTabs.get(id)
     if (!tab) return
     tabState.mcpTabs.delete(id)
-    tabState.aiLockedPanelIds.delete(tab.panelId)
+    tabState.aiPanelOwners.delete(tab.panelId)
     tabState.broadcastPanelIds.delete(tab.panelId)
     delete tabState.tabNotifications[id]
     delete tabState.tabProgress[id]
@@ -330,7 +332,7 @@ export const useTabStore = defineStore('tab', () => {
     })()
 
     for (const pid of removedPanelIds) {
-      tabState.aiLockedPanelIds.delete(pid)
+      tabState.aiPanelOwners.delete(pid)
       tabState.broadcastPanelIds.delete(pid)
     }
 
@@ -793,38 +795,45 @@ export const useTabStore = defineStore('tab', () => {
     if (t) t.locked = !t.locked
   }
 
-  // ── AI lock ──
+  // ── AI terminal occupancy ──
+
+  function getAIPanelOwner(panelId: string): string | null {
+    return tabState.aiPanelOwners.get(panelId) ?? null
+  }
 
   function getAILockedPanels(): string[] {
-    return [...tabState.aiLockedPanelIds]
+    return [...tabState.aiPanelOwners.keys()]
   }
 
   function isPanelAILocked(panelId: string): boolean {
-    return tabState.aiLockedPanelIds.has(panelId)
+    return tabState.aiPanelOwners.has(panelId)
   }
 
-  function addAILockedPanel(panelId: string) {
-    tabState.aiLockedPanelIds.add(panelId)
+  // Atomically acquire every panel for a session. Conflicts are reported
+  // without partially acquiring anything, so the caller can block the run.
+  function acquireAILocks(sessionId: string, panelIds: string[]): { ok: true } | { ok: false; conflicts: AILockConflict[] } {
+    const conflicts: AILockConflict[] = []
+    for (const panelId of panelIds) {
+      const owner = tabState.aiPanelOwners.get(panelId)
+      if (owner && owner !== sessionId) conflicts.push({ panelId, ownerSessionId: owner })
+    }
+    if (conflicts.length > 0) return { ok: false, conflicts }
+    for (const panelId of panelIds) tabState.aiPanelOwners.set(panelId, sessionId)
+    return { ok: true }
   }
 
-  function removeAILockedPanel(panelId: string) {
-    tabState.aiLockedPanelIds.delete(panelId)
+  function releaseAILocks(sessionId: string) {
+    for (const [panelId, owner] of [...tabState.aiPanelOwners.entries()]) {
+      if (owner === sessionId) tabState.aiPanelOwners.delete(panelId)
+    }
+  }
+
+  function releaseAIPanelLock(panelId: string) {
+    tabState.aiPanelOwners.delete(panelId)
   }
 
   function clearAILockedPanels() {
-    tabState.aiLockedPanelIds.clear()
-  }
-
-  // Keep old setter for backward compat
-  function setAILockedPanel(panelId: string | null) {
-    tabState.aiLockedPanelIds.clear()
-    if (panelId) tabState.aiLockedPanelIds.add(panelId)
-  }
-
-  // Keep old getter for backward compat
-  function getAILockedPanel(): string | null {
-    const ids = [...tabState.aiLockedPanelIds]
-    return ids.length > 0 ? ids[0] : null
+    tabState.aiPanelOwners.clear()
   }
 
   // ── Layout helpers ──
@@ -945,8 +954,6 @@ export const useTabStore = defineStore('tab', () => {
     draggingPanelId,
     renamingTabId,
     activeTab,
-    aiLockedPanelId,
-    aiLockedPanelIds,
     createTerminalTab,
     createTerminalTabAt,
     replaceStartTab,
@@ -978,12 +985,12 @@ export const useTabStore = defineStore('tab', () => {
     setWorkspaceSavedId,
     buildGridLayout,
     movePanelInWorkspace,
-    setAILockedPanel,
-    getAILockedPanel,
+    getAIPanelOwner,
     getAILockedPanels,
     isPanelAILocked,
-    addAILockedPanel,
-    removeAILockedPanel,
+    acquireAILocks,
+    releaseAILocks,
+    releaseAIPanelLock,
     clearAILockedPanels,
     toggleTabLock,
     broadcastPanelIds,

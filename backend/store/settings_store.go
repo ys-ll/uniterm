@@ -674,7 +674,6 @@ func defaultKeyboard() map[string]KeyBinding {
 		"toggleSidebar":    {Ctrl: true, Shift: true, Alt: false, Key: "h"},
 		"focusTerminal":    {Ctrl: true, Shift: true, Alt: false, Key: "j"},
 		"focusAI":          {Ctrl: true, Shift: true, Alt: false, Key: "k"},
-		"lockAI":           {Ctrl: true, Shift: true, Alt: false, Key: "l"},
 		"duplicateSession": {Ctrl: true, Shift: true, Alt: false, Key: "d"},
 		"closePanel":       {Ctrl: true, Shift: true, Alt: false, Key: "q"},
 		"navigatePrev":     {Ctrl: false, Shift: false, Alt: true, Key: "arrowleft"},

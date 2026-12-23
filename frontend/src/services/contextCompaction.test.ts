@@ -245,13 +245,12 @@ describe('incremental context compaction', () => {
     expect(useAIStore().contextRecord?.failed).toBe(true)
   })
 
-  it.each(['stop', 'rollback', 'session', 'superseded'])('discards results after %s', async (action) => {
+  it.each(['stop', 'rollback', 'superseded'])('discards results after %s', async (action) => {
     const store = longSession()
     let current = true
     vi.mocked(SummarizeAIContext).mockImplementationOnce(async () => {
       if (action === 'stop') store.stop()
       if (action === 'rollback') store.truncateFrom('message-2')
-      if (action === 'session') store.createSession()
       if (action === 'superseded') current = false
       return 'stale summary'
     })

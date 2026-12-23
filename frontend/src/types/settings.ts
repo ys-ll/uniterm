@@ -286,7 +286,7 @@ export function normalizeContextTokenBudget(value?: number | null): number {
 export type ShortcutAction =
   | 'nextTab' | 'prevTab'
   | 'newConnection' | 'toggleSidebar' | 'openQuickCommands'
-  | 'focusAI' | 'focusTerminal' | 'lockAI'
+  | 'focusAI' | 'focusTerminal'
   | 'maximizePanel'
   | 'closePanel'
   | 'navigatePrev' | 'navigateNext'
@@ -349,7 +349,6 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   openQuickCommands: 'shortcut.openQuickCommands',
   focusTerminal: 'shortcut.focusTerminal',
   focusAI: 'shortcut.focusAI',
-  lockAI: 'shortcut.lockAI',
   duplicateSession: 'shortcut.duplicateSession',
   terminalSearch: 'shortcut.terminalSearch',
   openSettings: 'shortcut.openSettings',
@@ -382,7 +381,6 @@ export const DEFAULT_KEYBOARD: KeyboardSettings = {
   maximizePanel: { ctrl: true, shift: true, alt: false, key: 'enter' },
   navigatePrev: { ctrl: false, shift: false, alt: true, key: 'arrowleft' },
   navigateNext: { ctrl: false, shift: false, alt: true, key: 'arrowright' },
-  lockAI: { ctrl: true, shift: true, alt: false, key: 'l' },
   duplicateSession: { ctrl: true, shift: true, alt: false, key: 'd' },
   terminalSearch: { ctrl: true, shift: true, alt: false, key: 'f' },
   openSettings: { ctrl: true, shift: false, alt: false, key: ',' },

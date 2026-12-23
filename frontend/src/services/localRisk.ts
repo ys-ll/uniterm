@@ -69,8 +69,22 @@ const OBSERVED_OUTPUT_LIMIT = 64 * 1024
 
 // Normalized observed lines (whitespace collapsed, trimmed). Storing lines
 // keeps eviction deterministic and the per-line substring match cheap.
-let observedOutputLines: string[] = []
-let observedOutputSize = 0
+interface ObservedOutputWindow {
+  lines: string[]
+  size: number
+}
+// Scoped per AI session so concurrent sessions cannot taint each other's
+// provenance window.
+const observedOutputWindows = new Map<string, ObservedOutputWindow>()
+
+function windowFor(scope: string): ObservedOutputWindow {
+  let win = observedOutputWindows.get(scope)
+  if (!win) {
+    win = { lines: [], size: 0 }
+    observedOutputWindows.set(scope, win)
+  }
+  return win
+}
 
 /**
  * Normalizes a command/output line for comparison: collapses every run of
@@ -95,28 +109,28 @@ function isMatchableCommand(normalized: string): boolean {
  * produced this output; lines echoing it are dropped so the model re-running
  * its own diagnostic is not mistaken for a copied/ injected command.
  */
-export function noteObservedOutput(text: string, excludeCommand?: string): void {
+export function noteObservedOutput(text: string, excludeCommand?: string, scope = 'default'): void {
   if (typeof text !== 'string' || text.length === 0) return
   const excluded = excludeCommand ? normalizeCommandForMatch(excludeCommand) : ''
+  const win = windowFor(scope)
 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = normalizeCommandForMatch(rawLine)
     if (!line) continue
     if (excluded && line.includes(excluded)) continue
-    observedOutputLines.push(line)
-    observedOutputSize += line.length + 1
+    win.lines.push(line)
+    win.size += line.length + 1
   }
 
-  while (observedOutputSize > OBSERVED_OUTPUT_LIMIT && observedOutputLines.length > 0) {
-    const removed = observedOutputLines.shift() as string
-    observedOutputSize -= removed.length + 1
+  while (win.size > OBSERVED_OUTPUT_LIMIT && win.lines.length > 0) {
+    const removed = win.lines.shift() as string
+    win.size -= removed.length + 1
   }
 }
 
 /** Clears the window. Called at the start of a new user turn / session. */
-export function resetObservedOutput(): void {
-  observedOutputLines = []
-  observedOutputSize = 0
+export function resetObservedOutput(scope = 'default'): void {
+  observedOutputWindows.delete(scope)
 }
 
 /**
@@ -124,8 +138,10 @@ export function resetObservedOutput(): void {
  * tool output. Callers must treat this only as "requires the normal
  * confirmation dialog", never as an automatic rejection.
  */
-export function commandEchoesObservedOutput(command: string): boolean {
+export function commandEchoesObservedOutput(command: string, scope = 'default'): boolean {
   const normalized = normalizeCommandForMatch(command)
   if (!isMatchableCommand(normalized)) return false
-  return observedOutputLines.some((line) => line.includes(normalized))
+  const win = observedOutputWindows.get(scope)
+  if (!win) return false
+  return win.lines.some((line) => line.includes(normalized))
 }

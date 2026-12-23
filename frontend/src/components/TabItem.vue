@@ -28,6 +28,7 @@
         class="tab-type-icon"
         :class="{ 'ai-locked-icon': isAILocked }"
         :style="tab.locked || isAILocked ? undefined : { color: tabIconColor }"
+        :title="isAILocked ? t('terminal.aiOccupied') : undefined"
       />
       <span
         v-if="isOutputLogOn"
@@ -105,9 +106,6 @@
            top-level menu short; hidden entirely when every child is hidden. -->
       <MenuSubmenu v-if="hasTabMenu" :label="t('tab.tabMenu')" :icon="PanelTop">
         <MenuItem v-if="hasServerHost" iconic :icon="Copy" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
-        <MenuItem v-if="tab.type === 'terminal'" iconic :icon="Lock" :shortcut="menuShortcut('lockAI')" @click="toggleAiLock">
-          {{ isAILocked ? t('terminal.aiLocked') : t('terminal.lockAI') }}
-        </MenuItem>
         <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" iconic :icon="Pencil" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
         <MenuItem v-if="hasLocatableConnection" iconic :icon="LocateFixed" @click="locateHost">{{ t('tab.locate') }}</MenuItem>
         <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" iconic :icon="tab.locked ? Unlock : Lock" @click="toggleLock">
@@ -232,7 +230,6 @@ const emit = defineEmits<{
   activate: [id: string]
   close: [id: string]
   closeBatch: [ids: string[]]
-  toggleAiLock: [panelId: string]
 }>()
 
 const tabStore = useTabStore()
@@ -380,7 +377,6 @@ const tabIconColor = computed(() => {
 
 const isAILocked = computed(() => {
   if (props.tab.type === 'workspace') {
-    if (tabStore.aiLockedPanelIds.size === 0) return false
     return props.tab.panelIds.some(id => tabStore.isPanelAILocked(id))
   }
   if (props.tab.type !== 'terminal') return false
@@ -656,13 +652,6 @@ function toggleBroadcastTarget() {
     tabStore.disableBroadcastForTab(props.tab.id)
   } else {
     tabStore.enableBroadcastForTab(props.tab.id)
-  }
-  closeContextMenu()
-}
-
-function toggleAiLock() {
-  if (props.tab.type === 'terminal') {
-    emit('toggleAiLock', props.tab.panelId)
   }
   closeContextMenu()
 }

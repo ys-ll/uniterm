@@ -41,7 +41,6 @@
       <TabsList
         @close-tab="(id: string) => emit('close-tab', id)"
         @close-tab-batch="(ids: string[]) => emit('close-tab-batch', ids)"
-        @toggle-ai-lock="(panelId: string) => emit('toggle-ai-lock', panelId)"
         @tab-dragstart="(e: DragEvent, tabId: string) => emit('tab-dragstart', e, tabId)"
         @new-local-terminal="emit('new-local-terminal')"
       />
@@ -576,7 +575,6 @@ const emit = defineEmits<{
   'close-tab': [id: string]
   'close-tab-batch': [ids: string[]]
   'disconnect-mcp-session': [id: string]
-  'toggle-ai-lock': [panelId: string]
   'tab-dragstart': [e: DragEvent, tabId: string]
   'new-local-terminal': []
 }>()

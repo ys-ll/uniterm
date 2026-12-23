@@ -83,12 +83,18 @@ export interface AIMessage {
   }
 }
 
+export type AISessionStatus = 'blank' | 'active' | 'running'
+
 export interface AISession {
   id: string
   name: string
   createdAt: number
   updatedAt: number
   messages: AIMessage[]
+  // Terminals associated with this conversation. The association survives
+  // after a run ends (and across restarts) so the next turn re-locks the same
+  // terminals; the runtime occupancy lock itself lives in tabStore.
+  boundPanelIds?: string[]
   contextSummary?: AIContextSummary
   // True while the name is still the auto-derived default (terminal label,
   // optionally combined with the first message) and may be re-composed by
