@@ -685,6 +685,23 @@ let unsubMcpApproval: (() => void) | null = null
 let unsubMcpSessionCreated: (() => void) | null = null
 let unsubMcpSessionStatus: (() => void) | null = null
 
+// Subscribe during setup, before any awaited startup work: the backend can
+// emit mcp:session-created / session:status while the shell is still loading,
+// and a late subscriber silently loses the header MCP sessions entry.
+unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
+  void onMcpSessionCreated(ev.data)
+})
+// Status can arrive before mcp:session-created; onCreated reconciles that
+// case, so an unknown id here is simply not a tracked MCP session.
+unsubMcpSessionStatus = Events.On('session:status', (ev) => {
+  const payload: { id?: string; status?: SessionStatus } = ev.data || {}
+  if (!payload.id || !payload.status) return
+  mcpSessionStore.onStatus(payload.id, payload.status)
+  if (payload.status === 'disconnected' || payload.status === 'error') {
+    void autoCleanupMcpSession(payload.id)
+  }
+})
+
 function onMcpApprovalResolve(approved: boolean, always: boolean, reason: string) {
   const req = mcpApprovalRequest.value
   mcpApprovalVisible.value = false
@@ -1220,20 +1237,6 @@ onMounted(async () => {
   unsubMcpApproval = Events.On('mcp:approval-request', (ev) => {
     mcpApprovalRequest.value = ev.data as MCPApprovalRequest
     mcpApprovalVisible.value = true
-  })
-  unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
-    void onMcpSessionCreated(ev.data)
-  })
-  // Keep the MCP status view in sync with the authoritative backend state.
-  // Status can arrive before mcp:session-created; onCreated reconciles that
-  // case, so an unknown id here is simply not a tracked MCP session.
-  unsubMcpSessionStatus = Events.On('session:status', (ev) => {
-    const payload: { id?: string; status?: SessionStatus } = ev.data || {}
-    if (!payload.id || !payload.status) return
-    mcpSessionStore.onStatus(payload.id, payload.status)
-    if (payload.status === 'disconnected' || payload.status === 'error') {
-      void autoCleanupMcpSession(payload.id)
-    }
   })
   // Remember every terminal session's last reported cwd (OSC 7) regardless of
   // the file sidebar's follow toggle — enabling follow or opening an SFTP view
