@@ -194,7 +194,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useCompanionStore } from '../stores/companionStore'
 import { formatKeyBinding, tabDigitShortcutPrefix, formatDigitShortcut } from '../composables/useKeyboardShortcuts'
 import type { ShortcutAction } from '../types/settings'
-import { useK8sStore } from '../stores/k8sStore'
+import { useK8sConnStatusStore } from '../stores/k8sConnStatusStore'
 import { useContainerStore } from '../stores/containerStore'
 import { useI18n } from '../i18n'
 import { useOutputLog } from '../composables/useOutputLog'
@@ -238,7 +238,7 @@ const emit = defineEmits<{
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
-const k8sStore = useK8sStore()
+const k8sConnStatusStore = useK8sConnStatusStore()
 
 // OSC 9;4 progress (state 0 = "no progress", rendered as nothing).
 const activeProgress = computed(() => {
@@ -427,7 +427,7 @@ const hasActiveTransfers = computed(() => {
     if (companionKey) keys.push(companionKey)
   }
   return keys.some(k =>
-    panelStore.getTransferTasks(k).some(t => t.status === 'running' || t.status === 'paused'))
+    panelStore.peekTransferTasks(k).some(t => t.status === 'running' || t.status === 'paused'))
 })
 
 const isDisconnected = computed(() => {
@@ -446,7 +446,7 @@ const isDisconnected = computed(() => {
   // k8s main tab has no session; its connect status comes from the k8s store
   // (grey while connecting / on error).
   if (props.tab.type === 'k8s') {
-    const s = k8sStore.getConnStatus((props.tab as any).connectionId)
+    const s = k8sConnStatusStore.getConnStatus((props.tab as any).connectionId)
     return s === 'connecting' || s === 'error'
   }
   // container tab likewise has no panel session; its status lives in containerStore

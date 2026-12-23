@@ -367,6 +367,7 @@ let processTerminalData: (data: string) => void = () => {}
 const imeOrder = createKeystrokeReorder((data) => processTerminalData(data))
 let onDataDispose: { dispose(): void } | null = null
 let keyHandlerDispose: { dispose(): void } | null = null
+let searchResultsDispose: { dispose(): void } | null = null
 let resizeObserver: ResizeObserver | null = null
 let intersectionObserver: IntersectionObserver | null = null
 // Track how many sessionStore chunks have been written to the terminal
@@ -433,6 +434,23 @@ function resetIMEComposition() {
     terminal.textarea.value = ''
     terminal.textarea.blur()
   }
+}
+
+const pendingTimeouts = new Set<ReturnType<typeof setTimeout>>()
+
+function scheduleTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(() => {
+    pendingTimeouts.delete(timer)
+    fn()
+  }, ms)
+  pendingTimeouts.add(timer)
+  return timer
+}
+
+function clearPendingTimeout(timer: ReturnType<typeof setTimeout> | null | undefined): void {
+  if (!timer) return
+  clearTimeout(timer)
+  pendingTimeouts.delete(timer)
 }
 
 let resizeTimer: ReturnType<typeof setTimeout> | null = null
@@ -563,7 +581,7 @@ function initZmodemService(sessionId: string) {
         // 等吞数据保护过期后再发送一次回车，确保 sz 已退出、bash 恢复前台后触发提示符
         const cancelUntil = Math.max(zmodemCancellingUntil, zmodemStore.getCancelUntil(sessionId))
         const remaining = Math.max(0, cancelUntil - Date.now())
-        setTimeout(() => {
+        scheduleTimeout(() => {
           queuedSessionWrite(sessionId, '\n')
         }, remaining + 100)
       }
@@ -599,7 +617,7 @@ async function disposeZmodemService(sessionId: string, resetDirection = true, en
     zmodemDirection = undefined
   }
   if (zmodemStartTimer) {
-    clearTimeout(zmodemStartTimer)
+    clearPendingTimeout(zmodemStartTimer)
     zmodemStartTimer = null
   }
   // A service that started binary mode also ends it, ordered after its pending
@@ -789,7 +807,7 @@ function mountGhostText() {
 // flicker on every character.
 function clearGhostText() {
   if (ghostTimer) {
-    clearTimeout(ghostTimer)
+    clearPendingTimeout(ghostTimer)
     ghostTimer = null
   }
   ghostShown = null
@@ -800,7 +818,7 @@ function clearGhostText() {
 // immediately so a moving line buffer never leaves stale text behind.
 function scheduleGhostText() {
   clearGhostText()
-  ghostTimer = setTimeout(() => {
+  ghostTimer = scheduleTimeout(() => {
     ghostTimer = null
     refreshGhostText()
   }, GHOST_SHOW_DELAY)
@@ -1145,8 +1163,8 @@ function onWindowResize() {
     isResizing = true
     el.classList.add('resizing')
   }
-  if (resizeTimer) clearTimeout(resizeTimer)
-  resizeTimer = setTimeout(() => {
+  if (resizeTimer) clearPendingTimeout(resizeTimer)
+  resizeTimer = scheduleTimeout(() => {
     isResizing = false
     el.classList.remove('resizing')
     resize()
@@ -1160,10 +1178,10 @@ function onWindowResize() {
 // blank space below (issue #656). Bypass the isResizing gate so this cleanup
 // fit always runs, then resolve for a clean re-fit at the true container size.
 function onNativeResizeEnd() {
-  if (resizeTimer) clearTimeout(resizeTimer)
+  if (resizeTimer) clearPendingTimeout(resizeTimer)
   isResizing = false
   terminalRef.value?.classList.remove('resizing')
-  resizeTimer = setTimeout(() => resize(), 100)
+  resizeTimer = scheduleTimeout(() => resize(), 100)
 }
 
 function onSplitResizeStart() {
@@ -1173,12 +1191,12 @@ function onSplitResizeStart() {
 function onSplitResizeEnd() {
   splitResizing = false
   if (resizeTimer) {
-    clearTimeout(resizeTimer)
+    clearPendingTimeout(resizeTimer)
     resizeTimer = null
   }
   suppressResizeUntil = Date.now() + 200
   nextTick(() => {
-    setTimeout(() => {
+    scheduleTimeout(() => {
       void terminalRef.value?.offsetWidth
       resize()
     }, 0)
@@ -1518,7 +1536,8 @@ onMounted(() => {
   // Set up search results listener from shared SearchAddon
   const managed = getManagedTerminal(props.sessionId || '')
   if (managed) {
-    managed.searchAddon.onDidChangeResults((e) => {
+    searchResultsDispose?.dispose()
+    searchResultsDispose = managed.searchAddon.onDidChangeResults((e) => {
       searchResultIndex.value = e.resultIndex
       searchResultCount.value = e.resultCount
     })
@@ -1589,7 +1608,7 @@ onMounted(() => {
     // Force initial resize with retries — needed because cell dimensions
     // may not be available immediately, and for reused terminals the cols/rows
     // may hold stale dimensions from the previous container.
-    ;[50, 150, 300, 600, 1000, 2000].forEach(d => setTimeout(() => {
+    ;[50, 150, 300, 600, 1000, 2000].forEach(d => scheduleTimeout(() => {
       if (!terminal) return
       getFitAddon()?.fit()
       const sessionId = props.sessionId
@@ -1714,9 +1733,9 @@ onMounted(() => {
               const later = term.buffer.active.getLine(absRow)?.translateToString(true) ?? ''
               const fromScreen = commandFromScreenLine(later)
               if (fromScreen.startsWith(line)) passwordOffer.recordCommand(fromScreen, { late: true })
-              else if (attempt < 3) setTimeout(() => tryLate(attempt + 1), 250 * (attempt + 1))
+              else if (attempt < 3) scheduleTimeout(() => tryLate(attempt + 1), 250 * (attempt + 1))
             }
-            setTimeout(() => tryLate(1), 150)
+            scheduleTimeout(() => tryLate(1), 150)
           }
         }
         if (/^(?:sudo\s+)?rz\b/.test(line)) {
@@ -1786,7 +1805,7 @@ onMounted(() => {
 
         // Defer suggestion update/close so SessionWrite is not blocked
         const wasVisible = suggestions.isVisible()
-        setTimeout(() => {
+        scheduleTimeout(() => {
           if (!terminalInput) return
           // The popup switch only hides the floating list; the items keep
           // building so the inline hint (own toggle) still works.
@@ -1868,7 +1887,7 @@ onMounted(() => {
   let lastSelectionText = ''
   terminal.onSelectionChange(() => {
     if (settingsStore.settings.terminal.selectionAction !== 'copy') return
-    setTimeout(() => {
+    scheduleTimeout(() => {
       const text = (terminal ? getTerminalSelection(terminal) : undefined)
       if (!text) {
         // Selection cleared: reset the dedup guard, or re-selecting the same
@@ -1986,8 +2005,8 @@ onMounted(() => {
       if (ZMODEM_HEX_RE.test(payload.data)) {
         console.debug('[zmodem] header detected, entering transfer mode')
         isZmodemStarting = true
-        if (zmodemStartTimer) clearTimeout(zmodemStartTimer)
-        zmodemStartTimer = setTimeout(() => {
+        if (zmodemStartTimer) clearPendingTimeout(zmodemStartTimer)
+        zmodemStartTimer = scheduleTimeout(() => {
           isZmodemStarting = false
         }, 3000)
         const sid = props.sessionId
@@ -2188,8 +2207,8 @@ onMounted(() => {
     // clears; harmless if another handler (window debounce, native resize
     // end) already fits at the settled size.
     if (isResizing || splitResizing || Date.now() < suppressResizeUntil) {
-      if (deferredResizeTimer) clearTimeout(deferredResizeTimer)
-      deferredResizeTimer = setTimeout(() => {
+      if (deferredResizeTimer) clearPendingTimeout(deferredResizeTimer)
+      deferredResizeTimer = scheduleTimeout(() => {
         deferredResizeTimer = null
         if (isResizing || splitResizing || Date.now() < suppressResizeUntil) return
         resize()
@@ -2198,8 +2217,8 @@ onMounted(() => {
     }
     const el = terminalRef.value
     if (!el) return
-    if (resizeTimer) clearTimeout(resizeTimer)
-    resizeTimer = setTimeout(() => resize(), 150)
+    if (resizeTimer) clearPendingTimeout(resizeTimer)
+    resizeTimer = scheduleTimeout(() => resize(), 150)
   })
   resizeObserver.observe(terminalRef.value)
 
@@ -2280,7 +2299,7 @@ onActivated(() => {
   // and returns true immediately afterwards.
   restoreSavedScroll()
   resize()
-  ;[0, 50, 150, 300, 600].forEach(d => setTimeout(() => {
+  ;[0, 50, 150, 300, 600].forEach(d => scheduleTimeout(() => {
     resize()
     restoreSavedScroll()
   }, d))
@@ -2391,7 +2410,7 @@ watch(() => props.sessionId, (newId, oldId) => {
     bindListeners?.()
     const delays = [200, 400, 600, 800, 1000, 1500, 2000]
     delays.forEach((delay) => {
-      setTimeout(() => resize(), delay)
+      scheduleTimeout(() => resize(), delay)
     })
   }
 })
@@ -2573,7 +2592,7 @@ onUnmounted(() => {
   // The terminal instance can outlive this component, so the overlay has to go
   // with the component or it would linger in the shared screen element.
   if (ghostTimer) {
-    clearTimeout(ghostTimer)
+    clearPendingTimeout(ghostTimer)
     ghostTimer = null
   }
   ghostText?.dispose()
@@ -2584,9 +2603,19 @@ onUnmounted(() => {
   intersectionObserver?.disconnect()
   touchPanStop()
   if (deferredResizeTimer) {
-    clearTimeout(deferredResizeTimer)
+    clearPendingTimeout(deferredResizeTimer)
     deferredResizeTimer = null
   }
+  if (resizeTimer) {
+    clearPendingTimeout(resizeTimer)
+    resizeTimer = null
+  }
+  if (zmodemStartTimer) {
+    clearPendingTimeout(zmodemStartTimer)
+    zmodemStartTimer = null
+  }
+  for (const timer of pendingTimeouts) clearTimeout(timer)
+  pendingTimeouts.clear()
 
   // Dispose per-component listeners BEFORE releasing terminal.
   // The terminal instance may outlive this component if another
@@ -2595,6 +2624,8 @@ onUnmounted(() => {
   onDataDispose = null
   keyHandlerDispose?.dispose()
   keyHandlerDispose = null
+  searchResultsDispose?.dispose()
+  searchResultsDispose = null
 
   // Release reference (delayed dispose: terminal survives 500ms)
   if (props.sessionId) {
@@ -2767,7 +2798,7 @@ function openMonitor() {
 // Terminal session recording list (cast replay) dialog visibility.
 // Cast v2 session recording. The recorder lives in a session-keyed registry
 // (survives component unmount); the raw output stream is fed centrally from
-// the headless mirror hook in terminalManager so background output is
+// sessionStore's global session:data listener so background output is
 // captured too. BaseTerminal only drives start/stop and the REC badge.
 const recordingActive = ref(getSessionRecorder(props.sessionId || '').isRecording())
 const recordingElapsed = ref('')

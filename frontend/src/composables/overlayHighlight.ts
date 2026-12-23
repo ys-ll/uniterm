@@ -228,10 +228,16 @@ export class OverlayHighlighter {
   }
 
   public dispose(): void {
+    if (this.dead) return
     this.dead = true
     this.invalidateAll()
-    for (const d of this.disposables) d.dispose()
-    this.disposables = []
+    for (const d of this.disposables.splice(0)) {
+      try {
+        d.dispose()
+      } catch {
+        // Keep disposing the remaining subscriptions after a failure.
+      }
+    }
   }
 
   private isEnabled(): boolean {
@@ -258,7 +264,11 @@ export class OverlayHighlighter {
 
   private invalidateAll(): void {
     this.clearTimers()
-    this.term.clearCellColorOverrides()
+    try {
+      this.term.clearCellColorOverrides()
+    } catch {
+      // Terminal may already be disposed during teardown.
+    }
     this.lineMatchCache.clear()
     this.disposeSentinel()
     this.bufferTrimmed = false
@@ -601,6 +611,15 @@ export function attachOverlayHighlighter(term: XTerm): void {
   const highlighter = new OverlayHighlighter(term)
   attached.set(term, highlighter)
   highlighter.attach()
+}
+
+/** Dispose the highlighter bound to a terminal and drop its registry entry.
+ * Safe to call during terminal teardown, even if the terminal is already gone. */
+export function disposeOverlayHighlighter(term: XTerm): void {
+  const highlighter = attached.get(term)
+  if (!highlighter) return
+  attached.delete(term)
+  highlighter.dispose()
 }
 
 /** Call after the terminal's theme was swapped: re-applies highlight colors

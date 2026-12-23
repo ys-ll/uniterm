@@ -75,6 +75,9 @@ const mockSessionStore = {
 vi.mock('../stores/sessionStore', () => ({
   useSessionStore: vi.fn(() => mockSessionStore),
 }))
+vi.mock('./terminalManager', () => ({
+  ensureTerminalMirror: vi.fn(() => true),
+}))
 
 // ---- import after mocks ----
 import { collectOutput, executeCommand, truncateOutput, startCommand, sendTerminalKey, captureTerminal } from './terminalAgent'

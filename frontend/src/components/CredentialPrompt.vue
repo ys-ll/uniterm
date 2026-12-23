@@ -84,7 +84,7 @@ watch(() => props.visible, (v) => {
     inputUser.value = props.initialUser || ''
     inputPassword.value = props.initialPassword || ''
   }
-})
+}, { immediate: true })
 
 function onDialogOpened() {
   // Focus the first empty field, or username if both are filled

@@ -95,7 +95,7 @@ watch(() => props.visible, (v) => {
     errorMsg.value = ''
     if (isMobile) void autoKeychainSetup()
   }
-})
+}, { immediate: true })
 
 // A validation error describes the last submit; drop it once the user edits
 // the inputs so a stale "Passwords do not match" doesn't linger after fixing.

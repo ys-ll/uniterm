@@ -70,14 +70,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { defineAsyncComponent, ref, computed } from 'vue'
 import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
 import type { LayoutNode } from '../types/workspace'
 import Panel from './Panel.vue'
 import PanelSplitter from './PanelSplitter.vue'
-import SettingsTab from './SettingsTab.vue'
-import NetworkScanTabContent from './netscan/NetworkScanTabContent.vue'
+
+const SettingsTab = defineAsyncComponent(() => import('./SettingsTab.vue'))
+const NetworkScanTabContent = defineAsyncComponent(() => import('./netscan/NetworkScanTabContent.vue'))
 
 const props = defineProps<{
   node: LayoutNode

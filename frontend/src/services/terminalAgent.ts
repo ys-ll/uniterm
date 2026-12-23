@@ -2,6 +2,7 @@ import { CaptureScreen, SendKey, StartForegroundCapture, InterruptForeground, Po
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useSessionStore } from '../stores/sessionStore'
+import { ensureTerminalMirror } from './terminalManager'
 import { watch } from 'vue'
 
 // F-317: maintain a title→panelId index for O(1) lookups in
@@ -48,6 +49,11 @@ export interface ExecuteResult {
 // One cursor per terminal. Repeated collection reads the original job buffer,
 // including output that arrived between tool calls.
 const foregroundCursors = new Map<string, { jobId: string; offset: number }>()
+
+/** Drop the foreground-tool cursor for a closed session. */
+export function clearForegroundCursor(sessionId: string): void {
+  foregroundCursors.delete(sessionId)
+}
 
 export function truncateOutput(
   text: string,
@@ -127,6 +133,9 @@ function resolveActiveSession(panelTitle?: string): { sessionId: string; shellPa
   }
 
   const sessionId = panel.sessionId
+  // AI terminal tools are the only consumer of the headless mirror: create it
+  // lazily here so idle sessions never pay for a second emulator.
+  ensureTerminalMirror(sessionId)
   return {
     sessionId,
     shellPath: panel.config?.shellPath,

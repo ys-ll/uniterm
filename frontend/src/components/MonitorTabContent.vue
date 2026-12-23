@@ -1643,15 +1643,14 @@ function drawChart() {
 
 let unlisten: (() => void) | null = null
 
-onMounted(() => {
+function startLiveUpdates() {
   // Drive the live host clock (1s local tick extrapolating from epochSec).
-  clockNow.value = Date.now()
-  clockTimer = window.setInterval(() => { clockNow.value = Date.now() }, 1000)
-
-  // Progressive process list: grow the rendered slice on scroll.
-  bindProcessTableScroll()
-
-  unlisten =Events.On('session:data', (ev) => { const data: any = ev.data;
+  if (clockTimer == null) {
+    clockNow.value = Date.now()
+    clockTimer = window.setInterval(() => { clockNow.value = Date.now() }, 1000)
+  }
+  if (!unlisten) {
+    unlisten = Events.On('session:data', (ev) => { const data: any = ev.data;
     if (data?.id !== props.sessionId) return
     try {
       const payload = JSON.parse(data.data)
@@ -1715,6 +1714,20 @@ onMounted(() => {
       // ignore parse errors
     }
    })
+  }
+}
+
+function stopLiveUpdates() {
+  unlisten?.()
+  unlisten = null
+  if (clockTimer) window.clearInterval(clockTimer)
+  clockTimer = null
+}
+
+onMounted(() => {
+  // Progressive process list: grow the rendered slice on scroll.
+  bindProcessTableScroll()
+  startLiveUpdates()
 
   // Notify backend of initial active tab
   SetMonitorActiveTab(props.sessionId, activeTab.value).catch(() => {})
@@ -1724,6 +1737,7 @@ watch(() => props.sessionId, () => alerts.reset())
 
 onActivated(() => {
   monitorActive.value = true
+  startLiveUpdates()
   // Sync active tab when component is reactivated from KeepAlive cache
   SetMonitorActiveTab(props.sessionId, activeTab.value).catch(() => {})
   SetMonitorPaused(props.sessionId, false).catch(() => {})
@@ -1734,14 +1748,13 @@ onActivated(() => {
 
 onDeactivated(() => {
   monitorActive.value = false
+  stopLiveUpdates()
   // Pause data collection when component is hidden by KeepAlive
   SetMonitorPaused(props.sessionId, true).catch(() => {})
 })
 
 onUnmounted(() => {
-  if (unlisten) unlisten()
-  if (clockTimer) window.clearInterval(clockTimer)
-  clockTimer = null
+  stopLiveUpdates()
   SetMonitorPaused(props.sessionId, true).catch(() => {})
 })
 

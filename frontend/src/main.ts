@@ -1,9 +1,33 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
+import {
+  ElAutocomplete,
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElConfigProvider,
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElIcon,
+  ElInput,
+  ElInputNumber,
+  ElLoading,
+  ElOption,
+  ElRadio,
+  ElRadioButton,
+  ElRadioGroup,
+  ElSelect,
+  ElSlider,
+  ElSwitch,
+  ElTable,
+  ElTableColumn,
+  ElTag,
+  ElTooltip,
+  ElTreeSelect,
+} from 'element-plus'
 import 'element-plus/dist/index.css'
 import '@fontsource-variable/jetbrains-mono'
-import { ElDialog } from 'element-plus'
 import App from './App.vue'
 import './style.css'
 import { Window } from '@wailsio/runtime'
@@ -30,13 +54,47 @@ if (ElDialog.props) {
 const app = createApp(App)
 const pinia = createPinia()
 app.use(pinia)
-app.use(ElementPlus)
+// Register only the Element Plus components used by templates (plus the
+// v-loading directive) instead of the full plugin, so unused components stay
+// out of the bundle. Keep this list in sync with <el-*> tags in the templates.
+for (const component of [
+  ElAutocomplete,
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElConfigProvider,
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElIcon,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElRadio,
+  ElRadioButton,
+  ElRadioGroup,
+  ElSelect,
+  ElSlider,
+  ElSwitch,
+  ElTable,
+  ElTableColumn,
+  ElTag,
+  ElTooltip,
+  ElTreeSelect,
+  ElLoading,
+]) {
+  app.use(component)
+}
 
 const settingsStore = useSettingsStore()
-// Sync locale from navigator before mount (default 'system' → resolves from
+// Load the active locale chunk before mount (default 'system' → resolves from
 // navigator.language, zero IPC) so the first paint is already in the user's
 // language; init() re-resolves with the persisted preference once loaded.
-setLocale('system')
+// Not a top-level await: blocking module completion delays the page load event
+// and Wails' window Show(). The promise chain only defers mount until the
+// locale chunk is ready, and falls back to mounting even if that load fails.
+const mountApp = () => app.mount('#app')
+setLocale('system').then(mountApp, mountApp)
 // Fire settings init without awaiting: top-level await here used to block the
 // module's completion, which delayed the page load event, which delayed Wails'
 // window Show() — seconds of dock-icon-but-no-window on slow first paint. All
@@ -44,8 +102,6 @@ setLocale('system')
 // themselves once init lands. applyTheme() on the loaded defaults runs before
 // mount anyway (init() calls it synchronously after its awaits settle).
 settingsStore.init()
-
-app.mount('#app')
 
 // Global IME guard: swallow keydown/keyup events consumed by an IME
 // composition (e.g. Enter confirming a candidate word) before any

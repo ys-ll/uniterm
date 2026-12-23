@@ -27,7 +27,7 @@
           <span v-if="createdAtLabel" class="thinking-meta">· {{ createdAtLabel }}</span>
           <span class="toggle-icon">{{ thinkingShown ? '▼' : '▶' }}</span>
         </div>
-        <pre v-show="thinkingShown" class="thinking-content">{{ message.thinking }}</pre>
+        <pre v-if="thinkingShown" class="thinking-content">{{ message.thinking }}</pre>
       </div>
 
       <!-- An image-only message has no prose to render: skip the empty bubble. -->
@@ -48,19 +48,24 @@
           class="msg-attachment"
           :title="`${att.name} · ${formatBytes(att.size)}`"
         >
-          <el-image
+          <img
             v-if="att.kind === 'image'"
             class="msg-attachment-thumb"
             :src="attachmentPreviewUrl(att)"
-            :preview-src-list="[attachmentPreviewUrl(att)]"
-            :preview-teleported="true"
-            fit="cover"
             :alt="att.name"
+            @click="previewImage = attachmentPreviewUrl(att)"
           />
           <FileText v-else :size="14" class="msg-attachment-icon" />
           <span class="msg-attachment-name">{{ att.name }}</span>
         </div>
       </div>
+
+      <Teleport to="body">
+        <div v-if="previewImage" class="image-preview-overlay" @click="previewImage = null">
+          <button type="button" class="image-preview-close" @click.stop="previewImage = null">×</button>
+          <img class="image-preview-img" :src="previewImage" alt="" @click.stop />
+        </div>
+      </Teleport>
 
       <div v-if="message.needsContinue" class="continue-box">
         <el-button type="primary" @click="$emit('continue')">
@@ -80,7 +85,7 @@
               <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-in'" /><Copy v-else /></el-icon></button>
               <span class="toggle-icon">{{ inExpanded ? '▼' : '▶' }}</span>
             </div>
-            <div v-show="inExpanded" class="tool-box-body">
+            <div v-if="inExpanded" class="tool-box-body">
               <pre class="tool-call-args" v-if="formatToolBody(tc)">{{ formatToolBody(tc) }}</pre>
             </div>
           </div>
@@ -93,7 +98,7 @@
               <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-out'" /><Copy v-else /></el-icon></button>
               <span class="toggle-icon">{{ outExpanded ? '▼' : '▶' }}</span>
             </div>
-            <div v-show="outExpanded" class="tool-box-body">
+            <div v-if="outExpanded" class="tool-box-body">
               <pre class="tool-output">{{ getToolResult(tc.id)?.content }}</pre>
             </div>
           </div>
@@ -251,7 +256,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X } from '@lucide/vue'
@@ -496,6 +501,20 @@ onUnmounted(() => ensureLiveTimer(false))
 
 // Copy the assistant reply (markdown source) from the shared meta row.
 const replyCopied = ref(false)
+
+const previewImage = ref<string | null>(null)
+function onPreviewKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && previewImage.value) {
+    e.stopPropagation()
+    previewImage.value = null
+  }
+}
+onMounted(() => {
+  if (typeof document !== 'undefined') document.addEventListener('keydown', onPreviewKeydown, true)
+})
+onUnmounted(() => {
+  if (typeof document !== 'undefined') document.removeEventListener('keydown', onPreviewKeydown, true)
+})
 
 async function onReplyCopy() {
   const text = props.message.content || ''
@@ -748,6 +767,10 @@ function escapeHtml(text: string): string {
 .ai-message {
   display: flex;
   padding: 0.875rem 1.125rem;
+  /* Skip layout and paint for offscreen transcript rows. auto keeps the last
+     measured size as the intrinsic height, so scroll geometry stays stable. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
 }
 /* Bubble style (settings.ai.userMessageStyle = 'bubble', issue #1478): user
    messages right-align as content-sized chat bubbles so a question stands
@@ -831,8 +854,45 @@ function escapeHtml(text: string): string {
   width: 4.5rem;
   height: 4.5rem;
   border-radius: var(--radius-sm);
+  object-fit: cover;
   cursor: zoom-in;
   flex-shrink: 0;
+}
+.image-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: rgba(0, 0, 0, 0.75);
+  cursor: zoom-out;
+}
+.image-preview-img {
+  max-width: 92vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  cursor: default;
+}
+.image-preview-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.image-preview-close:hover {
+  background: rgba(0, 0, 0, 0.8);
 }
 .msg-attachment-icon {
   color: var(--text-muted);

@@ -41,7 +41,7 @@ watch(() => props.visible, (open) => {
   if (!open) return
   name.value = props.name
   nextTick(() => nameInputRef.value?.focus())
-})
+}, { immediate: true })
 
 function onConfirm() {
   const trimmed = name.value.trim()

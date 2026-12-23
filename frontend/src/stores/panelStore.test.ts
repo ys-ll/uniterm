@@ -15,6 +15,7 @@ const watchers: WatchStopHandle[] = []
 beforeEach(() => {
   setActivePinia(createPinia())
   usePanelStore().proxyAddrs.clear()
+  usePanelStore().transferTasks.clear()
 })
 
 afterEach(() => {
@@ -55,5 +56,40 @@ describe('remote desktop proxy readiness', () => {
     await nextTick()
     expect(changed).toHaveBeenCalledTimes(2)
     expect(changed.mock.calls[1]?.[0]).toBeUndefined()
+  })
+})
+describe('transfer task list lifecycle', () => {
+  it('peekTransferTasks does not create entries for missing or empty keys', () => {
+    const store = usePanelStore()
+    expect(store.peekTransferTasks('missing-panel')).toEqual([])
+    expect(store.peekTransferTasks('')).toEqual([])
+    expect(store.transferTasks.size).toBe(0)
+
+    // Read-only accessor still sees lists created by transfer routing.
+    store.getTransferTasks('missing-panel').push({ id: 't1' } as any)
+    expect(store.peekTransferTasks('missing-panel').map(t => t.id)).toEqual(['t1'])
+  })
+
+  it('getTransferTasks ignores an empty key', () => {
+    const store = usePanelStore()
+    expect(store.getTransferTasks('')).toEqual([])
+    expect(store.transferTasks.size).toBe(0)
+  })
+
+  it('removeTransferTasks drops the panel and its companion sftp list', () => {
+    const store = usePanelStore()
+    store.getTransferTasks('panel-1')
+    store.getTransferTasks('panel-1__sftp')
+    store.getTransferTasks('panel-2')
+
+    store.removeTransferTasks('panel-1')
+    expect(store.transferTasks.has('panel-1')).toBe(false)
+    expect(store.transferTasks.has('panel-1__sftp')).toBe(false)
+    expect(store.transferTasks.has('panel-2')).toBe(true)
+
+    // Removing by the companion key is a no-op for an empty key and does not
+    // throw for missing entries.
+    store.removeTransferTasks('')
+    expect(store.transferTasks.has('panel-2')).toBe(true)
   })
 })

@@ -50,7 +50,14 @@
         <div class="theme-color-group-title">{{ t('theme.groupGeneral') }}</div>
         <div class="theme-color-grid">
           <div v-for="key in generalKeys" :key="key" class="theme-color-field">
-            <el-color-picker v-model="draft.colors[key]" size="small" />
+            <label class="theme-color-swatch" :style="{ background: draft.colors[key] }">
+              <input
+                type="color"
+                class="theme-color-input"
+                :value="colorInputValue(draft.colors[key])"
+                @input="onPickColor(key, $event)"
+              />
+            </label>
             <span class="theme-color-label">{{ t('theme.color.' + key) }}</span>
             <el-input v-model="draft.colors[key]" size="small" class="theme-color-hex" />
           </div>
@@ -61,7 +68,14 @@
         <div class="theme-color-group-title">{{ t('theme.groupNormal') }}</div>
         <div class="theme-color-grid">
           <div v-for="key in normalKeys" :key="key" class="theme-color-field">
-            <el-color-picker v-model="draft.colors[key]" size="small" />
+            <label class="theme-color-swatch" :style="{ background: draft.colors[key] }">
+              <input
+                type="color"
+                class="theme-color-input"
+                :value="colorInputValue(draft.colors[key])"
+                @input="onPickColor(key, $event)"
+              />
+            </label>
             <span class="theme-color-label">{{ t('theme.color.' + key) }}</span>
             <el-input v-model="draft.colors[key]" size="small" class="theme-color-hex" />
           </div>
@@ -72,7 +86,14 @@
         <div class="theme-color-group-title">{{ t('theme.groupBright') }}</div>
         <div class="theme-color-grid">
           <div v-for="key in brightKeys" :key="key" class="theme-color-field">
-            <el-color-picker v-model="draft.colors[key]" size="small" />
+            <label class="theme-color-swatch" :style="{ background: draft.colors[key] }">
+              <input
+                type="color"
+                class="theme-color-input"
+                :value="colorInputValue(draft.colors[key])"
+                @input="onPickColor(key, $event)"
+              />
+            </label>
             <span class="theme-color-label">{{ t('theme.color.' + key) }}</span>
             <el-input v-model="draft.colors[key]" size="small" class="theme-color-hex" />
           </div>
@@ -163,6 +184,27 @@ const previewStyle = computed(() => ({
   background: draft.value.colors.background,
   color: draft.value.colors.foreground
 }))
+
+// Native <input type="color"> only accepts #rrggbb; the theme palette also
+// allows rgba() values such as the selection color.
+function colorInputValue(color: string): string {
+  const value = color.trim()
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value
+  if (/^#[0-9a-f]{3}$/i.test(value)) {
+    return '#' + value.slice(1).split('').map(ch => ch + ch).join('')
+  }
+  const match = value.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i)
+  if (match) {
+    return '#' + match.slice(1, 4)
+      .map(n => Math.min(255, Number(n)).toString(16).padStart(2, '0'))
+      .join('')
+  }
+  return '#000000'
+}
+
+function onPickColor(key: keyof TerminalThemeColors, e: Event) {
+  draft.value.colors[key] = (e.target as HTMLInputElement).value
+}
 
 watch(() => props.modelValue, (open) => {
   if (!open) return
@@ -352,6 +394,29 @@ async function onExport() {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+}
+
+.theme-color-swatch {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.theme-color-input {
+  position: absolute;
+  inset: -0.25rem;
+  width: calc(100% + 0.5rem);
+  height: calc(100% + 0.5rem);
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .theme-color-label {

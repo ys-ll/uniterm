@@ -43,11 +43,14 @@ function walkSource(dir: string, out: string[] = []): string[] {
 
 describe('i18n locale consistency', () => {
   it('wires every locale file into index.ts', () => {
-    const imported = [...indexSrc.matchAll(/from\s+['"]\.\/locales\/([^'"]+)\.json['"]/g)]
+    // Locales are wired as either static imports (English fallback) or lazy
+    // `import('./locales/...json')` loaders.
+    const imported = [...indexSrc.matchAll(/(?:from\s+|import\(\s*)['"]\.\/locales\/([^'"]+)\.json['"]/g)]
       .map((m) => `${m[1]}.json`)
-      .sort()
-    expect(imported).toEqual(localeFiles)
+    expect(new Set(imported).size).toBe(localeFiles.length)
+    expect([...new Set(imported)].sort()).toEqual(localeFiles)
     expect(localeFiles).toContain('en.json')
+    expect(indexSrc).toMatch(/from\s+['"]\.\/locales\/en\.json['"]/)
   })
 
   it('every locale has exactly the keys in en.json', () => {

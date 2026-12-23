@@ -280,7 +280,7 @@ export const useSettingsStore = defineStore('settings', () => {
     // logs enabled before the user opens the settings tab already
     // respect it. Fire-and-forget; the backend has a safe empty fallback.
     SetDefaultSessionLogDir(settings.value.terminal.sessionLogDir || '').catch(() => {})
-    setLocale(settings.value.language)
+    void setLocale(settings.value.language)
   }
 
   // Reload settings after the credential store is unlocked (e.g. after a
@@ -323,7 +323,7 @@ export const useSettingsStore = defineStore('settings', () => {
     applyUiRadius()
     applyTheme()
     applyThemeColorPreset()
-    setLocale(settings.value.language)
+    void setLocale(settings.value.language)
   }
 
   async function refreshAvailableShells() {
@@ -379,7 +379,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function updateLanguage(value: AppSettings['language']) {
     settings.value.language = value
-    setLocale(value)
+    void setLocale(value)
     save()
   }
 

@@ -42,7 +42,7 @@
 // logical line even when soft wrap folds one, unlike a raw textarea.
 // State lives in composables/multilinePasteDialog.ts; this component is the
 // single mounted instance (App.vue).
-import { computed, ref, nextTick } from 'vue'
+import { computed, ref, nextTick, watch } from 'vue'
 import { WarningFilled } from '@element-plus/icons-vue'
 import { useI18n } from '../i18n'
 import { useMultilinePasteDialogState, finishMultilinePaste } from '../composables/multilinePasteDialog'
@@ -70,6 +70,12 @@ const lineCount = computed(() => state.text.replace(/\n+$/, '').split('\n').leng
 function onOpen() {
   nextTick(() => editorRef.value?.focus())
 }
+
+// The dialog may be lazy-mounted while already visible, so focus on the
+// visibility edge rather than relying on el-dialog's @open event.
+watch(() => state.visible, (open) => {
+  if (open) onOpen()
+}, { immediate: true })
 
 function onConfirm() {
   finishMultilinePaste(state.text, state.dontAskAgain)

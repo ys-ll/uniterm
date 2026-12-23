@@ -20,12 +20,6 @@
       >
         <el-option v-for="opt in filteredZoneOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
-      <span class="ts-field-label">{{ t('tools.tsPrecision') }}</span>
-      <el-radio-group v-model="precision" size="small">
-        <el-radio-button v-for="opt in precisionOptions" :key="opt.value" :value="opt.value">
-          {{ opt.label }}
-        </el-radio-button>
-      </el-radio-group>
       <el-button size="small" :disabled="!copyText" @click="copy(copyText)">{{ t('tools.copyAll') }}</el-button>
     </div>
 
@@ -39,20 +33,17 @@
           :placeholder="t('tools.timestampInputPlaceholder')"
           clearable
         />
-        <el-date-picker
+        <DateTimePicker
           v-model="pickedDate"
-          type="datetime"
-          size="small"
           class="ts-date-picker"
           :placeholder="t('tools.pickDate')"
-          value-format="YYYY-MM-DD HH:mm:ss"
           @change="onPickDate"
         />
         <el-button size="small" @click="fillNow">{{ t('tools.now') }}</el-button>
       </div>
       <div v-if="convertError" class="error-line">{{ convertError }}</div>
       <div v-else-if="resultRows.length" class="hash-list ts-rows">
-        <div v-for="row in resultRows" :key="row.label" class="hash-row" :class="{ 'ts-primary': row.key === precision }">
+        <div v-for="row in resultRows" :key="row.label" class="hash-row" >
           <span class="hash-name">{{ row.label }}</span>
           <span class="hash-value">{{ row.value }}</span>
           <el-button size="small" :title="t('tools.reuse')" @click="reuse(row.reuse)">{{ t('tools.reuse') }}</el-button>
@@ -73,7 +64,7 @@
         <div class="ts-clock-meta">{{ nowRows.utc }} · {{ zoneLabel }}</div>
       </div>
       <div class="hash-list ts-rows">
-        <div v-for="row in rowsFor(nowRows)" :key="row.label" class="hash-row" :class="{ 'ts-primary': row.key === precision }">
+        <div v-for="row in rowsFor(nowRows)" :key="row.label" class="hash-row" >
           <span class="hash-name">{{ row.label }}</span>
           <span class="hash-value">{{ row.value }}</span>
           <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
@@ -107,7 +98,7 @@
       </div>
       <div v-if="calcError" class="error-line">{{ calcError }}</div>
       <div v-else class="hash-list ts-rows">
-        <div v-for="row in rowsFor(calcRows)" :key="row.label" class="hash-row" :class="{ 'ts-primary': row.key === precision }">
+        <div v-for="row in rowsFor(calcRows)" :key="row.label" class="hash-row" >
           <span class="hash-name">{{ row.label }}</span>
           <span class="hash-value">{{ row.value }}</span>
           <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
@@ -147,6 +138,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from '../../i18n'
 import { useCopyText } from '../../composables/useCopyText'
+import DateTimePicker from '../DateTimePicker.vue'
 import {
   addDuration,
   buildTimeZoneOptions,
@@ -155,7 +147,6 @@ import {
   matchesTimeZoneQuery,
   parseTimestampValue,
   timestampRowReuse,
-  type TimestampPrecision,
   type TimestampRowKey,
   type TimestampRows,
   type TimestampValue,
@@ -168,7 +159,6 @@ type WorkbenchMode = 'convert' | 'now' | 'calc' | 'format'
 
 const mode = ref<WorkbenchMode>('convert')
 const zone = ref<string>('local')
-const precision = ref<TimestampPrecision>('ms')
 const convertInput = ref('')
 const calcInput = ref('')
 const formatInput = ref('')
@@ -204,15 +194,8 @@ function onZoneVisibleChange(visible: boolean) {
   if (!visible) zoneQuery.value = ''
 }
 const zoneLabel = computed(() => zoneOptions.value.find(o => o.value === zone.value)?.label ?? zone.value)
-const precisionOptions = computed<{ value: TimestampPrecision; label: string }[]>(() => [
-  { value: 's', label: t('tools.tsPrecisionSecond') },
-  { value: 'ms', label: t('tools.tsPrecisionMilli') },
-  { value: 'us', label: t('tools.tsPrecisionMicro') },
-  { value: 'ns', label: t('tools.tsPrecisionNano') },
-])
-
 function valueOf(raw: string): TimestampValue | null {
-  return parseTimestampValue(raw, precision.value)
+  return parseTimestampValue(raw, 'ms')
 }
 
 const convertValue = computed(() => valueOf(convertInput.value))
@@ -279,13 +262,7 @@ function reuse(value: string) {
 }
 
 function nowText(): string {
-  const ms = Date.now()
-  switch (precision.value) {
-    case 's': return String(Math.floor(ms / 1000))
-    case 'us': return (BigInt(ms) * 1000n).toString()
-    case 'ns': return (BigInt(ms) * 1_000_000n).toString()
-    default: return String(ms)
-  }
+  return String(Date.now())
 }
 function fillNow() {
   if (mode.value === 'calc') calcInput.value = nowText()
@@ -298,6 +275,7 @@ function fillNow() {
 function onPickDate(v: string | null) {
   if (v) convertInput.value = v
 }
+
 </script>
 
 <style scoped>
@@ -335,10 +313,6 @@ function onPickDate(v: string | null) {
 }
 .ts-rows {
   overflow: auto;
-}
-.ts-primary .hash-value {
-  color: var(--accent, #409eff);
-  font-weight: 600;
 }
 .ts-empty {
   color: var(--text-muted, #888);

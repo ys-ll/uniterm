@@ -38,7 +38,7 @@ const exporting = ref(false)
 
 watch(() => props.visible, (v) => {
   if (v) { password.value = ''; confirmPassword.value = '' }
-})
+}, { immediate: true })
 
 function onCancel() { emit('update:visible', false) }
 

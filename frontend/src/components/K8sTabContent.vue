@@ -99,7 +99,7 @@ import * as k8sClient from '../services/k8sClient'
 import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
 import { useSessionStore } from '../stores/sessionStore'
-import { useK8sStore } from '../stores/k8sStore'
+import { useK8sConnStatusStore } from '../stores/k8sConnStatusStore'
 import { useTunnelCredentials } from '../composables/useTunnelCredentials'
 import K8sTree from './K8sTree.vue'
 import K8sResourceList from './K8sResourceList.vue'
@@ -122,7 +122,7 @@ const { resolveTunnelCredentials } = useTunnelCredentials()
 const panelStore = usePanelStore()
 const tabStore = useTabStore()
 const sessionStore = useSessionStore()
-const k8sStore = useK8sStore()
+const k8sConnStatusStore = useK8sConnStatusStore()
 
 const connId = ref<string>('')
 const error = ref('')
@@ -332,7 +332,7 @@ function onResizeEnd() {
 }
 
 async function connect() {
-  k8sStore.setConnStatus(props.connection.id, 'connecting')
+  k8sConnStatusStore.setConnStatus(props.connection.id, 'connecting')
   try {
     const cfg = props.connection
     const source = cfg.k8sConfigInline ? cfg.k8sConfigInline : (cfg.k8sConfigPath || '~/.kube/config')
@@ -357,10 +357,10 @@ async function connect() {
       tunnelUser,
       tunnelPassword
     )
-    k8sStore.setConnStatus(props.connection.id, 'connected')
+    k8sConnStatusStore.setConnStatus(props.connection.id, 'connected')
     loadNamespaces()
   } catch (e: any) {
-    k8sStore.setConnStatus(props.connection.id, 'error')
+    k8sConnStatusStore.setConnStatus(props.connection.id, 'error')
     error.value = String(e?.message || e)
   }
 }
