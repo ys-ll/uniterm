@@ -785,18 +785,13 @@ func ParseInspect(rt Runtime, raw []byte) (ContainerDetail, error) {
 				}
 			}
 		}
-	} else if networks, ok := net["networks"].(map[string]any); ok {
-		// OCI schema: networks is a flat map of network_name -> settings
-		// Extract IP from first network that has an IP
-		for _, netSettings := range networks {
-			if netMap, ok := netSettings.(map[string]any); ok {
-				if ip := pickStr(netMap, "IPAddress", "ip"); ip != "" && d.IP == "" {
-					d.IP = ip
-				}
-				if gw := pickStr(netMap, "Gateway", "gateway"); gw != "" && d.Gateway == "" {
-					d.Gateway = gw
-				}
-			}
+	}
+
+	// The top-level address only covers the default bridge network, and Docker Engine 29
+	// no longer reports it, so fall back to the per-network settings.
+	if d.IP == "" {
+		if ip, gw := networkAddress(nestedMap(net, "Networks", "networks"), d.NetworkMode); ip != "" {
+			d.IP, d.Gateway = ip, gw
 		}
 	}
 
@@ -839,6 +834,28 @@ func ParseInspect(rt Runtime, raw []byte) (ContainerDetail, error) {
 		d.Env = []string{}
 	}
 	return d, nil
+}
+
+// networkAddress returns the IP and gateway of the container's main network: the one
+// named by networkMode, otherwise the first by name that has an address.
+func networkAddress(networks map[string]any, networkMode string) (ip, gateway string) {
+	names := make([]string, 0, len(networks))
+	for name := range networks {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if (names[i] == networkMode) != (names[j] == networkMode) {
+			return names[i] == networkMode
+		}
+		return names[i] < names[j]
+	})
+	for _, name := range names {
+		n := nestedMap(networks, name)
+		if ip := pickStr(n, "IPAddress", "ip"); ip != "" {
+			return ip, pickStr(n, "Gateway", "gateway")
+		}
+	}
+	return "", ""
 }
 
 // ParseNamespaces 解析 `nerdctl namespace ls` 表格输出（spike 校准格式）。
