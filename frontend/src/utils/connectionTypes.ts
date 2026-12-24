@@ -14,7 +14,7 @@ import {
   Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
   LaptopMinimal, LayoutDashboard, Monitor, MonitorCloud, MonitorSmartphone,
-  MoreHorizontal, Settings, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
+  MonitorCog, MoreHorizontal, Settings, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
 } from '@lucide/vue'
 
 export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'group' | 'other'
@@ -53,6 +53,7 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   // Terminal
   { type: 'ssh', label: 'SSH', icon: SquareTerminal, category: 'terminal', defaultPort: 22, connectMenuKey: 'sidebar.connectSSH' },
   { type: 'telnet', label: 'Telnet', icon: Terminal, category: 'terminal', defaultPort: 23, connectMenuKey: 'sidebar.connectTelnet' },
+  { type: 'winrm', label: 'WinRM', icon: MonitorCog, category: 'terminal', defaultPort: 5985, connectMenuKey: 'sidebar.connectWinrm' },
   { type: 'mosh', label: 'Mosh', icon: Zap, category: 'terminal', defaultPort: 22, connectMenuKey: 'sidebar.connectMosh' },
   { type: 'local', label: 'Local', labelKey: 'conn.localTerminal', icon: Laptop, category: 'terminal', connectMenuKey: 'sidebar.connectLocal' },
   { type: 'wsl', label: 'WSL', icon: LaptopMinimal, category: 'terminal', windowsOnly: true, connectMenuKey: 'sidebar.connectWsl' },

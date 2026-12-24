@@ -154,7 +154,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onMounted, onUnmounted, inject } from 'vue'
-import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2, Copy, CopyPlus, RefreshCw, PanelTop, Pencil, LocateFixed, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, CirclePlay, CircleStop, ListVideo, ArrowLeftRight, Upload, Activity } from '@lucide/vue'
+import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2, Copy, CopyPlus, RefreshCw, PanelTop, Pencil, LocateFixed, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, CirclePlay, CircleStop, ListVideo, ArrowLeftRight, Upload, Activity, MonitorCog } from '@lucide/vue'
 import BaseTerminal from './BaseTerminal.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -315,6 +315,7 @@ const panelIcon = computed(() => {
   if (t === 'wsl') return LaptopMinimal
   if (t === 'serial') return Cable
   if (t === 'telnet') return Terminal
+  if (t === 'winrm') return MonitorCog
   if (t === 'mosh') return Zap
   return SquareTerminal
 })
@@ -502,7 +503,7 @@ function onSessionStatus(status: string) {
 async function repromptCredentials() {
   const config = props.panel.config
   if (!config) return
-  const credTypes = ['ssh', 'mosh', 'sftp', 'scp', 'ftp', 'telnet']
+  const credTypes = ['ssh', 'mosh', 'sftp', 'scp', 'ftp', 'telnet', 'winrm']
   if (!credTypes.includes(props.panel.type)) return
   if (['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(config.authType)) return
   const result = await showCredentialDialog(
@@ -582,7 +583,7 @@ async function retryConnection() {
   }
 
   // On first retry, try with existing credentials; on subsequent retries, re-prompt
-  const credTypes = ['ssh', 'mosh', 'sftp', 'scp', 'ftp', 'telnet']
+  const credTypes = ['ssh', 'mosh', 'sftp', 'scp', 'ftp', 'telnet', 'winrm']
   if (credTypes.includes(props.panel.type) && !['key', 'keyText', 'kerberos'].includes(props.panel.config.authType) && retryAttempt > 1) {
     const result = await showCredentialDialog(
       t('credential.title'),

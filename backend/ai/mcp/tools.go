@@ -94,7 +94,7 @@ type connectOut struct {
 // IsTerminalType excludes graphical, database and file-transfer sessions.
 func IsTerminalType(kind string) bool {
 	switch kind {
-	case "ssh", "local", "wsl", "telnet", "mosh", "serial", "tcp":
+	case "ssh", "local", "wsl", "telnet", "winrm", "mosh", "serial", "tcp":
 		return true
 	}
 	return false

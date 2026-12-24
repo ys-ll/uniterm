@@ -41,6 +41,8 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 		return probeSSH(config)
 	case "telnet":
 		return probeTelnet(config)
+	case "winrm":
+		return probeWinRM(config)
 	case "tcp":
 		return probeTCP(config)
 	case "ftp":
@@ -166,6 +168,44 @@ func probeTCP(config ConnectionConfig) (string, error) {
 	}
 	conn.Close()
 	return fmt.Sprintf("tcp: %s:%d reachable", config.Host, config.Port), nil
+}
+
+func probeWinRM(config ConnectionConfig) (string, error) {
+	if strings.TrimSpace(config.Host) == "" {
+		return "", fmt.Errorf("winrm: host is required")
+	}
+	useHTTPS := config.WinRMUseHTTPS
+	port := config.Port
+	if port <= 0 {
+		if useHTTPS {
+			port = 5986
+		} else {
+			port = 5985
+		}
+	}
+	client, cleanup, err := newWinRMClient(config, port, useHTTPS)
+	if err != nil {
+		return "", fmt.Errorf("winrm: %w", err)
+	}
+	defer cleanup()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	stdout, stderr, code, err := client.RunPSWithContext(ctx, "Write-Output 'ok'")
+	if err != nil {
+		return "", fmt.Errorf("winrm: %w", err)
+	}
+	if code != 0 || !strings.Contains(stdout, "ok") {
+		detail := strings.TrimSpace(stderr)
+		if detail == "" {
+			detail = strings.TrimSpace(stdout)
+		}
+		if detail != "" {
+			return "", fmt.Errorf("winrm: remote powershell exited with code %d: %s", code, detail)
+		}
+		return "", fmt.Errorf("winrm: remote powershell exited with code %d", code)
+	}
+	return fmt.Sprintf("winrm: connected to %s:%d", config.Host, port), nil
 }
 
 func probeFTP(config ConnectionConfig) (string, error) {

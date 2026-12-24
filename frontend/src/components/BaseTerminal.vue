@@ -2790,7 +2790,7 @@ async function pasteToSession(text: string) {
 const panel = computed(() => (props.panelId ? panelStore.getPanel(props.panelId) : undefined))
 const isSsh = computed(() => panel.value?.type === 'ssh')
 const supportsOutputLog = computed(() =>
-  !!panel.value && ['ssh', 'telnet', 'serial', 'mosh', 'local', 'wsl'].includes(panel.value.type),
+  !!panel.value && ['ssh', 'telnet', 'winrm', 'serial', 'mosh', 'local', 'wsl'].includes(panel.value.type),
 )
 
 // Session output log state + menu operations, shared with Panel.vue /
