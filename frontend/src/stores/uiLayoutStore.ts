@@ -12,6 +12,7 @@ export type PanelLocation = 'sidebar' | 'right' | 'bottom'
 export type SidebarView =
   | 'connections'
   | 'quickCommands'
+  | 'macros'
   | 'history'
   | 'files'
   | 'monitor'

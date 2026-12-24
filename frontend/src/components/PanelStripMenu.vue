@@ -95,6 +95,7 @@ const TAB_ICONS: Record<string, Component> = {
   monitor: Activity,
   tunnels: Waypoints,
   quickCommands: SquareSlash,
+  macros: CircleDot,
   history: Clock,
   commandSend: Send,
   notes: StickyNote,

@@ -42,6 +42,7 @@ var defaultSyncedFiles = []string{
 	"favorites.json",
 	"ai.json",
 	"quickCommands.json",
+	"macros.json",
 	"notes.json",
 	"tunnels.json",
 	"identities.json",

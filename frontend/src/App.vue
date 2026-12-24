@@ -297,6 +297,7 @@ import { useCompanionStore } from './stores/companionStore'
 import { useSettingsStore } from './stores/settingsStore'
 import { deferToIdle } from './utils/deferToIdle'
 import { useQuickCommandStore } from './stores/quickCommandStore'
+import { useMacroStore } from './stores/macroStore'
 import { useNotesStore } from './stores/notesStore'
 import { useSkillStore } from './stores/skillStore'
 import { useCommandStore } from './stores/commandStore'
@@ -576,6 +577,7 @@ function onDataDirDone(restart: boolean) {
   connectionStore.load()
   settingsStore.reload()
   useQuickCommandStore().load()
+  useMacroStore().load()
   useNotesStore().reload()
   useSkillStore().reload()
   useCommandStore().reload()
@@ -1140,6 +1142,8 @@ onMounted(async () => {
     : (localStateStore.state.sidebarVisible ?? false)
   // Pre-load quick commands so suggestions can read them immediately
   useQuickCommandStore().load()
+  // Pre-load macros so recording and hotkeys are available immediately
+  useMacroStore().load()
   // Pre-load notes so the panel opens instantly
   useNotesStore().load()
   // Pre-load tunnels so auto-start state and the panel are ready

@@ -91,6 +91,7 @@ type App struct {
 	proxyStore           *store.ProxyStore
 	localStateStore      *store.LocalStateStore
 	quickCommandsStore   *store.QuickCommandsStore
+	macroStore           *store.MacroStore
 	notesStore           *store.NotesStore
 	mirrorNotesStore     *store.MirrorNotesStore
 	skillsStore          *store.SkillsStore
@@ -520,6 +521,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 
 	a.terminalHistoryStore = store.NewTerminalHistoryStore(dataDir)
 	a.quickCommandsStore = store.NewQuickCommandsStore(dataDir)
+	a.macroStore = store.NewMacroStore(dataDir)
 	a.notesStore = store.NewNotesStore(dataDir)
 	a.mirrorNotesStore = store.NewMirrorNotesStore(dataDir)
 	a.skillsStore = store.NewSkillsStore(dataDir)
@@ -1913,6 +1915,9 @@ func (a *App) syncableStores() []sync.SyncableStore {
 	if a.quickCommandsStore != nil {
 		stores = append(stores, a.quickCommandsStore)
 	}
+	if a.macroStore != nil {
+		stores = append(stores, a.macroStore)
+	}
 	if a.notesStore != nil {
 		stores = append(stores, a.notesStore)
 	}
@@ -1959,6 +1964,11 @@ func (a *App) reloadStoresAfterSync() {
 	if a.quickCommandsStore != nil {
 		if data, err := a.quickCommandsStore.Load(); err == nil {
 			a.emit("store:quickCommands:changed", data)
+		}
+	}
+	if a.macroStore != nil {
+		if data, err := a.macroStore.Load(); err == nil {
+			a.emit("store:macros:changed", data)
 		}
 	}
 	if a.notesStore != nil {
@@ -2289,6 +2299,26 @@ func (a *App) LoadQuickCommands() (store.QuickCommandData, error) {
 		return store.QuickCommandData{}, fmt.Errorf("quick commands store not initialized")
 	}
 	return a.quickCommandsStore.Load()
+}
+
+// MacroStore methods
+
+func (a *App) SaveMacros(data store.MacroData) error {
+	if a.macroStore == nil {
+		return fmt.Errorf("macro store not initialized")
+	}
+	err := a.macroStore.Save(data)
+	if err == nil {
+		a.triggerAutoSync()
+	}
+	return err
+}
+
+func (a *App) LoadMacros() (store.MacroData, error) {
+	if a.macroStore == nil {
+		return store.MacroData{}, fmt.Errorf("macro store not initialized")
+	}
+	return a.macroStore.Load()
 }
 
 // NotesStore methods
