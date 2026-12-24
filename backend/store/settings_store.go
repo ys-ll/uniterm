@@ -265,18 +265,30 @@ type MCPSettings struct {
 	// newly opened terminal tab. Defaults to false so MCP connect calls open
 	// silently in the tab bar without interrupting the user's active tab.
 	FocusNewTab bool `json:"focusNewTab,omitempty"`
+	// FocusOnApproval temporarily keeps the app window on top and brings it to
+	// the front while an MCP approval request is pending. Defaults to true when
+	// unset (nil) so existing saved configs keep the safe default.
+	FocusOnApproval *bool `json:"focusOnApproval,omitempty"`
 	// MaxConcurrentCommands applies independently to the global background command
 	// and foreground job budgets. 0 uses the default; valid limits are 1–64.
 	MaxConcurrentCommands int `json:"maxConcurrentCommands,omitempty"`
 }
 
+// IsFocusOnApproval reports whether approval requests should raise and
+// temporarily keep the window topmost. Nil means enabled (default).
+func (m MCPSettings) IsFocusOnApproval() bool {
+	return m.FocusOnApproval == nil || *m.FocusOnApproval
+}
+
 // DefaultMCPSettings is the off-by-default MCP block for settings.json.
 func DefaultMCPSettings() MCPSettings {
+	focusOnApproval := true
 	return MCPSettings{
 		Enabled:               false,
 		Policy:                "confirm_write",
 		ExecMode:              "background",
 		FocusNewTab:           false,
+		FocusOnApproval:       &focusOnApproval,
 		MaxConcurrentCommands: utils.CommandLimitDefault,
 	}
 }

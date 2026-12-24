@@ -2278,6 +2278,8 @@
   "settings.mcpExecModeForegroundDesc": "Introduz comandos no terminal ativo e adiciona ferramentas de captura de ecrã e envio de teclas",
   "settings.mcpFocusNewTab": "Mudar foco para o novo separador de terminal",
   "settings.mcpFocusNewTabDesc": "Quando desativado, o MCP abre terminais em primeiro plano silenciosamente na barra de separadores sem interromper o separador atual",
+  "settings.mcpFocusOnApproval": "Trazer janela para frente em aprovações",
+  "settings.mcpFocusOnApprovalDesc": "Ao receber um pedido de aprovação MCP, manter temporariamente a janela da aplicação por cima e repor depois de todos os pedidos concluídos ou expirados",
   "settings.mcpTools": "Grupos de ferramentas",
   "settings.mcpToolsDesc": "Categorias de ferramentas que os agentes podem usar",
   "settings.mcpToolExec": "Execução de comandos (exec / connect)",

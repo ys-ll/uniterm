@@ -2303,6 +2303,8 @@
   "settings.mcpExecModeForegroundDesc": "Canlı terminale yazar, yakalama ve tuş gönderme araçlarını ekler",
   "settings.mcpFocusNewTab": "Odağı yeni terminal sekmesine geçir",
   "settings.mcpFocusNewTabDesc": "Kapalıyken MCP ön plan terminallerini sekme çubuğunda sessizce açar ve mevcut sekmenizi kesintiye uğratmaz",
+  "settings.mcpFocusOnApproval": "Onay için pencereyi öne getir",
+  "settings.mcpFocusOnApprovalDesc": "MCP onay isteği geldiğinde uygulama penceresini geçici olarak en üstte tutar ve tüm onaylar tamamlanınca veya zaman aşımına uğrayınca geri yükler",
   "settings.mcpTools": "Araç grupları",
   "settings.mcpToolsDesc": "Ajanların kullanabileceği araç kategorileri",
   "settings.mcpToolExec": "Komut yürütme (exec / connect)",

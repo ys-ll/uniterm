@@ -175,6 +175,9 @@ type App struct {
 	// mcpApprovals maps pending approval request ids to their answer channels.
 	mcpApprovals   map[string]chan mcpApprovalVerdict
 	mcpApprovalsMu stdsync.Mutex
+	// mcpTopmostHeld is true while approval handling holds temporary window
+	// topmost; guarded by mcpApprovalsMu.
+	mcpTopmostHeld bool
 	// Token hot-reload cache: mcp.json mtime → parsed token map.
 	mcpTokenCacheMu    stdsync.RWMutex
 	mcpTokenCache      map[string]mcp.TokenInfo
