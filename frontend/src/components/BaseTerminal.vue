@@ -182,6 +182,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { SessionResize, SessionEndZmodem, PasteClipboardImage } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionWriter'
+import { recordTerminalInput } from '../services/macroRuntime'
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
 import { backendErrorText } from '../utils/backendError'
 import { WriteFileBase64, SaveFileDialog, FrontendLog } from '../../bindings/github.com/ys-ll/uniterm/app'
@@ -1208,6 +1209,7 @@ function onSplitResizeEnd() {
 }
 
 function queuedSessionWrite(sessionId: string, data: string) {
+  recordTerminalInput(sessionId, data)
   const managed = getManagedTerminal(sessionId)
   if (managed && managed.activeRefs.size > 0) observeCommandInput(managed.terminal, data)
   return queueRawSessionWrite(sessionId, data)
