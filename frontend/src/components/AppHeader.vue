@@ -58,12 +58,23 @@
       {{ t('mcp.sessions.title') }} ({{ mcpSessions.length }})
     </button>
     <Menu ref="mcpSessionsMenu" v-model:visible="mcpSessionsVisible" align="end">
+      <div class="mcp-status-row" :class="mcpStatusDotClass">
+        <span class="mcp-status-dot"></span>
+        <span class="mcp-status-text">{{ mcpStatusText }}</span>
+        <button
+          class="mcp-status-refresh"
+          :title="t('mcp.sessions.refresh')"
+          @click.stop="loadMcpStatus"
+        >
+          <RefreshCw :size="12" />
+        </button>
+      </div>
       <MenuSubmenu
         v-for="session in mcpSessions"
         :key="session.sessionId"
         class="mcp-session-row"
         :class="session.status"
-        :label="mcpSessionLabel(session)"
+        :label="mcpSessionRowLabel(session)"
         :icon="Plug"
       >
         <MenuItem
@@ -350,7 +361,8 @@ import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import MenuDivider from './MenuDivider.vue'
 import { Application, Screens, System, Window } from '@wailsio/runtime'
-import { SaveWindowState } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { GetMCPStatus, SaveWindowState } from '../../bindings/github.com/ys-ll/uniterm/app'
+import type { MCPStatus } from '../types/mcp'
 
 const { t } = useI18n()
 const tabStore = useTabStore()
@@ -366,10 +378,56 @@ function mcpSessionLabel(session: { name: string; host?: string; type: string })
   const host = session.host && !session.name.toLowerCase().includes(session.host.toLowerCase())
     ? ` · ${session.host}`
     : ''
-  return `${session.name}${host} · ${session.type}`
+  return `${session.name}${host}`
+}
+function mcpSessionStatusText(status: string): string {
+  return status === 'connecting' ? t('mcp.sessions.connecting') : t('mcp.sessions.connected')
+}
+function mcpSessionRowLabel(session: { name: string; host?: string; type: string; status: string }): string {
+  return `${mcpSessionLabel(session)} · ${session.type} · ${mcpSessionStatusText(session.status)}`
 }
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
+
+// MCP server status shown at the top of the existing header sessions menu.
+const mcpStatus = ref<MCPStatus>({ running: false, port: 0 })
+const mcpEnabled = computed(() => !!localStateStore.state.mcp?.enabled)
+const mcpBindHost = computed(() =>
+  mcpStatus.value.bindHost
+  || ((mcpStatus.value.allowRemote ?? localStateStore.state.mcp?.allowRemote ?? false) ? '0.0.0.0' : '127.0.0.1')
+)
+const mcpStatusDotClass = computed(() => {
+  if (mcpStatus.value.running) return 'running'
+  return mcpEnabled.value && mcpStatus.value.lastError ? 'error' : ''
+})
+const mcpStatusText = computed(() => {
+  if (mcpStatus.value.running) {
+    return t('settings.mcpRunningOn', { host: mcpBindHost.value, port: mcpStatus.value.port })
+  }
+  if (mcpEnabled.value && mcpStatus.value.lastError) {
+    return t('settings.mcpStartFailed', { error: mcpStatus.value.lastError })
+  }
+  return t('settings.mcpNotRunning')
+})
+
+async function loadMcpStatus() {
+  try {
+    mcpStatus.value = await GetMCPStatus()
+  } catch {
+    mcpStatus.value = { running: false, port: 0 }
+  }
+}
+
+let mcpStatusTimer: ReturnType<typeof setInterval> | null = null
+watch(mcpSessionsVisible, (visible) => {
+  if (mcpStatusTimer) {
+    clearInterval(mcpStatusTimer)
+    mcpStatusTimer = null
+  }
+  if (!visible) return
+  void loadMcpStatus()
+  mcpStatusTimer = setInterval(() => { void loadMcpStatus() }, 5000)
+})
 
 // Panel toggle button placement: "right" (default) keeps all toggle buttons
 // on the header's right edge, "split" moves the sidebar toggle to the left
@@ -759,6 +817,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', onWindowResize)
+  if (mcpStatusTimer) clearInterval(mcpStatusTimer)
 })
 </script>
 
@@ -941,5 +1000,59 @@ onUnmounted(() => {
 }
 .conn-context-menu .menu-item.mcp-session-row.connected::before {
   background: var(--success);
+}
+.conn-context-menu .menu-item.mcp-session-row.connecting::before {
+  background: var(--warning);
+}
+.conn-context-menu .mcp-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  max-width: 18rem;
+}
+.conn-context-menu .mcp-status-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.conn-context-menu .mcp-status-row.running .mcp-status-dot {
+  background: var(--success);
+}
+.conn-context-menu .mcp-status-row.error .mcp-status-dot {
+  background: var(--el-color-danger);
+}
+.conn-context-menu .mcp-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-context-menu .mcp-status-row.error .mcp-status-text {
+  color: var(--el-color-danger);
+}
+.conn-context-menu .mcp-status-refresh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.conn-context-menu .mcp-status-refresh:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 </style>
