@@ -1251,7 +1251,7 @@ const killMessage = computed(() => {
 
 function togglePause() {
   paused.value = !paused.value
-  SetMonitorPaused(props.sessionId, paused.value).catch(() => {})
+  if (props.sessionId) SetMonitorPaused(props.sessionId, paused.value).catch(() => {})
 }
 
 async function onProcessRowClick(row: any) {
@@ -1724,44 +1724,61 @@ function stopLiveUpdates() {
   clockTimer = null
 }
 
+// Push the current tab and pause state to the backend session and load the
+// on-demand pane for the active tab. No-op until the tab's panel is bound to
+// a session id: the tab is created before CreateSession resolves, so the
+// first mount runs with an empty sessionId.
+function syncMonitorState(pausedOverride?: boolean) {
+  const sid = props.sessionId
+  if (!sid) return
+  SetMonitorActiveTab(sid, activeTab.value).catch(() => {})
+  SetMonitorPaused(sid, pausedOverride ?? paused.value).catch(() => {})
+  refreshTabData(activeTab.value)
+}
+
 onMounted(() => {
   // Progressive process list: grow the rendered slice on scroll.
   bindProcessTableScroll()
   startLiveUpdates()
-
-  // Notify backend of initial active tab
-  SetMonitorActiveTab(props.sessionId, activeTab.value).catch(() => {})
+  syncMonitorState()
 })
 
-watch(() => props.sessionId, () => alerts.reset())
+watch(() => props.sessionId, (sid) => {
+  alerts.reset()
+  if (!sid) return
+  // The panel binds its session id after the tab mounted. Re-send the state
+  // now that the backend session exists; a hidden (deactivated) tab must stay
+  // paused.
+  syncMonitorState(monitorActive.value ? paused.value : true)
+})
 
 onActivated(() => {
   monitorActive.value = true
   startLiveUpdates()
-  // Sync active tab when component is reactivated from KeepAlive cache
-  SetMonitorActiveTab(props.sessionId, activeTab.value).catch(() => {})
-  SetMonitorPaused(props.sessionId, false).catch(() => {})
-  // activeTab is unchanged across the cache cycle, so its watch does not fire
-  // — refresh the on-demand pane directly to avoid showing a stale snapshot.
-  refreshTabData(activeTab.value)
+  // Sync active tab and resume (unless the user paused) when reactivated
+  // from the KeepAlive cache. activeTab is unchanged across the cache cycle,
+  // so its watch does not fire — refresh the on-demand pane directly to
+  // avoid showing a stale snapshot.
+  syncMonitorState(paused.value)
 })
 
 onDeactivated(() => {
   monitorActive.value = false
   stopLiveUpdates()
   // Pause data collection when component is hidden by KeepAlive
-  SetMonitorPaused(props.sessionId, true).catch(() => {})
+  if (props.sessionId) SetMonitorPaused(props.sessionId, true).catch(() => {})
 })
 
 onUnmounted(() => {
   stopLiveUpdates()
-  SetMonitorPaused(props.sessionId, true).catch(() => {})
+  if (props.sessionId) SetMonitorPaused(props.sessionId, true).catch(() => {})
 })
 
 watch(() => currentPerf.value.history, drawChart, { deep: true })
 watch(() => currentPerf.value.history2, drawChart, { deep: true })
 watch(selectedPerf, () => nextTick(drawChart))
 watch(activeTab, (tab) => {
+  if (!props.sessionId) return
   SetMonitorActiveTab(props.sessionId, tab).catch(() => {})
   refreshTabData(tab)
 })
