@@ -449,6 +449,52 @@ func TestParseInspectSynthetic(t *testing.T) {
 	}
 }
 
+func TestParseInspectNetworkAddress(t *testing.T) {
+	const ports = `"Ports": {"80/tcp": [{"HostIp":"0.0.0.0","HostPort":"8080"}]}`
+	cases := []struct {
+		name, mode, settings, ip, gateway string
+	}{
+		{
+			name:     "user-defined network",
+			mode:     "app_default",
+			settings: `"IPAddress": "", "Gateway": "", ` + ports + `, "Networks": {"app_default": {"IPAddress": "172.18.0.3", "Gateway": "172.18.0.1"}}`,
+			ip:       "172.18.0.3",
+			gateway:  "172.18.0.1",
+		},
+		{
+			name:     "no top-level address (Docker Engine 29)",
+			mode:     "bridge",
+			settings: ports + `, "Networks": {"bridge": {"IPAddress": "172.17.0.2", "Gateway": "172.17.0.1"}}`,
+			ip:       "172.17.0.2",
+			gateway:  "172.17.0.1",
+		},
+		{
+			name:     "several networks use the network mode",
+			mode:     "web",
+			settings: ports + `, "Networks": {"db": {"IPAddress": "10.0.1.5", "Gateway": "10.0.1.1"}, "web": {"IPAddress": "10.0.2.5", "Gateway": "10.0.2.1"}}`,
+			ip:       "10.0.2.5",
+			gateway:  "10.0.2.1",
+		},
+		{
+			name:     "host network has no address",
+			mode:     "host",
+			settings: `"Ports": {}, "Networks": {"host": {"IPAddress": "", "Gateway": ""}}`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			raw := fmt.Sprintf(`[{"Id": "1", "HostConfig": {"NetworkMode": %q}, "NetworkSettings": {%s}}]`, c.mode, c.settings)
+			d, err := ParseInspect(RuntimeDocker, []byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.IP != c.ip || d.Gateway != c.gateway {
+				t.Fatalf("got ip %q gateway %q, want %q %q", d.IP, d.Gateway, c.ip, c.gateway)
+			}
+		})
+	}
+}
+
 func TestParseNamespaces(t *testing.T) {
 	// nerdctl namespace ls 表格输出（ spike 校准；兼容 NAME 表头行）
 	out := "NAME        CONTAINERS    IMAGES    VOLUMES\ndefault     2             5         0\nk8s.io      30            60        0\n"
