@@ -2278,6 +2278,8 @@
   "settings.mcpExecModeForegroundDesc": "Nhập lệnh vào terminal đang mở và bổ sung công cụ chụp màn hình, gửi phím",
   "settings.mcpFocusNewTab": "Chuyển tiêu điểm sang tab terminal mới",
   "settings.mcpFocusNewTabDesc": "Khi tắt, MCP mở terminal trực tiếp trong thanh tab một cách im lặng mà không làm gián đoạn tab hiện tại",
+  "settings.mcpFocusOnApproval": "Đưa cửa sổ lên trước khi có yêu cầu phê duyệt",
+  "settings.mcpFocusOnApprovalDesc": "Khi có yêu cầu phê duyệt MCP, giữ cửa sổ ứng dụng nổi trên cùng và đưa ra trước; tự khôi phục sau khi tất cả yêu cầu đã xử lý xong hoặc quá hạn chờ",
   "settings.mcpTools": "Nhóm công cụ",
   "settings.mcpToolsDesc": "Các danh mục công cụ mà tác nhân có thể dùng",
   "settings.mcpToolExec": "Thực thi lệnh (exec / connect)",

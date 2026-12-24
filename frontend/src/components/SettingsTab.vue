@@ -1391,6 +1391,10 @@
               </el-option>
             </el-select>
           </SettingCard>
+
+          <SettingCard :title="t('settings.mcpFocusOnApproval')" :description="t('settings.mcpFocusOnApprovalDesc')">
+            <el-switch v-model="mcp.focusOnApproval" :loading="mcpSaving" :disabled="mcpSaving" @change="saveMcp()" />
+          </SettingCard>
         </SettingGroup>
 
         <h2 class="section-title">{{ t('settings.mcpClientTokens') }}</h2>
@@ -2394,6 +2398,7 @@ function parseMcpList(value: string): string[] {
 watch(() => localStateStore.state.mcp, (v) => {
   if (v) {
     Object.assign(mcp, DEFAULT_MCP_SETTINGS, v)
+    mcp.focusOnApproval = v.focusOnApproval ?? true
     mcp.maxConcurrentCommands = normalizeMcpConcurrency(v.maxConcurrentCommands)
     mcpPort.value = v.port || 61207
     mcp.allowedOrigins = [...(v.allowedOrigins || [])]
@@ -2425,6 +2430,7 @@ async function saveMcp() {
         policy: mcp.policy,
         execMode: mcp.execMode || 'background',
         focusNewTab: mcp.focusNewTab ?? false,
+        focusOnApproval: mcp.focusOnApproval ?? true,
         maxConcurrentCommands: mcp.maxConcurrentCommands,
         allowedHosts: parseMcpList(mcpAllowedHostsText.value),
         allowedOrigins: parseMcpList(mcpAllowedOriginsText.value),

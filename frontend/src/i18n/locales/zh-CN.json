@@ -2303,6 +2303,8 @@
   "settings.mcpExecModeForegroundDesc": "命令输入到当前终端，附加屏幕捕获与按键工具",
   "settings.mcpFocusNewTab": "新建终端时切换焦点",
   "settings.mcpFocusNewTabDesc": "关闭时，MCP 在标签栏静默打开新终端，不打断当前正在查看或输入的标签页",
+  "settings.mcpFocusOnApproval": "审批时窗口置顶提醒",
+  "settings.mcpFocusOnApprovalDesc": "收到 MCP 审批请求时临时置顶并唤起应用窗口，全部审批处理完毕或超时后自动恢复",
   "settings.mcpTools": "工具分组",
   "settings.mcpToolsDesc": "允许 Agent 使用的工具类别",
   "settings.mcpToolExec": "命令执行（exec / 连接）",

@@ -2303,6 +2303,8 @@
   "settings.mcpExecModeForegroundDesc": "Types into the live terminal, adds capture and send-key tools",
   "settings.mcpFocusNewTab": "Switch focus to new terminal tab",
   "settings.mcpFocusNewTabDesc": "When off, MCP opens foreground terminals silently in the tab bar without interrupting your current tab",
+  "settings.mcpFocusOnApproval": "Bring window forward for approvals",
+  "settings.mcpFocusOnApprovalDesc": "When an MCP approval request arrives, temporarily keep the app window on top and bring it forward; restore once all approvals finish or time out",
   "settings.mcpTools": "Tool groups",
   "settings.mcpToolsDesc": "Categories of tools agents may use",
   "settings.mcpToolExec": "Command execution (exec / connect)",
