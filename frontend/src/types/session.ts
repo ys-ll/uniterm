@@ -30,7 +30,7 @@ export interface ConnectionConfig {
   remark?: string
   /** Optional preset tab colour key (red/orange/yellow/green/cyan/blue/purple). Empty = no tint. */
   color?: string
-  type: 'ssh' | 'telnet' | 'mosh' | 'rdp' | 'vnc' | 'spice' | 'database' | 'redis' | 'mongodb' | 'elasticsearch' | 'opensearch' | 'valkey' | 'local' | 'wsl' | 'wsl-file' | 'local-file' | 'sftp' | 'scp' | 'monitor' | 'ftp' | 'serial' | 'smb' | 'webdav' | 's3' | 'tcp' | 'k8s' | 'container' | 'container-file' | 'x11-desktop' | 'web' | 'workspace'
+  type: 'ssh' | 'telnet' | 'winrm' | 'mosh' | 'rdp' | 'vnc' | 'spice' | 'database' | 'redis' | 'mongodb' | 'elasticsearch' | 'opensearch' | 'valkey' | 'local' | 'wsl' | 'wsl-file' | 'local-file' | 'sftp' | 'scp' | 'monitor' | 'ftp' | 'serial' | 'smb' | 'webdav' | 's3' | 'tcp' | 'k8s' | 'container' | 'container-file' | 'x11-desktop' | 'web' | 'workspace'
   host: string
   port: number
   user: string
@@ -192,6 +192,13 @@ export interface ConnectionConfig {
   // Telnet-specific options
   telnetNegotiationMode?: 'active' | 'passive'
   telnetSendMode?: 'character' | 'line'
+  // WinRM-specific options. The credential source reuses authType
+  // (password/identity/kerberos) and kerberosRealm; winrmAuthType selects the
+  // HTTP mechanism for password-based sources, and rdpDomain is the Windows
+  // domain for NTLM/Basic.
+  winrmUseHttps?: boolean
+  winrmSkipVerify?: boolean
+  winrmAuthType?: 'ntlm' | 'basic'
   // Shared terminal options
   localEcho?: boolean
   newlineMode?: 'cr' | 'crlf'

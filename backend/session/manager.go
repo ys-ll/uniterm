@@ -60,6 +60,9 @@ func (sm *SessionManager) Create(sessionType string, config ConnectionConfig) (S
 	case "telnet":
 		s = NewTelnetSession(config.ID)
 
+	case "winrm":
+		s = NewWinRMSession(config.ID)
+
 	case "mosh":
 		s = NewMoshSession(config.ID)
 

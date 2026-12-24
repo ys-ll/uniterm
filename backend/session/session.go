@@ -83,10 +83,10 @@ type ConnectionConfig struct {
 	// connections to different environments can be told apart at a glance.
 	// Empty means no tint.
 	Color string `json:"color,omitempty"`
-	Type   string `json:"type"`
-	Host   string `json:"host"`
-	Port   int    `json:"port"`
-	User   string `json:"user"`
+	Type  string `json:"type"`
+	Host  string `json:"host"`
+	Port  int    `json:"port"`
+	User  string `json:"user"`
 	// SSHAlgorithms customizes the negotiated algorithms for SSH-based
 	// sessions. nil keeps the compatible default.
 	SSHAlgorithms *SSHAlgoConfig `json:"sshAlgorithms,omitempty"`
@@ -136,7 +136,8 @@ type ConnectionConfig struct {
 	// RdpDomain is the Windows domain (or computer name for local accounts)
 	// sent to the RDP ActiveX control's Domain property. When empty, a
 	// "DOMAIN\user" prefix in User is used as a fallback, mirroring the
-	// username syntax mstsc accepts.
+	// username syntax mstsc accepts. WinRM NTLM/Basic logins reuse this field
+	// as their optional domain prefix.
 	RdpDomain string `json:"rdpDomain,omitempty"`
 	// RdpAdminSession connects to the remote console (admin) session, the
 	// equivalent of "mstsc /admin". Mapped to the ActiveX
@@ -331,6 +332,17 @@ type ConnectionConfig struct {
 	TelnetSendMode string `json:"telnetSendMode,omitempty"`
 	// NewlineMode: "cr" (default) — Enter sends \r. "crlf" — Enter sends \r\n.
 	NewlineMode string `json:"newlineMode,omitempty"`
+	// WinRM-specific fields
+	// WinRMUseHTTPS selects HTTPS transport. The default port follows the
+	// scheme: 5985 for HTTP, 5986 for HTTPS.
+	WinRMUseHTTPS bool `json:"winrmUseHttps,omitempty"`
+	// WinRMSkipVerify disables TLS certificate verification for HTTPS.
+	WinRMSkipVerify bool `json:"winrmSkipVerify,omitempty"`
+	// WinRMAuthType selects the HTTP authentication mechanism for WinRM
+	// password-based credential sources: "" / "ntlm" (default) | "basic".
+	// Kerberos is selected through the shared AuthType ("kerberos"); Windows
+	// domains for NTLM/Basic reuse RdpDomain.
+	WinRMAuthType string `json:"winrmAuthType,omitempty"`
 	// K8s-specific fields
 	K8sConfigPath   string `json:"k8sConfigPath,omitempty"`   // File 模式：kubeconfig 文件路径
 	K8sConfigInline string `json:"k8sConfigInline,omitempty"` // Inline 模式：kubeconfig YAML 全文（明文存储，同其他连接密码策略）

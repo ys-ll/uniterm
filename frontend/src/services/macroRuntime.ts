@@ -541,7 +541,7 @@ export function stopRunningMacro(): void {
   for (const listener of [...run.cancelListeners]) listener()
 }
 
-const TERMINAL_PANEL_TYPES = new Set(['ssh', 'telnet', 'mosh', 'local', 'wsl', 'serial'])
+const TERMINAL_PANEL_TYPES = new Set(['ssh', 'telnet', 'winrm', 'mosh', 'local', 'wsl', 'serial'])
 
 /** Session id of the active terminal panel in the active tab, if any. */
 export function resolveActiveTerminalSessionId(): string | null {

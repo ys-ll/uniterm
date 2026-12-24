@@ -469,7 +469,7 @@ const { isOutputLogOn, outputLogPath, refreshOutputLogState, toggleOutputLog, op
 const supportsOutputLog = computed(() => {
   if (props.tab.type !== 'terminal') return false
   const p = panelStore.getPanel((props.tab as TerminalTab).panelId)
-  return !!p && ['ssh', 'telnet', 'serial', 'mosh', 'local'].includes(p.type)
+  return !!p && ['ssh', 'telnet', 'winrm', 'serial', 'mosh', 'local'].includes(p.type)
 })
 
 // Duplicate is supported for tabs backed by a reproducible connection:
@@ -497,7 +497,7 @@ const canSplit = computed(() => {
 })
 
 // Reconnectable panels — terminal types that Panel.vue can re-initiate.
-const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'serial', 'mosh', 'local', 'tcp', 'container-exec']
+const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'winrm', 'serial', 'mosh', 'local', 'tcp', 'container-exec']
 
 // Whether the tab has a right-click 「重连」(Reconnect). Terminal panels are
 // re-initiated by Panel.vue via the 'panel:reconnect' event; desktop-protocol
