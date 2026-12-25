@@ -779,7 +779,9 @@ export const TERMINAL_THEMES: TerminalThemeEntry[] = [
   { label: 'Xshell ANSI on Black', value: 'xshell-ansi-black', type: 'dark' },
   { label: 'Xshell New Black', value: 'xshell-new-black', type: 'dark' },
   { label: 'MobaXterm Default', value: 'mobaxterm-default', type: 'dark' },
-  { label: 'MobaXterm Ubuntu', value: 'mobaxterm-ubuntu', type: 'dark' },
+  // Ubuntu default terminal palette (Tango + aubergine background).
+  // The value id is kept as "mobaxterm-ubuntu" for saved-settings compatibility.
+  { label: 'Ubuntu', value: 'mobaxterm-ubuntu', type: 'dark' },
   { label: 'FinalShell Dark', value: 'finalshell-dark', type: 'dark' },
   { label: 'FinalShell Light', value: 'finalshell-light', type: 'light' },
 ]

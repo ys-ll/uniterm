@@ -37,6 +37,30 @@ func TestEnsureTerminalEnv(t *testing.T) {
 			t.Fatalf("env = %v, want TERM=%s injected", env, DefaultTermType)
 		}
 	})
+
+	t.Run("injects default COLORTERM when absent", func(t *testing.T) {
+		env := ensureTerminalEnv([]string{"PATH=/bin"}, "")
+		if !hasEnvKV(env, "COLORTERM="+DefaultColorTerm) {
+			t.Fatalf("env = %v, want COLORTERM=%s", env, DefaultColorTerm)
+		}
+	})
+
+	t.Run("keeps inherited COLORTERM", func(t *testing.T) {
+		env := ensureTerminalEnv([]string{"COLORTERM=256color"}, "")
+		if !hasEnvKV(env, "COLORTERM=256color") || hasEnvKV(env, "COLORTERM="+DefaultColorTerm) {
+			t.Fatalf("env = %v, want inherited COLORTERM=256color kept", env)
+		}
+	})
+
+	t.Run("drops empty COLORTERM entry so it cannot shadow the injection", func(t *testing.T) {
+		env := ensureTerminalEnv([]string{"COLORTERM=", "PATH=/bin"}, "")
+		if hasEnvKV(env, "COLORTERM=") {
+			t.Fatalf("env = %v, want empty COLORTERM entry dropped", env)
+		}
+		if !hasEnvKV(env, "COLORTERM="+DefaultColorTerm) {
+			t.Fatalf("env = %v, want COLORTERM=%s injected", env, DefaultColorTerm)
+		}
+	})
 }
 
 func hasEnvKV(env []string, want string) bool {
