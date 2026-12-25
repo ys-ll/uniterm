@@ -144,7 +144,7 @@ func automaticTOTPChallenge(config ConnectionConfig, fallback ssh.KeyboardIntera
 		}
 		if len(pending) > 0 {
 			if fallback == nil {
-				return nil, fmt.Errorf("SSH authentication requires manual input")
+				return nil, &sshAuthFallbackError{err: fmt.Errorf("SSH authentication requires manual input")}
 			}
 			manual, err := fallback(user, instruction, pending, pendingEcho)
 			if err != nil {

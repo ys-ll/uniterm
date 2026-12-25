@@ -61,11 +61,11 @@ func dialSSHProbe(config ConnectionConfig) (*ssh.Client, error) {
 	}
 	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
 		return func() (*ssh.ClientConfig, func(), error) {
-			authMethods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
+			authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, challenge)
 			if err != nil {
 				return nil, nil, err
 			}
-			return &ssh.ClientConfig{User: config.User, Auth: authMethods, Timeout: 15 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()}, cleanup, nil
+			return &ssh.ClientConfig{User: config.User, Auth: authMethods, AuthCallback: authCallback, Timeout: 15 * time.Second, HostKeyCallback: ssh.InsecureIgnoreHostKey()}, cleanup, nil
 		}
 	}
 	var keyboardConfig sshClientConfigFactory

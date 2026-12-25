@@ -55,7 +55,7 @@ func (s *MoshSession) Connect(config ConnectionConfig) error {
 	}
 
 	// Step 1: SSH to remote and start mosh-server to get key + UDP port.
-	authMethods, cleanup, err := makeSSHAuthMethodsForAttempt(config, nil)
+	authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, nil)
 	if err != nil {
 		s.setStatus(StatusError)
 		return fmt.Errorf("mosh ssh auth: %w", err)
@@ -69,6 +69,7 @@ func (s *MoshSession) Connect(config ConnectionConfig) error {
 	clientConfig := &ssh.ClientConfig{
 		User:              config.User,
 		Auth:              authMethods,
+		AuthCallback:      authCallback,
 		Timeout:           30 * time.Second,
 		HostKeyCallback:   HostKeyCallback(config.Host, strconv.Itoa(config.Port), s.id),
 		Config:            algoSet.config(),
