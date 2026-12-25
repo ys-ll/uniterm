@@ -119,7 +119,7 @@ settingsStore.init()
 // keystroke.
 {
   const inTerminal = (t: EventTarget | null) =>
-    !!(t as Element | null)?.closest?.('.xterm, [data-remote-keyboard="true"]')
+    !!(t as Element | null)?.closest?.('.xterm, [data-remote-keyboard="true"], [data-remote-ime="true"]')
   let inComposition = false
   let swallowNextKeyup = false
 

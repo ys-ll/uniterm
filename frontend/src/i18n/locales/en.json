@@ -1124,6 +1124,8 @@
   "conn.rdpQualityHigh": "High bandwidth",
   "conn.rdpQualityBalanced": "Balanced",
   "conn.rdpQualityLow": "Low bandwidth",
+  "conn.rdpKeyboardCapture": "Capture special keys & shortcuts",
+  "conn.rdpKeyboardCaptureDesc": "Send Ctrl/Cmd/Alt and system-key shortcuts to the remote desktop. Turn off to let local shortcuts take priority; ordinary typing still goes to the remote desktop.",
   "sidebar.connectRDP": "Connect RDP",
   "sidebar.openInMstsc": "Open with Windows Remote Desktop",
   "sidebar.connectVNC": "Connect VNC",

@@ -1124,6 +1124,8 @@
   "conn.rdpQualityHigh": "高頻寬",
   "conn.rdpQualityBalanced": "平衡",
   "conn.rdpQualityLow": "低頻寬",
+  "conn.rdpKeyboardCapture": "捕獲特殊按鍵與快速鍵",
+  "conn.rdpKeyboardCaptureDesc": "將 Ctrl/Cmd/Alt 與系統按鍵快速鍵傳送到遠端桌面。關閉後本機快速鍵優先，一般輸入仍會傳送到遠端桌面。",
   "sidebar.connectRDP": "連線 RDP",
   "sidebar.openInMstsc": "使用 Windows 遠端桌面連線",
   "sidebar.connectVNC": "連線 VNC",

@@ -1124,6 +1124,8 @@
   "conn.rdpQualityHigh": "Yüksek bant genişliği",
   "conn.rdpQualityBalanced": "Dengeli",
   "conn.rdpQualityLow": "Düşük bant genişliği",
+  "conn.rdpKeyboardCapture": "Özel tuşları ve kısayolları yakala",
+  "conn.rdpKeyboardCaptureDesc": "Ctrl/Cmd/Alt ve sistem tuşu kısayollarını uzak masaüstüne gönderir. Kapatıldığında yerel kısayollar öncelik kazanır; normal yazma uzak masaüstüne gitmeye devam eder.",
   "sidebar.connectRDP": "RDP bağlan",
   "sidebar.openInMstsc": "Windows Uzak Masaüstü ile aç",
   "sidebar.connectVNC": "VNC bağlan",

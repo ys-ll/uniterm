@@ -1100,6 +1100,8 @@
   "conn.rdpQualityHigh": "Hohe Bandbreite",
   "conn.rdpQualityBalanced": "Ausgewogen",
   "conn.rdpQualityLow": "Geringe Bandbreite",
+  "conn.rdpKeyboardCapture": "Sondertasten und Tastenkürzel erfassen",
+  "conn.rdpKeyboardCaptureDesc": "Sendet Ctrl/Cmd/Alt- und Systemtasten-Kürzel an den Remote-Desktop. Deaktiviert haben lokale Kürzel Vorrang; normale Eingaben gehen weiter an den Remote-Desktop.",
   "sidebar.connectRDP": "RDP verbinden",
   "sidebar.openInMstsc": "Mit Windows-Remotedesktop öffnen",
   "sidebar.connectVNC": "VNC verbinden",

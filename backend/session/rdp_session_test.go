@@ -302,12 +302,48 @@ func TestRDPConfigurationRoundTrip(t *testing.T) {
 	if !config.RdpAdminSession || !config.RdpEnableNLA || config.RdpSecurityMode != "nla-prefer" || config.RdpDomain != "EXAMPLE" || config.RdpFixedWidth != 1600 {
 		t.Fatal("supported RDP settings were lost")
 	}
+	if config.RdpKeyboardCapture != nil {
+		t.Fatal("omitted rdpKeyboardCapture should stay nil")
+	}
 	encoded, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(encoded, []byte("rdpEngine")) || bytes.Contains(encoded, []byte("rdpSmartSizing")) {
 		t.Fatal("obsolete engine-specific settings were reserialized")
+	}
+	if bytes.Contains(encoded, []byte("rdpKeyboardCapture")) {
+		t.Fatal("omitted rdpKeyboardCapture should be omitted from JSON")
+	}
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want bool
+	}{
+		{name: "false", raw: `{"type":"rdp","rdpKeyboardCapture":false}`, want: false},
+		{name: "true", raw: `{"type":"rdp","rdpKeyboardCapture":true}`, want: true},
+	} {
+		var parsed ConnectionConfig
+		if err := json.Unmarshal([]byte(tc.raw), &parsed); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if parsed.RdpKeyboardCapture == nil || *parsed.RdpKeyboardCapture != tc.want {
+			t.Fatalf("%s: rdpKeyboardCapture did not unmarshal", tc.name)
+		}
+		out, err := json.Marshal(parsed)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !bytes.Contains(out, []byte(fmt.Sprintf(`"rdpKeyboardCapture":%t`, tc.want))) {
+			t.Fatalf("%s: rdpKeyboardCapture did not round-trip: %s", tc.name, out)
+		}
+		var again ConnectionConfig
+		if err := json.Unmarshal(out, &again); err != nil {
+			t.Fatalf("%s second round-trip: %v", tc.name, err)
+		}
+		if again.RdpKeyboardCapture == nil || *again.RdpKeyboardCapture != tc.want {
+			t.Fatalf("%s: rdpKeyboardCapture lost on second round-trip", tc.name)
+		}
 	}
 }
 

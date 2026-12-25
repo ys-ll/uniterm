@@ -1100,6 +1100,8 @@
   "conn.rdpQualityHigh": "高帯域",
   "conn.rdpQualityBalanced": "バランス",
   "conn.rdpQualityLow": "低帯域",
+  "conn.rdpKeyboardCapture": "特殊キーとショートカットをキャプチャ",
+  "conn.rdpKeyboardCaptureDesc": "Ctrl/Cmd/Alt とシステムキーのショートカットをリモートデスクトップに送信します。オフにするとローカルショートカットが優先され、通常の入力は引き続きリモートデスクトップに送信されます。",
   "sidebar.connectRDP": "RDP で接続",
   "sidebar.openInMstsc": "Windows リモートデスクトップで開く",
   "sidebar.connectVNC": "VNC で接続",

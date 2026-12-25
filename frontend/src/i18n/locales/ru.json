@@ -1100,6 +1100,8 @@
   "conn.rdpQualityHigh": "Высокая полоса",
   "conn.rdpQualityBalanced": "Сбалансированное",
   "conn.rdpQualityLow": "Низкая полоса",
+  "conn.rdpKeyboardCapture": "Перехватывать специальные клавиши и сочетания",
+  "conn.rdpKeyboardCaptureDesc": "Отправляет сочетания Ctrl/Cmd/Alt и системные клавиши на удалённый рабочий стол. Отключите, чтобы локальные сочетания имели приоритет; обычный ввод по-прежнему передаётся на удалённый рабочий стол.",
   "sidebar.connectRDP": "Подключиться по RDP",
   "sidebar.openInMstsc": "Открыть через удалённый рабочий стол Windows",
   "sidebar.connectVNC": "Подключиться по VNC",

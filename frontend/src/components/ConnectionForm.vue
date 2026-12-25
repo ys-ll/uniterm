@@ -613,6 +613,10 @@
                       <el-option value="unencrypted" :label="t('conn.rdpSecurityUnencrypted')" />
                     </el-select>
                   </el-form-item>
+                  <el-form-item :label="t('conn.rdpKeyboardCapture')">
+                    <el-switch v-model="form.rdpKeyboardCapture" />
+                    <span class="field-hint hint-after-switch">{{ t('conn.rdpKeyboardCaptureDesc') }}</span>
+                  </el-form-item>
                 </template>
                 <div class="inline-pair-row">
                   <el-form-item v-if="form.type === 'ssh'" :label="t('conn.fileTransferProto')">
@@ -1489,6 +1493,7 @@ const form = reactive<ConnectionConfig>({
   rdpSecurityMode: 'nla-prefer',
   rdpAdminSession: false,
   rdpQuality: 'balanced',
+  rdpKeyboardCapture: true,
   dbType: '',
   dbName: '',
   dbParams: '',
@@ -1828,6 +1833,8 @@ watch(() => props.editConfig, (config) => {
     form.rdpAdminSession = config.rdpAdminSession ?? false
     // Older connections predate the tier field; they get the default tier.
     form.rdpQuality = config.rdpQuality ?? 'balanced'
+    // Capture stays on for connections saved before the option existed.
+    form.rdpKeyboardCapture = config.rdpKeyboardCapture ?? true
     form.agentForwarding = config.agentForwarding ?? false
     form.sshDiscoveryEnabled = config.sshDiscoveryEnabled ?? true
     // Existing SSH connections without the field default to SFTP (old behavior).
@@ -2013,6 +2020,7 @@ function resetForm() {
   form.rdpSecurityMode = 'nla-prefer'
   form.rdpAdminSession = false
   form.rdpQuality = 'balanced'
+  form.rdpKeyboardCapture = true
   form.kerberosRealm = ''
   form.sshAlgorithms = undefined
   form.dbType = ''

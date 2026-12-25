@@ -74,6 +74,10 @@ export interface ConnectionConfig {
   // (default, broadband: wallpaper/theming off), 'low' (modem profile for
   // low-bandwidth links). Maps to the RDP connection_type + performance flags.
   rdpQuality?: 'high' | 'balanced' | 'low'
+  // Capture special keys/shortcuts for the RDP session. Undefined or true
+  // keeps capture on; false lets local shortcuts take priority while
+  // ordinary typing still reaches the remote desktop.
+  rdpKeyboardCapture?: boolean
   // Local terminal shell path (for WSL, `wsl://<distro>` carries the distro)
   shellPath?: string
   // Extra command-line arguments appended to the local shell's launch
