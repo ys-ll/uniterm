@@ -211,8 +211,15 @@ func (s *MonitorSession) Connect(config ConnectionConfig) error {
 	s.client = client
 	s.isWindows = detectWindowsRemote(client)
 	if !s.isWindows {
-		s.isDarwin = s.probeRemoteOS() == remoteOSDarwin
+		s.isDarwin = detectDarwinRemote(client)
 	}
+	remoteOS := "linux"
+	if s.isWindows {
+		remoteOS = remoteOSWindowsOpenSSH
+	} else if s.isDarwin {
+		remoteOS = remoteOSDarwin
+	}
+	log.Writef("monitor %s remote detected: sv=%q remoteOS=%q", s.ID(), client.ServerVersion(), remoteOS)
 	s.setStatus(StatusConnected)
 
 	go s.pushSystemInfo()

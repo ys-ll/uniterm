@@ -6,34 +6,27 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ys-ll/uniterm/backend/log"
+	"golang.org/x/crypto/ssh"
 )
 
-// probeRemoteOS decides the remote OS when the banner carries no
-// "for_Windows" marker (early/standalone Windows OpenSSH builds omit it). It
-// runs `uname -s`, which exists on POSIX hosts but fails on a Windows
-// cmd/powershell shell, so an error implies Windows; a "Darwin" result
-// identifies a macOS host.
-func (s *MonitorSession) probeRemoteOS() string {
-	session, err := s.client.NewSession()
+// detectDarwinRemote reports whether a non-Windows remote answers `uname -s`
+// with Darwin. The probe is bounded so a stuck remote cannot stall Connect.
+func detectDarwinRemote(client *ssh.Client) bool {
+	session, err := client.NewSession()
 	if err != nil {
-		return remoteOSWindowsOpenSSH
+		return false
 	}
-	defer session.Close()
+	timer := time.AfterFunc(3*time.Second, func() { _ = session.Close() })
 	out, err := session.Output("uname -s")
+	timer.Stop()
+	_ = session.Close()
 	if err != nil {
-		log.Writef("monitor %s probe uname failed (%v); treating remote as Windows", s.ID(), err)
-		return remoteOSWindowsOpenSSH
+		return false
 	}
-	name := strings.TrimSpace(string(out))
-	if name == "" {
-		return remoteOSWindowsOpenSSH
-	}
-	if strings.HasPrefix(strings.ToLower(name), "darwin") {
-		return remoteOSDarwin
-	}
-	return "linux"
+	return strings.EqualFold(strings.TrimSpace(string(out)), "Darwin")
 }
 
 // collectDarwinSystemInfo gathers OS identity fields for a macOS (Darwin) host,
