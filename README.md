@@ -49,7 +49,7 @@
 
 Remote terminal, local & serial terminal, file transfer, remote desktop, database, containers, and server monitor — covering all remote access needs.
 
-- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Serial, plus local shells (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, plus local shells (PowerShell / CMD / Git Bash / WSL).
 - **File Transfer** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Local File / WSL File / Zmodem with dual-pane browsing and `rz`/`sz` support in SSH terminals.
 - **Remote Desktop** — RDP (Windows Remote Desktop), VNC (Linux remote control), SPICE (KVM/QEMU VMs), X11 (X Window forwarding)
 - **Database Client** — 30+ databases including MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, with AI-powered natural-language queries and data-row editing.
@@ -84,6 +84,7 @@ Connection management, split panes, cloud sync, themes & i18n — your terminal,
 | Terminal | SSH | Remote server shell management |
 | Terminal | Telnet | Remote terminal for legacy devices and embedded systems |
 | Terminal | Mosh | Server connections over high-latency or intermittent networks |
+| Terminal | WinRM | Windows Remote Management: PowerShell session over WS-Management |
 | Terminal | Serial | Serial port terminal with configurable baud rate and other parameters |
 | Terminal | Raw TCP | Raw TCP console that opens a plain socket and transceives raw bytes |
 | Terminal | Local | PowerShell, CMD, Git Bash, and other local shells |

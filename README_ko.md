@@ -49,7 +49,7 @@
 
 원격 터미널, 로컬 및 시리얼 터미널, 파일 전송, 원격 데스크톱, 데이터베이스, 컨테이너, 서버 모니터링까지 — 원격 접속에 필요한 모든 것을 다룹니다.
 
-- **터미널** — SSH / Telnet / Mosh / Raw TCP / 시리얼, 그리고 로컬 셸(PowerShell / CMD / Git Bash / WSL).
+- **터미널** — SSH / Telnet / Mosh / WinRM / Raw TCP / 시리얼, 그리고 로컬 셸(PowerShell / CMD / Git Bash / WSL).
 - **파일 전송** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 로컬 파일 / WSL 파일 / Zmodem을 지원하며, 듀얼 패인 브라우징과 SSH 터미널에서의 `rz`/`sz`를 지원합니다.
 - **원격 데스크톱** — RDP(Windows 원격 데스크톱), VNC(Linux 원격 제어), SPICE(KVM/QEMU 가상 머신), X11(X Window 포워딩)
 - **데이터베이스 클라이언트** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch 등 30개 이상의 데이터베이스를 지원하며, AI 기반 자연어 쿼리와 데이터 행 편집을 제공합니다.
@@ -84,6 +84,7 @@
 | 터미널 | SSH | 원격 서버 셸 관리 |
 | 터미널 | Telnet | 레거시 장비 및 임베디드 시스템용 원격 터미널 |
 | 터미널 | Mosh | 지연이 크거나 불안정한 네트워크에서의 서버 연결 |
+| 터미널 | WinRM | Windows 원격 관리: WS-Management를 통한 PowerShell 세션 |
 | 터미널 | Serial | 보레이트 등 파라미터를 설정할 수 있는 시리얼 포트 터미널 |
 | 터미널 | Raw TCP | 일반 소켓을 열어 원시 바이트를 송수신하는 Raw TCP 콘솔 |
 | 터미널 | Local | PowerShell, CMD, Git Bash 등 로컬 셸 |

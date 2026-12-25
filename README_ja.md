@@ -49,7 +49,7 @@
 
 リモートターミナル、ローカルとシリアルのターミナル、ファイル転送、リモートデスクトップ、データベース、コンテナ、サーバーの監視まで、リモートアクセスに必要なものをすべてカバーします。
 
-- **ターミナル** — SSH / Telnet / Mosh / Raw TCP / シリアル、さらにローカルシェル（PowerShell / CMD / Git Bash / WSL）。
+- **ターミナル** — SSH / Telnet / Mosh / WinRM / Raw TCP / シリアル、さらにローカルシェル（PowerShell / CMD / Git Bash / WSL）。
 - **ファイル転送** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / ローカルファイル / WSL ファイル / Zmodem。2 ペインでのブラウジングと、SSH のターミナルでの `rz`/`sz` に対応しています。
 - **リモートデスクトップ** — RDP（Windows のリモートデスクトップ）、VNC（Linux のリモート操作）、SPICE（KVM/QEMU の仮想マシン）、X11（X Window のフォワーディング）
 - **データベースのクライアント** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch を含む 30 以上のデータベースに対応。AI による自然言語でのクエリと、データの行の編集に対応しています。
@@ -84,6 +84,7 @@
 | ターミナル | SSH | リモートサーバーのシェルの管理 |
 | ターミナル | Telnet | レガシーなデバイスや組み込みシステム向けのリモートターミナル |
 | ターミナル | Mosh | 遅延の大きい、または途切れがちなネットワークでのサーバーへの接続 |
+| ターミナル | WinRM | Windows リモート管理：WS-Management 上で PowerShell セッションを実行 |
 | ターミナル | Serial | ボーレートなどのパラメーターを設定できるシリアルポートのターミナル |
 | ターミナル | Raw TCP | プレーンなソケットを開いて生のバイトを送受信する Raw TCP のコンソール |
 | ターミナル | Local | PowerShell、CMD、Git Bash などのローカルのシェル |

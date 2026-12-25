@@ -49,7 +49,7 @@
 
 Remote-Terminal, lokale und serielle Terminals, Dateiübertragung, Remote-Desktop, Datenbanken, Container und Serverüberwachung — deckt sämtliche Anforderungen an den Remote-Zugriff ab.
 
-- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Seriell, plus lokale Shells (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Seriell, plus lokale Shells (PowerShell / CMD / Git Bash / WSL).
 - **Dateiübertragung** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Lokale Dateien / WSL-Dateien / Zmodem mit Zweifenster-Browsing und `rz`/`sz`-Unterstützung in SSH-Terminals.
 - **Remote-Desktop** — RDP (Windows-Remote-Desktop), VNC (Fernsteuerung von Linux), SPICE (KVM/QEMU-VMs), X11 (X-Window-Weiterleitung)
 - **Datenbank-Client** — Über 30 Datenbanken, darunter MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, mit KI-gestützten Abfragen in natürlicher Sprache und Bearbeitung von Datenzeilen.
@@ -84,6 +84,7 @@ Verbindungsverwaltung, geteilte Bereiche, Cloud-Sync, Themes & Internationalisie
 | Terminal | SSH | Shell-Verwaltung entfernter Server |
 | Terminal | Telnet | Remote-Terminal für ältere Geräte und Embedded-Systeme |
 | Terminal | Mosh | Serververbindungen über Netzwerke mit hoher Latenz oder instabiler Verbindung |
+| Terminal | WinRM | Windows Remote Management: PowerShell-Sitzung über WS-Management |
 | Terminal | Seriell | Serielles Port-Terminal mit konfigurierbarer Baudrate und anderen Parametern |
 | Terminal | Raw TCP | Raw-TCP-Konsole, die einen reinen Socket öffnet und rohe Bytes sendet und empfängt |
 | Terminal | Lokal | PowerShell, CMD, Git Bash und andere lokale Shells |

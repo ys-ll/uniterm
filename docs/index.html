@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -384,7 +384,7 @@ html[data-theme="light"] .theme-btn .icon-sun { display: none; }
 html[data-theme="light"] .theme-btn .icon-moon { display: inline; }
 
 /* Translatable copy is marked with data-i18n keys and rendered from the
-   I18N dictionary in JS; markup ships with zh-CN as the static default */
+   I18N dictionary in JS; markup ships with English as the static default */
 
 /* ── Hero ── */
 .hero {
@@ -1383,13 +1383,13 @@ var _hmt = _hmt || [];
     </a>
     <div class="nav-links">
       <a href="#features">
-        <span data-i18n="nav.features">功能特性</span>
+        <span data-i18n="nav.features">Features</span>
       </a>
       <a href="#install">
-        <span data-i18n="common.download">下载</span>
+        <span data-i18n="common.download">Download</span>
       </a>
-      <a href="/guide/zh/introduction" class="guide-link">
-        <span data-i18n="nav.guide">用户手册</span>
+      <a href="/guide/en/introduction" class="guide-link">
+        <span data-i18n="nav.guide">User Guide</span>
       </a>
     </div>
     <div class="nav-actions">
@@ -1408,12 +1408,12 @@ var _hmt = _hmt || [];
       <div class="lang-group" id="lang-group">
         <button class="lang-btn lang-current" id="lang-current" aria-haspopup="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.9 5.6 3.9 9s-1.4 6.4-3.9 9c-2.5-2.6-3.9-5.6-3.9-9s1.4-6.4 3.9-9z"/></svg>
-          <span id="lang-current-text">简体中文</span>
+          <span id="lang-current-text">English</span>
         </button>
         <div class="lang-menu" id="lang-menu">
-          <button class="lang-btn active" data-lang="zh-CN" onclick="setLang('zh-CN')">简体中文</button>
+          <button class="lang-btn" data-lang="zh-CN" onclick="setLang('zh-CN')">简体中文</button>
           <button class="lang-btn" data-lang="zh-TW" onclick="setLang('zh-TW')">繁體中文</button>
-          <button class="lang-btn" data-lang="en" onclick="setLang('en')">English</button>
+          <button class="lang-btn active" data-lang="en" onclick="setLang('en')">English</button>
           <button class="lang-btn" data-lang="ja" onclick="setLang('ja')">日本語</button>
           <button class="lang-btn" data-lang="ko" onclick="setLang('ko')">한국어</button>
           <button class="lang-btn" data-lang="de" onclick="setLang('de')">Deutsch</button>
@@ -1431,10 +1431,10 @@ var _hmt = _hmt || [];
     </div>
     <!-- Mobile dropdown menu -->
     <div class="nav-menu" id="nav-menu">
-      <a href="#features"><span data-i18n="nav.features">功能特性</span></a>
-      <a href="#install"><span data-i18n="common.download">下载</span></a>
-      <a href="/guide/zh/introduction" class="guide-link"><span data-i18n="nav.guide">用户手册</span></a>
-      <div class="nav-menu-label"><span data-i18n="menu.repos">代码仓库</span></div>
+      <a href="#features"><span data-i18n="nav.features">Features</span></a>
+      <a href="#install"><span data-i18n="common.download">Download</span></a>
+      <a href="/guide/en/introduction" class="guide-link"><span data-i18n="nav.guide">User Guide</span></a>
+      <div class="nav-menu-label"><span data-i18n="menu.repos">Repositories</span></div>
       <a href="https://github.com/ys-ll/uniterm" target="_blank" rel="noopener">GitHub</a>
       <a href="https://gitee.com/ys-l/uniterm" target="_blank" rel="noopener">Gitee</a>
     </div>
@@ -1443,19 +1443,19 @@ var _hmt = _hmt || [];
 
 <!-- ═══ HERO ═══ -->
 <section class="hero">
-  <h1><span data-i18n="hero.title">内置 AI Agent 的一站式终端</span></h1>
+  <h1><span data-i18n="hero.title">The All-in-One Terminal with a Built-in AI Agent</span></h1>
   <p class="subtitle">
-    <span data-i18n="hero.subtitle">SSH、SFTP、RDP、VNC、串口、数据库、Kubernetes 等 30+ 协议</span>
+    <span data-i18n="hero.subtitle">SSH, SFTP, RDP, VNC, serial, databases, Kubernetes — 30+ protocols in total</span>
   </p>
 
     <div class="btns">
     <a href="#install" class="btn btn-primary">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <span data-i18n="hero.downloadBtn">下载</span>
+      <span data-i18n="hero.downloadBtn">Download</span>
     </a>
-    <a href="/guide/zh/introduction" class="btn btn-outline guide-link">
+    <a href="/guide/en/introduction" class="btn btn-outline guide-link">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-      <span data-i18n="nav.guide">用户手册</span>
+      <span data-i18n="nav.guide">User Guide</span>
     </a>
   </div>
 
@@ -1700,10 +1700,10 @@ var _hmt = _hmt || [];
   <div class="feature-group">
     <div class="feature-group-head">
       <h3 class="feature-group-title">
-        <span data-i18n="feat1.title">一个终端，连接一切</span>
+        <span data-i18n="feat1.title">One terminal, every connection</span>
       </h3>
       <p class="feature-group-desc">
-        <span data-i18n="feat1.desc">终端、文件传输、远程桌面、数据库、容器 —— 覆盖全部远程访问场景。</span>
+        <span data-i18n="feat1.desc">Terminal, file transfer, remote desktop, database, and containers — covering all remote access needs.</span>
       </p>
     </div>
     <div class="fs-split">
@@ -1711,44 +1711,44 @@ var _hmt = _hmt || [];
       <div class="fs-shot">
         <img class="fs-blur img-dark" src="imgs/ai_assistant.webp" alt="" aria-hidden="true" loading="lazy" />
         <img class="fs-blur img-light" src="imgs/ai_assistant_light.webp" alt="" aria-hidden="true" loading="lazy" />
-        <img class="fs-real img-dark" src="imgs/ai_assistant.webp" alt="终端" loading="lazy" />
-        <img class="fs-real img-light" src="imgs/ai_assistant_light.webp" alt="终端" loading="lazy" />
+        <img class="fs-real img-dark" src="imgs/ai_assistant.webp" alt="Terminal" loading="lazy" />
+        <img class="fs-real img-light" src="imgs/ai_assistant_light.webp" alt="Terminal" loading="lazy" />
       </div>
     </div>
     <ul class="fs-list">
       <li class="fs-item active" data-dark="imgs/ai_assistant.webp" data-light="imgs/ai_assistant_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1"/><circle cx="6" cy="18" r="1"/></svg></div>
         <div>
-          <h4><span data-i18n="feat1.terminal">终端</span></h4>
-          <p><span data-i18n="feat1.terminalDesc">SSH / Telnet / Mosh 远程终端，PowerShell / Git Bash / WSL 本地终端与串口连接，服务器实时监控</span></p>
+          <h4><span data-i18n="feat1.terminal">Terminal</span></h4>
+          <p><span data-i18n="feat1.terminalDesc">Remote SSH / Telnet / Mosh / WinRM, local PowerShell / Git Bash / WSL and serial terminals, with live server monitoring</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/sftp.webp" data-light="imgs/sftp_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg></div>
         <div>
-          <h4><span data-i18n="feat1.file">文件传输</span></h4>
-          <p><span data-i18n="feat1.fileDesc">SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem，双栏浏览、鼠标拖拽上传下载，SSH 内 `rz`/`sz`</span></p>
+          <h4><span data-i18n="feat1.file">File Transfer</span></h4>
+          <p><span data-i18n="feat1.fileDesc">SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, dual-pane browse, drag-and-drop transfer, `rz`/`sz` in SSH</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/rdp.webp" data-light="imgs/rdp_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
         <div>
-          <h4><span data-i18n="feat1.rdp">远程桌面</span></h4>
-          <p><span data-i18n="feat1.rdpDesc">RDP（Windows 远程桌面）、VNC（Linux 远程控制）、SPICE（KVM/QEMU 虚拟机）、X11（X Window 图形界面转发）</span></p>
+          <h4><span data-i18n="feat1.rdp">Remote Desktop</span></h4>
+          <p><span data-i18n="feat1.rdpDesc">RDP (Windows Remote Desktop), VNC (Linux remote control), SPICE (KVM/QEMU VMs), X11 (X Window forwarding)</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/database.webp" data-light="imgs/database_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
         <div>
-          <h4><span data-i18n="feat1.db">数据库客户端</span></h4>
-          <p><span data-i18n="feat1.dbDesc">MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，AI 自然语言生成查询与数据行编辑</span></p>
+          <h4><span data-i18n="feat1.db">Database Client</span></h4>
+          <p><span data-i18n="feat1.dbDesc">30+ databases: MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch — AI natural language query generation &amp; inline row editing</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/kubernetes.webp" data-light="imgs/kubernetes_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></div>
         <div>
-          <h4><span data-i18n="feat1.k8s">Kubernetes & 容器</span></h4>
-          <p><span data-i18n="feat1.k8sDesc">Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC，集群资源与容器镜像管理、Pod 日志与 exec 终端、CPU/内存指标</span></p>
+          <h4><span data-i18n="feat1.k8s">Kubernetes &amp; Containers</span></h4>
+          <p><span data-i18n="feat1.k8sDesc">Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC — cluster resources and container/image management, Pod logs and exec terminals, CPU/memory metrics</span></p>
         </div>
       </li>
     </ul>
@@ -1759,10 +1759,10 @@ var _hmt = _hmt || [];
   <div class="feature-group">
     <div class="feature-group-head">
       <h3 class="feature-group-title">
-        <span data-i18n="feat2.title">把命令行交给 AI Agent</span>
+        <span data-i18n="feat2.title">Hand your command line to the AI Agent</span>
       </h3>
       <p class="feature-group-desc">
-        <span data-i18n="feat2.desc">自主执行的 AI Agent，独立规划并执行多轮 Shell 命令，直接在终端中完成复杂任务。</span>
+        <span data-i18n="feat2.desc">Autonomous AI Agent that independently plans and executes multi-turn shell commands directly in your terminal.</span>
       </p>
     </div>
     <div class="fs-split">
@@ -1779,35 +1779,35 @@ var _hmt = _hmt || [];
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="16 12 12 8 8 12"/><line x1="12" y1="16" x2="12" y2="8"/></svg></div>
         <div>
           <h4><span data-i18n="feat2.agent">AI Agent</span></h4>
-          <p><span data-i18n="feat2.agentDesc">AI Agent 自主规划并多轮执行命令，直接在终端完成复杂任务；兼容 Anthropic / OpenAI 协议，支持 Claude、GPT 等模型，四种执行模式自主权由你掌控</span></p>
+          <p><span data-i18n="feat2.agentDesc">The AI Agent plans and executes multi-turn commands right in your terminal; Anthropic / OpenAI-compatible with Claude, GPT and more, plus four execution modes under your control</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/skills.webp" data-light="imgs/skills_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/></svg></div>
         <div>
-          <h4><span data-i18n="feat2.skills">技能与命令</span></h4>
-          <p><span data-i18n="feat2.skillsDesc">可复用的 Skill 工作流与 Prompt 命令模板，输入 `/` 即可触发，AI 也可自行沉淀新技能；支持接入外部 MCP 服务器扩展 AI 工具能力</span></p>
+          <h4><span data-i18n="feat2.skills">Skills &amp; Commands</span></h4>
+          <p><span data-i18n="feat2.skillsDesc">Reusable skill workflows and prompt-template commands triggered with `/`; the AI can also save new skills itself; external MCP servers can be connected to extend the AI's toolbox</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/mcp_server.webp" data-light="imgs/mcp_server_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></div>
         <div>
           <h4><span data-i18n="feat2.mcp">uniTerm MCP</span></h4>
-          <p><span data-i18n="feat2.mcpDesc">外部 AI Agent 经 MCP 安全执行命令、传输文件，凭据不出应用</span></p>
+          <p><span data-i18n="feat2.mcpDesc">External AI agents run commands and transfer files via MCP — credentials never leave the app</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/ai_generate_sql.webp" data-light="imgs/ai_generate_sql_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg></div>
         <div>
-          <h4><span data-i18n="feat2.sql">AI 生成 SQL</span></h4>
-          <p><span data-i18n="feat2.sqlDesc">用自然语言描述查询需求，AI 结合表结构自动生成 SQL 并直接执行</span></p>
+          <h4><span data-i18n="feat2.sql">AI SQL Generation</span></h4>
+          <p><span data-i18n="feat2.sqlDesc">Describe your query in natural language and the AI generates SQL from your schema, ready to run</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/auto_complete.webp" data-light="imgs/auto_complete_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></div>
         <div>
-          <h4><span data-i18n="feat2.completion">智能提示</span></h4>
-          <p><span data-i18n="feat2.completionDesc">输入时按历史命令与 AI 能力实时补全</span></p>
+          <h4><span data-i18n="feat2.completion">Smart Completion</span></h4>
+          <p><span data-i18n="feat2.completionDesc">Real-time completion from command history and AI as you type</span></p>
         </div>
       </li>
     </ul>
@@ -1818,10 +1818,10 @@ var _hmt = _hmt || [];
   <div class="feature-group">
     <div class="feature-group-head">
       <h3 class="feature-group-title">
-        <span data-i18n="feat3.title">你的终端，由你定义</span>
+        <span data-i18n="feat3.title">Your terminal, your way</span>
       </h3>
       <p class="feature-group-desc">
-        <span data-i18n="feat3.desc">连接管理、自由分屏、云端同步、主题与国际化 —— 你的终端由你掌控。</span>
+        <span data-i18n="feat3.desc">Connection management, split panes, cloud sync, themes &amp; languages — your terminal, your way.</span>
       </p>
     </div>
     <div class="fs-split">
@@ -1829,44 +1829,44 @@ var _hmt = _hmt || [];
       <div class="fs-shot">
         <img class="fs-blur img-dark" src="imgs/new_connection.webp" alt="" aria-hidden="true" loading="lazy" />
         <img class="fs-blur img-light" src="imgs/new_connection_light.webp" alt="" aria-hidden="true" loading="lazy" />
-        <img class="fs-real img-dark" src="imgs/new_connection.webp" alt="新建连接" loading="lazy" />
-        <img class="fs-real img-light" src="imgs/new_connection_light.webp" alt="新建连接" loading="lazy" />
+        <img class="fs-real img-dark" src="imgs/new_connection.webp" alt="New Connection" loading="lazy" />
+        <img class="fs-real img-light" src="imgs/new_connection_light.webp" alt="New Connection" loading="lazy" />
       </div>
     </div>
     <ul class="fs-list">
       <li class="fs-item active" data-dark="imgs/new_connection.webp" data-light="imgs/new_connection_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></div>
         <div>
-          <h4><span data-i18n="feat3.conn">连接管理器</span></h4>
-          <p><span data-i18n="feat3.connDesc">分组、搜索和批量管理服务器连接；加密导入/导出，支持从 MobaXterm、Xshell 等导入</span></p>
+          <h4><span data-i18n="feat3.conn">Connection Manager</span></h4>
+          <p><span data-i18n="feat3.connDesc">Group, search, and batch-manage server connections; encrypted import/export, import from MobaXterm, Xshell, and more</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/workspace.webp" data-light="imgs/workspace_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg></div>
         <div>
-          <h4><span data-i18n="feat3.workspace">工作区</span></h4>
-          <p><span data-i18n="feat3.workspaceDesc">将终端标签拖到内容区即可自由分屏，任意组合成工作区</span></p>
+          <h4><span data-i18n="feat3.workspace">Workspace</span></h4>
+          <p><span data-i18n="feat3.workspaceDesc">Drag terminal tabs into the content area to split freely and combine into a workspace</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/ssh_tunnel.webp" data-light="imgs/ssh_tunnel_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg></div>
         <div>
-          <h4><span data-i18n="feat3.toolbox">网络工具箱</span></h4>
-          <p><span data-i18n="feat3.toolboxDesc">网络扫描、SSH 端口转发隧道、流量捕获、防火墙管理，以及为其他设备运行临时服务器的本地服务</span></p>
+          <h4><span data-i18n="feat3.toolbox">Network Toolbox</span></h4>
+          <p><span data-i18n="feat3.toolboxDesc">Network scanning, SSH port forwarding tunnels, traffic capture, firewall management, and local services to run temporary servers for other devices</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/cloud_sync.webp" data-light="imgs/cloud_sync_light.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 116.71-9h1.79a4.5 4.5 0 110 9z"/></svg></div>
         <div>
-          <h4><span data-i18n="feat3.sync">云端配置同步</span></h4>
-          <p><span data-i18n="feat3.syncDesc">Git / WebDAV / SFTP / S3 / SMB 加密云同步，多设备无缝接续，无惧丢失泄露</span></p>
+          <h4><span data-i18n="feat3.sync">Cloud Sync</span></h4>
+          <p><span data-i18n="feat3.syncDesc">Encrypted cloud sync via Git, WebDAV, SFTP, S3 or SMB — seamless across devices</span></p>
         </div>
       </li>
       <li class="fs-item" data-dark="imgs/background_image.webp" data-light="imgs/background_image.webp" role="button" tabindex="0">
         <div class="fi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg></div>
         <div>
-          <h4><span data-i18n="feat3.themes">主题与国际化</span></h4>
-          <p><span data-i18n="feat3.themesDesc">28 款终端主题、360 色相自定义主题配色生成器、自定义背景图片，支持 12 种语言界面</span></p>
+          <h4><span data-i18n="feat3.themes">Themes &amp; Languages</span></h4>
+          <p><span data-i18n="feat3.themesDesc">28 terminal themes, a 360-hue custom theme color generator and a custom background image, with a 12-language UI</span></p>
         </div>
       </li>
     </ul>
@@ -1882,18 +1882,18 @@ var _hmt = _hmt || [];
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="2" width="9" height="9" rx="1.5"/><rect x="13" y="2" width="9" height="9" rx="1.5"/><rect x="2" y="13" width="9" height="9" rx="1.5"/><rect x="13" y="13" width="9" height="9" rx="1.5"/></svg></div>
       <h3>Windows</h3>
-      <div class="format"><span data-i18n="install.windows">EXE 安装版 / ZIP 便携版</span></div>
+      <div class="format"><span data-i18n="install.windows">EXE Installer / ZIP Portable</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
-        <span data-i18n="common.download">下载</span>
+        <span data-i18n="common.download">Download</span>
       </a>
     </div>
 
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg></div>
       <h3>macOS</h3>
-      <div class="format"><span data-i18n="install.macos">DMG 安装包</span></div>
+      <div class="format"><span data-i18n="install.macos">DMG Installer</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
-        <span data-i18n="common.download">下载</span>
+        <span data-i18n="common.download">Download</span>
       </a>
     </div>
 
@@ -1902,23 +1902,23 @@ var _hmt = _hmt || [];
       <h3>Linux</h3>
       <div class="format"><span data-i18n="install.linux">TAR.GZ / DEB / RPM</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
-        <span data-i18n="common.download">下载</span>
+        <span data-i18n="common.download">Download</span>
       </a>
     </div>
 
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.2439 13.8533 7.8508 12 7.8508s-3.5902.3931-5.1367 1.0989L4.841 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3435-4.1021-2.6892-7.5743-6.1185-9.4396"/></svg></div>
       <h3>Android</h3>
-      <div class="format"><span data-i18n="install.android">APK 安装包</span></div>
+      <div class="format"><span data-i18n="install.android">APK Installer</span></div>
       <a href="https://github.com/ys-ll/uniterm/releases/latest" target="_blank" class="btn btn-primary release-link">
-        <span data-i18n="common.download">下载</span>
+        <span data-i18n="common.download">Download</span>
       </a>
     </div>
 
     <div class="install-card">
       <div class="os-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.184-.186h-2.12a.186.186 0 00-.186.186v1.887c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/></svg></div>
       <h3>Docker</h3>
-      <div class="format"><span data-i18n="install.docker">Docker 镜像</span></div>
+      <div class="format"><span data-i18n="install.docker">Docker image</span></div>
       <a href="https://hub.docker.com/r/uniterm/uniterm" target="_blank" class="btn btn-primary">
         <span data-i18n="common.dockerHub">Docker Hub</span>
       </a>
@@ -1936,20 +1936,20 @@ var _hmt = _hmt || [];
         <span>uniTerm</span>
       </div>
       <p class="footer-tagline">
-        <span data-i18n="footer.tagline">内置 AI Agent 的一站式终端。<br>Windows · macOS · Linux · Android · Docker</span>
+        <span data-i18n="footer.tagline">The all-in-one terminal with a built-in AI Agent.<br>Windows · macOS · Linux · Android · Docker</span>
       </p>
     </div>
     <div class="footer-col">
-      <div class="footer-head"><span data-i18n="footer.resources">资源</span></div>
-      <a href="/guide/zh/introduction" class="guide-link"><span data-i18n="nav.guide">用户手册</span></a>
-      <a href="https://gitee.com/ys-l/uniterm/blob/main/CHANGELOG.md" data-github="https://github.com/ys-ll/uniterm/blob/main/CHANGELOG.md" data-gitee="https://gitee.com/ys-l/uniterm/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><span data-i18n="footer.changelog">更新日志</span></a>
-      <a href="https://gitee.com/ys-l/uniterm/blob/main/ROADMAP.md" data-github="https://github.com/ys-ll/uniterm/blob/main/ROADMAP.md" data-gitee="https://gitee.com/ys-l/uniterm/blob/main/ROADMAP.md" target="_blank" rel="noopener"><span data-i18n="footer.roadmap">路线图</span></a>
+      <div class="footer-head"><span data-i18n="footer.resources">Resources</span></div>
+      <a href="/guide/en/introduction" class="guide-link"><span data-i18n="nav.guide">User Guide</span></a>
+      <a href="https://github.com/ys-ll/uniterm/blob/main/CHANGELOG.md" data-github="https://github.com/ys-ll/uniterm/blob/main/CHANGELOG.md" data-gitee="https://gitee.com/ys-l/uniterm/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><span data-i18n="footer.changelog">Changelog</span></a>
+      <a href="https://github.com/ys-ll/uniterm/blob/main/ROADMAP.md" data-github="https://github.com/ys-ll/uniterm/blob/main/ROADMAP.md" data-gitee="https://gitee.com/ys-l/uniterm/blob/main/ROADMAP.md" target="_blank" rel="noopener"><span data-i18n="footer.roadmap">Roadmap</span></a>
     </div>
     <div class="footer-col">
-      <div class="footer-head"><span data-i18n="footer.community">社区</span></div>
+      <div class="footer-head"><span data-i18n="footer.community">Community</span></div>
       <a href="https://github.com/ys-ll/uniterm" target="_blank" rel="noopener">GitHub</a>
       <a href="https://gitee.com/ys-l/uniterm" target="_blank" rel="noopener">Gitee</a>
-      <a href="https://github.com/ys-ll/uniterm/issues" target="_blank" rel="noopener"><span data-i18n="footer.feedback">反馈与建议</span></a>
+      <a href="https://github.com/ys-ll/uniterm/issues" target="_blank" rel="noopener"><span data-i18n="footer.feedback">Feedback &amp; Issues</span></a>
     </div>
   </div>
   <div class="footer-bottom">
@@ -1959,13 +1959,13 @@ var _hmt = _hmt || [];
 </footer>
 
 <script>
-var curLang = 'zh-CN';
+var curLang = 'en';
 var curRel = { tag: 'v1.10.0', date: '2026-10-04' };
 
 /* ── UI languages ──
    All translatable copy lives in the I18N dictionary below, keyed by the
    data-i18n attributes in the markup. The markup itself ships with the
-   zh-CN strings as the static default (SEO / no-JS first paint); setLang()
+   English strings as the static default (SEO / no-JS first paint); setLang()
    re-renders every [data-i18n] element from the dictionary. To add a
    language: add a dictionary here and a button in the #lang-menu. */
 var LANGS = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'ru', 'pt', 'vi', 'tr'];
@@ -2014,7 +2014,7 @@ var I18N = {
     "feat2.title": "把命令行交给 AI Agent",
     "feat1.desc": "终端、文件传输、远程桌面、数据库、容器 —— 覆盖全部远程访问场景。",
     "feat1.terminal": "终端",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh 远程终端，PowerShell / Git Bash / WSL 本地终端与串口连接，服务器实时监控",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM 远程终端，PowerShell / Git Bash / WSL 本地终端与串口连接，服务器实时监控",
     "feat1.file": "文件传输",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem，双栏浏览、鼠标拖拽上传下载，SSH 内 `rz`/`sz`",
     "feat1.rdp": "远程桌面",
@@ -2074,7 +2074,7 @@ var I18N = {
     "feat2.title": "把命令列交給 AI Agent",
     "feat1.desc": "終端機、檔案傳輸、遠端桌面、資料庫、容器 —— 涵蓋全部遠端存取場景。",
     "feat1.terminal": "終端機",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh 遠端終端機，PowerShell / Git Bash / WSL 本地終端機與串列埠連接，伺服器即時監控",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM 遠端終端機，PowerShell / Git Bash / WSL 本地終端機與串列埠連接，伺服器即時監控",
     "feat1.file": "檔案傳輸",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem，雙欄瀏覽、滑鼠拖曳上傳下載，SSH 內 `rz`/`sz`",
     "feat1.rdp": "遠端桌面",
@@ -2134,7 +2134,7 @@ var I18N = {
     "feat2.title": "Hand your command line to the AI Agent",
     "feat1.desc": "Terminal, file transfer, remote desktop, database, and containers — covering all remote access needs.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "Remote SSH / Telnet / Mosh, local PowerShell / Git Bash / WSL and serial terminals, with live server monitoring",
+    "feat1.terminalDesc": "Remote SSH / Telnet / Mosh / WinRM, local PowerShell / Git Bash / WSL and serial terminals, with live server monitoring",
     "feat1.file": "File Transfer",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, dual-pane browse, drag-and-drop transfer, `rz`/`sz` in SSH",
     "feat1.rdp": "Remote Desktop",
@@ -2194,7 +2194,7 @@ var I18N = {
     "feat2.title": "コマンドラインを AI エージェントに",
     "feat1.desc": "ターミナル、ファイル転送、リモートデスクトップ、データベース、コンテナ —— あらゆるリモートアクセスに対応。",
     "feat1.terminal": "ターミナル",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh リモートターミナル、PowerShell / Git Bash / WSL ローカルターミナルとシリアル接続、サーバー監視",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM リモートターミナル、PowerShell / Git Bash / WSL ローカルターミナルとシリアル接続、サーバー監視",
     "feat1.file": "ファイル転送",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem、2 ペイン表示、ドラッグ＆ドロップ転送、SSH 内 `rz`/`sz`",
     "feat1.rdp": "リモートデスクトップ",
@@ -2254,7 +2254,7 @@ var I18N = {
     "feat2.title": "명령줄을 AI 에이전트에게",
     "feat1.desc": "터미널, 파일 전송, 원격 데스크톱, 데이터베이스, 컨테이너 — 모든 원격 접속 시나리오를 지원합니다.",
     "feat1.terminal": "터미널",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh 원격 터미널, PowerShell / Git Bash / WSL 로컬 터미널과 시리얼 연결, 서버 실시간 모니터링",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM 원격 터미널, PowerShell / Git Bash / WSL 로컬 터미널과 시리얼 연결, 서버 실시간 모니터링",
     "feat1.file": "파일 전송",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, 2분할 탐색, 드래그 앤 드롭 전송, SSH 내 `rz`/`sz`",
     "feat1.rdp": "원격 데스크톱",
@@ -2314,7 +2314,7 @@ var I18N = {
     "feat2.title": "Übergib deine Kommandozeile dem AI-Agenten",
     "feat1.desc": "Terminal, Dateiübertragung, Remote Desktop, Datenbanken und Container — für alle Remote-Access-Szenarien.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "Remote SSH / Telnet / Mosh, lokale PowerShell-/Git-Bash-/WSL-Terminals und serielle Verbindungen, mit Server-Monitoring in Echtzeit",
+    "feat1.terminalDesc": "Remote SSH / Telnet / Mosh / WinRM, lokale PowerShell-/Git-Bash-/WSL-Terminals und serielle Verbindungen, mit Server-Monitoring in Echtzeit",
     "feat1.file": "Dateiübertragung",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, Zwei-Fenster-Ansicht, Drag-and-Drop-Übertragung, `rz`/`sz` in SSH",
     "feat1.rdp": "Remote Desktop",
@@ -2374,7 +2374,7 @@ var I18N = {
     "feat2.title": "Deja tu línea de comandos en manos del Agente de IA",
     "feat1.desc": "Terminal, transferencia de archivos, escritorio remoto, bases de datos y contenedores — cubre todas las necesidades de acceso remoto.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh remotos, terminales locales PowerShell / Git Bash / WSL y conexiones serie, con monitorización de servidores en tiempo real",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM remotos, terminales locales PowerShell / Git Bash / WSL y conexiones serie, con monitorización de servidores en tiempo real",
     "feat1.file": "Transferencia de archivos",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, vista de doble panel, transferencia por arrastrar y soltar, `rz`/`sz` en SSH",
     "feat1.rdp": "Escritorio remoto",
@@ -2434,7 +2434,7 @@ var I18N = {
     "feat2.title": "Confiez votre ligne de commande à l'Agent IA",
     "feat1.desc": "Terminal, transfert de fichiers, bureau à distance, bases de données et conteneurs — pour tous les besoins d'accès distant.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh distants, terminaux locaux PowerShell / Git Bash / WSL et connexions série, avec supervision serveur en temps réel",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM distants, terminaux locaux PowerShell / Git Bash / WSL et connexions série, avec supervision serveur en temps réel",
     "feat1.file": "Transfert de fichiers",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, double panneau, glisser-déposer, `rz`/`sz` dans SSH",
     "feat1.rdp": "Bureau à distance",
@@ -2494,7 +2494,7 @@ var I18N = {
     "feat2.title": "Доверьте командную строку AI-агенту",
     "feat1.desc": "Терминал, передача файлов, удалённый рабочий стол, базы данных и контейнеры — все сценарии удалённого доступа.",
     "feat1.terminal": "Терминал",
-    "feat1.terminalDesc": "Удалённые SSH / Telnet / Mosh, локальные терминалы PowerShell / Git Bash / WSL и последовательные порты, мониторинг серверов в реальном времени",
+    "feat1.terminalDesc": "Удалённые SSH / Telnet / Mosh / WinRM, локальные терминалы PowerShell / Git Bash / WSL и последовательные порты, мониторинг серверов в реальном времени",
     "feat1.file": "Передача файлов",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, двухпанельный режим, передача перетаскиванием, `rz`/`sz` в SSH",
     "feat1.rdp": "Удалённый рабочий стол",
@@ -2554,7 +2554,7 @@ var I18N = {
     "feat2.title": "Entregue a linha de comando ao Agente de IA",
     "feat1.desc": "Terminal, transferência de arquivos, área de trabalho remota, bancos de dados e contêineres — cobre todas as necessidades de acesso remoto.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh remotos, terminais locais PowerShell / Git Bash / WSL e conexões seriais, com monitoramento de servidores em tempo real",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM remotos, terminais locais PowerShell / Git Bash / WSL e conexões seriais, com monitoramento de servidores em tempo real",
     "feat1.file": "Transferência de arquivos",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, navegação em dois painéis, transferência por arrastar e soltar, `rz`/`sz` no SSH",
     "feat1.rdp": "Área de trabalho remota",
@@ -2614,7 +2614,7 @@ var I18N = {
     "feat2.title": "Trao dòng lệnh cho AI Agent",
     "feat1.desc": "Terminal, chuyển tệp, điều khiển từ xa, cơ sở dữ liệu và container — đáp ứng mọi nhu cầu truy cập từ xa.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "SSH / Telnet / Mosh từ xa, terminal cục bộ PowerShell / Git Bash / WSL và kết nối serial, với giám sát máy chủ thời gian thực",
+    "feat1.terminalDesc": "SSH / Telnet / Mosh / WinRM từ xa, terminal cục bộ PowerShell / Git Bash / WSL và kết nối serial, với giám sát máy chủ thời gian thực",
     "feat1.file": "Chuyển tệp",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, duyệt hai khung, kéo thả tệp, `rz`/`sz` trong SSH",
     "feat1.rdp": "Điều khiển từ xa",
@@ -2674,7 +2674,7 @@ var I18N = {
     "feat2.title": "Komut satırınızı AI Ajanına emanet edin",
     "feat1.desc": "Terminal, dosya aktarımı, uzak masaüstü, veritabanı ve konteynerler — tüm uzaktan erişim ihtiyaçlarınız için.",
     "feat1.terminal": "Terminal",
-    "feat1.terminalDesc": "Uzak SSH / Telnet / Mosh, yerel PowerShell / Git Bash / WSL ve seri terminaller, canlı sunucu izleme",
+    "feat1.terminalDesc": "Uzak SSH / Telnet / Mosh / WinRM, yerel PowerShell / Git Bash / WSL ve seri terminaller, canlı sunucu izleme",
     "feat1.file": "Dosya Aktarımı",
     "feat1.fileDesc": "SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Zmodem, çift bölmeli tarama, sürükle-bırak aktarım, SSH içinde `rz`/`sz`",
     "feat1.rdp": "Uzak Masaüstü",
@@ -2731,7 +2731,7 @@ function setLang(lang) {
   if (langCurrentText) langCurrentText.textContent = LANG_LABEL[lang] || 'English';
   document.title = PAGE_TITLES[lang] || PAGE_TITLES['en'];
   /* Re-render every translatable element from the dictionary */
-  var dict = I18N[lang] || I18N['zh-CN'];
+  var dict = I18N[lang] || I18N['en'];
   document.querySelectorAll('[data-i18n]').forEach(function(el) {
     var key = el.getAttribute('data-i18n');
     if (dict.hasOwnProperty(key)) el.innerHTML = dict[key];
@@ -2760,12 +2760,22 @@ function setLang(lang) {
   try { localStorage.setItem('uniterm-lang', lang); } catch(e) {}
 }
 
-/* Restore saved language on load (default zh-CN) so download/guide links
-   point to the right repo from the first paint */
+/* Restore saved language on load; otherwise follow the browser language
+   (Chinese browsers get zh-CN / zh-TW, everything else English) so download
+   and guide links point to the right repo from the first paint */
 (function() {
   var saved = null;
   try { saved = localStorage.getItem('uniterm-lang'); } catch(e) {}
-  setLang(LANGS.indexOf(saved) >= 0 ? saved : 'zh-CN');
+  var initial = saved;
+  if (LANGS.indexOf(initial) < 0) {
+    var lang = (navigator.language || navigator.userLanguage || 'en').toLowerCase();
+    if (lang.indexOf('zh') === 0) {
+      initial = /-(tw|hk|mo)|hant/.test(lang) ? 'zh-TW' : 'zh-CN';
+    } else {
+      initial = 'en';
+    }
+  }
+  setLang(initial);
 })();
 
 /* ── Theme toggle ── */

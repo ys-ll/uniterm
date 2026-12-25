@@ -49,7 +49,7 @@
 
 远程终端、本地 & 串口终端、文件传输、远程桌面、数据库、容器、服务器监控 —— 覆盖全部远程访问场景。
 
-- **终端** — SSH / Telnet / Mosh / Raw TCP / 串口，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
+- **终端** — SSH / Telnet / Mosh / WinRM / Raw TCP / 串口，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
 - **文件传输** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 本地文件 / WSL 文件 / Zmodem，双栏浏览、鼠标拖拽上传下载，SSH 内 `rz`/`sz`
 - **远程桌面** — RDP（Windows 远程桌面）、VNC（Linux 远程控制）、SPICE（KVM/QEMU 虚拟机）、X11（X Window 图形界面转发）
 - **数据库客户端** — 支持 30 余种数据库，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支持 AI 自然语言生成查询与数据行编辑
@@ -84,6 +84,7 @@
 | 终端 | SSH | 远程服务器命令行管理 |
 | 终端 | Telnet | 老旧设备、嵌入式系统的远程终端 |
 | 终端 | Mosh | 高延迟、断续网络下的服务器连接 |
+| 终端 | WinRM | Windows 远程管理：通过 WS-Management 运行 PowerShell 会话 |
 | 终端 | Serial | 串口终端连接，支持波特率等参数配置 |
 | 终端 | Raw TCP | 原始 TCP 控制台会话，直连主机端口收发原始字节流 |
 | 终端 | Local | PowerShell、CMD、Git Bash 等本地 Shell |

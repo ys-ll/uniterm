@@ -49,7 +49,7 @@
 
 Terminal từ xa, terminal cục bộ & cổng serial, truyền tệp, máy tính từ xa, cơ sở dữ liệu, container và giám sát máy chủ — đáp ứng mọi nhu cầu truy cập từ xa.
 
-- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Serial, cùng các shell cục bộ (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, cùng các shell cục bộ (PowerShell / CMD / Git Bash / WSL).
 - **Truyền tệp** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Tệp cục bộ / Tệp WSL / Zmodem với duyệt tệp hai khung và hỗ trợ `rz`/`sz` trong terminal SSH.
 - **Máy tính từ xa** — RDP (Remote Desktop của Windows), VNC (điều khiển từ xa Linux), SPICE (máy ảo KVM/QEMU), X11 (chuyển tiếp X Window)
 - **Ứng dụng khách cơ sở dữ liệu** — Hơn 30 cơ sở dữ liệu, bao gồm MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, với truy vấn ngôn ngữ tự nhiên hỗ trợ bởi AI và chỉnh sửa trực tiếp các dòng dữ liệu.
@@ -84,6 +84,7 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 | Terminal | SSH | Quản lý shell máy chủ từ xa |
 | Terminal | Telnet | Terminal từ xa cho thiết bị cũ và hệ thống nhúng |
 | Terminal | Mosh | Kết nối máy chủ qua mạng có độ trễ cao hoặc gián đoạn thường xuyên |
+| Terminal | WinRM | Quản lý từ xa Windows: phiên PowerShell qua WS-Management |
 | Terminal | Serial | Terminal cổng serial với baud rate và các tham số có thể cấu hình |
 | Terminal | Raw TCP | Console Raw TCP mở socket thuần và truyền nhận byte thô |
 | Terminal | Local | PowerShell, CMD, Git Bash và các shell cục bộ khác |

@@ -9,6 +9,7 @@ uniTerm supports 30+ connection protocols, covering terminals, remote desktops, 
 | SSH | 22 | Encrypted remote shell with password/key authentication and tunnel forwarding |
 | Telnet | 23 | Plaintext remote terminal, suitable for embedded devices and legacy systems |
 | Mosh | 22 (SSH) | UDP-based mobile shell, ideal for high-latency networks |
+| WinRM | 5985 / 5986 (HTTPS) | Windows Remote Management, runs PowerShell over WS-Management |
 | Raw TCP | Custom | Raw TCP console that connects directly to a host port and transceives raw bytes |
 | Local Shell | Local | PowerShell, CMD, Clink, Cygwin, MSYS2, Nushell, elevated (administrator) terminal (Windows), bash, zsh, and more |
 | WSL | Local | Windows Subsystem for Linux, opens installed Linux distributions |

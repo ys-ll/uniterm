@@ -1,6 +1,6 @@
 # Terminal
 
-uniTerm supports both remote and local terminals: remote covers **SSH / Telnet / Mosh / Raw TCP**, local covers Windows / macOS / Linux shells, WSL, and serial devices.
+uniTerm supports both remote and local terminals: remote covers **SSH / Telnet / Mosh / WinRM / Raw TCP**, local covers Windows / macOS / Linux shells, WSL, and serial devices.
 
 ## SSH
 
@@ -131,6 +131,28 @@ Same as SSH. uniTerm first connects to the server via SSH, then automatically st
 | Start Recording Log on Connect | Automatically start recording the session log when the connection is established |
 
 > Note: The server must have `mosh-server` installed before using Mosh. Mosh does not support SSH tunnels or the Expect/Send pattern.
+
+## WinRM
+
+WinRM (Windows Remote Management) connects to Windows hosts over WS-Management and runs a persistent PowerShell session. Variables, functions and the current directory persist across commands, with local line editing, command history and prompt tracking.
+
+### Connection Parameters
+
+| Parameter | Description |
+|------|------|
+| Host | Server IP or domain name |
+| Port | Default 5985 for HTTP, 5986 for HTTPS |
+| Username | Login username (not required for Kerberos, which uses the local ticket cache) |
+| Auth Type | Identity / Password / Kerberos. For password login, choose the WinRM authentication method below |
+| WinRM Authentication | NTLM or Basic (password login only) |
+| Domain | Optional Windows domain for NTLM authentication |
+| Password | Required for password authentication |
+| Use HTTPS | Enable WS-Management over TLS; the default port switches between 5985 (HTTP) and 5986 (HTTPS) |
+| Skip TLS Certificate Verification | Ignore certificate errors when using HTTPS |
+| SSH Tunnel | Select an existing SSH connection as a jump host to forward traffic to the target host |
+| Proxy | Route the connection through a configured proxy |
+
+> Note: WinRM sessions are line-oriented (no pseudo-terminal), so full-screen interactive programs are not supported and Ctrl+C cannot interrupt a running command. Basic authentication over plain HTTP requires the server to allow unencrypted traffic; use HTTPS otherwise. Kerberos uses the local credential cache (`kinit` / `KRB5CCNAME`).
 
 ## Raw TCP
 

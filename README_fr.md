@@ -49,7 +49,7 @@
 
 Terminal distant, terminal local et série, transfert de fichiers, bureau à distance, bases de données, conteneurs et supervision de serveurs — tout ce dont vous avez besoin pour l'accès distant.
 
-- **Terminal** — SSH / Telnet / Mosh / TCP brut / Série, plus des shells locaux (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / TCP brut / Série, plus des shells locaux (PowerShell / CMD / Git Bash / WSL).
 - **Transfert de fichiers** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Fichier local / Fichiers WSL / Zmodem avec navigation à double volet et prise en charge de `rz`/`sz` dans les terminaux SSH.
 - **Bureau à distance** — RDP (bureau à distance Windows), VNC (contrôle à distance Linux), SPICE (machines virtuelles KVM/QEMU), X11 (redirection X Window)
 - **Client de bases de données** — Plus de 30 bases de données, dont MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, avec requêtes en langage naturel assistées par IA et édition des lignes de données.
@@ -84,6 +84,7 @@ Gestion des connexions, volets divisés, synchronisation cloud, thèmes et i18n 
 | Terminal | SSH | Gestion du shell des serveurs distants |
 | Terminal | Telnet | Terminal distant pour les appareils anciens et les systèmes embarqués |
 | Terminal | Mosh | Connexions aux serveurs sur des réseaux à forte latence ou intermittents |
+| Terminal | WinRM | Gestion à distance Windows : session PowerShell via WS-Management |
 | Terminal | Série | Terminal de port série avec vitesse et autres paramètres configurables |
 | Terminal | TCP brut | Console TCP brut qui ouvre une socket simple et échange des octets bruts |
 | Terminal | Local | PowerShell, CMD, Git Bash et autres shells locaux |

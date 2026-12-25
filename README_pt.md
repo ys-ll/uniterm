@@ -49,7 +49,7 @@
 
 Terminal remoto, terminal local e serial, transferência de arquivos, área de trabalho remota, banco de dados, containers e monitoramento de servidores — cobrindo todas as necessidades de acesso remoto.
 
-- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Serial, além de shells locais (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, além de shells locais (PowerShell / CMD / Git Bash / WSL).
 - **Transferência de Arquivos** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Arquivo local / Arquivos WSL / Zmodem, com navegação em painéis duplos e suporte a `rz`/`sz` em terminais SSH.
 - **Área de Trabalho Remota** — RDP (área de trabalho remota do Windows), VNC (controle remoto de Linux), SPICE (máquinas virtuais KVM/QEMU), X11 (encaminhamento do X Window)
 - **Cliente de Banco de Dados** — Mais de 30 bancos de dados, incluindo MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, com consultas em linguagem natural assistidas por IA e edição de linhas de dados.
@@ -84,6 +84,7 @@ Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas 
 | Terminal | SSH | Gerenciamento de shell em servidores remotos |
 | Terminal | Telnet | Terminal remoto para dispositivos legados e sistemas embarcados |
 | Terminal | Mosh | Conexões a servidores em redes de alta latência ou intermitentes |
+| Terminal | WinRM | Gerenciamento remoto do Windows: sessão do PowerShell sobre WS-Management |
 | Terminal | Serial | Terminal de porta serial com baud rate e outros parâmetros configuráveis |
 | Terminal | Raw TCP | Console Raw TCP que abre um socket simples e transmite/recebe bytes brutos |
 | Terminal | Local | PowerShell, CMD, Git Bash e outros shells locais |

@@ -1,6 +1,6 @@
 # 终端
 
-uniTerm 同时支持远程与本地终端：远程覆盖 **SSH / Telnet / Mosh / Raw TCP**，本地覆盖 Windows / macOS / Linux Shell、WSL 与串口设备。
+uniTerm 同时支持远程与本地终端：远程覆盖 **SSH / Telnet / Mosh / WinRM / Raw TCP**，本地覆盖 Windows / macOS / Linux Shell、WSL 与串口设备。
 
 ## SSH
 
@@ -131,6 +131,28 @@ Mosh（Mobile Shell）专为高延迟和间歇性网络设计，基于 UDP 传�
 | 连接时自动记录日志 | 连接建立时自动开始记录会话日志 |
 
 > 注意：使用 Mosh 前，服务器需安装 `mosh-server`。Mosh 不支持 SSH 隧道和 Expect/Send 模式。
+
+## WinRM
+
+WinRM（Windows Remote Management）通过 WS-Management 连接 Windows 主机并运行常驻 PowerShell 会话，变量、函数与当前目录在命令之间保持，支持本地行编辑、命令历史和提示符跟踪。
+
+### 连接参数
+
+| 参数 | 说明 |
+|------|------|
+| 主机 | 服务器 IP 或域名 |
+| 端口 | HTTP 默认 5985，HTTPS 默认 5986 |
+| 用户名 | 登录用户名（Kerberos 认证不需要，使用本机票据缓存） |
+| 认证方式 | 密钥库 / 密码 / Kerberos。密码登录时在下方选择 WinRM 认证方式 |
+| WinRM 认证方式 | NTLM 或 Basic（仅密码登录） |
+| 域 | 可选的 Windows 域，用于 NTLM 认证 |
+| 密码 | 密码认证时填写 |
+| 使用 HTTPS | 通过 TLS 使用 WS-Management，默认端口在 5985（HTTP）与 5986（HTTPS）间自动切换 |
+| 跳过 TLS 证书校验 | 使用 HTTPS 时忽略证书错误 |
+| SSH 隧道 | 选择已有的 SSH 连接作为跳板机，通过其转发流量到目标主机 |
+| 代理 | 通过已配置的代理连接 |
+
+> 注意：WinRM 会话为行模式（没有伪终端），不支持全屏交互程序，Ctrl+C 也无法中断正在执行的命令。Basic 认证经明文 HTTP 时需服务端允许未加密流量，否则请使用 HTTPS。Kerberos 使用本机票据缓存（`kinit` / `KRB5CCNAME`）。
 
 ## Raw TCP
 

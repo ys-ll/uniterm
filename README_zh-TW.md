@@ -49,7 +49,7 @@
 
 遠端終端機、本地與序列埠終端機、檔案傳輸、遠端桌面、資料庫、容器與伺服器監控 —— 涵蓋所有遠端存取需求。
 
-- **終端機** — SSH / Telnet / Mosh / Raw TCP / 序列埠，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
+- **終端機** — SSH / Telnet / Mosh / WinRM / Raw TCP / 序列埠，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
 - **檔案傳輸** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 本機檔案 / WSL 檔案 / Zmodem，雙窗格瀏覽，並在 SSH 終端機內支援 `rz`/`sz`。
 - **遠端桌面** — RDP（Windows 遠端桌面）、VNC（Linux 遠端控制）、SPICE（KVM/QEMU 虛擬機器）、X11（X Window 轉發）
 - **資料庫用戶端** — 支援 30 餘種資料庫，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支援 AI 自然語言查詢與資料列編輯。
@@ -84,6 +84,7 @@
 | 終端機 | SSH | 遠端伺服器命令列管理 |
 | 終端機 | Telnet | 適用於老舊設備與嵌入式系統的遠端終端機 |
 | 終端機 | Mosh | 高延遲或不穩定網路下的伺服器連線 |
+| 終端機 | WinRM | Windows 遠端管理：透過 WS-Management 執行 PowerShell 工作階段 |
 | 終端機 | Serial | 序列埠終端機，可設定鮑率等參數 |
 | 終端機 | Raw TCP | 原始 TCP 主控台，開啟純 socket 連線並收發原始位元組 |
 | 終端機 | Local | PowerShell、CMD、Git Bash 等本地 Shell |

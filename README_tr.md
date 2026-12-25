@@ -49,7 +49,7 @@
 
 Uzak terminal, yerel ve seri terminal, dosya aktarımı, uzak masaüstü, veritabanı, konteynerler ve sunucu izleyici — tüm uzak erişim ihtiyaçlarını kapsar.
 
-- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Seri bağlantı ve yerel kabuklar (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Seri bağlantı ve yerel kabuklar (PowerShell / CMD / Git Bash / WSL).
 - **Dosya Aktarımı** — Çift bölmeli gezinme ve SSH terminallerinde `rz`/`sz` desteğiyle SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Yerel Dosya / WSL Dosya / Zmodem.
 - **Uzak Masaüstü** — RDP (Windows Uzak Masaüstü), VNC (Linux uzaktan kontrol), SPICE (KVM/QEMU sanal makineleri), X11 (X Window yönlendirme).
 - **Veritabanı İstemcisi** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch dahil 30'dan fazla veritabanı, yapay zekâ destekli doğal dil sorguları ve veri satırı düzenleme özellikleriyle.
@@ -84,6 +84,7 @@ Bağlantı yönetimi, bölünmüş bölmeler, bulut eşitleme, temalar ve çoklu
 | Terminal | SSH | Uzak sunucu kabuk yönetimi |
 | Terminal | Telnet | Eski cihazlar ve gömülü sistemler için uzak terminal |
 | Terminal | Mosh | Yüksek gecikmeli veya kesintili ağlar üzerinden sunucu bağlantıları |
+| Terminal | WinRM | Windows Uzaktan Yönetimi: WS-Management üzerinden PowerShell oturumu |
 | Terminal | Serial | Yapılandırılabilir baud hızı ve diğer parametrelerle seri port terminali |
 | Terminal | Raw TCP | Düz bir soket açan ve ham baytları alıp gönderen ham TCP konsolu |
 | Terminal | Local | PowerShell, CMD, Git Bash ve diğer yerel kabuklar |

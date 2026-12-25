@@ -49,7 +49,7 @@
 
 Terminal remota, terminal local y de serie, transferencia de archivos, escritorio remoto, bases de datos, contenedores y monitorización de servidores: cubre todas las necesidades de acceso remoto.
 
-- **Terminal** — SSH / Telnet / Mosh / Raw TCP / Serie, además de shells locales (PowerShell / CMD / Git Bash / WSL).
+- **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serie, además de shells locales (PowerShell / CMD / Git Bash / WSL).
 - **Transferencia de archivos** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Archivo local / Archivos WSL / Zmodem, con exploración de doble panel y compatibilidad con `rz`/`sz` en terminales SSH.
 - **Escritorio remoto** — RDP (escritorio remoto de Windows), VNC (control remoto de Linux), SPICE (máquinas virtuales KVM/QEMU), X11 (reenvío de X Window)
 - **Cliente de bases de datos** — Más de 30 bases de datos, entre ellas MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, con consultas en lenguaje natural asistidas por IA y edición de filas de datos.
@@ -84,6 +84,7 @@ Gestión de conexiones, paneles divididos, sincronización en la nube, temas e i
 | Terminal | SSH | Gestión de shells de servidores remotos |
 | Terminal | Telnet | Terminal remota para dispositivos antiguos y sistemas embebidos |
 | Terminal | Mosh | Conexiones a servidores en redes con alta latencia o intermitentes |
+| Terminal | WinRM | Administración remota de Windows: sesión de PowerShell sobre WS-Management |
 | Terminal | Serial | Terminal de puerto serie con velocidad en baudios y otros parámetros configurables |
 | Terminal | Raw TCP | Consola Raw TCP que abre un socket sencillo y transmite y recibe bytes en bruto |
 | Terminal | Local | PowerShell, CMD, Git Bash y otras shells locales |
