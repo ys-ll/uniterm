@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>Yerleşik AI Agent ile hepsi bir arada terminal<br>SSH, SFTP, RDP, VNC, seri port, veritabanları, Kubernetes ve 30+ protokol</p>
+  <p>Yerleşik AI Agent ile hepsi bir arada terminal<br>SSH, SFTP, RDP, VNC, seri port, veritabanları, Kubernetes ve 40+ protokol</p>
   <p><a href="https://uniterm.net">🌐 Ana Sayfa</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Kullanım Kılavuzu</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@ Uzak terminal, yerel ve seri terminal, dosya aktarımı, uzak masaüstü, verita
 - **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Seri bağlantı ve yerel kabuklar (PowerShell / CMD / Git Bash / WSL).
 - **Dosya Aktarımı** — Çift bölmeli gezinme ve SSH terminallerinde `rz`/`sz` desteğiyle SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Yerel Dosya / WSL Dosya / Zmodem.
 - **Uzak Masaüstü** — RDP (Windows Uzak Masaüstü), VNC (Linux uzaktan kontrol), SPICE (KVM/QEMU sanal makineleri), X11 (X Window yönlendirme).
-- **Veritabanı İstemcisi** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch dahil 30'dan fazla veritabanı, yapay zekâ destekli doğal dil sorguları ve veri satırı düzenleme özellikleriyle.
+- **Veritabanı İstemcisi** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch dahil 50'den fazla veritabanı, yapay zekâ destekli doğal dil sorguları ve veri satırı düzenleme özellikleriyle.
 - **Kubernetes ve Konteynerler** — Küme kaynak ve imaj yönetimi, Pod günlükleri ile exec terminalleri ve CPU/bellek metrikleriyle Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC.
 - **Sunucu İzleyici** — Gerçek zamanlı CPU, bellek, disk, ağ, süreçler, portlar ve ağ arayüzleri.
 
@@ -102,24 +102,28 @@ Bağlantı yönetimi, bölünmüş bölmeler, bulut eşitleme, temalar ve çoklu
 | Uzak Masaüstü | VNC | Linux sunucu uzaktan kontrolü |
 | Uzak Masaüstü | SPICE | KVM/QEMU sanal makine yönetimi |
 | Uzak Masaüstü | X11 | X Window yönlendirme |
-| Veritabanı | MySQL | MySQL protokolü: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
-| Veritabanı | PostgreSQL | PostgreSQL protokolü: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
-| Veritabanı | Oracle Database | Saf Go sürücüsü üzerinden Oracle Database bağlantıları |
-| Veritabanı | SQL Server | Saf Go sürücüsü üzerinden SQL Server bağlantıları |
-| Veritabanı | SQLite | Gömülü yerel veritabanı, veritabanı dosyasını açarak bağlanın |
-| Veritabanı | ClickHouse | Yerel protokolü üzerinden sütun odaklı OLAP veritabanı |
-| Veritabanı | rqlite | Raft mutabakatı ile SQLite üzerine kurulu hafif dağıtık veritabanı |
-| Veritabanı | DM (Dameng) | Saf Go sürücüsü üzerinden DM8 bağlantıları |
-| Veritabanı | GBase 8s | Saf Go sürücüsü üzerinden GBase 8s bağlantıları |
-| Veritabanı | JDBC veritabanı eklentisi | JDBC sürücüsü olan herhangi bir veritabanına bağlanın, yaygın veritabanları için yerleşik şablonlar |
-| Veritabanı | Redis | Görsel anahtar tarama ve düzenleme ile bellek içi anahtar-değer deposu |
-| Veritabanı | MongoDB | Ağaç görünümü, sorgu düzenleyici ve satır içi düzenleme ile belge veritabanı |
-| Veritabanı | Elasticsearch | Dizin ve belge yönetimli dağıtık arama ve analitik motoru |
+| Veritabanı | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a, vb. |
+| Veritabanı | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c, vb. |
+| Veritabanı | Oracle | Oracle, YashanDB |
+| Veritabanı | SQL Server | SQL Server |
+| Veritabanı | SQLite | SQLite, rqlite |
+| Veritabanı | ClickHouse | ClickHouse |
+| Veritabanı | DM | DM (Dameng) |
+| Veritabanı | Informix | GBase 8s, Informix |
+| Veritabanı | DB2 | IBM Db2 |
+| Veritabanı | Trino | Trino, PrestoDB |
+| Veritabanı | Hive | Apache Hive, Spark SQL, Apache Impala |
+| Veritabanı | Sybase | SAP ASE (Sybase ASE) |
+| Veritabanı | Redis | Redis, Valkey |
+| Veritabanı | MongoDB | MongoDB |
+| Veritabanı | Elasticsearch | Elasticsearch, OpenSearch |
+| Veritabanı | JDBC (custom) | JDBC sürücüsü olan herhangi bir veritabanına bağlanın; uygun SQL lehçesini seçin ve sürücü sınıfı ile URL'yi girin |
 | Konteynerler | Kubernetes | Küme kaynak tarama ve yönetimi, Pod günlükleri ve exec, performans metrikleri |
 | Konteynerler | Docker | Yerel makinede veya SSH üzerinden uzak ana makinelerde konteyner ve imaj yönetimi |
 | Konteynerler | Podman | Yerel makinede veya SSH üzerinden uzak ana makinelerde Docker uyumlu konteyner motoru |
 | Konteynerler | nerdctl (containerd) | Ad alanı değiştirme ile containerd konteyner yönetimi |
 | Konteynerler | WSLC | Windows WSL2 Konteyner çalışma zamanı (yalnızca Windows) |
+| Web Tarayıcı | Web | SSH tüneli destekli yerleşik web tarayıcı |
 
 Oracle Database desteği saf Go sürücüsüyle uygulanmıştır. uniTerm; Oracle Database, Oracle Instant Client, OJDBC, cüzdan dosyaları veya Oracle marka varlıklarını paketlemez; kullanıcılar kendi Oracle lisanslarından, kimlik bilgilerinden ve veritabanı erişimlerinden sorumludur.
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>內建 AI Agent 的一站式終端機<br>SSH、SFTP、RDP、VNC、串列埠、資料庫、Kubernetes 等 30+ 協定</p>
+  <p>內建 AI Agent 的一站式終端機<br>SSH、SFTP、RDP、VNC、串列埠、資料庫、Kubernetes 等 40+ 協定</p>
   <p><a href="https://uniterm.net">🌐 軟體首頁</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/zh/introduction">📖 使用者手冊</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@
 - **終端機** — SSH / Telnet / Mosh / WinRM / Raw TCP / 序列埠，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
 - **檔案傳輸** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 本機檔案 / WSL 檔案 / Zmodem，雙窗格瀏覽，並在 SSH 終端機內支援 `rz`/`sz`。
 - **遠端桌面** — RDP（Windows 遠端桌面）、VNC（Linux 遠端控制）、SPICE（KVM/QEMU 虛擬機器）、X11（X Window 轉發）
-- **資料庫用戶端** — 支援 30 餘種資料庫，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支援 AI 自然語言查詢與資料列編輯。
+- **資料庫用戶端** — 支援 50 餘種資料庫，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支援 AI 自然語言查詢與資料列編輯。
 - **Kubernetes 與容器** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC，叢集資源與映像檔管理、Pod 日誌與 exec 終端機、CPU/記憶體指標。
 - **伺服器監控** — 即時監控 CPU、記憶體、磁碟、網路、程序、連接埠與網路介面。
 
@@ -102,24 +102,28 @@
 | 遠端桌面 | VNC | Linux 伺服器遠端控制 |
 | 遠端桌面 | SPICE | KVM/QEMU 虛擬機器管理 |
 | 遠端桌面 | X11 | X Window 轉發 |
-| 資料庫 | MySQL | 相容 MySQL 協定：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、南大通用 GBase 8a、GreatSQL、金象 GoldenDB |
-| 資料庫 | PostgreSQL | 相容 PostgreSQL 協定：PostgreSQL、CockroachDB、金倉 KingBaseES、openGauss、Greenplum、南大通用 GBase 8c、海量 Vastbase、瀚高 HighGo、Cloudberry、YugabyteDB |
-| 資料庫 | Oracle Database | 透過純 Go 驅動連線 Oracle Database |
-| 資料庫 | SQL Server | 透過純 Go 驅動連線 SQL Server |
-| 資料庫 | SQLite | 本地嵌入式資料庫，直接開啟資料庫檔案即可連線 |
-| 資料庫 | ClickHouse | 透過純 Go 原生驅動連線的列式 OLAP 資料庫 |
-| 資料庫 | rqlite | 以 SQLite 為基礎、採用 Raft 共識的輕量級分散式資料庫 |
-| 資料庫 | 達夢 DM | 透過純 Go 驅動連線 DM8 |
-| 資料庫 | 南大通用 GBase 8s | 透過純 Go 驅動連線 GBase 8s |
-| 資料庫 | JDBC 資料庫外掛 | 支援任意 JDBC 驅動資料庫接入，內建常見資料庫範本 |
-| 資料庫 | Redis | 記憶體鍵值資料庫，提供視覺化鍵值瀏覽與編輯 |
-| 資料庫 | MongoDB | 文件型資料庫，支援樹狀瀏覽、查詢編輯與行內編輯 |
-| 資料庫 | Elasticsearch | 分散式搜尋與分析引擎，支援索引與文件管理 |
+| 資料庫 | MySQL | MySQL、MariaDB、TiDB、OceanBase、Doris、南大通用 GBase 8a 等 |
+| 資料庫 | PostgreSQL | PostgreSQL、CockroachDB、金倉 KingbaseES、openGauss、南大通用 GBase 8c 等 |
+| 資料庫 | Oracle | Oracle、崖山 YashanDB |
+| 資料庫 | SQL Server | SQL Server |
+| 資料庫 | SQLite | SQLite、rqlite |
+| 資料庫 | ClickHouse | ClickHouse |
+| 資料庫 | DM | 達夢 DM (Dameng) |
+| 資料庫 | Informix | 南大通用 GBase 8s、Informix |
+| 資料庫 | DB2 | IBM Db2 |
+| 資料庫 | Trino | Trino、PrestoDB |
+| 資料庫 | Hive | Apache Hive、Spark SQL、Apache Impala |
+| 資料庫 | Sybase | SAP ASE (Sybase ASE) |
+| 資料庫 | Redis | Redis、Valkey |
+| 資料庫 | MongoDB | MongoDB |
+| 資料庫 | Elasticsearch | Elasticsearch、OpenSearch |
+| 資料庫 | JDBC (custom) | 接入任意 JDBC 驅動資料庫，選擇對應的 SQL 方言並填寫驅動類別與 URL |
 | 容器 | Kubernetes | 叢集資源瀏覽與管理、Pod 日誌與 exec、效能指標 |
 | 容器 | Docker | 容器與映像檔管理，支援本機或透過 SSH 連線遠端主機 |
 | 容器 | Podman | 相容 Docker 的容器引擎，支援本機或透過 SSH 連線遠端主機 |
 | 容器 | nerdctl (containerd) | containerd 容器管理，支援切換 namespace |
 | 容器 | WSLC | Windows WSL2 Container 執行環境（僅限 Windows） |
+| 網頁 | Web | 支援 SSH 隧道的內建網頁瀏覽器 |
 
 Oracle Database 支援以純 Go 驅動實作。uniTerm 不會隨附 Oracle Database、Oracle Instant Client、OJDBC、wallet 檔案或 Oracle 品牌素材；使用者需自行確保 Oracle 授權、憑證與資料庫存取權限。
 

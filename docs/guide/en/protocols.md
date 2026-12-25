@@ -1,6 +1,6 @@
 # Supported Protocols
 
-uniTerm supports 30+ connection protocols, covering terminals, remote desktops, file transfers, databases, and containers.
+uniTerm supports 40+ connection protocols, covering terminals, remote desktops, file transfers, databases, and containers.
 
 ## Terminal
 

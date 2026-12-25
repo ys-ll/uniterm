@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>AI エージェント内蔵のオールインワンターミナル<br>SSH、SFTP、RDP、VNC、シリアル、データベース、Kubernetes など 30 以上のプロトコル</p>
+  <p>AI エージェント内蔵のオールインワンターミナル<br>SSH、SFTP、RDP、VNC、シリアル、データベース、Kubernetes など 40 以上のプロトコル</p>
   <p><a href="https://uniterm.net">🌐 ホームページ</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 ユーザーガイド</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@
 - **ターミナル** — SSH / Telnet / Mosh / WinRM / Raw TCP / シリアル、さらにローカルシェル（PowerShell / CMD / Git Bash / WSL）。
 - **ファイル転送** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / ローカルファイル / WSL ファイル / Zmodem。2 ペインでのブラウジングと、SSH のターミナルでの `rz`/`sz` に対応しています。
 - **リモートデスクトップ** — RDP（Windows のリモートデスクトップ）、VNC（Linux のリモート操作）、SPICE（KVM/QEMU の仮想マシン）、X11（X Window のフォワーディング）
-- **データベースのクライアント** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch を含む 30 以上のデータベースに対応。AI による自然言語でのクエリと、データの行の編集に対応しています。
+- **データベースのクライアント** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch を含む 50 以上のデータベースに対応。AI による自然言語でのクエリと、データの行の編集に対応しています。
 - **Kubernetes とコンテナ** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC。クラスターのリソースとイメージの管理、Pod のログと exec のターミナル、CPU/メモリーのメトリクスに対応しています。
 - **サーバーの監視** — CPU、メモリー、ディスク、ネットワーク、プロセス、ポート、ネットワークインターフェースをリアルタイムで表示します。
 
@@ -102,24 +102,28 @@
 | リモートデスクトップ | VNC | Linux サーバーのリモート操作 |
 | リモートデスクトップ | SPICE | KVM/QEMU の仮想マシンの管理 |
 | リモートデスクトップ | X11 | X Window のフォワーディング |
-| データベース | MySQL | MySQL プロトコル：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、GBase 8a、GreatSQL、GoldenDB |
-| データベース | PostgreSQL | PostgreSQL プロトコル：PostgreSQL、CockroachDB、KingbaseES、openGauss、Greenplum、GBase 8c、Vastbase、HighGo、Cloudberry、YugabyteDB |
-| データベース | Oracle Database | 純粋な Go のドライバーによる Oracle Database への接続 |
-| データベース | SQL Server | 純粋な Go のドライバーによる SQL Server への接続 |
-| データベース | SQLite | 組み込みのローカルデータベース。データベースのファイルを開いて接続します |
-| データベース | ClickHouse | ネイティブプロトコルによる列指向の OLAP データベース |
-| データベース | rqlite | Raft の合意アルゴリズムを使い、SQLite の上に構築された軽量な分散 DB |
-| データベース | DM (達夢) | 純粋な Go のドライバーによる DM8 への接続 |
-| データベース | GBase 8s | 純粋な Go のドライバーによる GBase 8s への接続 |
-| データベース | JDBC データベースプラグイン | JDBC ドライバー対応の任意のデータベースに接続、主要データベースのテンプレートを内蔵 |
-| データベース | Redis | キーの閲覧と編集を視覚的に行えるインメモリーのキーバリューストア |
-| データベース | MongoDB | ツリーでの閲覧、クエリエディター、インラインでの編集に対応したドキュメントデータベース |
-| データベース | Elasticsearch | インデックスとドキュメントの管理に対応した分散型の検索・分析エンジン |
+| データベース | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a など |
+| データベース | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c など |
+| データベース | Oracle | Oracle, YashanDB |
+| データベース | SQL Server | SQL Server |
+| データベース | SQLite | SQLite, rqlite |
+| データベース | ClickHouse | ClickHouse |
+| データベース | DM | DM (Dameng) |
+| データベース | Informix | GBase 8s, Informix |
+| データベース | DB2 | IBM Db2 |
+| データベース | Trino | Trino, PrestoDB |
+| データベース | Hive | Apache Hive, Spark SQL, Apache Impala |
+| データベース | Sybase | SAP ASE (Sybase ASE) |
+| データベース | Redis | Redis, Valkey |
+| データベース | MongoDB | MongoDB |
+| データベース | Elasticsearch | Elasticsearch, OpenSearch |
+| データベース | JDBC (custom) | 任意の JDBC ドライバーデータベースに接続。対応する SQL 方言を選択し、ドライバークラスと URL を入力 |
 | コンテナ | Kubernetes | クラスターのリソースの閲覧と管理、Pod のログと exec、パフォーマンスのメトリクス |
 | コンテナ | Docker | ローカルのマシン、または SSH 経由のリモートホスト上のコンテナとイメージの管理 |
 | コンテナ | Podman | Docker 互換のコンテナエンジン。ローカルのマシン、または SSH 経由のリモートホストで使えます |
 | コンテナ | nerdctl (containerd) | 名前空間の切り替えに対応した containerd のコンテナの管理 |
 | コンテナ | WSLC | Windows の WSL2 のコンテナランタイム（Windows のみ） |
+| ウェブブラウザー | Web | SSH トンネルに対応した組み込みのウェブブラウザー |
 
 Oracle Database への対応は、純粋な Go のドライバーで実装されています。uniTerm は、Oracle Database、Oracle Instant Client、OJDBC、ウォレットのファイル、Oracle のブランドのアセットを同梱していません。Oracle のライセンス、認証情報、データベースへのアクセスについては、ユーザー自身が責任を負います。
 

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>Универсальный терминал со встроенным AI-агентом<br>SSH, SFTP, RDP, VNC, COM-порт, базы данных, Kubernetes и 30+ протоколов</p>
+  <p>Универсальный терминал со встроенным AI-агентом<br>SSH, SFTP, RDP, VNC, COM-порт, базы данных, Kubernetes и 40+ протоколов</p>
   <p><a href="https://uniterm.net">🌐 Сайт</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Руководство пользователя</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@
 - **Терминал** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, а также локальные оболочки (PowerShell / CMD / Git Bash / WSL).
 - **Передача файлов** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Локальные файлы / Файлы WSL / Zmodem с двухпанельным просмотром и поддержкой `rz`/`sz` в SSH-терминалах.
 - **Удалённый рабочий стол** — RDP (удалённый рабочий стол Windows), VNC (удалённое управление Linux), SPICE (виртуальные машины KVM/QEMU), X11 (проброс X Window)
-- **Клиент баз данных** — Более 30 баз данных, включая MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, с запросами на естественном языке на базе AI и редактированием строк данных.
+- **Клиент баз данных** — Более 50 баз данных, включая MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, с запросами на естественном языке на базе AI и редактированием строк данных.
 - **Kubernetes и контейнеры** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, с управлением ресурсами кластера и образами, логами Pod и exec-терминалами, а также метриками CPU/памяти.
 - **Мониторинг серверов** — CPU, память, диски, сеть, процессы, порты и сетевые интерфейсы в реальном времени.
 
@@ -102,24 +102,28 @@
 | Удалённый рабочий стол | VNC | Удалённое управление серверами Linux |
 | Удалённый рабочий стол | SPICE | Управление виртуальными машинами KVM/QEMU |
 | Удалённый рабочий стол | X11 | Проброс X Window |
-| Базы данных | MySQL | Протокол MySQL: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
-| Базы данных | PostgreSQL | Протокол PostgreSQL: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
-| Базы данных | Oracle Database | Подключение к Oracle Database через чистый драйвер на Go |
-| Базы данных | SQL Server | Подключение к SQL Server через чистый драйвер на Go |
-| Базы данных | SQLite | Встроенная локальная база данных, подключение путём открытия файла базы данных |
-| Базы данных | ClickHouse | Колонкоориентированная OLAP-СУБД через собственный протокол |
-| Базы данных | rqlite | Лёгкая распределённая СУБД на основе SQLite с консенсусом Raft |
-| Базы данных | DM (Dameng) | Подключение к DM8 через чистый драйвер на Go |
-| Базы данных | GBase 8s | Подключение к GBase 8s через чистый драйвер на Go |
-| Базы данных | Плагин баз данных JDBC | Подключение к любой базе данных с JDBC-драйвером, встроенные шаблоны для распространённых СУБД |
-| Базы данных | Redis | Хранилище «ключ–значение» в памяти с визуальным просмотром и редактированием ключей |
-| Базы данных | MongoDB | Документная база данных с просмотром в виде дерева, редактором запросов и редактированием на месте |
-| Базы данных | Elasticsearch | Распределённый поисковый и аналитический движок с управлением индексами и документами |
+| Базы данных | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a, и т. д. |
+| Базы данных | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c, и т. д. |
+| Базы данных | Oracle | Oracle, YashanDB |
+| Базы данных | SQL Server | SQL Server |
+| Базы данных | SQLite | SQLite, rqlite |
+| Базы данных | ClickHouse | ClickHouse |
+| Базы данных | DM | DM (Dameng) |
+| Базы данных | Informix | GBase 8s, Informix |
+| Базы данных | DB2 | IBM Db2 |
+| Базы данных | Trino | Trino, PrestoDB |
+| Базы данных | Hive | Apache Hive, Spark SQL, Apache Impala |
+| Базы данных | Sybase | SAP ASE (Sybase ASE) |
+| Базы данных | Redis | Redis, Valkey |
+| Базы данных | MongoDB | MongoDB |
+| Базы данных | Elasticsearch | Elasticsearch, OpenSearch |
+| Базы данных | JDBC (custom) | Подключение к любой базе данных через JDBC-драйвер; выберите подходящий SQL-диалект и укажите класс драйвера и URL |
 | Контейнеры | Kubernetes | Просмотр и управление ресурсами кластера, логи Pod и exec, метрики производительности |
 | Контейнеры | Docker | Управление контейнерами и образами — локально или на удалённых хостах по SSH |
 | Контейнеры | Podman | Совместимый с Docker движок контейнеров, локально или на удалённых хостах по SSH |
 | Контейнеры | nerdctl (containerd) | Управление контейнерами containerd с переключением пространств имён |
 | Контейнеры | WSLC | Среда выполнения контейнеров WSL2 в Windows (только Windows) |
+| Веб-браузер | Web | Встроенный веб-браузер с поддержкой SSH-туннелей |
 
 Поддержка Oracle Database реализована с помощью чистого драйвера на Go. uniTerm не поставляет в комплекте Oracle Database, Oracle Instant Client, OJDBC, файлы кошельков или брендовые материалы Oracle; ответственность за лицензии Oracle, учётные данные и доступ к базе данных несут пользователи.
 

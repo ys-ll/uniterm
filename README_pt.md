@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>O software de terminal tudo-em-um com Agente de IA integrado<br>SSH, SFTP, RDP, VNC, serial, bancos de dados, Kubernetes e mais de 30 protocolos</p>
+  <p>O software de terminal tudo-em-um com Agente de IA integrado<br>SSH, SFTP, RDP, VNC, serial, bancos de dados, Kubernetes e mais de 40 protocolos</p>
   <p><a href="https://uniterm.net">🌐 Site oficial</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Guia do usuário</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@ Terminal remoto, terminal local e serial, transferência de arquivos, área de t
 - **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, além de shells locais (PowerShell / CMD / Git Bash / WSL).
 - **Transferência de Arquivos** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Arquivo local / Arquivos WSL / Zmodem, com navegação em painéis duplos e suporte a `rz`/`sz` em terminais SSH.
 - **Área de Trabalho Remota** — RDP (área de trabalho remota do Windows), VNC (controle remoto de Linux), SPICE (máquinas virtuais KVM/QEMU), X11 (encaminhamento do X Window)
-- **Cliente de Banco de Dados** — Mais de 30 bancos de dados, incluindo MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, com consultas em linguagem natural assistidas por IA e edição de linhas de dados.
+- **Cliente de Banco de Dados** — Mais de 50 bancos de dados, incluindo MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, com consultas em linguagem natural assistidas por IA e edição de linhas de dados.
 - **Kubernetes e Containers** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, com gerenciamento de recursos e imagens do cluster, logs de Pods e terminais exec, e métricas de CPU/memória.
 - **Monitoramento de Servidores** — CPU, memória, disco, rede, processos, portas e interfaces de rede em tempo real.
 
@@ -102,24 +102,28 @@ Gerenciamento de conexões, painéis divididos, sincronização em nuvem, temas 
 | Área de Trabalho Remota | VNC | Controle remoto de servidores Linux |
 | Área de Trabalho Remota | SPICE | Gerenciamento de máquinas virtuais KVM/QEMU |
 | Área de Trabalho Remota | X11 | Encaminhamento do X Window |
-| Banco de Dados | MySQL | Protocolo MySQL: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
-| Banco de Dados | PostgreSQL | Protocolo PostgreSQL: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
-| Banco de Dados | Oracle Database | Conexões ao Oracle Database por meio de um driver Go puro |
-| Banco de Dados | SQL Server | Conexões ao SQL Server por meio de um driver Go puro |
-| Banco de Dados | SQLite | Banco de dados local embarcado, conecte-se abrindo o arquivo do banco de dados |
-| Banco de Dados | ClickHouse | Banco de dados OLAP orientado a colunas sobre seu protocolo nativo |
-| Banco de Dados | rqlite | Banco de dados distribuído leve construído sobre SQLite com consenso Raft |
-| Banco de Dados | DM (Dameng) | Conexões ao DM8 por meio de um driver Go puro |
-| Banco de Dados | GBase 8s | Conexões ao GBase 8s por meio de um driver Go puro |
-| Banco de Dados | Plugin de banco de dados JDBC | Conexão a qualquer banco de dados com driver JDBC, com modelos integrados para os mais comuns |
-| Banco de Dados | Redis | Armazenamento chave-valor em memória com navegação e edição visual de chaves |
-| Banco de Dados | MongoDB | Banco de dados de documentos com navegação em árvore, editor de consultas e edição inline |
-| Banco de Dados | Elasticsearch | Motor de busca e análise distribuído com gerenciamento de índices e documentos |
+| Banco de Dados | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a, etc. |
+| Banco de Dados | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c, etc. |
+| Banco de Dados | Oracle | Oracle, YashanDB |
+| Banco de Dados | SQL Server | SQL Server |
+| Banco de Dados | SQLite | SQLite, rqlite |
+| Banco de Dados | ClickHouse | ClickHouse |
+| Banco de Dados | DM | DM (Dameng) |
+| Banco de Dados | Informix | GBase 8s, Informix |
+| Banco de Dados | DB2 | IBM Db2 |
+| Banco de Dados | Trino | Trino, PrestoDB |
+| Banco de Dados | Hive | Apache Hive, Spark SQL, Apache Impala |
+| Banco de Dados | Sybase | SAP ASE (Sybase ASE) |
+| Banco de Dados | Redis | Redis, Valkey |
+| Banco de Dados | MongoDB | MongoDB |
+| Banco de Dados | Elasticsearch | Elasticsearch, OpenSearch |
+| Banco de Dados | JDBC (custom) | Conectar a qualquer banco de dados com driver JDBC; escolha o dialeto SQL correspondente e informe a classe do driver e a URL |
 | Containers | Kubernetes | Navegação e gerenciamento de recursos do cluster, logs de Pods e exec, métricas de desempenho |
 | Containers | Docker | Gerenciamento de containers e imagens, na máquina local ou em hosts remotos via SSH |
 | Containers | Podman | Engine de containers compatível com Docker, na máquina local ou em hosts remotos via SSH |
 | Containers | nerdctl (containerd) | Gerenciamento de containers containerd com troca de namespaces |
 | Containers | WSLC | Runtime de containers WSL2 do Windows (apenas Windows) |
+| Navegador | Web | Navegador web integrado com suporte a túnel SSH |
 
 O suporte ao Oracle Database é implementado com um driver Go puro. O uniTerm não inclui Oracle Database, Oracle Instant Client, OJDBC, arquivos de wallet ou ativos de marca da Oracle; os usuários são responsáveis por suas próprias licenças Oracle, credenciais e acesso ao banco de dados.
 

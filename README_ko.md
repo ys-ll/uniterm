@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>AI 에이전트가 내장된 올인원 터미널 소프트웨어<br>SSH, SFTP, RDP, VNC, 시리얼, 데이터베이스, Kubernetes 등 30개 이상의 프로토콜</p>
+  <p>AI 에이전트가 내장된 올인원 터미널 소프트웨어<br>SSH, SFTP, RDP, VNC, 시리얼, 데이터베이스, Kubernetes 등 40개 이상의 프로토콜</p>
   <p><a href="https://uniterm.net">🌐 홈페이지</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 사용자 가이드</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@
 - **터미널** — SSH / Telnet / Mosh / WinRM / Raw TCP / 시리얼, 그리고 로컬 셸(PowerShell / CMD / Git Bash / WSL).
 - **파일 전송** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 로컬 파일 / WSL 파일 / Zmodem을 지원하며, 듀얼 패인 브라우징과 SSH 터미널에서의 `rz`/`sz`를 지원합니다.
 - **원격 데스크톱** — RDP(Windows 원격 데스크톱), VNC(Linux 원격 제어), SPICE(KVM/QEMU 가상 머신), X11(X Window 포워딩)
-- **데이터베이스 클라이언트** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch 등 30개 이상의 데이터베이스를 지원하며, AI 기반 자연어 쿼리와 데이터 행 편집을 제공합니다.
+- **데이터베이스 클라이언트** — MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch 등 50개 이상의 데이터베이스를 지원하며, AI 기반 자연어 쿼리와 데이터 행 편집을 제공합니다.
 - **Kubernetes 및 컨테이너** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC를 지원하며, 클러스터 리소스 및 이미지 관리, Pod 로그와 exec 터미널, CPU/메모리 메트릭을 제공합니다.
 - **서버 모니터링** — CPU, 메모리, 디스크, 네트워크, 프로세스, 포트, 네트워크 인터페이스를 실시간으로 표시합니다.
 
@@ -102,24 +102,28 @@
 | 원격 데스크톱 | VNC | Linux 서버 원격 제어 |
 | 원격 데스크톱 | SPICE | KVM/QEMU 가상 머신 관리 |
 | 원격 데스크톱 | X11 | X Window 포워딩 |
-| 데이터베이스 | MySQL | MySQL 프로토콜: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
-| 데이터베이스 | PostgreSQL | PostgreSQL 프로토콜: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
-| 데이터베이스 | Oracle Database | 순수 Go 드라이버를 통한 Oracle Database 연결 |
-| 데이터베이스 | SQL Server | 순수 Go 드라이버를 통한 SQL Server 연결 |
-| 데이터베이스 | SQLite | 임베디드 로컬 데이터베이스, 데이터베이스 파일을 열어 연결 |
-| 데이터베이스 | ClickHouse | 순수 Go 네이티브 드라이버 기반의 컬럼 지향 OLAP 데이터베이스 |
-| 데이터베이스 | rqlite | Raft 합의 기반으로 SQLite 위에 구축된 경량 분산 DB |
-| 데이터베이스 | DM (Dameng) | 순수 Go 드라이버를 통한 DM8 연결 |
-| 데이터베이스 | GBase 8s | 순수 Go 드라이버를 통한 GBase 8s 연결 |
-| 데이터베이스 | JDBC 데이터베이스 플러그인 | JDBC 드라이버가 있는 모든 데이터베이스 연결, 주요 데이터베이스 템플릿 내장 |
-| 데이터베이스 | Redis | 시각적 키 탐색 및 편집이 가능한 인메모리 키-값 스토어 |
-| 데이터베이스 | MongoDB | 트리 탐색, 쿼리 에디터, 인라인 편집을 지원하는 문서 데이터베이스 |
-| 데이터베이스 | Elasticsearch | 인덱스 및 문서 관리를 지원하는 분산 검색·분석 엔진 |
+| 데이터베이스 | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a, 등 |
+| 데이터베이스 | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c, 등 |
+| 데이터베이스 | Oracle | Oracle, YashanDB |
+| 데이터베이스 | SQL Server | SQL Server |
+| 데이터베이스 | SQLite | SQLite, rqlite |
+| 데이터베이스 | ClickHouse | ClickHouse |
+| 데이터베이스 | DM | DM (Dameng) |
+| 데이터베이스 | Informix | GBase 8s, Informix |
+| 데이터베이스 | DB2 | IBM Db2 |
+| 데이터베이스 | Trino | Trino, PrestoDB |
+| 데이터베이스 | Hive | Apache Hive, Spark SQL, Apache Impala |
+| 데이터베이스 | Sybase | SAP ASE (Sybase ASE) |
+| 데이터베이스 | Redis | Redis, Valkey |
+| 데이터베이스 | MongoDB | MongoDB |
+| 데이터베이스 | Elasticsearch | Elasticsearch, OpenSearch |
+| 데이터베이스 | JDBC (custom) | 모든 JDBC 드라이버 데이터베이스에 연결. 해당 SQL 방언을 선택하고 드라이버 클래스와 URL 입력 |
 | 컨테이너 | Kubernetes | 클러스터 리소스 탐색 및 관리, Pod 로그와 exec, 성능 메트릭 |
 | 컨테이너 | Docker | 로컬 머신 또는 SSH를 통한 원격 호스트의 컨테이너 및 이미지 관리 |
 | 컨테이너 | Podman | Docker 호환 컨테이너 엔진, 로컬 머신 또는 SSH를 통한 원격 호스트에서 사용 가능 |
 | 컨테이너 | nerdctl (containerd) | 네임스페이스 전환을 지원하는 containerd 컨테이너 관리 |
 | 컨테이너 | WSLC | Windows WSL2 컨테이너 런타임 (Windows 전용) |
+| 웹 브라우저 | Web | SSH 터널을 지원하는 내장 웹 브라우저 |
 
 Oracle Database 지원은 순수 Go 드라이버로 구현되었습니다. uniTerm은 Oracle Database, Oracle Instant Client, OJDBC, 월렛 파일 또는 Oracle 브랜드 자산을 번들로 제공하지 않으며, Oracle 라이선스, 자격 증명, 데이터베이스 접근에 대한 책임은 사용자에게 있습니다.
 

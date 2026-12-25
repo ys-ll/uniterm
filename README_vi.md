@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>Phần mềm terminal tất cả trong một tích hợp AI Agent<br>SSH, SFTP, RDP, VNC, cổng COM, cơ sở dữ liệu, Kubernetes và hơn 30 giao thức</p>
+  <p>Phần mềm terminal tất cả trong một tích hợp AI Agent<br>SSH, SFTP, RDP, VNC, cổng COM, cơ sở dữ liệu, Kubernetes và hơn 40 giao thức</p>
   <p><a href="https://uniterm.net">🌐 Trang chủ</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 Hướng dẫn sử dụng</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@ Terminal từ xa, terminal cục bộ & cổng serial, truyền tệp, máy tín
 - **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, cùng các shell cục bộ (PowerShell / CMD / Git Bash / WSL).
 - **Truyền tệp** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Tệp cục bộ / Tệp WSL / Zmodem với duyệt tệp hai khung và hỗ trợ `rz`/`sz` trong terminal SSH.
 - **Máy tính từ xa** — RDP (Remote Desktop của Windows), VNC (điều khiển từ xa Linux), SPICE (máy ảo KVM/QEMU), X11 (chuyển tiếp X Window)
-- **Ứng dụng khách cơ sở dữ liệu** — Hơn 30 cơ sở dữ liệu, bao gồm MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, với truy vấn ngôn ngữ tự nhiên hỗ trợ bởi AI và chỉnh sửa trực tiếp các dòng dữ liệu.
+- **Ứng dụng khách cơ sở dữ liệu** — Hơn 50 cơ sở dữ liệu, bao gồm MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, với truy vấn ngôn ngữ tự nhiên hỗ trợ bởi AI và chỉnh sửa trực tiếp các dòng dữ liệu.
 - **Kubernetes & Container** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, với quản lý tài nguyên & image của cluster, log Pod và terminal exec, cùng chỉ số CPU/bộ nhớ.
 - **Giám sát máy chủ** — CPU, bộ nhớ, ổ đĩa, mạng, tiến trình, cổng và giao diện mạng theo thời gian thực.
 
@@ -102,24 +102,28 @@ Quản lý kết nối, chia khung, đồng bộ đám mây, chủ đề & đa n
 | Máy tính từ xa | VNC | Điều khiển từ xa máy chủ Linux |
 | Máy tính từ xa | SPICE | Quản lý máy ảo KVM/QEMU |
 | Máy tính từ xa | X11 | Chuyển tiếp X Window |
-| Cơ sở dữ liệu | MySQL | Giao thức MySQL: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
-| Cơ sở dữ liệu | PostgreSQL | Giao thức PostgreSQL: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
-| Cơ sở dữ liệu | Oracle Database | Kết nối Oracle Database qua driver thuần Go |
-| Cơ sở dữ liệu | SQL Server | Kết nối SQL Server qua driver thuần Go |
-| Cơ sở dữ liệu | SQLite | Cơ sở dữ liệu cục bộ nhúng, kết nối bằng cách mở tệp cơ sở dữ liệu |
-| Cơ sở dữ liệu | ClickHouse | Cơ sở dữ liệu OLAP hướng cột qua giao thức gốc |
-| Cơ sở dữ liệu | rqlite | Cơ sở dữ liệu phân tán nhẹ được xây dựng trên SQLite với đồng thuận Raft |
-| Cơ sở dữ liệu | DM (Dameng) | Kết nối DM8 qua driver thuần Go |
-| Cơ sở dữ liệu | GBase 8s | Kết nối GBase 8s qua driver thuần Go |
-| Cơ sở dữ liệu | Plugin cơ sở dữ liệu JDBC | Kết nối mọi cơ sở dữ liệu có driver JDBC, kèm mẫu sẵn cho các cơ sở dữ liệu phổ biến |
-| Cơ sở dữ liệu | Redis | Kho key-value trong bộ nhớ với duyệt và chỉnh sửa key trực quan |
-| Cơ sở dữ liệu | MongoDB | Cơ sở dữ liệu tài liệu với duyệt dạng cây, trình soạn thảo truy vấn và chỉnh sửa trực tiếp |
-| Cơ sở dữ liệu | Elasticsearch | Công cụ tìm kiếm và phân tích phân tán với quản lý index và tài liệu |
+| Cơ sở dữ liệu | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a, v.v. |
+| Cơ sở dữ liệu | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c, v.v. |
+| Cơ sở dữ liệu | Oracle | Oracle, YashanDB |
+| Cơ sở dữ liệu | SQL Server | SQL Server |
+| Cơ sở dữ liệu | SQLite | SQLite, rqlite |
+| Cơ sở dữ liệu | ClickHouse | ClickHouse |
+| Cơ sở dữ liệu | DM | DM (Dameng) |
+| Cơ sở dữ liệu | Informix | GBase 8s, Informix |
+| Cơ sở dữ liệu | DB2 | IBM Db2 |
+| Cơ sở dữ liệu | Trino | Trino, PrestoDB |
+| Cơ sở dữ liệu | Hive | Apache Hive, Spark SQL, Apache Impala |
+| Cơ sở dữ liệu | Sybase | SAP ASE (Sybase ASE) |
+| Cơ sở dữ liệu | Redis | Redis, Valkey |
+| Cơ sở dữ liệu | MongoDB | MongoDB |
+| Cơ sở dữ liệu | Elasticsearch | Elasticsearch, OpenSearch |
+| Cơ sở dữ liệu | JDBC (custom) | Kết nối mọi cơ sở dữ liệu có driver JDBC; chọn phương ngữ SQL tương ứng và điền lớp driver cùng URL |
 | Container | Kubernetes | Duyệt và quản lý tài nguyên cluster, log Pod và exec, chỉ số hiệu năng |
 | Container | Docker | Quản lý container và image, trên máy cục bộ hoặc máy chủ từ xa qua SSH |
 | Container | Podman | Container engine tương thích Docker, trên máy cục bộ hoặc máy chủ từ xa qua SSH |
 | Container | nerdctl (containerd) | Quản lý container containerd với chuyển đổi namespace |
 | Container | WSLC | Container runtime Windows WSL2 (chỉ Windows) |
+| Trình duyệt web | Web | Trình duyệt web tích hợp hỗ trợ tunnel SSH |
 
 Hỗ trợ Oracle Database được triển khai bằng driver thuần Go. uniTerm không đóng gói kèm Oracle Database, Oracle Instant Client, OJDBC, tệp wallet hay tài sản thương hiệu Oracle; người dùng tự chịu trách nhiệm về giấy phép Oracle, thông tin xác thực và quyền truy cập cơ sở dữ liệu của mình.
 

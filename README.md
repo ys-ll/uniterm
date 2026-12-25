@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>The All-in-One Terminal with a Built-in AI Agent<br>SSH, SFTP, RDP, VNC, serial, databases, Kubernetes — 30+ protocols in total</p>
+  <p>The All-in-One Terminal with a Built-in AI Agent<br>SSH, SFTP, RDP, VNC, serial, databases, Kubernetes — 40+ protocols in total</p>
   <p><a href="https://uniterm.net">🌐 Homepage</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/en/introduction">📖 User Guide</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@ Remote terminal, local & serial terminal, file transfer, remote desktop, databas
 - **Terminal** — SSH / Telnet / Mosh / WinRM / Raw TCP / Serial, plus local shells (PowerShell / CMD / Git Bash / WSL).
 - **File Transfer** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / Local File / WSL File / Zmodem with dual-pane browsing and `rz`/`sz` support in SSH terminals.
 - **Remote Desktop** — RDP (Windows Remote Desktop), VNC (Linux remote control), SPICE (KVM/QEMU VMs), X11 (X Window forwarding)
-- **Database Client** — 30+ databases including MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, with AI-powered natural-language queries and data-row editing.
+- **Database Client** — 50+ databases including MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch, with AI-powered natural-language queries and data-row editing.
 - **Kubernetes & Containers** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC, with cluster resource & image management, Pod logs and exec terminals, and CPU/memory metrics.
 - **Server Monitor** — Real-time CPU, memory, disk, network, processes, ports, and network interfaces.
 
@@ -102,24 +102,28 @@ Connection management, split panes, cloud sync, themes & i18n — your terminal,
 | Remote Desktop | VNC | Linux server remote control |
 | Remote Desktop | SPICE | KVM/QEMU VM management |
 | Remote Desktop | X11 | X Window forwarding |
-| Database | MySQL | MySQL protocol: MySQL, MariaDB, TiDB, OceanBase, Doris, StarRocks, GBase 8a, GreatSQL, GoldenDB |
-| Database | PostgreSQL | PostgreSQL protocol: PostgreSQL, CockroachDB, KingbaseES, openGauss, Greenplum, GBase 8c, Vastbase, HighGo, Cloudberry, YugabyteDB |
-| Database | Oracle Database | Oracle Database connections through a pure Go driver |
-| Database | SQL Server | SQL Server connections through a pure Go driver |
-| Database | SQLite | Embedded local database, connect by opening the database file |
-| Database | ClickHouse | Column-oriented OLAP database over its native protocol |
-| Database | rqlite | Lightweight distributed DB built on SQLite with Raft consensus |
-| Database | DM (Dameng) | DM8 connections through a pure Go driver |
-| Database | GBase 8s | GBase 8s connections through a pure Go driver |
-| Database | JDBC database plugin | Connect to any database with a JDBC driver, with built-in templates for common databases |
-| Database | Redis | In-memory key-value store with visual key browsing and editing |
-| Database | MongoDB | Document database with tree browsing, query editor, and inline editing |
-| Database | Elasticsearch | Distributed search and analytics engine with index and document management |
+| Database | MySQL | MySQL, MariaDB, TiDB, OceanBase, Doris, GBase 8a, etc. |
+| Database | PostgreSQL | PostgreSQL, CockroachDB, KingbaseES, openGauss, GBase 8c, etc. |
+| Database | Oracle | Oracle, YashanDB |
+| Database | SQL Server | SQL Server |
+| Database | SQLite | SQLite, rqlite |
+| Database | ClickHouse | ClickHouse |
+| Database | DM | DM (Dameng) |
+| Database | Informix | GBase 8s, Informix |
+| Database | DB2 | IBM Db2 |
+| Database | Trino | Trino, PrestoDB |
+| Database | Hive | Apache Hive, Spark SQL, Apache Impala |
+| Database | Sybase | SAP ASE (Sybase ASE) |
+| Database | Redis | Redis, Valkey |
+| Database | MongoDB | MongoDB |
+| Database | Elasticsearch | Elasticsearch, OpenSearch |
+| Database | JDBC (custom) | Connect to any database with a JDBC driver; choose the matching SQL dialect and fill in the driver class and URL |
 | Containers | Kubernetes | Cluster resource browsing and management, Pod logs and exec, performance metrics |
 | Containers | Docker | Container and image management, on the local machine or remote hosts over SSH |
 | Containers | Podman | Docker-compatible container engine, on the local machine or remote hosts over SSH |
 | Containers | nerdctl (containerd) | containerd container management with namespace switching |
 | Containers | WSLC | Windows WSL2 Container runtime (Windows only) |
+| Web Browser | Web | Built-in web browser with SSH tunnel support |
 
 Oracle Database support is implemented with a pure Go driver. uniTerm does not bundle Oracle Database, Oracle Instant Client, OJDBC, wallet files, or Oracle brand assets; users are responsible for their own Oracle licenses, credentials, and database access.
 

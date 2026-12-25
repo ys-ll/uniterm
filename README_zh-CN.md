@@ -1,7 +1,7 @@
 <div align="center">
   <img src="build/appicon.png" alt="uniTerm" width="128" height="128" />
   <h1>uniTerm</h1>
-  <p>内置 AI Agent 的一站式终端<br>SSH、SFTP、RDP、VNC、串口、数据库、Kubernetes 等 30+ 协议</p>
+  <p>内置 AI Agent 的一站式终端<br>SSH、SFTP、RDP、VNC、串口、数据库、Kubernetes 等 40+ 协议</p>
   <p><a href="https://uniterm.net">🌐 软件首页</a> &nbsp;|&nbsp; <a href="https://uniterm.net/guide/zh/introduction">📖 用户手册</a> &nbsp;|&nbsp; <a href="https://github.com/ys-ll/uniterm">💻 GitHub</a> &nbsp;|&nbsp; <a href="https://gitee.com/ys-l/uniterm">💻 Gitee</a></p>
 </div>
 
@@ -52,7 +52,7 @@
 - **终端** — SSH / Telnet / Mosh / WinRM / Raw TCP / 串口，外加本地 Shell（PowerShell / CMD / Git Bash / WSL）。
 - **文件传输** — SFTP / SCP / FTP / FTPS / SMB / WebDAV / S3 / 本地文件 / WSL 文件 / Zmodem，双栏浏览、鼠标拖拽上传下载，SSH 内 `rz`/`sz`
 - **远程桌面** — RDP（Windows 远程桌面）、VNC（Linux 远程控制）、SPICE（KVM/QEMU 虚拟机）、X11（X Window 图形界面转发）
-- **数据库客户端** — 支持 30 余种数据库，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支持 AI 自然语言生成查询与数据行编辑
+- **数据库客户端** — 支持 50 余种数据库，包括 MySQL / PostgreSQL / Oracle / SQL Server / SQLite / ClickHouse / Redis / MongoDB / Elasticsearch，支持 AI 自然语言生成查询与数据行编辑
 - **Kubernetes & 容器** — Kubernetes / Docker / Podman / nerdctl (containerd) / WSLC，集群资源与容器镜像管理、Pod 日志与 exec 终端、CPU/内存指标
 - **服务器监控** — CPU/内存/磁盘/网络、进程、端口、网卡实时监控
 
@@ -102,24 +102,28 @@
 | 远程桌面 | VNC | Linux 服务器远程控制 |
 | 远程桌面 | SPICE | KVM/QEMU 虚拟机管理 |
 | 远程桌面 | X11 | X Window 图形界面转发 |
-| 数据库 | MySQL | 兼容 MySQL 协议：MySQL、MariaDB、TiDB、OceanBase、Doris、StarRocks、南大通用 GBase 8a、GreatSQL、金象 GoldenDB |
-| 数据库 | PostgreSQL | 兼容 PostgreSQL 协议：PostgreSQL、CockroachDB、金仓 KingBaseES、openGauss、Greenplum、南大通用 GBase 8c、海量 Vastbase、瀚高 HighGo、Cloudberry、YugabyteDB |
-| 数据库 | Oracle Database | 通过纯 Go 驱动连接 Oracle Database |
-| 数据库 | SQL Server | 通过纯 Go 驱动连接 SQL Server |
-| 数据库 | SQLite | 本地嵌入式数据库，直接打开数据库文件 |
-| 数据库 | ClickHouse | 通过纯 Go 原生驱动连接的列式 OLAP 数据库 |
-| 数据库 | rqlite | 基于 SQLite、Raft 共识的轻量分布式数据库 |
-| 数据库 | 达梦 DM | 通过纯 Go 驱动连接 DM8 |
-| 数据库 | 南大通用 GBase 8s | 通过纯 Go 驱动连接 GBase 8s |
-| 数据库 | JDBC 数据库插件 | 支持任意 JDBC 驱动数据库接入，内置常见数据库模板 |
-| 数据库 | Redis | 内存键值数据库，可视化键值浏览与编辑 |
-| 数据库 | MongoDB | 文档数据库，树形浏览、查询编辑与行内编辑 |
-| 数据库 | Elasticsearch | 分布式搜索与分析引擎，支持索引与文档管理 |
+| 数据库 | MySQL | MySQL、MariaDB、TiDB、OceanBase、Doris、南大通用 GBase 8a 等 |
+| 数据库 | PostgreSQL | PostgreSQL、CockroachDB、金仓 KingbaseES、openGauss、南大通用 GBase 8c 等 |
+| 数据库 | Oracle | Oracle、崖山 YashanDB |
+| 数据库 | SQL Server | SQL Server |
+| 数据库 | SQLite | SQLite、rqlite |
+| 数据库 | ClickHouse | ClickHouse |
+| 数据库 | DM | 达梦 DM (Dameng) |
+| 数据库 | Informix | 南大通用 GBase 8s、Informix |
+| 数据库 | DB2 | IBM Db2 |
+| 数据库 | Trino | Trino、PrestoDB |
+| 数据库 | Hive | Apache Hive、Spark SQL、Apache Impala |
+| 数据库 | Sybase | SAP ASE (Sybase ASE) |
+| 数据库 | Redis | Redis、Valkey |
+| 数据库 | MongoDB | MongoDB |
+| 数据库 | Elasticsearch | Elasticsearch、OpenSearch |
+| 数据库 | JDBC (custom) | 接入任意 JDBC 驱动数据库，选择对应的 SQL 方言并填写驱动类与 URL |
 | 容器 | Kubernetes | 集群资源浏览与管理、Pod 日志与 exec 终端、性能指标 |
 | 容器 | Docker | 容器与镜像管理，支持本机或 SSH 远程主机 |
 | 容器 | Podman | 兼容 Docker 的容器引擎，支持本机或 SSH 远程主机 |
 | 容器 | nerdctl (containerd) | containerd 容器管理，支持切换 namespace |
 | 容器 | WSLC | Windows WSL2 Container 运行时（仅 Windows） |
+| 网页 | Web | 支持 SSH 隧道的内置网页浏览器 |
 
 Oracle Database 支持基于纯 Go 驱动实现。uniTerm 不随安装包分发 Oracle Database、Oracle Instant Client、OJDBC、Wallet 文件或 Oracle 品牌素材；用户需自行确保其 Oracle 授权、凭据和数据库访问权限合规。
 
