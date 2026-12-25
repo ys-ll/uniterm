@@ -1,6 +1,6 @@
 // Dependency-free markdown renderer shared by every surface that renders
 // markdown into v-html (AI messages, notes preview, update changelog). Keep
-// in sync with AIMessage.sanitize.test.ts, which mirrors sanitizeRenderedHtml.
+// in sync with utils/markdown.test.ts, which exercises these helpers directly.
 
 // Sanitize markdown-produced HTML before it's assigned to v-html.
 // This is defense in depth: every caller escapes its input first (see

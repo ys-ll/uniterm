@@ -156,15 +156,31 @@ export const usePanelStore = defineStore('panel', () => {
     if (p) p.tabId = tabId
   }
 
+  const EMPTY_TRANSFER_TASKS: TransferTaskUI[] = []
+
+  // Mutating accessor: creates the list so transfer events have a target.
   function getTransferTasks(panelId: string): TransferTaskUI[] {
+    if (!panelId) return []
     if (!panelState.transferTasks.has(panelId)) {
       panelState.transferTasks.set(panelId, [])
     }
     return panelState.transferTasks.get(panelId)!
   }
 
+  // Non-creating read for computed/template callers. Calling getTransferTasks
+  // from a computed lazily creates empty arrays for every panel a tab touches
+  // (including companion __sftp keys) that cleanup then has to chase down.
+  function peekTransferTasks(panelId: string): TransferTaskUI[] {
+    if (!panelId) return EMPTY_TRANSFER_TASKS
+    return panelState.transferTasks.get(panelId) ?? EMPTY_TRANSFER_TASKS
+  }
+
   function removeTransferTasks(key: string) {
+    if (!key) return
     panelState.transferTasks.delete(key)
+    // Closing a panel also drops its companion file-panel transfers; callers
+    // pass either the base panel id or the derived __sftp key.
+    panelState.transferTasks.delete(`${key}__sftp`)
   }
 
   function setProxyAddr(panelId: string, addr: string) {
@@ -245,6 +261,7 @@ export const usePanelStore = defineStore('panel', () => {
     proxyAddrs: panelState.proxyAddrs,
     vncCaches: panelState.vncCaches,
     getTransferTasks,
+    peekTransferTasks,
     removeTransferTasks,
     createPanel,
     removePanel,

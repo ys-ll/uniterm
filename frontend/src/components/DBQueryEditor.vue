@@ -211,11 +211,8 @@
           {{ displayRows.length }}{{ resultFilter ? ` / ${queryResult.rows.length}` : '' }} {{ t('db.rows') }}
           <span v-if="lastDurationMs != null"> · {{ lastDurationMs }}ms</span>
         </span>
-        <el-pagination
+        <SimplePagination
           v-if="browseMode"
-          size="small"
-          background
-          layout="sizes, prev, pager, next"
           :total="browsePageTotal"
           :page-size="pageSize"
           :current-page="page + 1"
@@ -311,6 +308,7 @@ import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
 import SyntaxEditor from './SyntaxEditor.vue'
 import DBResultGrid from './DBResultGrid.vue'
+import SimplePagination from './SimplePagination.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import { ExecuteQuery, ExecuteStatement, GetTables, GetTableSchema, DBDefaultTableQuery, DBBrowseTable, DBUpdateRowsAtomic, DBPreviewCSV, DBImportCSV, DBInsertRow, DBUpdateRow, DBDeleteRow, ExecuteSQLScript, OpenFileDialogFiltered, ReadFileBase64, SaveFileDialogFiltered, WriteFileBase64, LogMessage } from '../../bindings/github.com/ys-ll/uniterm/app'

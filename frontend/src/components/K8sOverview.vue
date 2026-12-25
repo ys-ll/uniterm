@@ -122,7 +122,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as k8sClient from '../services/k8sClient'
 import { RESOURCES } from '../services/k8sResources'
@@ -291,17 +291,39 @@ async function loadAll() {
 let refreshTimer: number | null = null
 let loading = false
 
-onMounted(() => {
-  loadAll().catch(e => ElMessage.error(String(e?.message || e)))
+function startRefreshTimer() {
+  if (refreshTimer != null) return
   refreshTimer = window.setInterval(() => {
     if (loading) return
     loading = true
     loadAll().catch(() => { /* 刷新失败静默，下个周期重试 */ }).finally(() => { loading = false })
   }, 30000)
+}
+
+function stopRefreshTimer() {
+  if (refreshTimer != null) { clearInterval(refreshTimer); refreshTimer = null }
+}
+
+onMounted(() => {
+  loadAll().catch(e => ElMessage.error(String(e?.message || e)))
+  startRefreshTimer()
+})
+
+onActivated(() => {
+  // KeepAlive reactivation (initial mount also fires this; the timer guard
+  // makes the duplicate a no-op). Refresh once and resume polling.
+  if (refreshTimer == null) {
+    loadAll().catch(e => ElMessage.error(String(e?.message || e)))
+    startRefreshTimer()
+  }
+})
+
+onDeactivated(() => {
+  stopRefreshTimer()
 })
 
 onBeforeUnmount(() => {
-  if (refreshTimer != null) { clearInterval(refreshTimer); refreshTimer = null }
+  stopRefreshTimer()
 })
 </script>
 

@@ -187,6 +187,13 @@ func (s *LocalSession) ForegroundShell() string {
 	return strings.TrimSuffix(strings.ToLower(shellBasename(shell)), ".exe")
 }
 
+// ShellPath returns the shell executable path the session was started with.
+func (s *LocalSession) ShellPath() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.foregroundShell
+}
+
 // ExecFilterEncoding reports the charset native Windows programs emit when
 // their stdout is a pipe inside an MSYS bash session (Git Bash, MSYS2,
 // Cygwin): they always write the system OEM code page (GBK/936 on zh-CN),

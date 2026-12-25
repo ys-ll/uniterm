@@ -7,6 +7,7 @@ package session
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -464,7 +465,7 @@ func startProbeTrackingServer(t *testing.T, killOnExec bool) (addr string, conns
 	return ln.Addr().String(), conns
 }
 
-func probeTestConfig(addr string) ConnectionConfig {
+func terminalTestConfig(addr string) ConnectionConfig {
 	host, portStr, _ := net.SplitHostPort(addr)
 	port, _ := strconv.Atoi(portStr)
 	return ConnectionConfig{
@@ -505,6 +506,33 @@ func waitForProbeConns(t *testing.T, conns chan *probeConnActivity, n int) []*pr
 	}
 	t.Fatalf("server accepted %d connections, want >= %d", len(got), n)
 	return nil
+}
+
+func probeTestConfig(addr string) ConnectionConfig {
+	cfg := terminalTestConfig(addr)
+	enabled := true
+	cfg.SSHDiscoveryEnabled = &enabled
+	return cfg
+}
+
+func TestSSHConnectPreservesCLIOnlySession(t *testing.T) {
+	addr, conns := startProbeTrackingServer(t, true)
+	s := NewSSHSession(t.Name())
+	if err := s.Connect(probeTestConfig(addr)); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Disconnect()
+	act := <-conns
+	// Connect returns before async OS detection. An immediate status check
+	// misses the disconnect caused by the first exec on a CLI-only server.
+	select {
+	case <-s.quit:
+		t.Fatalf("transport closed after login: execs=%d killed=%d", atomic.LoadInt32(&act.exec), atomic.LoadInt32(&act.killed))
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := s.Write([]byte("\r")); err != nil {
+		t.Fatalf("terminal unusable after login: %v", err)
+	}
 }
 
 func TestSSHConnectNeverExecutesCwdProbe(t *testing.T) {
@@ -1055,7 +1083,10 @@ func (f *testCwdFS) addTerminal(pid int) {
 	f.children = append(f.children, pid)
 	f.files[fmt.Sprintf("/proc/%d/stat", pid)] = procStat(pid, 42, pid, int64(pid), uint64(pid+1000))
 	f.links[fmt.Sprintf("/proc/%d/cwd", pid)] = fmt.Sprintf("/home/terminal-%d", pid)
-	f.links[fmt.Sprintf("/proc/%d/exe", pid)] = "/usr/bin/bash"
+	exe := fmt.Sprintf("/proc/%d/exe", pid)
+	if _, exists := f.links[exe]; !exists {
+		f.links[exe] = "/usr/bin/bash"
+	}
 }
 
 func (f *testCwdFS) setLink(name, value string) {
@@ -1288,7 +1319,17 @@ func startCwdSSHServer(t *testing.T, fs *testCwdFS, subsystemMode string, execHa
 									}
 								}()
 							case "subsystem":
-								counters.subsystems.Add(1)
+								attempt := counters.subsystems.Add(1)
+								if subsystemMode == "close-without-reply" {
+									return
+								}
+								if subsystemMode == "deny-then-drop" {
+									req.Reply(false, nil)
+									if attempt > 1 {
+										raw.Close()
+									}
+									return
+								}
 								if subsystemMode == "hang" {
 									continue
 								}
@@ -1370,11 +1411,56 @@ func waitForDistroProbe(t *testing.T, execs *atomic.Int32) {
 	t.Fatalf("distro probe did not run within 3s (execs=%d)", execs.Load())
 }
 
+func TestSSHDiscoveryExplicitOffSurvivesSave(t *testing.T) {
+	for _, proto := range []string{"sftp", "scp"} {
+		t.Run(proto, func(t *testing.T) {
+			addr, counts := startCwdSSHServer(t, newTestCwdFS(), "")
+			cfg := terminalTestConfig(addr)
+			if err := json.Unmarshal([]byte(`{"sshDiscoveryEnabled":false}`), &cfg); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := json.Marshal(cfg)
+			if err != nil || !bytes.Contains(saved, []byte(`"sshDiscoveryEnabled":false`)) {
+				t.Fatalf("explicit opt-out not saved: %v", err)
+			}
+			cfg.FileTransferProto = proto
+			for _, id := range []string{"login", "reconnect"} {
+				s := NewSSHSession(t.Name() + id)
+				if err := s.Connect(cfg); err != nil {
+					t.Fatal(err)
+				}
+				s.Disconnect()
+				if counts.subsystems.Load() != 0 || counts.execs.Load() != 0 {
+					t.Fatalf("%s: unexpected automatic probes: sftp=%d exec=%d", id, counts.subsystems.Load(), counts.execs.Load())
+				}
+			}
+		})
+	}
+}
+
+func TestSSHUnknownLoginProgramSkipsAutomaticExec(t *testing.T) {
+	fs := newTestCwdFS()
+	fs.setLink("/proc/101/exe", "/usr/bin/ap-cli")
+	addr, counts := startCwdSSHServer(t, fs, "")
+	s := NewSSHSession(t.Name())
+	if err := s.Connect(probeTestConfig(addr)); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Disconnect()
+	if s.ForegroundShell() != "ap-cli" {
+		t.Fatalf("unexpected login program %q", s.ForegroundShell())
+	}
+	s.detectRemoteDistro()
+	if counts.execs.Load() != 0 {
+		t.Fatal("a bound PTY alone does not confirm a compatible shell")
+	}
+}
+
 func TestSSHCwdOverSFTPAndClones(t *testing.T) {
 	fs := newTestCwdFS()
 	addr, counts := startCwdSSHServer(t, fs, "")
 	source := NewSSHSession("cwd-source-" + t.Name())
-	if err := source.Connect(probeTestConfig(addr)); err != nil {
+	if err := source.Connect(terminalTestConfig(addr)); err != nil {
 		t.Fatal(err)
 	}
 	defer source.Disconnect()
@@ -1407,11 +1493,15 @@ func TestSSHCwdOverSFTPAndClones(t *testing.T) {
 	}
 
 	clone := NewSSHChannelSession("cwd-clone-"+t.Name(), source)
+	fs.setLink("/proc/102/exe", "/usr/bin/ap-cli")
 	if err := clone.Connect(probeTestConfig(addr)); err != nil {
 		t.Fatal(err)
 	}
 	defer clone.Disconnect()
 	awaitCwd(t, clone, "/home/terminal-102")
+	if !source.HasConfirmedShell() || clone.HasConfirmedShell() {
+		t.Fatal("shell confirmation must reflect each channel's own login program")
+	}
 	if counts.connections.Load() != 1 || counts.subsystems.Load() != 1 {
 		t.Fatal("clone did not reuse the transport and probe channel")
 	}
@@ -1424,6 +1514,58 @@ func TestSSHCwdOverSFTPAndClones(t *testing.T) {
 	}
 	if counts.execs.Load() != 1 {
 		t.Fatal("exec request used for cwd tracking")
+	}
+}
+
+func TestSSHReconnectSkipsRejectedSFTPProbe(t *testing.T) {
+	addr, counts := startCwdSSHServer(t, newTestCwdFS(), "deny-then-drop")
+	config := probeTestConfig(addr)
+	for _, id := range []string{"initial", "reconnect", "new-tab"} {
+		s := NewSSHSession(t.Name() + id)
+		if err := s.Connect(config); err != nil {
+			t.Fatal(err)
+		}
+		if got := counts.subsystems.Load(); got != 1 {
+			s.Disconnect()
+			t.Fatalf("%s: got %d SFTP requests, want only the initial probe", id, got)
+		}
+		if err := s.Write([]byte("\r")); err != nil {
+			t.Fatalf("%s: terminal unusable: %v", id, err)
+		}
+		s.Disconnect()
+	}
+	if counts.execs.Load() != 0 {
+		t.Fatal("SFTP rejection must not trigger an exec fallback")
+	}
+}
+
+func TestSSHReconnectRetriesInterruptedSFTPProbe(t *testing.T) {
+	addr, counts := startCwdSSHServer(t, newTestCwdFS(), "close-without-reply")
+	for _, id := range []string{"initial", "reconnect"} {
+		s := NewSSHSession(t.Name() + id)
+		if err := s.Connect(probeTestConfig(addr)); err != nil {
+			t.Fatal(err)
+		}
+		s.Disconnect()
+	}
+	if got := counts.subsystems.Load(); got != 2 {
+		t.Fatalf("got %d SFTP requests, a channel close is not an explicit refusal", got)
+	}
+}
+
+func TestSSHCwdRejectionIsAccountSpecific(t *testing.T) {
+	addr, counts := startCwdSSHServer(t, newTestCwdFS(), "deny")
+	for _, user := range []string{"first", "second", "first"} {
+		cfg := probeTestConfig(addr)
+		cfg.User = user
+		s := NewSSHSession(t.Name() + user)
+		if err := s.Connect(cfg); err != nil {
+			t.Fatal(err)
+		}
+		s.Disconnect()
+	}
+	if got := counts.subsystems.Load(); got != 2 {
+		t.Fatalf("got %d SFTP requests, want one per account", got)
 	}
 }
 
@@ -1444,10 +1586,7 @@ func TestSSHCwdUnavailablePreservesTerminal(t *testing.T) {
 			if time.Since(started) > sshCwdTimeout+2*time.Second {
 				t.Fatal("unbounded cwd probe")
 			}
-			// The distro probe runs one exec of its own (denied by the mock
-			// server without handlers); the invariant here is that cwd
-			// discovery adds none beyond it.
-			if s.Status() != StatusConnected || counts.input.Load() != 0 || counts.execs.Load() > 1 {
+			if s.Status() != StatusConnected || counts.input.Load() != 0 || counts.execs.Load() != 0 {
 				t.Fatal("unavailable probe affected terminal")
 			}
 			if err := s.Write([]byte("echo remains usable\r")); err != nil {

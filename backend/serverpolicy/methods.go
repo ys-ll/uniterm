@@ -7,14 +7,6 @@ package serverpolicy
 // committed as Go source on purpose: the runtime must never depend on the
 // generated frontend bindings file, and an unclassified method must fail the
 // AST completeness test instead of silently defaulting to "remote".
-//
-// Source inventory: 403 unique exported *App methods: the 388 at base
-// 60dbd999 plus nine added upstream on main (CronNextRuns, EncodeString,
-// FormatJSON, GetTOTPCode, HashString, JsonToYaml, LaunchMstsc, TranslateText,
-// YamlToJson) plus the six embedded-browser proxy methods (WebProxyStart,
-// WebProxyStop, WebProxyHistoryBack, WebProxyHistoryForward,
-// WebProxyCurrentURL, WebProxyHistory).
-//
 // Regenerate/verify with TestMethodsCoverEveryAppMethod in ast_test.go.
 
 // Group is one operator-policy feature group.
@@ -123,14 +115,14 @@ var Methods = map[string]Group{
 	"SaveFileDialog":          GroupNativeDialogs,
 	"SaveFileDialogFiltered":  GroupNativeDialogs,
 	// mcpServer
-	"EnsureMCPRunning":            GroupMCPServer,
-	"GenerateMCPToken":            GroupMCPServer,
-	"GenerateMCPTokenWithScope":   GroupMCPServer,
-	"GetMCPStatus":                GroupMCPServer,
-	"ListMCPTokens":               GroupMCPServer,
-	"ResolveMCPApproval":          GroupMCPServer,
-	"RevokeMCPToken":              GroupMCPServer,
-	"StartMCP":                    GroupMCPServer,
+	"EnsureMCPRunning":          GroupMCPServer,
+	"GenerateMCPToken":          GroupMCPServer,
+	"GenerateMCPTokenWithScope": GroupMCPServer,
+	"GetMCPStatus":              GroupMCPServer,
+	"ListMCPTokens":             GroupMCPServer,
+	"ResolveMCPApproval":        GroupMCPServer,
+	"RevokeMCPToken":            GroupMCPServer,
+	"StartMCP":                  GroupMCPServer,
 	// mcpClientProcess
 	"CallMCPTool":    GroupMCPClientProcess,
 	"StartMCPClient": GroupMCPClientProcess,
@@ -227,6 +219,7 @@ var Methods = map[string]Group{
 	"GetDefaultSessionLogDir":    GroupTenantStore,
 	"GetDefaultShell":            GroupTenantStore,
 	"GetFavoriteConnections":     GroupTenantStore,
+	"GetLoginStartup":            GroupTenantStore,
 	"GetPlatform":                GroupTenantStore,
 	"GetRecentConnections":       GroupTenantStore,
 	"GetSkillBody":               GroupTenantStore,
@@ -240,6 +233,7 @@ var Methods = map[string]Group{
 	"LoadConnections":            GroupTenantStore,
 	"LoadIdentities":             GroupTenantStore,
 	"LoadLocalState":             GroupTenantStore,
+	"LoadMacros":                 GroupTenantStore,
 	"LoadMirrorNotes":            GroupTenantStore,
 	"LoadNotes":                  GroupTenantStore,
 	"LoadProxies":                GroupTenantStore,
@@ -260,6 +254,7 @@ var Methods = map[string]Group{
 	"SaveFavoriteConnections":    GroupTenantStore,
 	"SaveIdentities":             GroupTenantStore,
 	"SaveLocalState":             GroupTenantStore,
+	"SaveMacros":                 GroupTenantStore,
 	"SaveMirrorNotes":            GroupTenantStore,
 	"SaveNotes":                  GroupTenantStore,
 	"SaveProxies":                GroupTenantStore,
@@ -274,6 +269,7 @@ var Methods = map[string]Group{
 	"SetCommandLocked":           GroupTenantStore,
 	"SetCommandSortOrder":        GroupTenantStore,
 	"SetDefaultSessionLogDir":    GroupTenantStore,
+	"SetLoginStartup":            GroupTenantStore,
 	"SetMonitorActiveTab":        GroupTenantStore,
 	"SetMonitorPaused":           GroupTenantStore,
 	"SetMonitorSections":         GroupTenantStore,
@@ -329,6 +325,7 @@ var Methods = map[string]Group{
 	"ClipboardReadFileChunk":            GroupRemote,
 	"ClipboardReadFileChunkByID":        GroupRemote,
 	"ClipboardWriteFileChunk":           GroupRemote,
+	"PasteClipboardImage":               GroupRemote,
 	"CloseSession":                      GroupRemote,
 	"ContainerAction":                   GroupRemote,
 	"ContainerCancelImageOperation":     GroupRemote,
@@ -502,6 +499,7 @@ var Methods = map[string]Group{
 	"SftpCopy":                          GroupRemote,
 	"SftpDismissTransfer":               GroupRemote,
 	"SftpGetContent":                    GroupRemote,
+	"SftpGetShareLink":                  GroupRemote,
 	"SftpListRemote":                    GroupRemote,
 	"SftpMakeDir":                       GroupRemote,
 	"SftpMove":                          GroupRemote,
@@ -538,7 +536,6 @@ var Methods = map[string]Group{
 	"TmuxSendKey":                       GroupRemote,
 	"TestConnection":                    GroupRemote,
 	"TestTunnel":                        GroupRemote,
-	"TranslateText":                     GroupRemote,
 	"TruncateTable":                     GroupRemote,
 	"UnregisterSession":                 GroupRemote,
 	// internal

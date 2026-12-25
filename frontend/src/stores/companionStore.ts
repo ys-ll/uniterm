@@ -389,6 +389,9 @@ export const useCompanionStore = defineStore('companion', () => {
 
   async function disposeForPanel(sshPanelId: string) {
     const entry = entries.value[sshPanelId]
+    // Drop transfer tasks even if no SFTP session was bound (e.g. the file
+    // panel was opened but never connected) so stale __sftp lists cannot linger.
+    panelStore.removeTransferTasks(sftpTransferKeyOf(sshPanelId))
     // Drop companion view caches together with the panel's sessions.
     if (fileViewCache.value[sshPanelId]) {
       delete fileViewCache.value[sshPanelId]
@@ -409,7 +412,6 @@ export const useCompanionStore = defineStore('companion', () => {
     if (sftpId) {
       try { await CloseSession(sftpId) } catch { /* ignore */ }
       unregisterTransferRoute(sftpId)
-      panelStore.removeTransferTasks(sftpTransferKeyOf(sshPanelId))
     }
     if (monitorId) {
       try { await CloseSession(monitorId) } catch { /* ignore */ }

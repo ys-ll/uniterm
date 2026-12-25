@@ -391,6 +391,7 @@ Agradecemos às seguintes pessoas por contribuírem com código e melhorias, e a
     <td align="center"><a href="https://github.com/Sammi-code-cloud">@Sammi-code-cloud</a></td>
     <td align="center"><a href="https://github.com/syioo1994">@syioo1994</a></td>
     <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
+    <td align="center"><a href="https://github.com/liuheo">@liuheo</a></td>
   </tr>
 </table>
 

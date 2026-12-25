@@ -41,7 +41,7 @@
           >{{ task.name }}<span v-if="task.fileCount > 0" class="task-dir-detail">{{ task.completedFiles }}/{{ task.fileCount }}</span></span>
           <span class="task-eta" v-if="task.eta">{{ task.eta }}</span>
           <span class="task-speed" v-if="task.status === 'running' || task.status === 'paused'">{{ task.speed || '--' }}</span>
-          <el-progress
+          <SimpleProgress
             :percentage="task.percentage"
             :status="task.status === 'error' ? 'exception' : task.status === 'cancelled' ? 'warning' : undefined"
             :stroke-width="4"
@@ -103,6 +103,7 @@ import { ref, reactive, computed } from 'vue'
 import { X, Pause, Play, ArrowUp, ArrowDown, Check, RotateCcw, BrushCleaning, ChevronUp, ChevronDown } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import type { TransferTaskUI } from '../stores/panelStore'
+import SimpleProgress from './SimpleProgress.vue'
 
 const props = defineProps<{
   tasks: TransferTaskUI[]
@@ -372,9 +373,10 @@ function onResizeStart(e: MouseEvent) {
 </style>
 
 <style>
-/* Progress percentage text — not scoped so it penetrates el-progress */
-.transfer-progress-bar .el-progress__text {
-  font-size: 0.6875rem !important;
+/* Keep the transfer percentage text compact inside the row. */
+.transfer-progress-bar .simple-progress__text {
+  font-size: 0.6875rem;
+  min-width: 2.25rem;
   font-family: var(--font-mono);
 }
 </style>

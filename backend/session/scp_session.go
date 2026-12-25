@@ -1473,6 +1473,45 @@ func (s *SCPSession) PutContent(remotePath string, content []byte) error {
 	return c.waitAck()
 }
 
+// UploadPastedImage stages a clipboard image in a private remote directory and
+// returns the absolute remote path. An empty dir selects .uniterm-paste under
+// the session's current directory.
+func (s *SCPSession) UploadPastedImage(dir, filename string, content []byte) (string, error) {
+	if err := s.requireConnected(); err != nil {
+		return "", err
+	}
+	base := dir
+	if base == "" {
+		base = path.Join(s.getCwd(), ".uniterm-paste")
+	} else if !path.IsAbs(base) {
+		base = path.Join(s.getCwd(), base)
+	}
+	if err := s.mkdirAllRemote(base); err != nil {
+		return "", err
+	}
+	_, _ = s.runCommand("chmod 700 "+shellEscape(base), 15*time.Second)
+
+	target := path.Join(base, filename)
+	ext := path.Ext(filename)
+	stem := strings.TrimSuffix(filename, ext)
+	for i := 2; i < 1000 && s.remotePathExists(target); i++ {
+		target = path.Join(base, fmt.Sprintf("%s-%d%s", stem, i, ext))
+	}
+	if err := s.PutContent(target, content); err != nil {
+		return "", err
+	}
+	_, _ = s.runCommand("chmod 600 "+shellEscape(target), 15*time.Second)
+	return target, nil
+}
+
+func (s *SCPSession) remotePathExists(p string) bool {
+	out, err := s.runCommand("test -e "+shellEscape(p)+" && echo yes || echo no", 10*time.Second)
+	if err != nil {
+		return false
+	}
+	return lastNonEmptyLine(out) == "yes"
+}
+
 // GetContent reads the full content of a remote file via the scp source
 // protocol. Bounded by a timeout like the SFTP backend: the external-editor
 // open path blocks the UI on this call.

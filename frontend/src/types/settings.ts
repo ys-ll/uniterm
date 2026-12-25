@@ -1,4 +1,6 @@
 
+import type { HighlightCategory, HighlightColorKey } from '../composables/highlightRules'
+
 export const SUPPORTED_LOCALES = [
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'ru', 'pt', 'vi', 'tr'
 ] as const
@@ -116,6 +118,9 @@ export interface TerminalSettings {
   inlineHint: boolean
   aiTranscription: boolean
   highlightEnabled: boolean
+  // Per-category palette key overrides for keyword highlighting. Absent
+  // categories fall back to DEFAULT_HIGHLIGHT_COLOR_KEYS.
+  highlightColors?: Partial<Record<HighlightCategory, HighlightColorKey>>
   cursorBlink: boolean
   // Cursor shape when the terminal is focused, mapped straight onto xterm's
   // `cursorStyle` option.
@@ -281,7 +286,7 @@ export function normalizeContextTokenBudget(value?: number | null): number {
 export type ShortcutAction =
   | 'nextTab' | 'prevTab'
   | 'newConnection' | 'toggleSidebar' | 'openQuickCommands'
-  | 'focusAI' | 'focusTerminal' | 'lockAI'
+  | 'focusAI' | 'focusTerminal'
   | 'maximizePanel'
   | 'closePanel'
   | 'navigatePrev' | 'navigateNext'
@@ -299,7 +304,6 @@ export type ShortcutAction =
   | 'toggleNotes'        // 切换笔记面板（no default binding — opt-in）
   | 'toggleTunnels'      // 切换隧道边栏（no default binding — opt-in）
   | 'toggleHistory'      // 切换历史命令边栏（no default binding — opt-in）
-  | 'togglePersonalization' // 切换个性化边栏（no default binding — opt-in）
   | 'toggleCommandSend'  // 切换命令发送面板（no default binding — opt-in）
   | 'resetOutput'        // 清空终端输出：wipe screen + scrollback（no default binding — opt-in）
   | 'clearScrollback'    // 清除滚动缓冲（no default binding — opt-in）
@@ -345,7 +349,6 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   openQuickCommands: 'shortcut.openQuickCommands',
   focusTerminal: 'shortcut.focusTerminal',
   focusAI: 'shortcut.focusAI',
-  lockAI: 'shortcut.lockAI',
   duplicateSession: 'shortcut.duplicateSession',
   terminalSearch: 'shortcut.terminalSearch',
   openSettings: 'shortcut.openSettings',
@@ -360,7 +363,6 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   toggleNotes: 'shortcut.toggleNotes',
   toggleTunnels: 'shortcut.toggleTunnels',
   toggleHistory: 'shortcut.toggleHistory',
-  togglePersonalization: 'shortcut.togglePersonalization',
   toggleCommandSend: 'shortcut.toggleCommandSend',
   resetOutput: 'shortcut.resetOutput',
   clearScrollback: 'shortcut.clearScrollback',
@@ -379,7 +381,6 @@ export const DEFAULT_KEYBOARD: KeyboardSettings = {
   maximizePanel: { ctrl: true, shift: true, alt: false, key: 'enter' },
   navigatePrev: { ctrl: false, shift: false, alt: true, key: 'arrowleft' },
   navigateNext: { ctrl: false, shift: false, alt: true, key: 'arrowright' },
-  lockAI: { ctrl: true, shift: true, alt: false, key: 'l' },
   duplicateSession: { ctrl: true, shift: true, alt: false, key: 'd' },
   terminalSearch: { ctrl: true, shift: true, alt: false, key: 'f' },
   openSettings: { ctrl: true, shift: false, alt: false, key: ',' },
@@ -400,7 +401,13 @@ export const DEFAULT_KEYBOARD: KeyboardSettings = {
 // defaults.
 export function normalizeKeyBindings(kb: KeyboardSettings): KeyboardSettings {
   const out = { ...DEFAULT_KEYBOARD, ...kb } as KeyboardSettings & Record<string, KeyBinding | undefined>
+  const nonActionKeys = new Set(['tabSwitchModifier', 'panelSwitchModifier', 'trayShowHide'])
   for (const key of Object.keys(out)) {
+    // Drop bindings for actions that no longer exist (e.g. a removed panel).
+    if (!(key in SHORTCUT_LABELS) && !nonActionKeys.has(key)) {
+      delete out[key]
+      continue
+    }
     const b = out[key] as (KeyBinding & { meta?: boolean }) | undefined
     if (b && b.meta) {
       const migrated = { ...b, ctrl: true }
@@ -492,9 +499,12 @@ export interface AppSettings {
   showTrayIcon: boolean
   // The minimize button sends the window to the tray instead of the taskbar:
   // tabs and sessions keep running, restore via the tray icon (forced on
-  // while this is enabled). Close paths are untouched and keep quitting.
+  // while this is enabled).
   // Mirrors MinimizeToTray in backend/store/settings_store.go (issue #1556).
   minimizeToTray: boolean
+  // Closing the main window hides it to the tray instead of quitting; tabs,
+  // sessions and MCP keep running. Windows desktop only.
+  closeToTray: boolean
   // How the host list opens the connection menu: hover "⋯"/star buttons
   // ("button") or right-click only, with the hover buttons hidden
   // ("rightclick"). The right-click menu works in both modes.
@@ -536,8 +546,8 @@ export const SIDEBAR_TAB_DEFAULTS: Record<string, boolean> = {
   monitor: true,
   tunnels: true,
   quickCommands: true,
+  macros: true,
   history: true,
-  personalization: true,
   commandSend: true,
   notes: true,
   ai: true,
@@ -552,8 +562,8 @@ export const SIDEBAR_TAB_ORDER: { key: string; labelKey: string }[] = [
   { key: 'monitor', labelKey: 'header.monitor' },
   { key: 'tunnels', labelKey: 'tunnels.tunnelsTab' },
   { key: 'quickCommands', labelKey: 'quickCommands.quickCommandsTab' },
+  { key: 'macros', labelKey: 'macros.macrosTab' },
   { key: 'history', labelKey: 'quickCommands.historyTab' },
-  { key: 'personalization', labelKey: 'sidebar.personalization' },
   { key: 'commandSend', labelKey: 'sidebar.commandSend' },
   { key: 'notes', labelKey: 'notes.notesTab' },
   { key: 'ai', labelKey: 'ai.title' },
@@ -571,8 +581,8 @@ export const PANEL_LOCATION_DEFAULTS: Record<string, 'sidebar' | 'right' | 'bott
   history: 'sidebar',
   ai: 'right',
   tunnels: 'right',
-  personalization: 'right',
   quickCommands: 'bottom',
+  macros: 'sidebar',
   commandSend: 'bottom',
   notes: 'bottom',
   tmux: 'right',
@@ -663,6 +673,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     inlineHint: true,
     aiTranscription: true,
     highlightEnabled: true,
+    highlightColors: {},
     cursorBlink: true,
     ctrlWheelZoom: true,
     cursorStyle: 'block',
@@ -717,6 +728,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showTabShortcutHints: true,
   showTrayIcon: true,
   minimizeToTray: false,
+  closeToTray: false,
   hostListMenuStyle: 'button',
   connectionsDisplayMode: 'full',
   quickCommandsDisplayMode: 'buttons',

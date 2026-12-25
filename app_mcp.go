@@ -883,11 +883,7 @@ func (a *App) mcpApprove(req mcp.ApprovalRequest) (bool, error) {
 	a.mcpApprovalsMu.Lock()
 	a.mcpApprovals[req.ID] = ch
 	a.mcpApprovalsMu.Unlock()
-	defer func() {
-		a.mcpApprovalsMu.Lock()
-		delete(a.mcpApprovals, req.ID)
-		a.mcpApprovalsMu.Unlock()
-	}()
+	defer a.releaseApprovalTopmost(req.ID)
 
 	a.emit("mcp:approval-request", map[string]interface{}{
 		"id":         req.ID,
@@ -1129,10 +1125,50 @@ func (a *App) notifyMCPApproval(req mcp.ApprovalRequest) {
 	}
 
 	// Bring the window forward so the approval dialog is directly in front
-	// of the user.
-	if a.window != nil {
-		a.window.Focus()
-		a.window.Show()
+	// of the user. Restore focus handling order: unminimise, show, then
+	// optionally hold temporary topmost while any approval is still pending.
+	a.raiseWindowForApproval(a.mcpSettings().IsFocusOnApproval())
+}
+
+// releaseMCPApproval removes id from pending and reports whether a temporary
+// topmost hold taken for approvals should be released now.
+func releaseMCPApproval(pending map[string]chan mcpApprovalVerdict, id string, topmostHeld bool) bool {
+	delete(pending, id)
+	return topmostHeld && len(pending) == 0
+}
+
+func (a *App) raiseWindowForApproval(topmost bool) {
+	w := a.win()
+	if w == nil {
+		return
+	}
+	if w.IsMinimised() {
+		w.UnMinimise()
+	}
+	w.Show()
+	if topmost {
+		// Keep topmost flag and OS toggle under the same mutex as
+		// releaseApprovalTopmost so a finishing sibling approval cannot turn
+		// topmost off after a new request just enabled it.
+		a.mcpApprovalsMu.Lock()
+		w.SetAlwaysOnTop(true)
+		a.mcpTopmostHeld = true
+		a.mcpApprovalsMu.Unlock()
+	}
+	w.Focus()
+	// Windows foreground lock can swallow Focus() from a background process;
+	// reinforce with SetForegroundWindow + BringWindowToTop (no-op elsewhere).
+	a.bringMainWindowToFront()
+}
+
+func (a *App) releaseApprovalTopmost(id string) {
+	a.mcpApprovalsMu.Lock()
+	defer a.mcpApprovalsMu.Unlock()
+	if releaseMCPApproval(a.mcpApprovals, id, a.mcpTopmostHeld) {
+		a.mcpTopmostHeld = false
+		if w := a.win(); w != nil {
+			w.SetAlwaysOnTop(false)
+		}
 	}
 }
 

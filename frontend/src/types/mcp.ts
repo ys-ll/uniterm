@@ -58,6 +58,9 @@ export interface MCPSettings {
   policy?: string
   execMode?: string
   focusNewTab?: boolean
+  // Temporarily keep the app window topmost and bring it forward on approval
+  // requests. Defaults to true.
+  focusOnApproval?: boolean
   maxConcurrentCommands?: number
   // Host header allowlist for remote mode (hostnames / *.example.com).
   allowedHosts?: string[]
@@ -71,6 +74,7 @@ export const DEFAULT_MCP_SETTINGS: MCPSettings = {
   policy: 'confirm_write',
   execMode: 'background',
   focusNewTab: false,
+  focusOnApproval: true,
   maxConcurrentCommands: 8,
   allowedHosts: [],
   allowedOrigins: [],

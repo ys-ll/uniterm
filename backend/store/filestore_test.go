@@ -5,14 +5,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-"github.com/ys-ll/uniterm/backend/session"
+	"github.com/ys-ll/uniterm/backend/session"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-"sync/atomic"
+	"sync/atomic"
 	"testing"
-"time"
+	"time"
 )
 
 // ensure all manifest files resolve their paths against a representative
@@ -224,6 +224,7 @@ func allSyncableStores(t *testing.T) []syncable {
 	return []syncable{
 		mustConnStore(t), mustIdentityStore(t), mustProxyStore(t), mustAIStore(t),
 		NewFavoriteStore(t.TempDir()), NewQuickCommandsStore(t.TempDir()),
+		NewMacroStore(t.TempDir()),
 		NewNotesStore(t.TempDir()),
 		NewTunnelStore(t.TempDir()), mustSettingsStore(t),
 		NewSkillsStore(t.TempDir()), NewCommandsStore(t.TempDir()),
@@ -254,6 +255,7 @@ func TestSyncableBlobNames(t *testing.T) {
 		"ai.json":            "ai.json",
 		"favorites.json":     "favorites.json",
 		"quickCommands.json": "quickCommands.json",
+		"macros.json":        "macros.json",
 		"notes.json":         "notes.json",
 		"tunnels.json":       "tunnels.json",
 		"settings.json":      "settings.json",
@@ -331,7 +333,6 @@ func TestClearSecretFieldsBlanksEveryManifestField(t *testing.T) {
 		t.Fatalf("non-secret settings field lost: %s", raw)
 	}
 }
-
 
 // TestAtomicWrite_NotPartialOnCrash simulates a kill -9 mid-save by calling
 // atomicWriteFile with a destination that already holds valid JSON. The

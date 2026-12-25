@@ -58,7 +58,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Component } from 'vue'
-import { ArrowLeftRight, LayoutGrid, Type, PanelLeft, PanelRight, PanelBottom, EyeOff, CircleDot, List, Plug, FolderOpen, Activity, Waypoints, SquareSlash, Clock, Palette, Send, StickyNote, Sparkles, SquareTerminal } from '@lucide/vue'
+import { ArrowLeftRight, LayoutGrid, Type, PanelLeft, PanelRight, PanelBottom, EyeOff, CircleDot, List, Plug, FolderOpen, Activity, Waypoints, SquareSlash, Clock, Send, StickyNote, Sparkles, SquareTerminal } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useUiLayoutStore, type PanelLocation } from '../stores/uiLayoutStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -95,8 +95,8 @@ const TAB_ICONS: Record<string, Component> = {
   monitor: Activity,
   tunnels: Waypoints,
   quickCommands: SquareSlash,
+  macros: CircleDot,
   history: Clock,
-  personalization: Palette,
   commandSend: Send,
   notes: StickyNote,
   ai: Sparkles,

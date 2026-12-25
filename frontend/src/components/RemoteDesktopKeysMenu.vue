@@ -1,38 +1,44 @@
 <template>
-  <el-dropdown
-    trigger="click"
-    :teleported="teleported"
+  <button
+    v-if="compact"
+    type="button"
+    class="rdp-keys-trigger-icon"
+    :aria-label="t('remoteDesktop.sendKeys')"
+    :title="t('remoteDesktop.sendKeys')"
     :disabled="disabled"
-    @command="onCommand"
-    @visible-change="onVisibleChange"
+    @click.stop="toggleMenu"
   >
-    <button
-      v-if="compact"
-      class="rdp-keys-trigger-icon"
-      :aria-label="t('remoteDesktop.sendKeys')"
-      :title="t('remoteDesktop.sendKeys')"
-      :disabled="disabled"
-    >
-      <Keyboard :size="16" />
-    </button>
-    <button v-else class="rdp-keys-trigger-text" :disabled="disabled">
-      {{ t('remoteDesktop.sendKeys') }}
-    </button>
-    <template #dropdown>
-      <el-dropdown-menu>
-        <el-dropdown-item command="cad">Ctrl+Alt+Del</el-dropdown-item>
-        <el-dropdown-item command="ctrlShiftEsc">Ctrl+Shift+Esc</el-dropdown-item>
-        <el-dropdown-item command="win">Win</el-dropdown-item>
-        <el-dropdown-item command="winL">Win+L</el-dropdown-item>
-        <el-dropdown-item command="altTab">Alt+Tab</el-dropdown-item>
-        <el-dropdown-item command="altF4">Alt+F4</el-dropdown-item>
-      </el-dropdown-menu>
-    </template>
-  </el-dropdown>
+    <Keyboard :size="16" />
+  </button>
+  <button
+    v-else
+    type="button"
+    class="rdp-keys-trigger-text"
+    :disabled="disabled"
+    @click.stop="toggleMenu"
+  >
+    {{ t('remoteDesktop.sendKeys') }}
+  </button>
+  <Menu
+    ref="menuRef"
+    v-model:visible="menuVisible"
+    :teleported="teleported"
+    align="end"
+  >
+    <MenuItem
+      v-for="item in items"
+      :key="item.id"
+      :class="{ disabled }"
+      @click="choose(item.id)"
+    >{{ item.label }}</MenuItem>
+  </Menu>
 </template>
 
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import { Keyboard } from '@lucide/vue'
+import Menu from './Menu.vue'
+import MenuItem from './MenuItem.vue'
 import { useI18n } from '../i18n'
 
 const { t } = useI18n()
@@ -42,8 +48,9 @@ const { t } = useI18n()
 // the webview (Ctrl+Alt+Del, Win+L) plus a few conveniences; ordinary keys
 // pass through the keyboard capture already.
 // `teleported` must stay false inside the fullscreen toolbar: a body portal
-// is invisible there (same constraint as the toolbar selects).
-withDefaults(defineProps<{
+// is invisible there (same constraint as the toolbar selects). Menu renders
+// in place in that mode and compensates for the toolbar's transform.
+const props = withDefaults(defineProps<{
   // Icon-only trigger matching the fullscreen toolbar buttons; the default
   // text trigger matches the status bar's fullscreen button.
   compact?: boolean
@@ -56,13 +63,36 @@ const emit = defineEmits<{
   closed: []
 }>()
 
-function onCommand(id: string | number | object) {
-  emit('send', String(id))
+const items = [
+  { id: 'cad', label: 'Ctrl+Alt+Del' },
+  { id: 'ctrlShiftEsc', label: 'Ctrl+Shift+Esc' },
+  { id: 'win', label: 'Win' },
+  { id: 'winL', label: 'Win+L' },
+  { id: 'altTab', label: 'Alt+Tab' },
+  { id: 'altF4', label: 'Alt+F4' },
+] as const
+
+const menuRef = ref<InstanceType<typeof Menu> | null>(null)
+const menuVisible = ref(false)
+
+function toggleMenu(e: MouseEvent) {
+  if (props.disabled) return
+  const anchor = e.currentTarget as HTMLElement | null
+  if (anchor) menuRef.value?.toggle(anchor)
 }
 
-function onVisibleChange(visible: boolean) {
-  if (!visible) emit('closed')
+function choose(id: string) {
+  if (props.disabled) return
+  menuVisible.value = false
+  emit('send', id)
 }
+
+watch(menuVisible, (visible) => {
+  if (!visible) emit('closed')
+})
+watch(() => props.disabled, (disabled) => {
+  if (disabled) menuVisible.value = false
+})
 </script>
 
 <style scoped>

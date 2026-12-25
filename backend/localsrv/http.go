@@ -292,7 +292,7 @@ func (m *Manager) StartHTTPServer(cfg HTTPConfig) (string, error) {
 	})
 
 	srv := &http.Server{
-		Addr:    fmt.Sprintf(":%d", cfg.Port),
+		Addr:    m.listenAddr(cfg.Port),
 		Handler: handler,
 	}
 

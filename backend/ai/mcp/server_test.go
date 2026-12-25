@@ -20,6 +20,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// newLoopbackTestServer returns a Server whose listeners stay on loopback even
+// when allowRemote is true, avoiding wildcard binds during tests.
+func newLoopbackTestServer(env Env) *Server {
+	srv := NewServer(env)
+	srv.listenConfig = func(bool) mcpBindConfig { return mcpBindConfigFor(false) }
+	return srv
+}
+
 func TestClassifyCommand(t *testing.T) {
 	cases := []struct {
 		cmd  string
@@ -481,7 +489,7 @@ func TestFileTools(t *testing.T) {
 func TestRemoteAccess(t *testing.T) {
 	for _, remote := range []bool{false, true} {
 		t.Run(strconv.FormatBool(remote), func(t *testing.T) {
-			srv := NewServer(Env{})
+			srv := newLoopbackTestServer(Env{})
 			token, hash := GenerateToken()
 			srv.SetTokens(map[string]TokenInfo{hash: {Name: "remote-agent"}})
 			if err := srv.Start(0, remote); err != nil {
@@ -489,12 +497,12 @@ func TestRemoteAccess(t *testing.T) {
 			}
 			t.Cleanup(srv.Stop)
 			ip := srv.lns[0].Addr().(*net.TCPAddr).IP
-			if remote && !ip.IsUnspecified() || !remote && !ip.IsLoopback() {
+			if !ip.IsLoopback() {
 				t.Fatalf("remote=%v: unexpected listener %v", remote, srv.lns[0].Addr())
 			}
 			for _, ln := range srv.lns[1:] {
 				ip6 := ln.Addr().(*net.TCPAddr).IP
-				if remote && !ip6.IsUnspecified() || !remote && !ip6.IsLoopback() {
+				if !ip6.IsLoopback() {
 					t.Fatalf("remote=%v: unexpected secondary listener %v", remote, ln.Addr())
 				}
 			}
@@ -558,7 +566,7 @@ func TestRemoteAccess(t *testing.T) {
 }
 
 func TestRemoteAccessCanBeDisabled(t *testing.T) {
-	srv := NewServer(Env{})
+	srv := newLoopbackTestServer(Env{})
 	if err := srv.Start(0, true); err != nil {
 		t.Fatal(err)
 	}
@@ -566,6 +574,9 @@ func TestRemoteAccessCanBeDisabled(t *testing.T) {
 	port := srv.Port()
 	if err := srv.Start(port, false); err != nil {
 		t.Fatal(err)
+	}
+	if srv.AllowRemote() || srv.BindHost() != "127.0.0.1" {
+		t.Fatalf("remote access remains enabled: allowRemote=%v bindHost=%q", srv.AllowRemote(), srv.BindHost())
 	}
 	if !srv.lns[0].Addr().(*net.TCPAddr).IP.IsLoopback() {
 		t.Fatalf("remote access remains enabled: %v", srv.lns[0].Addr())
@@ -1183,7 +1194,7 @@ func TestServerStartErrorAndBindState(t *testing.T) {
 	defer occupied.Close()
 	port := occupied.Addr().(*net.TCPAddr).Port
 
-	srv := NewServer(Env{})
+	srv := newLoopbackTestServer(Env{})
 	if err := srv.Start(port, false); err == nil {
 		srv.Stop()
 		t.Fatal("expected start on an occupied port to fail")
@@ -1290,19 +1301,27 @@ func TestListenMCPLocalLoopback(t *testing.T) {
 }
 
 func TestListenMCPRemoteWildcard(t *testing.T) {
-	srv := NewServer(Env{})
-	if err := srv.Start(0, true); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name        string
+		allowRemote bool
+		want        mcpBindConfig
+	}{
+		{
+			name: "local",
+			want: mcpBindConfig{primaryHost: "127.0.0.1", secondaryHost: "::1", primaryNet: "tcp4", secondaryNet: "tcp6"},
+		},
+		{
+			name:        "remote",
+			allowRemote: true,
+			want:        mcpBindConfig{primaryHost: "0.0.0.0", secondaryHost: "::", primaryNet: "tcp4", secondaryNet: "tcp6"},
+		},
 	}
-	t.Cleanup(srv.Stop)
-	hosts := srv.BindHosts()
-	if len(hosts) == 0 || hosts[0] != "0.0.0.0" {
-		t.Fatalf("bind hosts = %v, want 0.0.0.0 first", hosts)
-	}
-	for _, h := range hosts[1:] {
-		if h != "::" {
-			t.Fatalf("unexpected secondary bind host %q (all: %v)", h, hosts)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := mcpBindConfigFor(tc.allowRemote); got != tc.want {
+				t.Fatalf("mcpBindConfigFor(%v) = %+v, want %+v", tc.allowRemote, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1452,7 +1471,7 @@ func TestValidRequestHost(t *testing.T) {
 }
 
 func TestAuthMiddlewareRejectsHostOutsideAllowlist(t *testing.T) {
-	srv := NewServer(Env{AllowedHosts: func() []string { return []string{"dev.example"} }})
+	srv := newLoopbackTestServer(Env{AllowedHosts: func() []string { return []string{"dev.example"} }})
 	token, hash := GenerateToken()
 	srv.SetTokens(map[string]TokenInfo{hash: {Name: "host-agent"}})
 	if err := srv.Start(0, true); err != nil {

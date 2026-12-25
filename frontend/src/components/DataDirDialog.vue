@@ -58,7 +58,7 @@ watch(() => props.visible, (v) => {
   kind.value = cred.dataDirInfo.type
   customDir.value = cred.dataDirInfo.type === 'custom' ? cred.dataDirInfo.dataDir : ''
   errorMsg.value = ''
-})
+}, { immediate: true })
 
 async function pickDir() {
   const p = await OpenDirectoryDialog()

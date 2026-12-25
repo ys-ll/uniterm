@@ -56,13 +56,12 @@
         </el-table-column>
         <el-table-column :label="t('container.colRelated')" :width="uiPx(90)" align="center">
           <template #default="{ row }">
-            <el-link
+            <button
               v-if="relatedCount(row) > 0"
-              type="primary"
-              :underline="false"
+              type="button"
               class="related-link"
               @click="$emit('view-related', imageRef(row))"
-            >{{ relatedCount(row) }}</el-link>
+            >{{ relatedCount(row) }}</button>
           </template>
         </el-table-column>
         <el-table-column :label="t('common.actions')" :width="uiPx(120)" fixed="right" class-name="k8s-action-cell">
@@ -562,6 +561,16 @@ onBeforeUnmount(() => {
 
 .related-link {
   font-size: 0.8125rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--el-color-primary);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.related-link:hover {
+  color: var(--el-color-primary-light-3);
 }
 
 /* 拉取/推送任务面板 */

@@ -15,7 +15,7 @@ import (
 // returns its base URL plus a stop func.
 func startTestHTTPServer(t *testing.T, root string, port int, listDir bool) (string, func()) {
 	t.Helper()
-	m := NewManager()
+	m := newTestManager()
 	id, err := m.StartHTTPServer(HTTPConfig{
 		RootDir: root,
 		Port:    port,

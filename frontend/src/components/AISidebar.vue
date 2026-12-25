@@ -28,14 +28,15 @@
         </button>
         <button v-if="aiStore.sessions.length > 0" class="ai-action-btn" :title="t('ai.recentSessions')" @click.stop="sessionMenuRef?.toggle($event.currentTarget)" >
           <el-icon size="0.875rem"><History /></el-icon>
+          <span v-if="aiStore.hasUnreadCompletedSessions" class="ai-action-dot" aria-hidden="true"></span>
         </button>
         <Menu ref="sessionMenuRef" v-model:visible="sessionMenuVisible">
           <MenuItem
             v-for="s in aiStore.sessions"
             :key="s.id"
             iconic
-            :icon="MessageSquare"
-            :class="{ active: s.id === aiStore.currentSessionId }"
+            :icon="sessionIcon(s)"
+            :class="{ active: s.id === aiStore.currentSessionId, 'session-running': aiStore.sessionStatus(s.id) === 'running' }"
             @click="onSessionSelect(s.id)"
           >
             <span class="session-item-name">{{ s.name }}</span>
@@ -101,6 +102,13 @@
       <div v-if="aiStore.interruptedRetry && !aiStore.isRunning" class="ai-context-notice" role="status">
         <span>{{ interruptedRetryLabel }}</span>
         <button class="ai-context-btn" @click="aiStore.clearInterruptedRetry()">{{ t('common.close') }}</button>
+      </div>
+      <div v-if="aiStore.lockNotice" class="ai-lock-notice" role="alert">
+        <TriangleAlert :size="'0.875rem'" class="ai-lock-notice-icon" />
+        <span class="ai-lock-notice-text">{{ aiStore.lockNotice }}</span>
+        <button class="ai-lock-notice-close" :title="t('common.close')" :aria-label="t('common.close')" @click="aiStore.clearLockNotice()">
+          <X :size="'0.75rem'" />
+        </button>
       </div>
       <div v-if="aiStore.isRunning || aiStore.pendingCommand || aiStore.pendingQuestion" class="ai-thinking" role="status" aria-live="polite">
         <!-- The failure that triggered the current auto-retry, shown above
@@ -171,21 +179,22 @@
               class="panel-tag"
             >
               {{ getPanelDisplayName(pid) }}
-              <button class="panel-tag-close" @click="onRemovePanelTag(pid)"><X :size="10" /></button>
+              <button v-if="!busy" class="panel-tag-close" @click="onRemovePanelTag(pid)"><X :size="10" /></button>
             </span>
           </template>
-          <button class="panel-tag-add-btn" :title="t('ai.addTerminal')" @click.stop="addTagMenuRef?.toggle($event.currentTarget)"><Plus :size="12" /></button>
+          <button class="panel-tag-add-btn" :disabled="busy" :title="busy ? t('ai.running') : t('ai.addTerminal')" @click.stop="!busy && addTagMenuRef?.toggle($event.currentTarget)"><Plus :size="12" /></button>
             <Menu ref="addTagMenuRef" v-model:visible="addTagMenuVisible">
               <MenuItem
                 v-for="p in availableTerminalPanels"
                 :key="p.id"
                 iconic
                 :icon="Terminal"
-                :class="{ active: lockedPanels.includes(p.id) }"
+                :class="{ active: lockedPanels.includes(p.id), 'panel-occupied': isPanelOccupiedByOther(p.id) }"
                 @click="onAddPanelTagSelect(p.id)"
               >
                 <span>{{ getPanelDisplayName(p.id) }}</span>
-                <span class="panel-shell-hint">{{ getPanelShellHint(p.id) }}</span>
+                <span v-if="isPanelOccupiedByOther(p.id)" class="panel-shell-hint">{{ t('ai.occupied') }}</span>
+                <span v-else class="panel-shell-hint">{{ getPanelShellHint(p.id) }}</span>
               </MenuItem>
             </Menu>
         </div>
@@ -382,7 +391,7 @@
 
 <script setup lang="ts">
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
-import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, Copy, Sparkles, Download, Scissors, Bot, ShieldCheck, TriangleAlert, Zap } from '@lucide/vue'
+import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, MessageSquareText, MessageSquareCheck, LoaderCircle, Copy, Sparkles, Download, Scissors, Bot, ShieldCheck, TriangleAlert, Zap } from '@lucide/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAIStore } from '../stores/aiStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -392,7 +401,9 @@ import { useCommandStore } from '../stores/commandStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useI18n } from '../i18n'
-import { runAgent, compactConversation, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion } from '../services/agent'
+import { runAgent, compactConversation, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion, checkRunLocks } from '../services/agent'
+import type { RunAgentResult } from '../services/agent'
+import type { AISession } from '../types/ai'
 import { CancelAIRequest, CancelAICompaction, SaveFileDialogFiltered, WriteFileBase64, ReadLocalAttachmentFile, ClipboardGetFiles, ClipboardReadFileChunkByID } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { AIAttachment, ExecutionMode, AIReasoningEffort } from '../types/ai'
 import { REASONING_EFFORTS, normalizeReasoning } from '../services/aiReasoning'
@@ -1362,7 +1373,35 @@ function onReasoningSlide(e: Event) {
 const busy = computed(() => aiStore.isRunning || !!aiStore.pendingCommand || !!aiStore.pendingQuestion)
 
 // Panel tags
-const lockedPanels = computed(() => [...tabStore.aiLockedPanelIds])
+const lockedPanels = computed(() => aiStore
+  .getBoundPanelIds(aiStore.currentSessionId)
+  .filter(id => !!panelStore.getPanel(id)))
+
+function sessionIcon(s: AISession) {
+  const status = aiStore.sessionStatus(s.id)
+  if (status === 'running') return LoaderCircle
+  if (aiStore.isSessionCompletedUnread(s.id)) return MessageSquareCheck
+  if (status === 'active') return MessageSquareText
+  return MessageSquare
+}
+
+function isPanelOccupiedByOther(panelId: string): boolean {
+  const getOwner = (tabStore as any).getAIPanelOwner
+  const owner = typeof getOwner === 'function' ? getOwner.call(tabStore, panelId) : null
+  return !!owner && owner !== aiStore.currentSessionId
+}
+
+function conflictText(conflicts: Array<{ panelId: string; ownerSessionId: string }>): string {
+  const labels = [...new Set(conflicts.map(c => getPanelDisplayName(c.panelId)))]
+  return t('ai.terminalOccupied', { panel: labels.join(', ') })
+}
+
+function showRunResult(result: RunAgentResult | void): boolean {
+  if (!result?.blocked?.length) return false
+  aiStore.setLockNotice(conflictText(result.blocked))
+  scrollToBottom()
+  return true
+}
 
 const currentIsTerminal = computed(() => {
   const tab = tabStore.activeTab
@@ -1436,15 +1475,25 @@ function getPanelShellHint(panelId: string): string {
 }
 
 function onRemovePanelTag(panelId: string) {
-  tabStore.removeAILockedPanel(panelId)
+  if (busy.value) return
+  aiStore.removeBoundPanel(panelId)
+  aiStore.clearLockNotice()
 }
 
 function onAddPanelTag(panelId: string) {
-  if (tabStore.isPanelAILocked(panelId)) {
-    tabStore.removeAILockedPanel(panelId)
-  } else {
-    tabStore.addAILockedPanel(panelId)
+  if (busy.value) return
+  if (lockedPanels.value.includes(panelId)) {
+    aiStore.removeBoundPanel(panelId)
+    aiStore.clearLockNotice()
+    return
   }
+  if (isPanelOccupiedByOther(panelId)) {
+    aiStore.setLockNotice(t('ai.terminalOccupied', { panel: getPanelDisplayName(panelId) }))
+    scrollToBottom()
+    return
+  }
+  aiStore.addBoundPanel(panelId)
+  aiStore.clearLockNotice()
 }
 
 // # reference state
@@ -1777,10 +1826,10 @@ function onSelectHashPanel(panelTitle: string) {
   hashQuery.value = ''
   hashHighlightIndex.value = 0
 
-  // Auto-add to locked panels
+  // Auto-associate the referenced terminal when the session is idle
   const panel = availableTerminalPanels.value.find(p => p.title === panelTitle)
-  if (panel && !tabStore.isPanelAILocked(panel.id)) {
-    tabStore.addAILockedPanel(panel.id)
+  if (panel && !busy.value && !lockedPanels.value.includes(panel.id)) {
+    aiStore.addBoundPanel(panel.id)
   }
 }
 
@@ -2196,11 +2245,20 @@ async function onSend() {
     scrollToBottom()
     return
   }
+  // Surface a lock conflict before touching the draft or appending cards.
+  const conflicts = checkRunLocks()
+  if (conflicts.length) {
+    aiStore.setLockNotice(conflictText(conflicts))
+    scrollToBottom()
+    return
+  }
+  aiStore.clearLockNotice()
   clearInput()
   clearAttachments()
   scrollToBottom()
   if (cmd) aiStore.addCommandCard(cmd.name, cmd.args)
-  await runAgent(cmd ? '' : final, skillName || undefined, skillBody, cmd ? final : undefined, pending)
+  const result = await runAgent(cmd ? '' : final, skillName || undefined, skillBody, cmd ? final : undefined, pending)
+  showRunResult(result)
   scrollToBottom()
 }
 
@@ -2227,10 +2285,19 @@ function onStop() {
       content: 'User cancelled this command.',
       tool_call_id: cmd.toolId
     })
+    aiStore.stop()
     return
   }
   if (aiStore.pendingQuestion) {
-    dismissQuestion()
+    const q = aiStore.pendingQuestion
+    aiStore.clearPendingQuestion()
+    aiStore.addMessage({
+      id: `msg-${Date.now()}`,
+      role: 'tool',
+      content: 'User cancelled this question.',
+      tool_call_id: q.toolId
+    })
+    aiStore.stop()
     return
   }
   if (aiStore.activeRequestId) CancelAIRequest(aiStore.activeRequestId).catch(() => { /* ignore */ })
@@ -2239,7 +2306,8 @@ function onStop() {
 }
 
 async function onApprove(messageId: string) {
-  await approveTool(messageId)
+  const result = await approveTool(messageId)
+  showRunResult(result)
   scrollToBottom()
 }
 
@@ -2259,7 +2327,7 @@ function onDismiss() {
 }
 
 async function onContinue() {
-  await continueAgent()
+  showRunResult(await continueAgent())
   scrollToBottom()
 }
 
@@ -2373,6 +2441,7 @@ defineExpose({ focusInput })
   flex-shrink: 0;
 }
 .ai-action-btn {
+  position: relative;
   font-size: 0.875rem;
   display: flex;
   align-items: center;
@@ -2385,6 +2454,16 @@ defineExpose({ focusInput })
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   transition: all 0.12s ease;
+}
+.ai-action-dot {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--bg-surface);
 }
 .ai-action-btn:hover {
   background: var(--bg-hover);
@@ -2440,6 +2519,15 @@ defineExpose({ focusInput })
 }
 .session-delete:hover {
   color: var(--text-primary);
+}
+.session-running :deep(.menu-leading-icon) {
+  animation: ai-session-spin 0.9s linear infinite;
+}
+@keyframes ai-session-spin {
+  to { transform: rotate(360deg); }
+}
+.panel-occupied {
+  opacity: 0.55;
 }
 /* Row layout + hover reveal for the #trailing zone now live in MenuItem.vue
    (.menu-item.has-trailing / .menu-trailing). */
@@ -2499,6 +2587,48 @@ defineExpose({ focusInput })
   color: var(--text-muted);
   font-size: 0.75rem;
   line-height: 1.5;
+}
+.ai-lock-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0.375rem 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border-subtle);
+  border-left: 2px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.ai-lock-notice-icon {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+  color: var(--warning);
+}
+.ai-lock-notice-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.ai-lock-notice-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ai-lock-notice-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 /* Text button for notices: .ai-action-btn is a fixed 26x26 icon button and
    squeezes label text into a one-character column. */

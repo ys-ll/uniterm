@@ -174,7 +174,7 @@ watch(() => props.visible, v => {
   } else {
     stopTimer()
   }
-})
+}, { immediate: true })
 
 onBeforeUnmount(stopTimer)
 

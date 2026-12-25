@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { logicalLineStart } from './overlayHighlight'
+import { logicalLineStart, resolveHighlightColors } from './overlayHighlight'
+import { DEFAULT_HIGHLIGHT_COLOR_KEYS } from './highlightRules'
 
 // xterm marks isWrapped on the row wrapped TO: row N.isWrapped=true ⇒
 // row N continues row N-1. The walk-up must ask each row about ITSELF,
@@ -31,5 +32,38 @@ describe('logicalLineStart()', () => {
     const long = Array.from({ length: 20 }, (_, i) => i > 0)
     // Cap of 5 rows: from y=10 the walk may climb at most 4 rows.
     expect(logicalLineStart(fakeBuffer(long), 10, 5)).toBe(6)
+  })
+})
+
+describe('resolveHighlightColors()', () => {
+  const theme = {
+    blue: '#0000ff',
+    brightBlue: '#00aaff',
+    brightRed: '#ff0000',
+    green: '#00ff00',
+  }
+
+  it('resolves every category default from the active theme palette', () => {
+    const colors = resolveHighlightColors(theme)
+    expect(colors.url).toBe('#0000ff')
+    expect(colors.datetime).toBe('#00aaff')
+    expect(colors.success).toBe('#00ff00')
+    expect(colors.error).toBe('#cd3131') // missing theme key falls back
+  })
+
+  it('applies per-category palette overrides', () => {
+    const colors = resolveHighlightColors(theme, {
+      url: 'brightRed',
+      datetime: 'green',
+    })
+    expect(colors.url).toBe('#ff0000')
+    expect(colors.datetime).toBe('#00ff00')
+    expect(colors.host).toBe('#bc3fbc') // unoverridden category keeps its default
+    expect(DEFAULT_HIGHLIGHT_COLOR_KEYS.url).toBe('blue')
+  })
+
+  it('ignores invalid override values', () => {
+    const colors = resolveHighlightColors(theme, { url: 'not-a-color' as any })
+    expect(colors.url).toBe('#0000ff')
   })
 })

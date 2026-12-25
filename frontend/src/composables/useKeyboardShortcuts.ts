@@ -112,6 +112,41 @@ const shortcutMap = new Map<string, () => void>()
 const terminalShortcutMap = new Map<string, () => void>()
 // Reverse lookup: action → key combo (for display / dedup)
 const actionKeyMap = new Map<ShortcutAction, string>()
+// User-assigned macro hotkeys, consulted only while a terminal has focus.
+const macroShortcutMap = new Map<string, () => void>()
+
+export interface MacroShortcutBinding {
+  ctrl: boolean
+  shift: boolean
+  alt: boolean
+  key: string
+}
+
+/** Replace the registered macro hotkeys (called by macroStore on changes). */
+export function setMacroShortcuts(
+  entries: { binding: MacroShortcutBinding; handler: () => void }[],
+): void {
+  macroShortcutMap.clear()
+  for (const { binding, handler } of entries) {
+    const key = bindingKey(binding as KeyBinding)
+    if (!key) continue
+    macroShortcutMap.set(key, handler)
+    // macOS: ctrl combos also answer to Cmd.
+    if (binding.ctrl) macroShortcutMap.set(key.replace(/^ctrl\+/, 'meta+'), handler)
+  }
+}
+
+/** True when the combo is already claimed by a built-in shortcut. */
+export function isBuiltinShortcutTaken(binding: MacroShortcutBinding): boolean {
+  const key = bindingKey(binding as KeyBinding)
+  if (!key) return false
+  if (shortcutMap.has(key) || terminalShortcutMap.has(key)) return true
+  if (binding.ctrl) {
+    const metaKey = key.replace(/^ctrl\+/, 'meta+')
+    if (shortcutMap.has(metaKey) || terminalShortcutMap.has(metaKey)) return true
+  }
+  return false
+}
 
 // Actions that should only take effect while a terminal session is focused.
 const TERMINAL_SCOPED_ACTIONS: ShortcutAction[] = ['copy', 'paste', 'interrupt']
@@ -200,6 +235,7 @@ export function onTerminalKey(e: KeyboardEvent): boolean {
   const normalized = normalize(e)
   if (fire(e, normalized, shortcutMap)) return false
   if (fire(e, normalized, terminalShortcutMap)) return false
+  if (fire(e, normalized, macroShortcutMap)) return false
   return true
 }
 

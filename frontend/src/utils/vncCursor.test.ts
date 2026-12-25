@@ -38,6 +38,9 @@ async function desktop(attached = true) {
   vi.resetModules()
   const Cursor = (await import('@novnc-internals/util/cursor.js')).default
   const cursor = new Cursor()
+  // A fresh noVNC cursor has a zero-sized canvas until a shape is painted.
+  cursor._canvas.width = 0
+  cursor._canvas.height = 0
   if (attached) cursor.attach(target)
   const stop = installVncCursor({ _canvas: target, _cursor: cursor } as any, root as any)
   const overlay = root.children[1]!
@@ -51,7 +54,10 @@ async function desktop(attached = true) {
   function image(width = 8, height = 9, hotx = 2, hoty = 3) {
     cursor.change(new Uint8Array(width * height * 4).fill(255), hotx, hoty, width, height)
   }
-  return { root, target, cursor, overlay, stop, move, fullscreen, image,
+  function leave() {
+    win.dispatchEvent(Object.assign(new Event('mouseout'), { relatedTarget: null }))
+  }
+  return { root, target, cursor, overlay, stop, move, fullscreen, image, leave,
     hover: (element: Element | null) => { hovered = element; move() },
     focus: (value: boolean) => { focused = value; win.dispatchEvent(new Event(value ? 'focus' : 'blur')) },
   }
@@ -79,24 +85,28 @@ describe('VNC fullscreen cursor using the noVNC cursor renderer', () => {
     expect([d.overlay.width, d.overlay.height]).toEqual([16, 18])
     expect(d.overlay.style.left).toBe('119px')
     expect(d.overlay.style.top).toBe('92px')
+    // Leaving fullscreen keeps the mirror: WebView2 can drop custom cursors
+    // in windowed mode too.
     d.fullscreen(false)
-    expect(d.overlay.style.visibility).toBe('hidden')
-    expect(d.target.style.cursor).toBe('url(data:image/png;16x18)4 5, default')
+    expect(d.overlay.style.visibility).toBe('visible')
+    expect(d.target.style.cursor).toBe('none')
     d.stop()
+    expect(d.overlay.parentNode).toBeNull()
+    expect(d.target.style.cursor).toBe('')
   })
 
-  it('hides over toolbars and for an empty cursor, then restores the current image', async () => {
+  it('hides when the pointer leaves the window or the cursor is empty, then restores the current image', async () => {
     const d = await desktop()
     d.image(); d.move(); d.fullscreen(true)
-    d.hover(new Element())
-    expect(d.overlay.style.visibility).toBe('hidden')
-    d.hover(d.target)
-    expect(d.overlay.style.visibility).toBe('visible')
     // An unfocused window must still paint the overlay: the native cursor is
     // suppressed on the canvas, so hiding the overlay would leave nothing.
     d.focus(false)
     expect(d.overlay.style.visibility).toBe('visible')
     d.focus(true)
+    expect(d.overlay.style.visibility).toBe('visible')
+    d.leave()
+    expect(d.overlay.style.visibility).toBe('hidden')
+    d.move()
     expect(d.overlay.style.visibility).toBe('visible')
     d.cursor.clear()
     expect(d.overlay.style.visibility).toBe('hidden')
@@ -117,7 +127,7 @@ describe('VNC fullscreen cursor using the noVNC cursor renderer', () => {
     expect(d.overlay.style.visibility).toBe('visible')
     d.stop()
     expect(d.overlay.parentNode).toBeNull()
-    expect(d.target.style.cursor).toBe('url(data:image/png;8x9)2 3, default')
+    expect(d.target.style.cursor).toBe('')
     d.image(5, 5)
     expect(d.overlay.width).toBe(8)
   })

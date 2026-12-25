@@ -1,13 +1,12 @@
-// Regression tests for FE-01 (XSS via markdown-produced HTML in the
-// AIMessage.vue v-html binding) and the FE-01 follow-up: attribute breakout
-// via slash-separated on* handlers (<a href="x"/onclick="...">), which the
-// whitespace-only strip missed. The real helpers are imported directly (an
-// earlier revision mirrored the implementation, which drifted silently).
+// XSS regression tests for markdown-produced HTML rendered through v-html:
+// dangerous URL schemes, attribute breakouts, and slash-separated on*
+// handlers. The real helpers are imported directly so the test cannot drift
+// from the implementation.
 
 import { describe, expect, it } from 'vitest'
-import { sanitizeRenderedHtml, escapeHtml, renderMarkdownHtml } from '../utils/markdown'
+import { sanitizeRenderedHtml, escapeHtml, renderMarkdownHtml } from './markdown'
 
-describe('sanitizeRenderedHtml (FE-01 XSS)', () => {
+describe('sanitizeRenderedHtml', () => {
   it('strips javascript: URLs from link href', () => {
     const out = sanitizeRenderedHtml(
       '<a href="javascript:fetch(\'http://x\')" target="_blank">click</a>',
@@ -60,7 +59,7 @@ describe('sanitizeRenderedHtml (FE-01 XSS)', () => {
   })
 })
 
-describe('markdown pipeline attribute-breakout hardening (FE-01 follow-up)', () => {
+describe('markdown pipeline attribute-breakout hardening', () => {
   it('escapeHtml escapes double quotes', () => {
     const out = escapeHtml('[x](x"/onerror="alert(1))')
     expect(out).not.toMatch(/"/)

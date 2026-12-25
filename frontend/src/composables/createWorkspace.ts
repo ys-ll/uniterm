@@ -14,7 +14,7 @@ export interface CreateWorkspaceDeps {
 }
 
 // Terminal connection types that make sense as workspace members.
-const WORKSPACE_HOST_TYPES = new Set(['ssh', 'telnet', 'mosh', 'serial', 'tcp', 'local', 'wsl'])
+const WORKSPACE_HOST_TYPES = new Set(['ssh', 'telnet', 'winrm', 'mosh', 'serial', 'tcp', 'local', 'wsl'])
 
 export function isWorkspaceHostType(type: string | undefined): boolean {
   return !!type && WORKSPACE_HOST_TYPES.has(type)

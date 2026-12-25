@@ -160,7 +160,7 @@
                 <el-radio-button value="password">{{ t('conn.password') }}</el-radio-button>
                 <el-radio-button v-if="!webServerMode && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" value="key">{{ t('conn.keyPath') }}</el-radio-button>
                 <el-radio-button v-if="form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop'" value="keyText">{{ t('conn.keyText') }}</el-radio-button>
-                <el-radio-button v-if="(form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop') && !isMobilePlatform() && !webServerMode" value="kerberos">{{ t('conn.kerberos') }}</el-radio-button>
+                <el-radio-button v-if="((form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop') || form.type === 'winrm') && !isMobilePlatform() && !webServerMode" value="kerberos">{{ t('conn.kerberos') }}</el-radio-button>
                 <el-radio-button v-if="(isWindows || isMac) && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" value="agent">{{ t('conn.sshAgent') }}</el-radio-button>
                 <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
               </el-radio-group>
@@ -178,10 +178,10 @@
                 </el-button>
               </div>
             </el-form-item>
-            <el-form-item v-if="(form.authType !== 'identity' || showsIdentityUserField) && form.type !== 'spice' && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isEsApiKey" :label="form.authType === 'identity' ? t('conn.identityUserOverride') : (form.type === 's3' ? 'Access Key' : t('conn.user'))">
+            <el-form-item v-if="(form.authType !== 'identity' || showsIdentityUserField) && !(form.type === 'winrm' && form.authType === 'kerberos') && form.type !== 'spice' && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isEsApiKey" :label="form.authType === 'identity' ? t('conn.identityUserOverride') : (form.type === 's3' ? 'Access Key' : t('conn.user'))">
               <el-input v-model="form.user" :placeholder="form.authType === 'identity' ? t('conn.identityUserOverrideHint') : (form.type === 's3' ? 'Access Key ID' : (form.type === 'vnc' ? t('conn.vncUserPlaceholder') : t('conn.userPlaceholder')))" />
             </el-form-item>
-            <el-form-item v-if="form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && form.authType !== 'identity' && ((form.authType === 'password') || form.type === 'vnc' || form.type === 'spice' || form.type === 'database' || form.type === 'telnet' || form.type === 'ftp' || form.type === 'smb' || form.type === 'webdav' || form.type === 's3' || isElasticsearch) && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb" :label="form.type === 's3' ? 'Secret Key' : (isEsApiKey ? t('conn.esApiKey') : t('conn.password'))">
+            <el-form-item v-if="form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && form.authType !== 'identity' && ((form.authType === 'password') || (form.type === 'winrm' && form.authType !== 'kerberos') || form.type === 'vnc' || form.type === 'spice' || form.type === 'database' || form.type === 'telnet' || form.type === 'ftp' || form.type === 'smb' || form.type === 'webdav' || form.type === 's3' || isElasticsearch) && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb" :label="form.type === 's3' ? 'Secret Key' : (isEsApiKey ? t('conn.esApiKey') : t('conn.password'))">
               <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="form.type === 's3' ? 'Secret Access Key' : (isEsApiKey ? t('conn.esApiKeyPlaceholder') : '')" />
             </el-form-item>
             <el-form-item v-if="form.authType === 'kerberos' && !isMobilePlatform() && !webServerMode" :label="t('conn.kerberos')">
@@ -553,6 +553,10 @@
                   <el-switch v-model="form.agentForwarding" />
                   <span class="field-hint hint-after-switch">{{ t('conn.agentForwardingDesc') }}</span>
                 </el-form-item>
+                <el-form-item v-if="form.type === 'ssh'" :label="t('conn.sshDiscovery')">
+                  <el-switch v-model="form.sshDiscoveryEnabled" />
+                  <span class="field-hint hint-after-switch">{{ t('conn.sshDiscoveryDesc') }}</span>
+                </el-form-item>
                 <div v-if="form.type === 'ssh'" class="inline-pair-row">
                   <el-form-item :label="t('conn.sshKeepAlive')">
                     <el-switch v-model="sshKeepAliveOn" />
@@ -609,6 +613,10 @@
                       <el-option value="unencrypted" :label="t('conn.rdpSecurityUnencrypted')" />
                     </el-select>
                   </el-form-item>
+                  <el-form-item :label="t('conn.rdpKeyboardCapture')">
+                    <el-switch v-model="form.rdpKeyboardCapture" />
+                    <span class="field-hint hint-after-switch">{{ t('conn.rdpKeyboardCaptureDesc') }}</span>
+                  </el-form-item>
                 </template>
                 <div class="inline-pair-row">
                   <el-form-item v-if="form.type === 'ssh'" :label="t('conn.fileTransferProto')">
@@ -664,6 +672,26 @@
                       <el-option label="Korean (EUC-KR)" value="euc-kr" />
                       <el-option label="Latin-1" value="latin1" />
                     </el-select>
+                  </el-form-item>
+                </template>
+                <template v-if="form.type === 'winrm'">
+                  <el-form-item v-if="form.authType !== 'kerberos'" :label="t('conn.winrmAuthType')">
+                    <el-radio-group v-model="form.winrmAuthType">
+                      <el-radio-button value="ntlm">NTLM</el-radio-button>
+                      <el-radio-button value="basic">Basic</el-radio-button>
+                    </el-radio-group>
+                  </el-form-item>
+                  <el-form-item v-if="form.authType !== 'kerberos'" :label="t('conn.rdpDomain')">
+                    <el-input v-model="form.rdpDomain" placeholder="e.g. CORP" clearable />
+                  </el-form-item>
+                  <el-form-item :label="t('conn.winrmUseHttps')">
+                    <div class="nla-row">
+                      <el-switch v-model="form.winrmUseHttps" />
+                      <span class="field-hint hint-after-switch">{{ t('conn.winrmUseHttpsHint') }}</span>
+                    </div>
+                  </el-form-item>
+                  <el-form-item v-if="form.winrmUseHttps" :label="t('conn.winrmSkipVerify')">
+                    <el-switch v-model="form.winrmSkipVerify" />
                   </el-form-item>
                 </template>
                 <template v-if="form.type === 'telnet'">
@@ -1263,7 +1291,7 @@ const showAdvanced = ref(false)
 
 // Connection types that support the "test connection" button (issue #377).
 // local/serial/mosh/vnc/rdp/spice/x11-desktop don't have a non-interactive probe.
-const TESTABLE_TYPES = ['ssh', 'telnet', 'ftp', 'sftp', 'scp', 's3', 'webdav', 'smb', 'database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'k8s', 'container', 'tcp', 'rdp', 'vnc', 'spice', 'x11-desktop']
+const TESTABLE_TYPES = ['ssh', 'telnet', 'winrm', 'ftp', 'sftp', 'scp', 's3', 'webdav', 'smb', 'database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'k8s', 'container', 'tcp', 'rdp', 'vnc', 'spice', 'x11-desktop']
 // Test-connection result state: 'checking' shows a spinner; 'success'/'error'
 // keep a colored status icon on the button until the next test or a reopen.
 const testStatus = ref<'idle' | 'checking' | 'success' | 'error'>('idle')
@@ -1327,7 +1355,7 @@ const visible = computed({
 // see plugins configured after launch.
 watch(visible, (v) => {
   if (v) reloadJdbcPlugins()
-})
+}, { immediate: true })
 
 // Dismissal bookkeeping: close routed through save/connect/connectOnly is
 // "handled" (the host already cleared its state); any other close — cancel
@@ -1345,7 +1373,7 @@ watch(visible, (v) => {
   } else if (!handled) {
     emit('cancel')
   }
-})
+}, { immediate: true })
 
 // Fires after the close transition finishes, so the reset below can't flash
 // default values (port 22, no group) while the dialog is still fading out.
@@ -1360,20 +1388,6 @@ function onDialogClosed() {
 }
 
 const hostInputRef = ref<InstanceType<typeof ElInput> | null>(null)
-
-watch(visible, (val) => {
-  if (val) {
-    testStatus.value = 'idle'
-    passwordInputKey.value++
-    // Apply group on open: the defaultGroupId watch won't fire when the value
-    // is unchanged, so restore it here to avoid losing the group on the second
-    // consecutive create within the same group.
-    if (!props.editConfig) {
-      selectedGroupId.value = props.defaultGroupId
-      form.groupId = props.defaultGroupId
-    }
-  }
-})
 
 function onDialogOpened() {
   // Every open starts collapsed: the SQL extra-types grid never carries over
@@ -1427,7 +1441,7 @@ const showProxy = computed(() =>
   !isRedisSentinel.value
 )
 const showAdvancedToggle = computed(() =>
-  showTunnel.value || form.type === 'ssh' || form.type === 'sftp' || form.type === 'scp' || form.type === 'telnet' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'serial' || form.type === 'ftp' || form.type === 'database' || isElasticsearch.value || form.type === 'x11-desktop' || form.type === 'rdp'
+  showTunnel.value || form.type === 'ssh' || form.type === 'sftp' || form.type === 'scp' || form.type === 'telnet' || form.type === 'winrm' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'serial' || form.type === 'ftp' || form.type === 'database' || isElasticsearch.value || form.type === 'x11-desktop' || form.type === 'rdp'
 )
 
 const isRedisSentinel = computed(() =>
@@ -1479,6 +1493,7 @@ const form = reactive<ConnectionConfig>({
   rdpSecurityMode: 'nla-prefer',
   rdpAdminSession: false,
   rdpQuality: 'balanced',
+  rdpKeyboardCapture: true,
   dbType: '',
   dbName: '',
   dbParams: '',
@@ -1497,6 +1512,7 @@ const form = reactive<ConnectionConfig>({
   fileTransferProto: 'sftp' as 'sftp' | 'scp' | 'none',
   x11Forwarding: false,
   agentForwarding: false,
+  sshDiscoveryEnabled: true,
   sshKeepAliveEnabled: null as boolean | null,
   sshKeepAliveInterval: 0,
   ftpEncryption: 'none',
@@ -1516,6 +1532,9 @@ const form = reactive<ConnectionConfig>({
   moshLang: '',
   telnetNegotiationMode: 'active' as 'active' | 'passive',
   telnetSendMode: 'character' as 'character' | 'line',
+  winrmUseHttps: false,
+  winrmSkipVerify: false,
+  winrmAuthType: 'ntlm' as 'ntlm' | 'basic',
   localEcho: false,
   newlineMode: 'cr' as 'cr' | 'crlf',
   shellPath: '',
@@ -1573,7 +1592,7 @@ const hasFileStartPaths = computed(() =>
 // carry no credentials at all. Key-type identities only make sense for the
 // SSH family — the identity select filters to password entries elsewhere.
 const IDENTITY_USERLESS_TYPES = ['spice']
-const IDENTITY_EXTRA_TYPES = ['rdp', 'telnet', 'ftp', 'smb', 'webdav', 's3', 'vnc', 'spice', 'redis', 'mongodb', 'elasticsearch', 'opensearch', 'valkey']
+const IDENTITY_EXTRA_TYPES = ['rdp', 'telnet', 'winrm', 'ftp', 'smb', 'webdav', 's3', 'vnc', 'spice', 'redis', 'mongodb', 'elasticsearch', 'opensearch', 'valkey']
 const supportsIdentityAuth = computed(() => {
   if (isSSHAlgoType.value) return true
   if (form.type === 'database') return form.dbType !== 'sqlite' && form.dbType !== 'rqlite'
@@ -1598,7 +1617,7 @@ const advGroupNetwork = computed(() =>
   showProxy.value || showTunnel.value
 )
 const advGroupProtocol = computed(() =>
-  ['database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'ftp', 'vnc', 'telnet', 'mosh', 'rdp', 'local', 'wsl',
+  ['database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'ftp', 'vnc', 'telnet', 'winrm', 'mosh', 'rdp', 'local', 'wsl',
    's3', 'smb', 'webdav', 'container', 'local-file', 'wsl-file'].includes(form.type) ||
   isSSHAlgoType.value
 )
@@ -1680,6 +1699,23 @@ watch([rdpCustomWidth, rdpCustomHeight], ([w, h]) => {
 })
 
 const selectedGroupId = ref<string | undefined>(undefined)
+
+// Runs immediately when the dialog mounts already open, so it must sit after
+// form and selectedGroupId are initialized (otherwise touching them throws a
+// temporal-dead-zone ReferenceError inside the watcher).
+watch(visible, (val) => {
+  if (val) {
+    testStatus.value = 'idle'
+    passwordInputKey.value++
+    // Apply group on open: the defaultGroupId watch won't fire when the value
+    // is unchanged, so restore it here to avoid losing the group on the second
+    // consecutive create within the same group.
+    if (!props.editConfig) {
+      selectedGroupId.value = props.defaultGroupId
+      form.groupId = props.defaultGroupId
+    }
+  }
+}, { immediate: true })
 
 // Tree data for el-tree-select
 interface TreeOption {
@@ -1797,7 +1833,10 @@ watch(() => props.editConfig, (config) => {
     form.rdpAdminSession = config.rdpAdminSession ?? false
     // Older connections predate the tier field; they get the default tier.
     form.rdpQuality = config.rdpQuality ?? 'balanced'
+    // Capture stays on for connections saved before the option existed.
+    form.rdpKeyboardCapture = config.rdpKeyboardCapture ?? true
     form.agentForwarding = config.agentForwarding ?? false
+    form.sshDiscoveryEnabled = config.sshDiscoveryEnabled ?? true
     // Existing SSH connections without the field default to SFTP (old behavior).
     form.fileTransferProto = config.fileTransferProto ?? 'sftp'
     // Redis key separator defaults to ":" (empty from old connections = ":").
@@ -1851,7 +1890,7 @@ watch(() => props.defaultGroupId, (gid) => {
     selectedGroupId.value = gid
     form.groupId = gid
   }
-})
+}, { immediate: true })
 
 // Auto-switch default port when changing type
 watch(() => form.type, (newType) => {
@@ -1879,11 +1918,15 @@ watch(() => form.type, (newType) => {
     form.authType = form.authType === 'apikey' ? 'apikey' : 'password'
   }
   // Auth modes the new type can't use fall back to password: key/keyText/
-  // kerberos/agent are SSH-family-only, apikey is ES-only, and identity needs
-  // an identity-capable type (the remote-desktop/file/db families support it
-  // too now — issues #1389/#1440). A password-type identity survives a switch
-  // between two identity-capable types (e.g. rdp → vnc).
-  if (!isSSHAlgoType.value && ['key', 'keyText', 'kerberos', 'agent'].includes(form.authType)) {
+  // agent are SSH-family-only, apikey is ES-only, and identity needs an
+  // identity-capable type (the remote-desktop/file/db families support it
+  // too). A password-type identity survives a switch between two
+  // identity-capable types (e.g. rdp → vnc). Kerberos also applies to WinRM,
+  // selected through the same shared authType.
+  if (!isSSHAlgoType.value && ['key', 'keyText', 'agent'].includes(form.authType)) {
+    form.authType = 'password'
+  }
+  if (!isSSHAlgoType.value && newType !== 'winrm' && form.authType === 'kerberos') {
     form.authType = 'password'
   }
   if (form.authType === 'apikey' && !isElasticsearch.value) {
@@ -1908,6 +1951,14 @@ watch(() => form.type, (newType) => {
   if (newType === 'serial') {
     scanSerialPorts()
   }
+})
+
+// WinRM swaps between the standard HTTP (5985) and HTTPS (5986) ports when
+// the HTTPS switch changes and the port still holds one of those defaults.
+watch(() => form.winrmUseHttps, (https) => {
+  if (form.type !== 'winrm') return
+  if (https && form.port === 5985) form.port = 5986
+  else if (!https && form.port === 5986) form.port = 5985
 })
 
 // Auto-switch default port when changing SQL database subtype
@@ -1969,6 +2020,7 @@ function resetForm() {
   form.rdpSecurityMode = 'nla-prefer'
   form.rdpAdminSession = false
   form.rdpQuality = 'balanced'
+  form.rdpKeyboardCapture = true
   form.kerberosRealm = ''
   form.sshAlgorithms = undefined
   form.dbType = ''
@@ -1990,6 +2042,7 @@ function resetForm() {
   form.fileTransferProto = 'sftp'
   form.x11Forwarding = false
   form.agentForwarding = false
+  form.sshDiscoveryEnabled = true
   form.sshKeepAliveEnabled = null
   form.sshKeepAliveInterval = 0
   form.ftpEncryption = 'none'
@@ -2006,6 +2059,9 @@ function resetForm() {
   form.moshLang = ''
   form.telnetNegotiationMode = 'active'
   form.telnetSendMode = 'character'
+  form.winrmUseHttps = false
+  form.winrmSkipVerify = false
+  form.winrmAuthType = 'ntlm'
   form.localEcho = false
   form.newlineMode = 'cr'
   form.shellPath = ''
@@ -2244,6 +2300,7 @@ function normalizeForm(): ConnectionConfig {
   if (normalized.type !== 'ssh' && normalized.type !== 'telnet' && normalized.type !== 'local') {
     normalized.termType = undefined
   }
+  if (normalized.type !== 'ssh') normalized.sshDiscoveryEnabled = undefined
   // SSH keepalive only applies to the SSH-transport types (mosh is UDP, the
   // tunnel keeps its hops' configs); strip it elsewhere for clean JSON.
   if (!['ssh', 'sftp', 'scp', 'x11-desktop'].includes(normalized.type)) {
@@ -2293,6 +2350,19 @@ function normalizeForm(): ConnectionConfig {
   normalized.kerberosRealm = normalized.authType === 'kerberos'
     ? normalized.kerberosRealm?.trim()
     : ''
+  if (normalized.type !== 'winrm') {
+    normalized.winrmUseHttps = false
+    normalized.winrmSkipVerify = false
+    normalized.winrmAuthType = undefined
+  } else if (!normalized.winrmAuthType) {
+    normalized.winrmAuthType = 'ntlm'
+  }
+  // WinRM Kerberos authenticates from the local ticket cache; no user or
+  // password is sent, so drop stale credential fields from the saved record.
+  if (normalized.type === 'winrm' && normalized.authType === 'kerberos') {
+    normalized.user = ''
+    normalized.password = ''
+  }
   normalized.postLoginExpectSteps = normalizeExpectSteps(form.postLoginExpectSteps || [])
   if (postLoginMode.value === 'script') {
     normalized.postLoginExpectSteps = []
@@ -2644,9 +2714,9 @@ function onConnect() {
   align-items: center;
   justify-content: center;
   gap: 0.1875rem;
-  min-width: 3.75rem;
+  min-width: 3.5rem;
   height: 3.25rem;
-  padding: 0.25rem 0.375rem;
+  padding: 0.25rem 0.3125rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: transparent;

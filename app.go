@@ -67,20 +67,21 @@ type App struct {
 	// quitting marks that the full shutdown sequence (App.shutdown) has begun.
 	// Set by shutdown(); the native-close hook (main.go) reads it to let
 	// already-quitting closes pass through to the default close handler.
-	quitting atomic.Bool
+	quitting    atomic.Bool
+	closeToTray atomic.Bool
 	// Launch / deep-link state (issue #1571).
-	startHidden          bool
-	forceStartMCP        bool
-	deepLinkMu           stdsync.Mutex
-	deepLinkReady        bool
-	pendingDeepLinks     []DeepLinkAction
+	startHidden      bool
+	forceStartMCP    bool
+	deepLinkMu       stdsync.Mutex
+	deepLinkReady    bool
+	pendingDeepLinks []DeepLinkAction
 	// launchEcho holds the launch URLs parsed from argv during cold start.
 	// Windows/Linux deliver a single URL argument both in os.Args and (via
 	// Wails) as an ApplicationLaunchedWithUrl event, so the event is matched
 	// against this set and dropped instead of opening the link twice. Cleared
 	// once the frontend is ready.
-	launchEchoMu stdsync.Mutex
-	launchEcho   map[string]struct{}
+	launchEchoMu         stdsync.Mutex
+	launchEcho           map[string]struct{}
 	connectionStore      *store.ConnectionStore
 	jdbcPluginStore      *store.JDBCPluginStore
 	aiSessionStore       *store.AISessionStore
@@ -90,6 +91,7 @@ type App struct {
 	proxyStore           *store.ProxyStore
 	localStateStore      *store.LocalStateStore
 	quickCommandsStore   *store.QuickCommandsStore
+	macroStore           *store.MacroStore
 	notesStore           *store.NotesStore
 	mirrorNotesStore     *store.MirrorNotesStore
 	skillsStore          *store.SkillsStore
@@ -173,6 +175,9 @@ type App struct {
 	// mcpApprovals maps pending approval request ids to their answer channels.
 	mcpApprovals   map[string]chan mcpApprovalVerdict
 	mcpApprovalsMu stdsync.Mutex
+	// mcpTopmostHeld is true while approval handling holds temporary window
+	// topmost; guarded by mcpApprovalsMu.
+	mcpTopmostHeld bool
 	// Token hot-reload cache: mcp.json mtime → parsed token map.
 	mcpTokenCacheMu    stdsync.RWMutex
 	mcpTokenCache      map[string]mcp.TokenInfo
@@ -484,6 +489,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 		// so a log Enable that lands before the settings UI opens still
 		// respects the user's choice from a prior run.
 		if settings, err := ss.Load(); err == nil {
+			a.applyTraySettings(&settings)
 			a.SetDefaultSessionLogDir(settings.Terminal.SessionLogDir)
 			a.setSessionLogFilename(settings.Terminal.SessionLogFilename)
 			a.setSessionLogAutoStart(settings.Terminal.SessionLogAutoStart != nil && *settings.Terminal.SessionLogAutoStart)
@@ -518,6 +524,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 
 	a.terminalHistoryStore = store.NewTerminalHistoryStore(dataDir)
 	a.quickCommandsStore = store.NewQuickCommandsStore(dataDir)
+	a.macroStore = store.NewMacroStore(dataDir)
 	a.notesStore = store.NewNotesStore(dataDir)
 	a.mirrorNotesStore = store.NewMirrorNotesStore(dataDir)
 	a.skillsStore = store.NewSkillsStore(dataDir)
@@ -1911,6 +1918,9 @@ func (a *App) syncableStores() []sync.SyncableStore {
 	if a.quickCommandsStore != nil {
 		stores = append(stores, a.quickCommandsStore)
 	}
+	if a.macroStore != nil {
+		stores = append(stores, a.macroStore)
+	}
 	if a.notesStore != nil {
 		stores = append(stores, a.notesStore)
 	}
@@ -1945,6 +1955,7 @@ func (a *App) reloadStoresAfterSync() {
 	}
 	if a.settingsStore != nil {
 		if settings, err := a.settingsStore.Load(); err == nil {
+			a.applyTraySettings(&settings)
 			a.emit("store:settings:changed", settings)
 		}
 	}
@@ -1956,6 +1967,11 @@ func (a *App) reloadStoresAfterSync() {
 	if a.quickCommandsStore != nil {
 		if data, err := a.quickCommandsStore.Load(); err == nil {
 			a.emit("store:quickCommands:changed", data)
+		}
+	}
+	if a.macroStore != nil {
+		if data, err := a.macroStore.Load(); err == nil {
+			a.emit("store:macros:changed", data)
 		}
 	}
 	if a.notesStore != nil {
@@ -2225,6 +2241,7 @@ func (a *App) SaveSettings(settings store.AppSettings) error {
 	}
 	err := a.settingsStore.Save(settings)
 	if err == nil {
+		a.applyTraySettings(&settings)
 		a.SetDefaultSessionLogDir(settings.Terminal.SessionLogDir)
 		a.setSessionLogFilename(settings.Terminal.SessionLogFilename)
 		a.setSessionLogAutoStart(settings.Terminal.SessionLogAutoStart != nil && *settings.Terminal.SessionLogAutoStart)
@@ -2236,11 +2253,6 @@ func (a *App) SaveSettings(settings store.AppSettings) error {
 		// Rebuild the tray menu when the UI language changed (issue #1215).
 		// No-op when the resolved language is unchanged.
 		a.refreshTrayLanguage(settings.Language)
-		// Show/hide the tray icon when that toggle changed; creates the
-		// tray lazily if the app started with it disabled. Minimize-to-tray
-		// leaves no taskbar button, so the tray is the only way back to the
-		// hidden window — it forces the icon on.
-		a.applyTrayVisibility(trayIconEnabled(&settings) || minimizeToTrayEnabled(&settings), settings.Language)
 	}
 	return err
 }
@@ -2290,6 +2302,26 @@ func (a *App) LoadQuickCommands() (store.QuickCommandData, error) {
 		return store.QuickCommandData{}, fmt.Errorf("quick commands store not initialized")
 	}
 	return a.quickCommandsStore.Load()
+}
+
+// MacroStore methods
+
+func (a *App) SaveMacros(data store.MacroData) error {
+	if a.macroStore == nil {
+		return fmt.Errorf("macro store not initialized")
+	}
+	err := a.macroStore.Save(data)
+	if err == nil {
+		a.triggerAutoSync()
+	}
+	return err
+}
+
+func (a *App) LoadMacros() (store.MacroData, error) {
+	if a.macroStore == nil {
+		return store.MacroData{}, fmt.Errorf("macro store not initialized")
+	}
+	return a.macroStore.Load()
 }
 
 // NotesStore methods

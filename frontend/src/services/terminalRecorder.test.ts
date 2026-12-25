@@ -1,24 +1,23 @@
 import { describe, it, expect } from 'vitest'
-import { parseCastContent, type ParsedCast } from '../src/services/terminalRecorder'
+import { parseCastContent } from './terminalRecorder'
 
-/**
- * parseCastContent 解析 asciinema cast v2 文件内容为可回放的事件序列。
- * 这些测试覆盖 header 解析、事件提取、duration 计算、无效行容错与边界情况，
- * 不依赖 Wails binding（parseCastContent 是纯函数）。
- */
+// parseCastContent parses asciinema cast v2 file content into a replayable
+// event sequence. These tests cover header parsing, event extraction,
+// duration calculation, tolerance for invalid lines and edge cases; it is a
+// pure function with no Wails binding dependency.
 
-// 构造一个标准 cast v2 header 行
+// Build a standard cast v2 header line.
 function headerLine(width = 80, height = 24, timestamp = 1700000000): string {
   return JSON.stringify({ version: 2, width, height, timestamp, env: { SHELL: '/bin/bash', TERM: 'xterm-256color' } })
 }
 
-// 构造一个事件行 [elapsed, type, data]
+// Build an event line [elapsed, type, data].
 function eventLine(time: number, type: 'o' | 'i', data: string): string {
   return JSON.stringify([time, type, data])
 }
 
 describe('parseCastContent', () => {
-  it('解析标准 cast v2 内容：header + 多个输出事件', () => {
+  it('parses standard cast v2 content: header + multiple output events', () => {
     const content = [
       headerLine(120, 40),
       eventLine(0.5, 'o', 'Hello'),
@@ -40,11 +39,11 @@ describe('parseCastContent', () => {
     expect(result.events[1]).toEqual({ time: 1.2, type: 'o', data: ' World\n' })
     expect(result.events[2]).toEqual({ time: 2.0, type: 'o', data: '$ ' })
 
-    // duration 为最后一帧（最大 time）
+    // Duration is the last frame (maximum time).
     expect(result.duration).toBe(2.0)
   })
 
-  it('解析包含输入事件（"i" 类型）的内容', () => {
+  it('parses content containing input events ("i" type)', () => {
     const content = [
       headerLine(),
       eventLine(0.1, 'o', 'prompt$ '),
@@ -62,14 +61,14 @@ describe('parseCastContent', () => {
     expect(result.duration).toBe(0.5)
   })
 
-  it('解析空字符串返回空结果', () => {
+  it('returns an empty result for an empty string', () => {
     const result = parseCastContent('')
     expect(result.header).toBeNull()
     expect(result.events).toHaveLength(0)
     expect(result.duration).toBe(0)
   })
 
-  it('解析只有 header 无事件的内容', () => {
+  it('parses content with only a header and no events', () => {
     const content = headerLine(80, 24)
     const result = parseCastContent(content)
     expect(result.header).not.toBeNull()
@@ -78,14 +77,14 @@ describe('parseCastContent', () => {
     expect(result.duration).toBe(0)
   })
 
-  it('跳过无法解析的无效行，保留有效事件', () => {
+  it('skips invalid lines that cannot be parsed and keeps valid events', () => {
     const content = [
       headerLine(),
       eventLine(0.5, 'o', 'valid'),
       'this is not json',
       '{"not":"an array"}',
-      '[1.0, "o"]', // 缺少 data 字段（长度 < 3）
-      '["not_number", "o", "data"]', // 第一个元素不是 number
+      '[1.0, "o"]', // missing data field (length < 3)
+      '["not_number", "o", "data"]', // first element is not a number
       eventLine(1.5, 'o', 'also valid'),
     ].join('\n')
     const result = parseCastContent(content)
@@ -96,7 +95,7 @@ describe('parseCastContent', () => {
     expect(result.duration).toBe(1.5)
   })
 
-  it('duration 取所有事件中的最大 time（非最后一行）', () => {
+  it('takes duration from the maximum event time (not the last line)', () => {
     const content = [
       headerLine(),
       eventLine(5.0, 'o', 'late'),
@@ -106,13 +105,13 @@ describe('parseCastContent', () => {
     const result = parseCastContent(content)
 
     expect(result.duration).toBe(5.0)
-    // 事件按出现顺序保留（不排序）
+    // Events stay in encounter order (not sorted).
     expect(result.events[0].time).toBe(5.0)
     expect(result.events[1].time).toBe(1.0)
     expect(result.events[2].time).toBe(3.0)
   })
 
-  it('处理带空行和首尾空白的内容', () => {
+  it('handles content with blank lines and leading/trailing whitespace', () => {
     const content = [
       '',
       headerLine(100, 30),
@@ -123,7 +122,7 @@ describe('parseCastContent', () => {
     ].join('\n')
     const result = parseCastContent(content)
 
-    // 第一行为空，header 在第二个非空行（以 { 开头）
+    // First line is empty; the header is on the first non-empty line starting with '{'.
     expect(result.header).not.toBeNull()
     expect(result.header!.width).toBe(100)
     expect(result.events).toHaveLength(1)
@@ -131,21 +130,21 @@ describe('parseCastContent', () => {
     expect(result.duration).toBe(0.2)
   })
 
-  it('处理非 JSON header 行（跳过，继续解析事件）', () => {
+  it('handles a non-JSON header line (skips it and keeps parsing events)', () => {
     const content = [
       'not a json header',
       eventLine(0.5, 'o', 'event without header'),
     ].join('\n')
     const result = parseCastContent(content)
 
-    // 第一行不是 JSON，header 为 null
+    // First line is not JSON, so header is null.
     expect(result.header).toBeNull()
-    // 但事件仍被解析（第一行被当作 header 尝试解析失败后跳过）
+    // Events are still parsed after the first line fails as a header.
     expect(result.events).toHaveLength(1)
     expect(result.events[0].data).toBe('event without header')
   })
 
-  it('处理包含特殊字符的终端输出数据', () => {
+  it('handles terminal output data containing special characters', () => {
     const specialData = '\x1b[31mred text\x1b[0m\t\n\r\\'
     const content = [
       headerLine(),
@@ -157,7 +156,7 @@ describe('parseCastContent', () => {
     expect(result.events[0].data).toBe(specialData)
   })
 
-  it('header 包含 env 为空对象时正确解析', () => {
+  it('parses a header with an empty env object', () => {
     const content = [
       JSON.stringify({ version: 2, width: 80, height: 24, timestamp: 0, env: {} }),
       eventLine(1.0, 'o', 'test'),
@@ -169,7 +168,7 @@ describe('parseCastContent', () => {
     expect(result.events).toHaveLength(1)
   })
 
-  it('多帧大量事件正确累计 duration', () => {
+  it('accumulates duration correctly across many frames', () => {
     const lines = [headerLine()]
     const count = 100
     for (let i = 1; i <= count; i++) {

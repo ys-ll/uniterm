@@ -1,26 +1,34 @@
 package localsrv
 
 import (
-"bytes"
+	"bytes"
 	"context"
-"encoding/binary"
+	"encoding/binary"
 	"errors"
-"fmt"
+	"fmt"
 	"io"
 	"net"
-"os"
-"path/filepath"
+	"os"
+	"path/filepath"
 	"strconv"
-"strings"
+	"strings"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 )
 
+// newTestManager returns a Manager bound to IPv4 loopback so test binaries
+// never open wildcard sockets that trigger OS firewall prompts.
+func newTestManager() *Manager {
+	m := NewManager()
+	m.bindHost = "127.0.0.1"
+	return m
+}
+
 func startForwardTestSSH(t *testing.T) (*Manager, string, string) {
 	t.Helper()
-	m := NewManager()
+	m := newTestManager()
 	port := freePort(t)
 	id, err := m.StartSSHServer(SSHConfig{RootDir: t.TempDir(), Port: port, Username: "user", Password: "pass"})
 	if err != nil {
@@ -172,14 +180,13 @@ func TestSSHForwardRejectsInvalidDestination(t *testing.T) {
 	}
 }
 
-
 // TestTftpPlainWRQ512 simulates a client that performs a plain RFC 1350 WRQ
 // with NO option negotiation (so 512-byte blocks), as many network devices do.
 func TestTftpPlainWRQ512(t *testing.T) {
 	for _, size := range []int{1024, 1200, 1337, 4096, 2000} {
 		t.Run(fmt.Sprintf("size=%d", size), func(t *testing.T) {
 			root := t.TempDir()
-			mgr := NewManager()
+			mgr := newTestManager()
 			l, _ := net.ListenPacket("udp", "127.0.0.1:0")
 			port := l.LocalAddr().(*net.UDPAddr).Port
 			l.Close()
@@ -284,13 +291,12 @@ func plainWrq(t *testing.T, port int, name string, payload []byte) error {
 	}
 }
 
-
 // TestTftpWriteMultiBlock simulates a network device doing a WRQ (put) with
 // a blksize option and a multi-block payload — the scenario that previously
 // stalled part-way through the upload.
 func TestTftpWriteMultiBlock(t *testing.T) {
 	root := t.TempDir()
-	mgr := NewManager()
+	mgr := newTestManager()
 
 	// find a free port
 	l, _ := net.ListenPacket("udp", "127.0.0.1:0")

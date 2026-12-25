@@ -22,6 +22,16 @@ type RDPKeyEvent struct {
 // keyScanEscape is the XT set-1 make code of the Escape key.
 const keyScanEscape = 0x01
 
+// mergeRDPKeyModifiers ORs OS-reported modifier state into an event. This
+// covers modifiers held before the desktop gained focus, which the native
+// hook's pressed-key tracking alone cannot see.
+func mergeRDPKeyModifiers(event RDPKeyEvent, ctrl, shift, meta bool) RDPKeyEvent {
+	event.Ctrl = event.Ctrl || ctrl
+	event.Shift = event.Shift || shift
+	event.Meta = event.Meta || meta
+	return event
+}
+
 type rdpKeyboardState struct {
 	captureID string
 	pressed   map[uint16]string

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { RdpClipboardSync, RdpInputQueue } from './rdpClipboard'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CLIPBOARD_READY_TIMEOUT_MS, RdpClipboardSync, RdpInputQueue } from './rdpClipboard'
 import type { RdpClipboardContent } from './rdpClipboard'
 
 function deferred<T>() {
@@ -143,6 +143,224 @@ describe('RDP clipboard synchronization', () => {
     await f.sync.receiveText('old remote')
     expect(f.bridge.publish).not.toHaveBeenCalled()
     expect(f.bridge.writeText).not.toHaveBeenCalled()
+  })
+})
+
+describe('RDP paste clipboard synchronization', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  function pasteFixture(timeoutMs?: number) {
+    let local: RdpClipboardContent | null = { kind: 'text', text: 'local' }
+    const bridge = {
+      read: vi.fn(async () => local),
+      publish: vi.fn(async (_content: RdpClipboardContent) => {}),
+      writeText: vi.fn(async (text: string) => { local = { kind: 'text', text }; return true }),
+    }
+    const sync = timeoutMs === undefined
+      ? new RdpClipboardSync(bridge)
+      : new RdpClipboardSync(bridge, false, timeoutMs)
+    return { bridge, sync, set: (content: RdpClipboardContent | null) => { local = content } }
+  }
+
+  it('waits for requestFormatList before publishing and reports success in order', async () => {
+    const f = pasteFixture()
+    expect(CLIPBOARD_READY_TIMEOUT_MS).toBe(2000)
+    const initAck = deferred<void>()
+    f.bridge.publish.mockReturnValueOnce(initAck.promise)
+    f.set({ kind: 'text', text: 'initial' })
+    const paste = f.sync.syncForPaste()
+    await Promise.resolve()
+    expect(f.bridge.read).not.toHaveBeenCalled()
+    const ready = f.sync.requestFormatList()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(f.bridge.read).toHaveBeenCalledTimes(1)
+    expect(f.bridge.publish).toHaveBeenCalledTimes(1)
+    f.set({ kind: 'text', text: 'paste me' })
+    initAck.resolve()
+    await ready
+    await expect(paste).resolves.toBe(true)
+    expect(f.bridge.publish.mock.calls.map(([content]) => content)).toEqual([
+      { kind: 'text', text: 'initial' },
+      { kind: 'text', text: 'paste me' },
+    ])
+  })
+
+  it('returns false after the fake 2 s readiness timeout without publishing and later work drains', async () => {
+    const f = pasteFixture()
+    const paste = f.sync.syncForPaste()
+    let settled: boolean | undefined
+    void paste.then(ok => { settled = ok })
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(settled).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(paste).resolves.toBe(false)
+    expect(f.bridge.read).not.toHaveBeenCalled()
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.set({ kind: 'text', text: 'after timeout' })
+    await expect(f.sync.syncForPaste()).resolves.toBe(true)
+    expect(f.bridge.publish).toHaveBeenCalledWith({ kind: 'text', text: 'after timeout' })
+  })
+
+  it('returns false for a still-not-ready clipboard using the injected timeout', async () => {
+    const f = pasteFixture(25)
+    const paste = f.sync.syncForPaste()
+    let settled = false
+    void paste.then(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(24)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(paste).resolves.toBe(false)
+    expect(f.bridge.read).not.toHaveBeenCalled()
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+  })
+
+  it('wakes a paste waiting for readiness when disposed without publishing', async () => {
+    const f = pasteFixture()
+    const paste = f.sync.syncForPaste()
+    await Promise.resolve()
+    f.sync.dispose()
+    await expect(paste).resolves.toBe(false)
+    expect(f.bridge.read).not.toHaveBeenCalled()
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+    await expect(f.sync.sync()).resolves.toBeUndefined()
+    f.set({ kind: 'text', text: 'after dispose' })
+    await expect(f.sync.syncForPaste()).resolves.toBe(false)
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+  })
+
+  it('returns false without publishing when disposed mid-paste and later work drains', async () => {
+    const f = pasteFixture()
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.bridge.read.mockClear()
+    const read = deferred<RdpClipboardContent | null>()
+    f.bridge.read.mockReturnValueOnce(read.promise)
+    f.set({ kind: 'text', text: 'pending paste' })
+    const paste = f.sync.syncForPaste()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(f.bridge.read).toHaveBeenCalledTimes(1)
+    f.sync.dispose()
+    read.resolve({ kind: 'text', text: 'pending paste' })
+    await expect(paste).resolves.toBe(false)
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+    await expect(f.sync.sync()).resolves.toBeUndefined()
+    await f.sync.receiveText('after dispose')
+    expect(f.bridge.writeText).not.toHaveBeenCalled()
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+  })
+
+  it('returns true without republishing when the clipboard is already current', async () => {
+    const f = pasteFixture()
+    f.set({ kind: 'text', text: 'same text' })
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.bridge.read.mockClear()
+    await expect(f.sync.syncForPaste()).resolves.toBe(true)
+    expect(f.bridge.read).toHaveBeenCalledOnce()
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+  })
+
+  it('publishes when a remote revision arrives while the paste is queued', async () => {
+    const f = pasteFixture()
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.bridge.read.mockClear()
+    const inFlight = deferred<RdpClipboardContent | null>()
+    f.bridge.read.mockReturnValueOnce(inFlight.promise)
+    f.set({ kind: 'text', text: 'local copy' })
+    const poll = f.sync.sync()
+    await Promise.resolve()
+    const paste = f.sync.syncForPaste()
+    await Promise.resolve()
+    await Promise.resolve()
+    const remote = f.sync.receiveText('remote copy')
+    inFlight.resolve({ kind: 'text', text: 'stale polled copy' })
+    await poll
+    await expect(paste).resolves.toBe(true)
+    expect(f.bridge.publish).toHaveBeenCalledTimes(1)
+    expect(f.bridge.publish).toHaveBeenCalledWith({ kind: 'text', text: 'local copy' })
+    await remote
+  })
+
+  it('re-reads the local clipboard when a remote revision arrives during the paste read', async () => {
+    const f = pasteFixture()
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.bridge.read.mockClear()
+    const firstRead = deferred<RdpClipboardContent | null>()
+    f.bridge.read.mockReturnValueOnce(firstRead.promise)
+    f.set({ kind: 'text', text: 'freshest local' })
+    const paste = f.sync.syncForPaste()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(f.bridge.read).toHaveBeenCalledTimes(1)
+    const remote = f.sync.receiveText('remote copy')
+    firstRead.resolve({ kind: 'text', text: 'stale local' })
+    await expect(paste).resolves.toBe(true)
+    expect(f.bridge.publish).toHaveBeenCalledWith({ kind: 'text', text: 'freshest local' })
+    await remote
+  })
+
+  it('returns false without publishing for an empty or null clipboard', async () => {
+    const f = pasteFixture()
+    f.set(null)
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.bridge.read.mockClear()
+    await expect(f.sync.syncForPaste()).resolves.toBe(false)
+    f.set({ kind: 'text', text: '' })
+    await expect(f.sync.syncForPaste()).resolves.toBe(false)
+    expect(f.bridge.publish).not.toHaveBeenCalled()
+  })
+
+  it('publishes files and explicit paste text', async () => {
+    const f = pasteFixture()
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.bridge.read.mockClear()
+    const files = [{ id: 'file-1', name: 'report.txt', size: 3, lastModified: 1 }]
+    f.set({ kind: 'files', files })
+    await expect(f.sync.syncForPaste()).resolves.toBe(true)
+    expect(f.bridge.publish).toHaveBeenCalledWith({ kind: 'files', files })
+    f.bridge.publish.mockClear()
+    await expect(f.sync.syncForPaste('explicit text')).resolves.toBe(true)
+    expect(f.bridge.read).toHaveBeenCalledTimes(1)
+    expect(f.bridge.publish).toHaveBeenCalledWith({ kind: 'text', text: 'explicit text' })
+  })
+
+  it('rejects bridge failures without poisoning later clipboard work', async () => {
+    const f = pasteFixture()
+    await f.sync.requestFormatList()
+    f.bridge.publish.mockClear()
+    f.set({ kind: 'text', text: 'first' })
+    f.bridge.publish.mockRejectedValueOnce(new Error('publish failed'))
+    await expect(f.sync.syncForPaste()).rejects.toThrow('publish failed')
+    await expect(f.sync.syncForPaste()).resolves.toBe(true)
+    expect(f.bridge.publish).toHaveBeenCalledTimes(2)
+    expect(f.bridge.publish).toHaveBeenLastCalledWith({ kind: 'text', text: 'first' })
+    f.set({ kind: 'text', text: 'second' })
+    f.bridge.read.mockRejectedValueOnce(new Error('read failed'))
+    await expect(f.sync.syncForPaste()).rejects.toThrow('read failed')
+    await expect(f.sync.syncForPaste()).resolves.toBe(true)
+    expect(f.bridge.publish).toHaveBeenLastCalledWith({ kind: 'text', text: 'second' })
+  })
+
+  it('keeps (bridge, true) construction ready for VNC and SPICE paste sync', async () => {
+    const bridge = {
+      read: vi.fn(async () => ({ kind: 'text' as const, text: 'vnc text' })),
+      publish: vi.fn(async (_content: RdpClipboardContent) => {}),
+      writeText: vi.fn(async () => true),
+    }
+    const sync = new RdpClipboardSync(bridge, true)
+    await expect(sync.syncForPaste()).resolves.toBe(true)
+    expect(bridge.publish).toHaveBeenCalledWith({ kind: 'text', text: 'vnc text' })
+    await expect(sync.syncForPaste()).resolves.toBe(true)
+    expect(bridge.publish).toHaveBeenCalledTimes(1)
   })
 })
 

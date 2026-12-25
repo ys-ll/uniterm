@@ -2,33 +2,35 @@ import { computed, ref } from 'vue'
 import type { Language, Locale } from '../types/settings'
 import { SUPPORTED_LOCALES } from '../types/settings'
 
-import zhCN from './locales/zh-CN.json'
-import zhTW from './locales/zh-TW.json'
 import en from './locales/en.json'
-import ja from './locales/ja.json'
-import ko from './locales/ko.json'
-import de from './locales/de.json'
-import es from './locales/es.json'
-import fr from './locales/fr.json'
-import ru from './locales/ru.json'
-import pt from './locales/pt.json'
-import vi from './locales/vi.json'
-import tr from './locales/tr.json'
 
-const messages: Record<Locale, Record<string, string>> = {
-  'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  en,
-  ja,
-  ko,
-  de,
-  es,
-  fr,
-  ru,
-  pt,
-  vi,
-  tr,
+type Messages = Record<string, string>
+type LocaleLoader = () => Promise<{ default: Messages }>
+
+// English is the fallback used by translate() and stays in the main bundle.
+// Every other locale is fetched on demand and cached once loaded.
+const messages: Partial<Record<Locale, Messages>> = { en }
+
+const localeLoaders: Record<Locale, LocaleLoader | null> = {
+  'zh-CN': () => import('./locales/zh-CN.json'),
+  'zh-TW': () => import('./locales/zh-TW.json'),
+  en: null,
+  ja: () => import('./locales/ja.json'),
+  ko: () => import('./locales/ko.json'),
+  de: () => import('./locales/de.json'),
+  es: () => import('./locales/es.json'),
+  fr: () => import('./locales/fr.json'),
+  ru: () => import('./locales/ru.json'),
+  pt: () => import('./locales/pt.json'),
+  vi: () => import('./locales/vi.json'),
+  tr: () => import('./locales/tr.json'),
 }
+
+const inflightLoads = new Map<Locale, Promise<void>>()
+// Bumped when a locale chunk finishes loading so reactive templates that
+// called t() re-render with the newly available messages.
+const messagesRevision = ref(0)
+let localeRequestId = 0
 
 const currentLocale = ref<Locale>('en')
 
@@ -60,12 +62,45 @@ function resolveLocale(lang: Language): Locale {
   return 'en'
 }
 
-export function setLocale(lang: Language) {
-  currentLocale.value = resolveLocale(lang)
+function loadLocale(loc: Locale): Promise<void> {
+  if (messages[loc]) return Promise.resolve()
+  const loader = localeLoaders[loc]
+  if (!loader) return Promise.resolve()
+
+  let pending = inflightLoads.get(loc)
+  if (!pending) {
+    pending = loader()
+      .then((mod) => {
+        messages[loc] = mod.default
+        messagesRevision.value++
+      })
+      .catch((err) => {
+        // Keep the previous locale / English fallback; a later setLocale()
+        // retries because the failed load is not cached.
+        console.error(`[i18n] failed to load locale "${loc}"`, err)
+      })
+      .finally(() => {
+        inflightLoads.delete(loc)
+      })
+    inflightLoads.set(loc, pending)
+  }
+  return pending
+}
+
+export async function setLocale(lang: Language): Promise<void> {
+  const requestId = ++localeRequestId
+  const next = resolveLocale(lang)
+  await loadLocale(next)
+  // Ignore stale requests (user changed language again while this chunk loaded).
+  if (requestId === localeRequestId) {
+    currentLocale.value = next
+  }
 }
 
 function translate(loc: Locale, key: string, params?: Record<string, string | number>): string {
-  const msg = messages[loc]?.[key] ?? messages['en']?.[key] ?? key
+  // Read the revision so components re-render when an async locale arrives.
+  void messagesRevision.value
+  const msg = messages[loc]?.[key] ?? messages.en?.[key] ?? key
   if (!params) return msg
   return msg.replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? `{${k}}`))
 }

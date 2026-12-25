@@ -4,8 +4,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -306,3 +310,91 @@ type wndClassExW struct {
 }
 
 const wsOverlappedWindow = 0x00CF0000
+
+func TestDIBToPNG24Bit(t *testing.T) {
+	// 2x2 bottom-up 24bpp BI_RGB DIB: bottom row red/green, top row blue/white.
+	const w, h = 2, 2
+	rowStride := 8 // 2*3 rounded up to 4-byte alignment
+	dib := make([]byte, 40+rowStride*h)
+	binary.LittleEndian.PutUint32(dib[0:4], 40)
+	binary.LittleEndian.PutUint32(dib[4:8], w)
+	binary.LittleEndian.PutUint32(dib[8:12], h)
+	binary.LittleEndian.PutUint16(dib[12:14], 1)
+	binary.LittleEndian.PutUint16(dib[14:16], 24)
+	pixels := dib[40:]
+	// BGR order. Bottom row: red, green.
+	copy(pixels[0:3], []byte{0, 0, 255})
+	copy(pixels[3:6], []byte{0, 255, 0})
+	// Top row: blue, white.
+	copy(pixels[rowStride:rowStride+3], []byte{255, 0, 0})
+	copy(pixels[rowStride+3:rowStride+6], []byte{255, 255, 255})
+
+	data, err := dibToPNG(dib)
+	if err != nil {
+		t.Fatalf("dibToPNG: %v", err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("png.Decode: %v", err)
+	}
+	if img.Bounds() != image.Rect(0, 0, w, h) {
+		t.Fatalf("bounds = %v", img.Bounds())
+	}
+	check := func(x, y int, r, g, b, a uint32) {
+		t.Helper()
+		got := img.At(x, y)
+		gr, gg, gb, ga := got.RGBA()
+		if gr != r || gg != g || gb != b || ga != a {
+			t.Errorf("pixel(%d,%d) = %d,%d,%d,%d, want %d,%d,%d,%d", x, y, gr, gg, gb, ga, r, g, b, a)
+		}
+	}
+	check(0, 0, 0x0000, 0x0000, 0xffff, 0xffff)
+	check(1, 0, 0xffff, 0xffff, 0xffff, 0xffff)
+	check(0, 1, 0xffff, 0x0000, 0x0000, 0xffff)
+	check(1, 1, 0x0000, 0xffff, 0x0000, 0xffff)
+}
+
+func TestDIBToPNGV4ZeroAlphaOpaque(t *testing.T) {
+	// 1x1 BITMAPV4HEADER 32bpp BI_RGB with alpha byte zero should come out opaque.
+	const headerSize = 108
+	dib := make([]byte, headerSize+4)
+	binary.LittleEndian.PutUint32(dib[0:4], headerSize)
+	binary.LittleEndian.PutUint32(dib[4:8], 1)
+	binary.LittleEndian.PutUint32(dib[8:12], 1)
+	binary.LittleEndian.PutUint16(dib[12:14], 1)
+	binary.LittleEndian.PutUint16(dib[14:16], 32)
+	// BI_RGB pixel: BGRA with alpha 0.
+	copy(dib[headerSize:], []byte{0x10, 0x20, 0x30, 0x00})
+
+	data, err := dibToPNG(dib)
+	if err != nil {
+		t.Fatalf("dibToPNG: %v", err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("png.Decode: %v", err)
+	}
+	r, g, b, a := img.At(0, 0).RGBA()
+	if r != 0x3030 || g != 0x2020 || b != 0x1010 || a != 0xffff {
+		t.Errorf("pixel = %#x,%#x,%#x,%#x", r, g, b, a)
+	}
+}
+
+func TestFormatLocalImagePathWindows(t *testing.T) {
+	native := `C:\Users\Alice\AppData\Local\Temp\uniterm-paste-a\shot.png`
+	if got := formatLocalImagePath(native, true, "/bin/bash", "/bin/bash"); got != `'/mnt/c/Users/Alice/AppData/Local/Temp/uniterm-paste-a/shot.png'` {
+		t.Errorf("WSL path = %q", got)
+	}
+	if got := formatLocalImagePath(native, false, "bash", `C:\Program Files\Git\bin\bash.exe`); got != `'/c/Users/Alice/AppData/Local/Temp/uniterm-paste-a/shot.png'` {
+		t.Errorf("Git Bash path = %q", got)
+	}
+	if got := formatLocalImagePath(native, false, "bash", `C:\cygwin64\bin\bash.exe`); got != `'/cygdrive/c/Users/Alice/AppData/Local/Temp/uniterm-paste-a/shot.png'` {
+		t.Errorf("Cygwin path = %q", got)
+	}
+	if got := formatLocalImagePath(native, false, "pwsh", `C:\Program Files\PowerShell\7\pwsh.exe`); got != `'C:\Users\Alice\AppData\Local\Temp\uniterm-paste-a\shot.png'` {
+		t.Errorf("PowerShell path = %q", got)
+	}
+	if got := formatLocalImagePath(native, false, "cmd", `C:\Windows\System32\cmd.exe`); got != `"C:\Users\Alice\AppData\Local\Temp\uniterm-paste-a\shot.png"` {
+		t.Errorf("cmd path = %q", got)
+	}
+}

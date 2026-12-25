@@ -20,6 +20,14 @@ var rdpGetMessage = rdpKeyboardUser32.NewProc("GetMessageW")
 var rdpPeekMessage = rdpKeyboardUser32.NewProc("PeekMessageW")
 var rdpPostThreadMessage = rdpKeyboardUser32.NewProc("PostThreadMessageW")
 var rdpGetForegroundWindow = rdpKeyboardUser32.NewProc("GetForegroundWindow")
+var rdpGetAsyncKeyState = rdpKeyboardUser32.NewProc("GetAsyncKeyState")
+
+// keyDown reports whether the given virtual key is currently held according
+// to the OS, including modifiers pressed before the desktop gained focus.
+func keyDown(vk uint32) bool {
+	r, _, _ := rdpGetAsyncKeyState.Call(uintptr(vk))
+	return r&0x8000 != 0
+}
 
 type rdpKeyboardData struct {
 	VKCode, ScanCode, Flags, Time uint32
@@ -212,6 +220,10 @@ func (c *RDPKeyboardCapture) run(ready chan<- error) {
 			}
 			event, swallow := c.state.key(scan, down, active, local) // F12
 			if event.CaptureID != "" {
+				// Merge OS modifier state so keys held before focus are not lost.
+				// VK_CONTROL 0x11, VK_SHIFT 0x10, VK_LWIN 0x5B, VK_RWIN 0x5C.
+				event = mergeRDPKeyModifiers(event,
+					keyDown(0x11), keyDown(0x10), keyDown(0x5B) || keyDown(0x5C))
 				event.VirtualKey = data.VKCode
 				c.enqueue(event)
 			}

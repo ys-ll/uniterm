@@ -83,10 +83,10 @@ type ConnectionConfig struct {
 	// connections to different environments can be told apart at a glance.
 	// Empty means no tint.
 	Color string `json:"color,omitempty"`
-	Type   string `json:"type"`
-	Host   string `json:"host"`
-	Port   int    `json:"port"`
-	User   string `json:"user"`
+	Type  string `json:"type"`
+	Host  string `json:"host"`
+	Port  int    `json:"port"`
+	User  string `json:"user"`
 	// SSHAlgorithms customizes the negotiated algorithms for SSH-based
 	// sessions. nil keeps the compatible default.
 	SSHAlgorithms *SSHAlgoConfig `json:"sshAlgorithms,omitempty"`
@@ -136,7 +136,8 @@ type ConnectionConfig struct {
 	// RdpDomain is the Windows domain (or computer name for local accounts)
 	// sent to the RDP ActiveX control's Domain property. When empty, a
 	// "DOMAIN\user" prefix in User is used as a fallback, mirroring the
-	// username syntax mstsc accepts.
+	// username syntax mstsc accepts. WinRM NTLM/Basic logins reuse this field
+	// as their optional domain prefix.
 	RdpDomain string `json:"rdpDomain,omitempty"`
 	// RdpAdminSession connects to the remote console (admin) session, the
 	// equivalent of "mstsc /admin". Mapped to the ActiveX
@@ -149,6 +150,12 @@ type ConnectionConfig struct {
 	// connection_type + performance flags sent by the webview client; the
 	// backend itself does not act on it.
 	RdpQuality string `json:"rdpQuality,omitempty"`
+	// RdpKeyboardCapture controls whether the RDP session captures special
+	// keys and shortcuts (Ctrl/Cmd/Alt and system-key shortcuts) and sends
+	// them to the remote desktop. Nil or true keeps capture on; false lets
+	// local shortcuts take priority while ordinary typing still reaches the
+	// remote desktop.
+	RdpKeyboardCapture *bool `json:"rdpKeyboardCapture,omitempty"`
 	// Local terminal shell path
 	ShellPath string `json:"shellPath,omitempty"`
 	// Extra command-line arguments appended to the local shell's launch
@@ -286,6 +293,9 @@ type ConnectionConfig struct {
 	// (the equivalent of OpenSSH's -A option). The private keys remain in the
 	// local agent; only signing requests are forwarded.
 	AgentForwarding bool `json:"agentForwarding,omitempty"`
+	// SSHDiscoveryEnabled permits automatic directory and OS probes on extra
+	// SSH channels. CLI-only devices may disconnect when a probe is attempted.
+	SSHDiscoveryEnabled *bool `json:"sshDiscoveryEnabled,omitempty"`
 	// SSHKeepAliveEnabled toggles the application-level SSH keepalive (a
 	// send-only "keepalive@openssh.com" global request, one per interval).
 	// nil / true keeps it on — the historical default. Some SSH servers
@@ -328,6 +338,17 @@ type ConnectionConfig struct {
 	TelnetSendMode string `json:"telnetSendMode,omitempty"`
 	// NewlineMode: "cr" (default) — Enter sends \r. "crlf" — Enter sends \r\n.
 	NewlineMode string `json:"newlineMode,omitempty"`
+	// WinRM-specific fields
+	// WinRMUseHTTPS selects HTTPS transport. The default port follows the
+	// scheme: 5985 for HTTP, 5986 for HTTPS.
+	WinRMUseHTTPS bool `json:"winrmUseHttps,omitempty"`
+	// WinRMSkipVerify disables TLS certificate verification for HTTPS.
+	WinRMSkipVerify bool `json:"winrmSkipVerify,omitempty"`
+	// WinRMAuthType selects the HTTP authentication mechanism for WinRM
+	// password-based credential sources: "" / "ntlm" (default) | "basic".
+	// Kerberos is selected through the shared AuthType ("kerberos"); Windows
+	// domains for NTLM/Basic reuse RdpDomain.
+	WinRMAuthType string `json:"winrmAuthType,omitempty"`
 	// K8s-specific fields
 	K8sConfigPath   string `json:"k8sConfigPath,omitempty"`   // File 模式：kubeconfig 文件路径
 	K8sConfigInline string `json:"k8sConfigInline,omitempty"` // Inline 模式：kubeconfig YAML 全文（明文存储，同其他连接密码策略）
@@ -432,6 +453,11 @@ const (
 	MinSSHKeepAliveInterval     = 10 * time.Second
 	MaxSSHKeepAliveInterval     = 60 * time.Minute
 )
+
+// SSHDiscoveryOn defaults to enabled for connections without a saved preference.
+func (c ConnectionConfig) SSHDiscoveryOn() bool {
+	return c.SSHDiscoveryEnabled == nil || *c.SSHDiscoveryEnabled
+}
 
 // SSHKeepAliveOn reports whether the application-level SSH keepalive should
 // run for this connection. nil (old saved connections) means enabled — the

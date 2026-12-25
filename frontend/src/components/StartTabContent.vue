@@ -326,6 +326,7 @@
 
     <!-- Context menu -->
     <ConnectionContextMenu
+      v-if="contextMenuMounted"
       ref="contextMenuRef"
       :config="contextMenuConfig"
       :targets="ctxTargets"
@@ -342,6 +343,7 @@
 
     <!-- Group context menu -->
     <GroupContextMenu
+      v-if="groupMenuMounted"
       ref="groupMenuRef"
       :group="groupContextTarget"
       v-model:visible="groupMenuVisible"
@@ -352,10 +354,10 @@
       @delete-group="doDeleteGroup"
     />
 
-    <RenameGroupDialog v-model:visible="showRenameGroupDialog" :name="groupContextTarget?.name || ''" @confirm="onRenameGroupConfirm" />
+    <RenameGroupDialog v-if="renameGroupDialogMounted" v-model:visible="showRenameGroupDialog" :name="groupContextTarget?.name || ''" @confirm="onRenameGroupConfirm" />
 
-    <NewGroupDialog v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="onAddGroupConfirm" />
-    <DeleteGroupDialog v-model:visible="showDeleteGroupDialog" :group="deleteGroupTarget" @confirm="confirmDeleteGroup" />
+    <NewGroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="onAddGroupConfirm" />
+    <DeleteGroupDialog v-if="deleteGroupDialogMounted" v-model:visible="showDeleteGroupDialog" :group="deleteGroupTarget" @confirm="confirmDeleteGroup" />
 
     <!-- Start-page layout menu: visibility + order of the home sections -->
     <Menu ref="layoutMenuRef" v-model:visible="layoutMenuVisible" align="end" root-class="start-layout-menu">
@@ -380,15 +382,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted, onDeactivated } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, onDeactivated, defineAsyncComponent } from 'vue'
 import Menu from './Menu.vue'
 import { useConnHoverTip, hideConnTip } from '../composables/useConnHoverTip'
+import { useLazyMount } from '../composables/useLazyMount'
 import TypeFilterMenu from './TypeFilterMenu.vue'
-import ConnectionContextMenu from './ConnectionContextMenu.vue'
-import GroupContextMenu from './GroupContextMenu.vue'
-import RenameGroupDialog from './RenameGroupDialog.vue'
-import NewGroupDialog from './NewGroupDialog.vue'
-import DeleteGroupDialog from './DeleteGroupDialog.vue'
+import type ConnectionContextMenuComponent from './ConnectionContextMenu.vue'
+import type GroupContextMenuComponent from './GroupContextMenu.vue'
+
+const ConnectionContextMenu = defineAsyncComponent(() => import('./ConnectionContextMenu.vue'))
+const GroupContextMenu = defineAsyncComponent(() => import('./GroupContextMenu.vue'))
+const RenameGroupDialog = defineAsyncComponent(() => import('./RenameGroupDialog.vue'))
+const NewGroupDialog = defineAsyncComponent(() => import('./NewGroupDialog.vue'))
+const DeleteGroupDialog = defineAsyncComponent(() => import('./DeleteGroupDialog.vue'))
 import type { StartTab } from '../types/workspace'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { useConnectionStore } from '../stores/connectionStore'
@@ -1061,8 +1067,27 @@ function onKeydown(e: KeyboardEvent) {
 
 // ── Context menu ──
 const contextMenuVisible = ref(false)
-const contextMenuRef = ref<InstanceType<typeof Menu> | null>(null)
+const contextMenuRef = ref<InstanceType<typeof ConnectionContextMenuComponent> | null>(null)
 const contextMenuConfig = ref<ConnectionConfig | null>(null)
+const contextMenuMounted = ref(false)
+let pendingContextMenu: { x: number; y: number; config: ConnectionConfig } | null = null
+
+watch(contextMenuRef, (menu) => {
+  if (menu && pendingContextMenu) {
+    const pos = pendingContextMenu
+    pendingContextMenu = null
+    nextTick(() => menu.openAt(pos.x, pos.y, pos.config))
+  }
+})
+
+function openContextMenuAt(x: number, y: number, config: ConnectionConfig) {
+  if (contextMenuRef.value) {
+    contextMenuRef.value.openAt(x, y, config)
+    return
+  }
+  pendingContextMenu = { x, y, config }
+  contextMenuMounted.value = true
+}
 
 function closeContextMenu() {
   contextMenuVisible.value = false
@@ -1075,7 +1100,7 @@ function onContextMenu(e: MouseEvent, config: ConnectionConfig, prefix = 'conn:'
     selectedIds.value = new Set([key])
   }
   contextMenuConfig.value = config
-  contextMenuRef.value?.openAt(e.clientX, e.clientY, config)
+  openContextMenuAt(e.clientX, e.clientY, config)
 }
 
 function onCardMoreClick(e: MouseEvent, config: ConnectionConfig, prefix = 'conn:') {
@@ -1088,26 +1113,44 @@ function onCardMoreClick(e: MouseEvent, config: ConnectionConfig, prefix = 'conn
     selectedIds.value = new Set([key])
   }
   contextMenuConfig.value = config
-  contextMenuRef.value?.openAt(x, y, config)
+  openContextMenuAt(x, y, config)
 }
 
 // ── Group context menu ──
 const groupMenuVisible = ref(false)
-const groupMenuRef = ref<InstanceType<typeof Menu> | null>(null)
+const groupMenuRef = ref<InstanceType<typeof GroupContextMenuComponent> | null>(null)
 const groupContextTarget = ref<{ id: string; name: string } | null>(null)
+const groupMenuMounted = ref(false)
+let pendingGroupMenu: { x: number; y: number; group: { id: string; name: string } } | null = null
+
+watch(groupMenuRef, (menu) => {
+  if (menu && pendingGroupMenu) {
+    const pos = pendingGroupMenu
+    pendingGroupMenu = null
+    nextTick(() => menu.openAt(pos.x, pos.y, pos.group))
+  }
+})
 
 function closeGroupContextMenu() {
   groupMenuVisible.value = false
 }
 
 function onGroupContextMenu(e: MouseEvent, groupId: string, groupName: string) {
-  groupContextTarget.value = { id: groupId, name: groupName }
-  groupMenuRef.value?.openAt(e.clientX, e.clientY, { id: groupId, name: groupName })
+  const group = { id: groupId, name: groupName }
+  groupContextTarget.value = group
+  if (groupMenuRef.value) {
+    groupMenuRef.value.openAt(e.clientX, e.clientY, group)
+    return
+  }
+  pendingGroupMenu = { x: e.clientX, y: e.clientY, group }
+  groupMenuMounted.value = true
 }
 
 const showRenameGroupDialog = ref(false)
 const showNewGroupDialog = ref(false)
 const newGroupParentId = ref<string | undefined>(undefined)
+const renameGroupDialogMounted = useLazyMount(showRenameGroupDialog)
+const newGroupDialogMounted = useLazyMount(showNewGroupDialog)
 
 function doRenameGroup() {
   if (!groupContextTarget.value) return
@@ -1145,6 +1188,7 @@ function doChangeGroupParent() {
 }
 
 const showDeleteGroupDialog = ref(false)
+const deleteGroupDialogMounted = useLazyMount(showDeleteGroupDialog)
 const deleteGroupTarget = ref<ConnectionGroup | null>(null)
 
 async function doDeleteGroup() {

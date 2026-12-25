@@ -8,9 +8,10 @@ import { CancelAIRequest } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useAIStore } from '../stores/aiStore'
 import type { AIAttachment, AIMessage, AISession } from '../types/ai'
 
-const { settings, loadSessions, saveSessions, runAgent, compactConversation } = vi.hoisted(() => ({
+const { settings, loadSessions, saveSessions, runAgent, compactConversation, checkRunLocks } = vi.hoisted(() => ({
   settings: { ai: { models: [], sendKey: 'enter' } },
   loadSessions: vi.fn(), saveSessions: vi.fn(), runAgent: vi.fn(), compactConversation: vi.fn(),
+  checkRunLocks: vi.fn(() => []),
 }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   LoadAISessions: loadSessions, SaveAISessions: saveSessions,
@@ -22,14 +23,16 @@ vi.mock('@wailsio/runtime', () => ({ Clipboard: { Text: vi.fn() } }))
 vi.mock('element-plus', () => ({ ElMessage: { error: vi.fn(), info: vi.fn() }, ElMessageBox: { confirm: vi.fn() } }))
 vi.mock('../services/agent', () => ({
   runAgent, compactConversation, approveTool: vi.fn(), rejectTool: vi.fn(), continueAgent: vi.fn(),
-  answerQuestion: vi.fn(), dismissQuestion: vi.fn(),
+  answerQuestion: vi.fn(), dismissQuestion: vi.fn(), checkRunLocks,
 }))
 vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ settings }) }))
 vi.mock('../stores/uiLayoutStore', () => ({ useUiLayoutStore: () => ({ showView: vi.fn() }) }))
 vi.mock('../stores/tabStore', () => ({ useTabStore: () => ({
-  aiLockedPanelIds: [], activeTab: { type: 'terminal', panelId: 'p' },
+  activeTab: { type: 'terminal', panelId: 'p' },
   tabs: [{ type: 'terminal', panelId: 'p' }], clearAILockedPanels: vi.fn(),
   getAILockedPanel: () => null, getActivePanelId: () => 'p',
+  getAIPanelOwner: () => null, releaseAILocks: vi.fn(), releaseAIPanelLock: vi.fn(),
+  acquireAILocks: () => ({ ok: true }), isPanelAILocked: () => false,
 }) }))
 vi.mock('../stores/panelStore', () => ({ usePanelStore: () => ({
   getPanel: () => ({ id: 'p', title: 'Terminal', type: 'local' }),

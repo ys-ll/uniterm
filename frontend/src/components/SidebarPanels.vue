@@ -233,6 +233,10 @@
       <QuickCommandsPanel v-if="uiLayout.isViewActive('quickCommands')" ref="quickCommandsRef" />
     </DockHost>
 
+    <DockHost :location="uiLayout.effectiveLocation('macros')">
+      <MacrosPanel v-if="uiLayout.isViewActive('macros')" ref="macrosRef" />
+    </DockHost>
+
     <DockHost :location="uiLayout.effectiveLocation('tunnels')">
       <TunnelsPanel v-if="!webServerMode && uiLayout.isViewActive('tunnels')" />
     </DockHost>
@@ -261,132 +265,6 @@
       <NotesPanel v-if="uiLayout.isViewActive('notes')" />
     </DockHost>
 
-    <DockHost :location="uiLayout.effectiveLocation('personalization')">
-    <template v-if="uiLayout.isViewActive('personalization')">
-      <div class="personalization-panel">
-        <div class="persist-section-title">{{ t('settings.app') }}</div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.theme') }}</div>
-          <el-select v-model="settingsStore.settings.theme" @change="settingsStore.save()">
-            <template #prefix>
-              <Monitor v-if="settingsStore.settings.theme === 'system'" :size="14" />
-              <Moon v-else-if="settingsStore.settings.theme === 'dark'" :size="14" />
-              <Sun v-else :size="14" />
-            </template>
-            <el-option :label="t('settings.themeSystem')" value="system">
-              <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.themeSystem') }}</span>
-            </el-option>
-            <el-option :label="t('settings.themeDark')" value="dark">
-              <span class="select-option"><el-icon><Moon /></el-icon>{{ t('settings.themeDark') }}</span>
-            </el-option>
-            <el-option :label="t('settings.themeLight')" value="light">
-              <span class="select-option"><el-icon><Sun /></el-icon>{{ t('settings.themeLight') }}</span>
-            </el-option>
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.language') }}</div>
-          <el-select :model-value="settingsStore.settings.language" @change="settingsStore.updateLanguage">
-            <template #prefix>
-              <Monitor v-if="settingsStore.settings.language === 'system'" :size="14" />
-              <LanguageGlyph v-else :lang="settingsStore.settings.language" :size="16" />
-            </template>
-            <el-option :label="t('settings.langSystem')" value="system">
-              <span class="select-option"><el-icon><Monitor /></el-icon>{{ t('settings.langSystem') }}</span>
-            </el-option>
-            <el-option
-              v-for="lang in LANGUAGE_OPTIONS"
-              :key="lang.value"
-              :label="lang.native"
-              :value="lang.value"
-            >
-              <span class="select-option"><LanguageGlyph :lang="lang.value" :size="16" />{{ lang.native }}</span>
-            </el-option>
-          </el-select>
-        </div>
-        <div class="persist-section-title">{{ t('settings.terminal') }}</div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.colorScheme') }}</div>
-          <div class="theme-select-row">
-            <el-select filterable v-model="settingsStore.settings.terminal.theme" @change="settingsStore.save()" popper-class="theme-select-popper">
-              <el-option :label="t('settings.followAppTheme')" :value="FOLLOW_APP_THEME" />
-              <el-option-group v-for="group in terminalThemeGroups" :key="group.label" :label="group.label">
-                <el-option v-for="th in group.options" :key="th.value" :label="th.label" :value="th.value" />
-              </el-option-group>
-            </el-select>
-            <button class="btn btn-ghost btn-icon btn-sm" :title="t('theme.newTitle')" @click="openThemeEditor()">
-              <Plus :size="'0.875rem'" />
-            </button>
-            <button
-              v-if="isCustomTheme(settingsStore.settings.terminal.theme)"
-              class="btn btn-ghost btn-icon btn-sm"
-              :title="t('theme.editTitle')"
-              @click="openThemeEditor(settingsStore.settings.terminal.theme)"
-            >
-              <Pencil :size="'0.875rem'" />
-            </button>
-          </div>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontPrimary') }}</div>
-          <el-select filterable v-model="settingsStore.settings.terminal.fontFamily" @change="settingsStore.save()">
-            <template #header>
-              <div style="padding:0.25rem 0.75rem">
-                <el-checkbox v-model="fontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
-              </div>
-            </template>
-            <el-option
-              v-for="f in personalizationFontOptions"
-              :key="f.value"
-              :label="f.label"
-              :value="f.value"
-              :style="{ fontFamily: formatFontFamily(f.value) }"
-            />
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontFallback') }}</div>
-          <el-select filterable v-model="settingsStore.settings.terminal.fallbackFont" @change="settingsStore.save()">
-            <template #header>
-              <div style="padding:0.25rem 0.75rem">
-                <el-checkbox v-model="fallbackFontMonoOnly" @click.stop>{{ t('settings.fontMonoOnly') }}</el-checkbox>
-              </div>
-            </template>
-            <el-option value="" :label="t('settings.fontNone')" />
-            <el-option
-              v-for="f in personalizationFallbackFontOptions"
-              :key="f.value"
-              :label="f.label"
-              :value="f.value"
-              :style="{ fontFamily: formatFontFamily(f.value) }"
-            />
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontWeight') }}</div>
-          <el-select v-model="settingsStore.settings.terminal.fontWeight" @change="settingsStore.save()">
-            <el-option
-              v-for="w in FONT_WEIGHT_OPTIONS"
-              :key="w.value"
-              :label="t(w.labelKey)"
-              :value="w.value"
-            />
-          </el-select>
-        </div>
-        <div class="persist-section">
-          <div class="persist-label">{{ t('settings.fontSize') }}</div>
-          <el-input-number
-            v-model="settingsStore.settings.terminal.fontSize"
-            :min="8"
-            :max="32"
-            controls-position="right"
-            @change="settingsStore.save()"
-          />
-        </div>
-      </div>
-    </template>
-    </DockHost>
-
     <!-- AI assistant: a regular dockable view since #1646. Stays MOUNTED
          (v-show, not v-if) while it lives in one dock — unmounting would
          lose the composer draft and transcript scroll position across tab
@@ -394,16 +272,16 @@
          exists. Embedded mode drops the floating sidebar's own width and
          collapse chrome; the dock's tab strip provides title + close. -->
     <DockHost :location="uiLayout.effectiveLocation('ai')">
-      <AISidebar ref="aiRef" v-show="uiLayout.isViewActive('ai')" embedded @open-settings="emit('openSettings')" />
+      <AISidebar v-if="aiMounted" ref="aiRef" v-show="uiLayout.isViewActive('ai')" embedded @open-settings="emit('openSettings')" />
     </DockHost>
 
-    <ConnectionForm v-model="showForm" :edit-config="editConfig" :default-group-id="newConnGroupId" @save="onSave" @connect="onConnectFromForm" @connect-only="(c: ConnectionConfig) => { showForm = false; editConfig = undefined; emit('connectOnly', c) }" @cancel="editConfig = undefined" />
-    <ExportDialog v-model:visible="showExportDialog" />
-    <ImportDialog v-model:visible="showImportDialog" />
-    <CustomThemeEditor v-model="themeEditorVisible" :source-theme-id="themeEditorSourceId" />
+    <ConnectionForm v-if="connectionFormMounted" v-model="showForm" :edit-config="editConfig" :default-group-id="newConnGroupId" @save="onSave" @connect="onConnectFromForm" @connect-only="(c: ConnectionConfig) => { showForm = false; editConfig = undefined; emit('connectOnly', c) }" @cancel="editConfig = undefined" />
+    <ExportDialog v-if="exportDialogMounted" v-model:visible="showExportDialog" />
+    <ImportDialog v-if="importDialogMounted" v-model:visible="showImportDialog" />
 
     <!-- Connection context menu -->
     <ConnectionContextMenu
+      v-if="connMenuMounted"
       ref="menuRef"
       :config="selectedConn"
       :targets="ctxTargets"
@@ -421,6 +299,7 @@
 
     <!-- Group context menu -->
     <GroupContextMenu
+      v-if="groupMenuMounted"
       ref="groupMenuRef"
       :group="selectedGroup"
       v-model:visible="groupMenuVisible"
@@ -445,7 +324,7 @@
       </MenuSubmenu>
     </Menu>
 
-    <DeleteGroupDialog v-model:visible="showDeleteGroupDialog" :group="selectedGroup" @confirm="confirmDeleteGroup" />
+    <DeleteGroupDialog v-if="deleteGroupDialogMounted" v-model:visible="showDeleteGroupDialog" :group="selectedGroup" @confirm="confirmDeleteGroup" />
 
     <!-- Move to dialog -->
     <el-dialog append-to-body v-model="showChangeGroupDialog" :title="t('conn.group')" width="25rem">
@@ -464,18 +343,17 @@
       </template>
     </el-dialog>
 
-    <NewGroupDialog v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="confirmNewGroup" />
+    <NewGroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="confirmNewGroup" />
 
-    <NewGroupDialog v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
+    <NewGroupDialog v-if="changeNewGroupDialogMounted" v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
 
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch, nextTick, provide, defineAsyncComponent } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, Pencil, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree, Monitor, Moon, Sun } from '@lucide/vue'
-import LanguageGlyph from './icons/LanguageGlyph.vue'
+import { ChevronRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, Filter, Plus, SquareTerminal, MoreHorizontal, Star, LayoutDashboard, FolderPlus, Radar, FolderInput, FolderOutput, ArrowDownAZ, ListTree } from '@lucide/vue'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useFavoriteStore } from '../stores/favoriteStore'
@@ -484,21 +362,29 @@ import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
-import ConnectionForm from './ConnectionForm.vue'
-import ExportDialog from './ExportDialog.vue'
-import ImportDialog from './ImportDialog.vue'
-import QuickCommandsPanel from './QuickCommandsPanel.vue'
-import TunnelsPanel from './TunnelsPanel.vue'
-import HistoryPanel from './HistoryPanel.vue'
-import CommandSendPanel from './CommandSendPanel.vue'
-import NotesPanel from './NotesPanel.vue'
-import AISidebar from './AISidebar.vue'
-import FileSidebar from './FileSidebar.vue'
-import TmuxSessionSidebar from './TmuxSessionSidebar.vue'
-import MonitorOverviewSidebar from './MonitorOverviewSidebar.vue'
+import { useLazyMount } from '../composables/useLazyMount'
+import type QuickCommandsPanelComponent from './QuickCommandsPanel.vue'
+import type MacrosPanelComponent from './MacrosPanel.vue'
+import type AISidebarComponent from './AISidebar.vue'
+import type ConnectionContextMenuComponent from './ConnectionContextMenu.vue'
+import type GroupContextMenuComponent from './GroupContextMenu.vue'
+const ConnectionForm = defineAsyncComponent(() => import('./ConnectionForm.vue'))
+const ExportDialog = defineAsyncComponent(() => import('./ExportDialog.vue'))
+const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
+const QuickCommandsPanel = defineAsyncComponent(() => import('./QuickCommandsPanel.vue'))
+const MacrosPanel = defineAsyncComponent(() => import('./MacrosPanel.vue'))
+const TunnelsPanel = defineAsyncComponent(() => import('./TunnelsPanel.vue'))
+const HistoryPanel = defineAsyncComponent(() => import('./HistoryPanel.vue'))
+const CommandSendPanel = defineAsyncComponent(() => import('./CommandSendPanel.vue'))
+const NotesPanel = defineAsyncComponent(() => import('./NotesPanel.vue'))
+const AISidebar = defineAsyncComponent(() => import('./AISidebar.vue'))
+const FileSidebar = defineAsyncComponent(() => import('./FileSidebar.vue'))
+const TmuxSessionSidebar = defineAsyncComponent(() => import('./TmuxSessionSidebar.vue'))
+const MonitorOverviewSidebar = defineAsyncComponent(() => import('./MonitorOverviewSidebar.vue'))
+const ConnectionContextMenu = defineAsyncComponent(() => import('./ConnectionContextMenu.vue'))
+const GroupContextMenu = defineAsyncComponent(() => import('./GroupContextMenu.vue'))
 import { useConnHoverTip } from '../composables/useConnHoverTip'
 import { useCompanionStore } from '../stores/companionStore'
-import CustomThemeEditor from './CustomThemeEditor.vue'
 import GroupTreeItem from './GroupTreeItem.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -508,20 +394,14 @@ import DockHost from './DockHost.vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import ConnectionContextMenu from './ConnectionContextMenu.vue'
 import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
 import RenameInput from './RenameInput.vue'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
-import GroupContextMenu from './GroupContextMenu.vue'
 import TypeFilterMenu from './TypeFilterMenu.vue'
-import NewGroupDialog from './NewGroupDialog.vue'
-import DeleteGroupDialog from './DeleteGroupDialog.vue'
-import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, FOLLOW_APP_THEME } from '../types/settings'
-import { formatFontFamily, normalizeFontFamilyValue, normalizeOptionalFontFamilyValue } from '../utils/formatFontFamily'
-import { useTerminalThemeOptions } from '../composables/useTerminalThemeOptions'
-import { GetAllFonts } from '../../bindings/github.com/ys-ll/uniterm/app'
+const NewGroupDialog = defineAsyncComponent(() => import('./NewGroupDialog.vue'))
+const DeleteGroupDialog = defineAsyncComponent(() => import('./DeleteGroupDialog.vue'))
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import type { SidebarView } from '../stores/uiLayoutStore'
@@ -559,6 +439,9 @@ const openPanelConnIds = computed<Set<string>>(() => {
 const showForm = ref(false)
 const showExportDialog = ref(false)
 const showImportDialog = ref(false)
+const connectionFormMounted = useLazyMount(showForm)
+const exportDialogMounted = useLazyMount(showExportDialog)
+const importDialogMounted = useLazyMount(showImportDialog)
 const editConfig = ref<ConnectionConfig | undefined>(undefined)
 // Each dock has its own active view in the uiLayout store (left sidebar and
 // bottom panel show content simultaneously). `activeView` here is the
@@ -566,8 +449,35 @@ const editConfig = ref<ConnectionConfig | undefined>(undefined)
 // uiLayout.bottomActiveView.
 const uiLayout = useUiLayoutStore()
 const { sidebarActiveView: activeView } = storeToRefs(uiLayout)
-const quickCommandsRef = ref<InstanceType<typeof QuickCommandsPanel> | null>(null)
-const aiRef = ref<InstanceType<typeof AISidebar> | null>(null)
+const quickCommandsRef = ref<InstanceType<typeof QuickCommandsPanelComponent> | null>(null)
+const macrosRef = ref<InstanceType<typeof MacrosPanelComponent> | null>(null)
+const aiRef = ref<InstanceType<typeof AISidebarComponent> | null>(null)
+const aiActive = computed(() => uiLayout.isViewActive('ai'))
+const aiMounted = useLazyMount(aiActive)
+let pendingAiFocus = false
+let pendingQuickCommandsFocus = false
+
+watch(aiRef, (r) => {
+  if (r && pendingAiFocus) {
+    pendingAiFocus = false
+    nextTick(() => r.focusInput())
+  }
+})
+
+watch(quickCommandsRef, (r) => {
+  if (r && pendingQuickCommandsFocus) {
+    pendingQuickCommandsFocus = false
+    nextTick(() => r.focusSearch())
+  }
+})
+
+function focusAIInput() {
+  if (aiRef.value) {
+    aiRef.value.focusInput()
+    return
+  }
+  pendingAiFocus = true
+}
 
 // Point a view's activation at the dock it currently lives in.
 function setActiveViewForDock(view: SidebarView) {
@@ -579,7 +489,10 @@ function setActiveViewForDock(view: SidebarView) {
 
 function openQuickCommands() {
   setActiveViewForDock('quickCommands')
-  nextTick(() => quickCommandsRef.value?.focusSearch())
+  nextTick(() => {
+    if (quickCommandsRef.value) quickCommandsRef.value.focusSearch()
+    else pendingQuickCommandsFocus = true
+  })
 }
 
 // ── SSH companion: files / monitor folded into this sidebar ──
@@ -602,36 +515,6 @@ function openTab(view: SidebarView) {
   }
   if (view === 'connections') nextTick(() => focusSearch())
 }
-// ── Personalization panel ──
-// Single source: GetAllFonts returns every installed family with its mono
-// flag (the bundled JetBrains Mono Variable is pinned first). Each select's
-// embedded "monospace only" checkbox filters this client-side.
-const allFonts = ref<{ Name: string; IsMono: boolean }[]>([])
-const fontMonoOnly = ref(true)
-const fallbackFontMonoOnly = ref(true)
-
-const toFontOption = (name: string) => ({ label: name, value: name })
-const personalizationFontOptions = computed(() =>
-  allFonts.value.length > 0
-    ? allFonts.value.filter(f => !fontMonoOnly.value || f.IsMono).map(f => toFontOption(f.Name))
-    : FONT_OPTIONS
-)
-const personalizationFallbackFontOptions = computed(() =>
-  allFonts.value.length > 0
-    ? allFonts.value.filter(f => !fallbackFontMonoOnly.value || f.IsMono).map(f => toFontOption(f.Name))
-    : FONT_OPTIONS
-)
-
-const { terminalThemeGroups, isCustomTheme } = useTerminalThemeOptions()
-
-const themeEditorVisible = ref(false)
-const themeEditorSourceId = ref<string | undefined>(undefined)
-function openThemeEditor(sourceThemeId?: string) {
-  themeEditorSourceId.value = sourceThemeId
-  themeEditorVisible.value = true
-}
-
-
 const searchQuery = ref('')
 const searchInputRef = ref<any>(null)
 const selectedTypeFilter = ref('all')
@@ -1365,7 +1248,26 @@ function getSelectedConnectionIds(): string[] {
 // ── Connection context menu ──
 const menuVisible = ref(false)
 const selectedConn = ref<ConnectionConfig | null>(null)
-const menuRef = ref<InstanceType<typeof ConnectionContextMenu> | null>(null)
+const menuRef = ref<InstanceType<typeof ConnectionContextMenuComponent> | null>(null)
+const connMenuMounted = ref(false)
+let pendingConnMenuPos: { x: number; y: number } | null = null
+
+watch(menuRef, (menu) => {
+  if (menu && pendingConnMenuPos) {
+    const pos = pendingConnMenuPos
+    pendingConnMenuPos = null
+    nextTick(() => menu.openAt(pos.x, pos.y))
+  }
+})
+
+function openConnMenuAt(x: number, y: number) {
+  if (menuRef.value) {
+    menuRef.value.openAt(x, y)
+    return
+  }
+  pendingConnMenuPos = { x, y }
+  connMenuMounted.value = true
+}
 
 function onContextMenu(e: MouseEvent, conn: ConnectionConfig) {
   e.stopPropagation()
@@ -1375,7 +1277,7 @@ function onContextMenu(e: MouseEvent, conn: ConnectionConfig) {
     selectedIds.value = new Set([conn.id])
     focusedId.value = conn.id
   }
-  menuRef.value?.openAt(e.clientX, e.clientY)
+  openConnMenuAt(e.clientX, e.clientY)
 }
 
 function onConnMoreClick(e: MouseEvent, conn: ConnectionConfig) {
@@ -1386,7 +1288,7 @@ function onConnMoreClick(e: MouseEvent, conn: ConnectionConfig) {
     selectedIds.value = new Set([conn.id])
     focusedId.value = conn.id
   }
-  menuRef.value?.openAt(rect.right + 4, rect.top)
+  openConnMenuAt(rect.right + 4, rect.top)
 }
 
 function closeMenu() {
@@ -1502,6 +1404,7 @@ const { onMouseOver: onListMouseOver, hideConnTip } = useConnHoverTip({ suppress
 
 // ── Standalone new group ──
 const showNewGroupDialog = ref(false)
+const newGroupDialogMounted = useLazyMount(showNewGroupDialog)
 
 const newConnGroupId = ref<string | undefined>(undefined)
 const newGroupParentId = ref<string | undefined>(undefined)
@@ -1573,6 +1476,7 @@ function doChangeParentGroup() {
 const showChangeGroupDialog = ref(false)
 const changeGroupTargetId = ref<string | undefined>(undefined)
 const showChangeNewGroupDialog = ref(false)
+const changeNewGroupDialogMounted = useLazyMount(showChangeNewGroupDialog)
 const changeNewGroupParentId = ref<string | undefined>(undefined)
 const externalChangeGroupIds = ref<string[]>([])
 
@@ -1647,7 +1551,26 @@ watch(showChangeGroupDialog, (open) => {
 // ── Group context menu ──
 const groupMenuVisible = ref(false)
 const selectedGroup = ref<ConnectionGroup | null>(null)
-const groupMenuRef = ref<InstanceType<typeof GroupContextMenu> | null>(null)
+const groupMenuRef = ref<InstanceType<typeof GroupContextMenuComponent> | null>(null)
+const groupMenuMounted = ref(false)
+let pendingGroupMenuPos: { x: number; y: number } | null = null
+
+watch(groupMenuRef, (menu) => {
+  if (menu && pendingGroupMenuPos) {
+    const pos = pendingGroupMenuPos
+    pendingGroupMenuPos = null
+    nextTick(() => menu.openAt(pos.x, pos.y))
+  }
+})
+
+function openGroupMenuAt(x: number, y: number) {
+  if (groupMenuRef.value) {
+    groupMenuRef.value.openAt(x, y)
+    return
+  }
+  pendingGroupMenuPos = { x, y }
+  groupMenuMounted.value = true
+}
 
 function onGroupContextMenu(e: MouseEvent, group: ConnectionGroup) {
   e.stopPropagation()
@@ -1655,7 +1578,7 @@ function onGroupContextMenu(e: MouseEvent, group: ConnectionGroup) {
   // F2 / arrow keys land on the group the menu was opened from (#1717).
   setFocusedNavId(groupFocusId(group.id))
   selectedGroup.value = group
-  groupMenuRef.value?.openAt(e.clientX, e.clientY)
+  openGroupMenuAt(e.clientX, e.clientY)
 }
 
 // Header click selects the group (keyboard-focus visual) and toggles it, the
@@ -1690,7 +1613,7 @@ function closeEmptyAreaMenu() {
 function onVirtualGroupContextMenu(e: MouseEvent) {
   e.stopPropagation()
   selectedGroup.value = { id: '__ungrouped__', name: t('conn.noGroup') }
-  groupMenuRef.value?.openAt(e.clientX, e.clientY)
+  openGroupMenuAt(e.clientX, e.clientY)
 }
 
 // ── Rename group ──
@@ -1703,6 +1626,7 @@ function doRenameGroup() {
 
 // ── Delete group ──
 const showDeleteGroupDialog = ref(false)
+const deleteGroupDialogMounted = useLazyMount(showDeleteGroupDialog)
 
 
 function doDeleteGroup() {
@@ -1840,34 +1764,6 @@ onMounted(async () => {
   window.addEventListener('app:locate-connection', onLocateConnection)
   // Restore group collapse state from persisted settings
   await initCollapseState()
-  // Load all fonts for personalization panel
-  try {
-    const fonts = await GetAllFonts()
-    if (fonts && fonts.length > 0) {
-      allFonts.value = fonts
-      // Migrate a legacy full-stack fontFamily down to its bare family name so
-      // it matches a dropdown option (and the new single-name default).
-      const names = new Set(allFonts.value.map(f => f.Name))
-      const terminal = settingsStore.settings.terminal
-      let changed = false
-
-      const normalizedPrimary = normalizeFontFamilyValue(terminal.fontFamily, names)
-      if (normalizedPrimary !== terminal.fontFamily) {
-        terminal.fontFamily = normalizedPrimary
-        changed = true
-      }
-      const normalizedFallback = normalizeOptionalFontFamilyValue(terminal.fallbackFont, names)
-      if (normalizedFallback !== terminal.fallbackFont) {
-        terminal.fallbackFont = normalizedFallback
-        changed = true
-      }
-      if (changed) {
-        settingsStore.save()
-      }
-    }
-  } catch {
-    // Fall back to FONT_OPTIONS
-  }
 })
 
 onUnmounted(() => {
@@ -1928,7 +1824,7 @@ defineExpose({
   openChangeGroupFor,
   openChangeGroupForGroup,
   activeView,
-  focusAIInput: () => aiRef.value?.focusInput(),
+  focusAIInput,
 })
 </script>
 
@@ -2298,84 +2194,4 @@ defineExpose({
   background: var(--accent-subtle);
 }
 
-/* ── Personalization panel ── */
-.personalization-panel {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.persist-section-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-family: var(--font-ui);
-  color: var(--text-secondary);
-  padding: 0 0 0.25rem 0;
-  margin-bottom: -0.25rem;
-}
-
-.persist-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.persist-label {
-  font-size: 0.6875rem;
-  font-family: var(--font-ui);
-  color: var(--text-muted);
-  padding-left: 0.125rem;
-}
-
-.persist-section .el-select,
-.persist-section .el-input-number {
-  width: 100%;
-}
-
-.theme-select-row {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.theme-select-row .el-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.tree-option {
-  padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
-  border-radius: var(--radius-sm);
-}
-.tree-option:hover {
-  background: var(--bg-hover);
-}
-.tree-option.active {
-  color: var(--accent);
-  background: var(--accent-subtle);
-}
-</style>
-
-<style>
-.theme-select-popper .el-select-group__title {
-  font-size: 0.625rem;
-  color: var(--text-disabled);
-  text-align: center;
-  padding: 0.375rem 0.75rem 0.125rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.theme-select-popper .el-select-group__title::before,
-.theme-select-popper .el-select-group__title::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border-subtle);
-}
 </style>

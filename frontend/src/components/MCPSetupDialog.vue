@@ -8,9 +8,9 @@
     :close-on-click-modal="false"
   >
     <div class="mcp-setup">
-      <el-alert type="warning" show-icon :closable="false" class="mcp-setup-once">
+      <SimpleAlert type="warning" show-icon class="mcp-setup-once">
         {{ t('mcp.tokenOnceWarning') }}
-      </el-alert>
+      </SimpleAlert>
 
       <div class="mcp-setup-token">
         <span class="mcp-setup-label">{{ t('mcp.bearerToken') }}</span>
@@ -30,19 +30,31 @@
         <p class="mcp-setup-hint">{{ t('mcp.remoteHostHint') }}</p>
       </div>
 
-      <el-tabs v-model="activeClient">
-        <el-tab-pane v-for="c in clients" :key="c.id" :name="c.id" :label="c.label">
-          <p v-if="c.hint" class="mcp-setup-hint">{{ c.hint }}</p>
+      <div class="mcp-setup-tabs">
+        <div class="mcp-tab-list" role="tablist">
+          <button
+            v-for="c in clients"
+            :key="c.id"
+            type="button"
+            role="tab"
+            class="mcp-tab"
+            :class="{ active: activeClient === c.id }"
+            :aria-selected="activeClient === c.id"
+            @click="activeClient = c.id"
+          >{{ c.label }}</button>
+        </div>
+        <div v-if="activeClientConfig" class="mcp-tab-panel" role="tabpanel">
+          <p v-if="activeClientConfig.hint" class="mcp-setup-hint">{{ activeClientConfig.hint }}</p>
           <div class="mcp-setup-cmd">
-            <pre>{{ c.config }}</pre>
-            <el-tooltip :content="copied === c.id ? t('common.copied') : t('common.copy')" placement="top">
-              <el-button link class="mcp-setup-copy" :type="copied === c.id ? ('success' as const) : ('default' as const)" @click="copy(c.id, c.config)">
-                <el-icon size="0.875rem"><Check v-if="copied === c.id" /><Copy v-else /></el-icon>
+            <pre>{{ activeClientConfig.config }}</pre>
+            <el-tooltip :content="copied === activeClientConfig.id ? t('common.copied') : t('common.copy')" placement="top">
+              <el-button link class="mcp-setup-copy" :type="copied === activeClientConfig.id ? ('success' as const) : ('default' as const)" @click="copy(activeClientConfig.id, activeClientConfig.config)">
+                <el-icon size="0.875rem"><Check v-if="copied === activeClientConfig.id" /><Copy v-else /></el-icon>
               </el-button>
             </el-tooltip>
           </div>
-        </el-tab-pane>
-      </el-tabs>
+        </div>
+      </div>
     </div>
 
     <template #footer>
@@ -55,6 +67,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { Check, Copy } from '@lucide/vue'
+import SimpleAlert from './SimpleAlert.vue'
 
 const { t } = useI18n()
 
@@ -182,6 +195,8 @@ const clients = computed(() => [
   },
 ])
 
+const activeClientConfig = computed(() => clients.value.find(c => c.id === activeClient.value) ?? clients.value[0])
+
 async function copy(key: string, text: string) {
   await writeClipboard(text)
   copied.value = key
@@ -195,25 +210,32 @@ async function copy(key: string, text: string) {
   flex-direction: column;
   gap: 0.875rem;
 }
-/* Seven client tabs: let the tab strip wrap to two rows instead of
-   scrolling/overflow, and drop the bottom border so the wrapped second
-   row doesn't look detached. */
-.mcp-setup :deep(.el-tabs__nav-wrap) {
-  overflow: visible;
-}
-.mcp-setup :deep(.el-tabs__nav-wrap::after) {
-  display: none;
-}
-.mcp-setup :deep(.el-tabs__nav-scroll) {
-  overflow: visible;
-}
-.mcp-setup :deep(.el-tabs__nav) {
+/* Seven client tabs: let the strip wrap to two rows instead of scrolling. */
+.mcp-tab-list {
+  display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: 0 0.75rem;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
-.mcp-setup :deep(.el-tabs__item) {
-  padding: 0 0.5rem;
+.mcp-tab {
+  padding: 0.5rem 0.5rem;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.mcp-tab:hover {
+  color: var(--accent);
+}
+.mcp-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.mcp-tab-panel {
+  padding-top: 0.75rem;
 }
 .mcp-setup-once {
   border-radius: var(--radius-sm);

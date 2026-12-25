@@ -182,6 +182,7 @@ func TestAppendFileBase64RejectsSymlink(t *testing.T) {
 		t.Fatalf("symlink target changed to %q", got)
 	}
 }
+
 // Only the entry hop can resolve the exit alias. Only the exit hop can
 // resolve the destination alias. Direct or single-hop dialing cannot pass.
 func sessionChainTestHop(t *testing.T, name, expectedHost, forwardAddr string) int {
@@ -495,8 +496,8 @@ func TestIsMachineReport(t *testing.T) {
 	}
 	typed := []string{
 		"ls\r",
-		"\x03",                    // Ctrl+C
-		"\x1b[A",                  // arrow up — real keyboard key
+		"\x03",   // Ctrl+C
+		"\x1b[A", // arrow up — real keyboard key
 		"exit\n",
 		"\x1b[200~paste\x1b[201~", // bracketed paste is user input
 		"\x1b[<0;33;12Mls\r",      // mixed chunk still counts as user input
@@ -506,5 +507,115 @@ func TestIsMachineReport(t *testing.T) {
 		if isMachineReport(s) {
 			t.Errorf("expected %q classified as typed input", s)
 		}
+	}
+}
+
+func TestClipboardImagePathConversion(t *testing.T) {
+	cases := []struct {
+		in   string
+		wsl  string
+		msys string
+		cyg  string
+	}{
+		{`C:\Users\Alice\AppData\Local\Temp\uniterm-paste-a\shot.png`, `/mnt/c/Users/Alice/AppData/Local/Temp/uniterm-paste-a/shot.png`, `/c/Users/Alice/AppData/Local/Temp/uniterm-paste-a/shot.png`, `/cygdrive/c/Users/Alice/AppData/Local/Temp/uniterm-paste-a/shot.png`},
+		{`D:\file.png`, `/mnt/d/file.png`, `/d/file.png`, `/cygdrive/d/file.png`},
+		{`\\wsl.localhost\Ubuntu\tmp\shot.png`, `/tmp/shot.png`, `//wsl.localhost/Ubuntu/tmp/shot.png`, `//wsl.localhost/Ubuntu/tmp/shot.png`},
+	}
+	for _, tc := range cases {
+		if got := windowsPathToWSL(tc.in); got != tc.wsl {
+			t.Errorf("windowsPathToWSL(%q) = %q, want %q", tc.in, got, tc.wsl)
+		}
+		if got := windowsPathToMSYS(tc.in); got != tc.msys {
+			t.Errorf("windowsPathToMSYS(%q) = %q, want %q", tc.in, got, tc.msys)
+		}
+		if got := windowsPathToCygdrive(tc.in); got != tc.cyg {
+			t.Errorf("windowsPathToCygdrive(%q) = %q, want %q", tc.in, got, tc.cyg)
+		}
+	}
+}
+
+func TestClipboardImageQuoting(t *testing.T) {
+	if got := quotePosix("/tmp/it's here/a.png"); got != `'/tmp/it'\''s here/a.png'` {
+		t.Errorf("quotePosix = %q", got)
+	}
+	if got := quotePowerShell(`C:\it's here\a.png`); got != `'C:\it''s here\a.png'` {
+		t.Errorf("quotePowerShell = %q", got)
+	}
+	if got := quoteCmdArg(`C:\Program Files\a.png`); got != `"C:\Program Files\a.png"` {
+		t.Errorf("quoteCmdArg = %q", got)
+	}
+}
+
+func TestSanitizeClipboardImageName(t *testing.T) {
+	if got := sanitizeClipboardImageName(`..\..\evil.png`, "image/png"); got != "evil.png" {
+		t.Errorf("path traversal name = %q", got)
+	}
+	if got := sanitizeClipboardImageName(`a<b>c:"d|e?f*.png`, "image/png"); got != "a_b_c__d_e_f_.png" {
+		t.Errorf("illegal chars name = %q", got)
+	}
+	if got := sanitizeClipboardImageName("", "image/jpeg"); got != "" {
+		t.Errorf("empty name should stay empty, got %q", got)
+	}
+	if got := sanitizeClipboardImageName("screenshot", "image/jpeg"); got != "screenshot.jpg" {
+		t.Errorf("missing extension got %q", got)
+	}
+	if got := sanitizeClipboardImageName("con.png", "image/png"); got != "_con.png" {
+		t.Errorf("reserved Windows name got %q", got)
+	}
+	long := strings.Repeat("a", 200) + ".png"
+	got := sanitizeClipboardImageName(long, "image/png")
+	if !strings.HasSuffix(got, ".png") || len([]rune(got)) != 120 {
+		t.Errorf("long name not truncated with extension: len=%d suffix=%q", len([]rune(got)), got[len(got)-4:])
+	}
+}
+
+func TestPrepareClipboardImages(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 11, 12, 0, time.UTC)
+	images := prepareClipboardImages([]clipboardImage{
+		{Name: "", MIME: "image/png", Data: []byte("png")},
+		{Name: "shot.png", MIME: "image/png", Data: []byte("a")},
+		{Name: "shot.png", MIME: "image/png", Data: []byte("b")},
+		{Name: "shot.png", MIME: "image/png", Data: []byte("c")},
+		{Name: "", MIME: "image/png", Data: nil},
+	}, now)
+	if len(images) != 4 {
+		t.Fatalf("got %d images, want 4", len(images))
+	}
+	if !strings.HasPrefix(images[0].Name, "image-20261223-101112-") || !strings.HasSuffix(images[0].Name, ".png") {
+		t.Errorf("generated name = %q", images[0].Name)
+	}
+	if images[1].Name != "shot.png" || images[2].Name != "shot-2.png" || images[3].Name != "shot-3.png" {
+		t.Errorf("deduped names = %q, %q, %q", images[1].Name, images[2].Name, images[3].Name)
+	}
+}
+
+func TestWriteLocalPastedImage(t *testing.T) {
+	dir := t.TempDir()
+	p1, err := writeLocalPastedImage(dir, "shot.png", []byte("first"))
+	if err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	if filepath.Base(p1) != "shot.png" {
+		t.Errorf("first path = %q", p1)
+	}
+	p2, err := writeLocalPastedImage(dir, "shot.png", []byte("second"))
+	if err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	if filepath.Base(p2) != "shot-2.png" {
+		t.Errorf("second path = %q", p2)
+	}
+	assertFileContent(t, p1, "first")
+	assertFileContent(t, p2, "second")
+}
+
+func assertFileContent(t *testing.T, path, want string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	if string(data) != want {
+		t.Errorf("%s content = %q, want %q", path, data, want)
 	}
 }

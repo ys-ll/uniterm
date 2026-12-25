@@ -41,7 +41,6 @@
       <TabsList
         @close-tab="(id: string) => emit('close-tab', id)"
         @close-tab-batch="(ids: string[]) => emit('close-tab-batch', ids)"
-        @toggle-ai-lock="(panelId: string) => emit('toggle-ai-lock', panelId)"
         @tab-dragstart="(e: DragEvent, tabId: string) => emit('tab-dragstart', e, tabId)"
         @new-local-terminal="emit('new-local-terminal')"
       />
@@ -59,12 +58,23 @@
       {{ t('mcp.sessions.title') }} ({{ mcpSessions.length }})
     </button>
     <Menu ref="mcpSessionsMenu" v-model:visible="mcpSessionsVisible" align="end">
+      <div class="mcp-status-row" :class="mcpStatusDotClass">
+        <span class="mcp-status-dot"></span>
+        <span class="mcp-status-text">{{ mcpStatusText }}</span>
+        <button
+          class="mcp-status-refresh"
+          :title="t('mcp.sessions.refresh')"
+          @click.stop="loadMcpStatus"
+        >
+          <RefreshCw :size="12" />
+        </button>
+      </div>
       <MenuSubmenu
         v-for="session in mcpSessions"
         :key="session.sessionId"
         class="mcp-session-row"
         :class="session.status"
-        :label="mcpSessionLabel(session)"
+        :label="mcpSessionRowLabel(session)"
         :icon="Plug"
       >
         <MenuItem
@@ -262,7 +272,7 @@
           <MenuItem v-if="features.enabled('firewall')" iconic :icon="Shield" @click="openFirewall">{{ t('firewall.title') }}</MenuItem>
           <!-- Tunnels bind their forward ports on the worker host, which a
                browser user cannot reach — desktop-only. -->
-          <MenuItem v-if="!webServerMode" iconic :icon="Waypoints" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
+          <MenuItem v-if="!webServerMode" iconic :icon="ArrowRightLeft" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
         </MenuSubmenu>
 
         <!-- 开发者工具箱：JSON 格式化 / 哈希与编码 -->
@@ -272,7 +282,7 @@
         <MenuSubmenu :label="t('menu.ai')" :icon="Sparkles">
           <MenuItem iconic :icon="Bot" @click="openCategory('ai')">{{ t('settings.ai') }}</MenuItem>
           <MenuItem iconic :icon="WandSparkles" @click="openCategory('skills')">{{ t('settings.skills') }}</MenuItem>
-          <MenuItem iconic :icon="SquareTerminal" @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
+          <MenuItem iconic :icon="SquareSlash" @click="openCategory('commands')">{{ t('settings.commands') }}</MenuItem>
           <!-- MCP features have no mobile backend; the built-in MCP server is
                also hidden in server deployments (binds a worker loopback port). -->
           <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('mcpClientProcess')" iconic :icon="Plug" @click="openCategory('mcp-client')">{{ t('settings.mcpClient') }}</MenuItem>
@@ -296,8 +306,8 @@
         <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('update')" iconic :icon="RefreshCw" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
       </Menu>
 
-      <ImportDialog v-model:visible="showImportDialog" />
-      <ExportDialog v-model:visible="showExportDialog" />
+      <ImportDialog v-if="importDialogMounted" v-model:visible="showImportDialog" />
+      <ExportDialog v-if="exportDialogMounted" v-model:visible="showExportDialog" />
     </div>
 
     <!-- Web edition account menu: renders nothing unless /api/web/mode reports
@@ -318,8 +328,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, h } from 'vue'
-import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, Waypoints, Bot, WandSparkles, SquareTerminal, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
+import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
@@ -341,15 +351,18 @@ import { detectPlatformSync, isMobilePlatform, isPhoneLayout } from '../utils/pl
 import WindowControls from './WindowControls.vue'
 import PanelToggleIcon from './icons/PanelToggleIcon.vue'
 import TabsList from './TabsList.vue'
-import ImportDialog from './ImportDialog.vue'
-import ExportDialog from './ExportDialog.vue'
+import { useLazyMount } from '../composables/useLazyMount'
+
+const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
+const ExportDialog = defineAsyncComponent(() => import('./ExportDialog.vue'))
 import WebAccountMenu from './WebAccountMenu.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import MenuDivider from './MenuDivider.vue'
 import { Application, Screens, System, Window } from '@wailsio/runtime'
-import { SaveWindowState } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { GetMCPStatus, SaveWindowState } from '../../bindings/github.com/ys-ll/uniterm/app'
+import type { MCPStatus } from '../types/mcp'
 
 const { t } = useI18n()
 const tabStore = useTabStore()
@@ -365,10 +378,56 @@ function mcpSessionLabel(session: { name: string; host?: string; type: string })
   const host = session.host && !session.name.toLowerCase().includes(session.host.toLowerCase())
     ? ` · ${session.host}`
     : ''
-  return `${session.name}${host} · ${session.type}`
+  return `${session.name}${host}`
+}
+function mcpSessionStatusText(status: string): string {
+  return status === 'connecting' ? t('mcp.sessions.connecting') : t('mcp.sessions.connected')
+}
+function mcpSessionRowLabel(session: { name: string; host?: string; type: string; status: string }): string {
+  return `${mcpSessionLabel(session)} · ${session.type} · ${mcpSessionStatusText(session.status)}`
 }
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
+
+// MCP server status shown at the top of the existing header sessions menu.
+const mcpStatus = ref<MCPStatus>({ running: false, port: 0 })
+const mcpEnabled = computed(() => !!localStateStore.state.mcp?.enabled)
+const mcpBindHost = computed(() =>
+  mcpStatus.value.bindHost
+  || ((mcpStatus.value.allowRemote ?? localStateStore.state.mcp?.allowRemote ?? false) ? '0.0.0.0' : '127.0.0.1')
+)
+const mcpStatusDotClass = computed(() => {
+  if (mcpStatus.value.running) return 'running'
+  return mcpEnabled.value && mcpStatus.value.lastError ? 'error' : ''
+})
+const mcpStatusText = computed(() => {
+  if (mcpStatus.value.running) {
+    return t('settings.mcpRunningOn', { host: mcpBindHost.value, port: mcpStatus.value.port })
+  }
+  if (mcpEnabled.value && mcpStatus.value.lastError) {
+    return t('settings.mcpStartFailed', { error: mcpStatus.value.lastError })
+  }
+  return t('settings.mcpNotRunning')
+})
+
+async function loadMcpStatus() {
+  try {
+    mcpStatus.value = await GetMCPStatus()
+  } catch {
+    mcpStatus.value = { running: false, port: 0 }
+  }
+}
+
+let mcpStatusTimer: ReturnType<typeof setInterval> | null = null
+watch(mcpSessionsVisible, (visible) => {
+  if (mcpStatusTimer) {
+    clearInterval(mcpStatusTimer)
+    mcpStatusTimer = null
+  }
+  if (!visible) return
+  void loadMcpStatus()
+  mcpStatusTimer = setInterval(() => { void loadMcpStatus() }, 5000)
+})
 
 // Panel toggle button placement: "right" (default) keeps all toggle buttons
 // on the header's right edge, "split" moves the sidebar toggle to the left
@@ -428,6 +487,8 @@ function closeSettingsMenu() {
 // ── 导入 / 导出（对话框自包含，菜单关闭后由对话框接管） ──
 const showImportDialog = ref(false)
 const showExportDialog = ref(false)
+const importDialogMounted = useLazyMount(showImportDialog)
+const exportDialogMounted = useLazyMount(showExportDialog)
 
 function openImport() {
   closeSettingsMenu()
@@ -572,7 +633,6 @@ const emit = defineEmits<{
   'close-tab': [id: string]
   'close-tab-batch': [ids: string[]]
   'disconnect-mcp-session': [id: string]
-  'toggle-ai-lock': [panelId: string]
   'tab-dragstart': [e: DragEvent, tabId: string]
   'new-local-terminal': []
 }>()
@@ -630,7 +690,7 @@ function onMinimise() {
   // Minimize-to-tray (issue #1556): hide the window instead of minimising so
   // it leaves the taskbar. Tabs and sessions keep running either way — only
   // the window is hidden; restore via the tray icon (forced on while this
-  // setting is enabled). Close paths are untouched and keep quitting.
+  // setting is enabled).
   if (settingsStore.settings.minimizeToTray) {
     Window.Hide()
     return
@@ -690,6 +750,12 @@ async function saveWindowState() {
 }
 
 async function onClose() {
+  if (platform.value === 'windows' && settingsStore.settings.closeToTray) {
+    await saveWindowState()
+    Window.Hide()
+    return
+  }
+
   if (hasActiveConnections.value) {
     if (!settingsStore.settings.closeAppPrompt) {
       // skip dialog, proceed to quit
@@ -751,6 +817,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', onWindowResize)
+  if (mcpStatusTimer) clearInterval(mcpStatusTimer)
 })
 </script>
 
@@ -933,5 +1000,59 @@ onUnmounted(() => {
 }
 .conn-context-menu .menu-item.mcp-session-row.connected::before {
   background: var(--success);
+}
+.conn-context-menu .menu-item.mcp-session-row.connecting::before {
+  background: var(--warning);
+}
+.conn-context-menu .mcp-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  max-width: 18rem;
+}
+.conn-context-menu .mcp-status-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.conn-context-menu .mcp-status-row.running .mcp-status-dot {
+  background: var(--success);
+}
+.conn-context-menu .mcp-status-row.error .mcp-status-dot {
+  background: var(--el-color-danger);
+}
+.conn-context-menu .mcp-status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conn-context-menu .mcp-status-row.error .mcp-status-text {
+  color: var(--el-color-danger);
+}
+.conn-context-menu .mcp-status-refresh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.conn-context-menu .mcp-status-refresh:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 </style>

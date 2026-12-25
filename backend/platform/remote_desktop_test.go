@@ -6,6 +6,42 @@ import (
 	"time"
 )
 
+func TestRDPKeyboardMergeModifiers(t *testing.T) {
+	// Already-seen flags must survive; missing OS flags must be ORed in.
+	for _, tc := range []struct {
+		name                          string
+		baseCtrl, baseShift, baseMeta bool
+		ctrl, shift, meta             bool
+		wantCtrl, wantShift, wantMeta bool
+	}{
+		{"preserve seen", true, false, false, false, false, false, true, false, false},
+		{"or missing ctrl", false, false, false, true, false, false, true, false, false},
+		{"or missing all", false, false, false, true, true, true, true, true, true},
+		{"partial shift", false, false, false, false, true, false, false, true, false},
+		{"partial meta", false, false, false, false, false, true, false, false, true},
+		{"no op", false, false, false, false, false, false, false, false, false},
+		{"mixed axes", true, true, false, false, false, true, true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := RDPKeyEvent{
+				CaptureID: "rdp", Scancode: 0x2f, Down: true,
+				Ctrl: tc.baseCtrl, Shift: tc.baseShift, Meta: tc.baseMeta,
+			}
+			got := mergeRDPKeyModifiers(base, tc.ctrl, tc.shift, tc.meta)
+			if got.Ctrl != tc.wantCtrl || got.Shift != tc.wantShift || got.Meta != tc.wantMeta {
+				t.Fatalf("mergeRDPKeyModifiers(%v,%v,%v) = %+v, want ctrl=%v shift=%v meta=%v",
+					tc.ctrl, tc.shift, tc.meta, got, tc.wantCtrl, tc.wantShift, tc.wantMeta)
+			}
+			if got.CaptureID != base.CaptureID || got.Scancode != base.Scancode || !got.Down {
+				t.Fatalf("non-modifier fields changed: %+v", got)
+			}
+			if base.Ctrl != tc.baseCtrl || base.Shift != tc.baseShift || base.Meta != tc.baseMeta {
+				t.Fatalf("input event was mutated: %+v", base)
+			}
+		})
+	}
+}
+
 func TestVNCKeyboardShortcutCapture(t *testing.T) {
 	var state rdpKeyboardState
 	state.activate("vnc")

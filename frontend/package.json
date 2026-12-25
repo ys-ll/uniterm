@@ -8,7 +8,8 @@
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
     "build:dev": "vite build --minify false --mode development",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run"
   },
   "dependencies": {
     "@codemirror/commands": "^6.10.4",
@@ -44,7 +45,7 @@
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-unicode11": "^0.9.0",
     "@xterm/addon-web-links": "^0.12.0",
-    "@xterm/xterm": "https://github.com/ys-ll/xterm.js/releases/download/v6.0.0-uniterm.2/xterm-xterm-6.0.0-uniterm.2.tgz",
+    "@xterm/xterm": "https://github.com/ys-ll/xterm.js/releases/download/v6.0.0-uniterm.4/xterm-xterm-6.0.0-uniterm.4.tgz",
     "@ys-ll/ironrdp-wasm": "https://github.com/ys-ll/ironrdp-wasm/releases/download/v0.5.8/ys-ll-ironrdp-wasm-0.5.8.tgz",
     "codemirror": "^6.0.2",
     "cronstrue": "^3.46.0",

@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed, reactive } from 'vue'
-import type { AIAttachment, AIMessage, AIContextSummary, ExecutionMode, AISession, AIAgentStatus } from '../types/ai'
+import type { AIAttachment, AIMessage, AIContextSummary, ExecutionMode, AISession, AISessionStatus, AIAgentStatus } from '../types/ai'
 import { activeHistory } from '../services/aiContext'
-import { SaveAISessions, LoadAISessions } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { SaveAISessions, LoadAISessions, CancelAIRequest, CancelAICompaction } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { buildUserContent, redactAttachmentsForLog } from '../services/attachments'
 import { useTabStore } from './tabStore'
 import { usePanelStore } from './panelStore'
@@ -92,6 +92,7 @@ async function loadSessionsFromBackend(): Promise<{ sessions: AISession[], curre
       name: s.name,
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
+      boundPanelIds: Array.isArray(s.boundPanelIds) ? [...s.boundPanelIds] : [],
       contextSummary: s.contextSummary?.version === 1 && typeof s.contextSummary.content === 'string'
         && typeof s.contextSummary.throughMessageId === 'string' ? s.contextSummary : undefined,
       messages: (s.messages || []).map((m: any) => ({
@@ -119,92 +120,377 @@ async function loadSessionsFromBackend(): Promise<{ sessions: AISession[], curre
   }
 }
 
+export interface FailedRequestState {
+  partialOutput: boolean
+  exhausted: boolean
+  retry: () => Promise<void>
+}
+
+export interface PendingCommandState {
+  messageId: string
+  toolId: string
+  toolName: string
+  command: string
+  risk: string
+  dangerous: boolean
+  panel?: string
+  timeout?: number
+  headLines?: number
+  tailLines?: number
+}
+
+export interface PendingQuestionState {
+  messageId: string
+  toolId: string
+  question: string
+  header?: string
+  options: Array<{ label: string; description: string }>
+  multiSelect: boolean
+}
+
+export interface ContextRecordState {
+  text: string
+  afterId: string
+  failed: boolean
+}
+
+export interface ContextStatsState {
+  beforeTokens: number
+  afterTokens: number
+  durationMs: number
+  fallback: boolean
+}
+
+export interface RetryStatusState {
+  retryNumber: number
+  maxRetries: number
+  delaySeconds: number
+  error?: string
+}
+
+export interface InterruptedRetryState {
+  retryNumber: number
+  maxRetries: number
+  error?: string
+}
+
+export interface PanelContextState {
+  panelId: string
+  shellPath: string
+}
+
+export interface DebugInfoState {
+  request: string
+  error: string
+}
+
+// All runtime state of one AI conversation. Sessions keep running in the
+// background while another session is in the foreground, so nothing here may
+// live in a single global singleton.
+export interface AISessionRuntime {
+  isRunning: boolean
+  activeRequestId: string
+  retryStatus: RetryStatusState | null
+  failedRequest: FailedRequestState | null
+  stopRevision: number
+  stopRequested: boolean
+  status: AIAgentStatus
+  contextRevision: number
+  compactionRequestId: string
+  contextRecord: ContextRecordState | null
+  compactionStartedAt: number
+  contextStats: ContextStatsState | null
+  thinkingText: string
+  thinkingExpanded: boolean
+  thinkingStartedAt: number
+  pendingCommand: PendingCommandState | null
+  pendingQuestion: PendingQuestionState | null
+  // Runtime-only prompt shown inline in the transcript when a run is blocked
+  // by a terminal occupied by another running AI session.
+  lockNotice: string | null
+  lastPanelContext: PanelContextState | null
+  lastDebugInfo: DebugInfoState | null
+  interruptedRetry: InterruptedRetryState | null
+  // True once the session has had a conversation during this app launch.
+  // Runtime-only: loaded historical sessions stay blank until used.
+  active: boolean
+  // True when a background run finished and the user has not opened the
+  // session since. Runtime-only and cleared on session selection.
+  completedUnread: boolean
+}
+
+function createRuntime(): AISessionRuntime {
+  return reactive({
+    isRunning: false,
+    activeRequestId: '',
+    retryStatus: null,
+    failedRequest: null,
+    stopRevision: 0,
+    stopRequested: false,
+    status: 'thinking',
+    contextRevision: 0,
+    compactionRequestId: '',
+    contextRecord: null,
+    compactionStartedAt: 0,
+    contextStats: null,
+    thinkingText: '',
+    thinkingExpanded: false,
+    thinkingStartedAt: 0,
+    pendingCommand: null,
+    pendingQuestion: null,
+    lockNotice: null,
+    lastPanelContext: null,
+    lastDebugInfo: null,
+    interruptedRetry: null,
+    active: false,
+    completedUnread: false,
+  }) as AISessionRuntime
+}
+
+function cancelRequestSafely(requestId: string) {
+  if (!requestId) return
+  try {
+    void Promise.resolve(CancelAIRequest?.(requestId)).catch(() => {})
+  } catch { /* ignore */ }
+}
+
+function cancelCompactionSafely(requestId: string) {
+  if (!requestId) return
+  try {
+    void Promise.resolve(CancelAICompaction?.(requestId)).catch(() => {})
+  } catch { /* ignore */ }
+}
+
 export const useAIStore = defineStore('ai', () => {
   const visible = ref(false)
-  const messages = ref<AIMessage[]>([])
   const mode = ref<ExecutionMode>('confirm_dangerous')
-  const isRunning = ref(false)
-  const activeRequestId = ref('')
-  const retryStatus = ref<{ retryNumber: number; maxRetries: number; delaySeconds: number; error?: string } | null>(null)
-  const failedRequest = ref<{ partialOutput: boolean; exhausted: boolean; retry: () => Promise<void> } | null>(null)
-  const stopRevision = ref(0)
-  function clearFailedRequest() {
-    failedRequest.value = null
-  }
-  const status = ref<AIAgentStatus>('thinking')
-  const contextRevision = ref(0)
-  const compactionRequestId = ref('')
-  // Anchored record of the last compaction attempt, success or failure:
-  // rendered at the cut point in the transcript (afterId) with the elapsed
-  // time baked into the text. Failure records also carry the failure code.
-  const contextRecord = ref<{ text: string; afterId: string; failed: boolean } | null>(null)
-  // Timestamp when the running summarization started, driving the live
-  // elapsed counter in the status row.
-  const compactionStartedAt = ref(0)
-  const contextStats = ref<{ beforeTokens: number; afterTokens: number; durationMs: number; fallback: boolean } | null>(null)
-  const contextSummary = computed(() => {
-    const summary = sessions.value.find(s => s.id === currentSessionId.value)?.contextSummary
-    return summary?.version === 1 && summary.content && messages.value.some(m => m.id === summary.throughMessageId)
-      ? summary : undefined
-  })
+  const sessions = ref<AISession[]>([])
+  const currentSessionId = ref<string | null>(null)
+  const initialized = ref(false)
 
-  function invalidateContextSummary() {
-    clearFailedRequest()
-    contextRevision.value++
-    const session = sessions.value.find(s => s.id === currentSessionId.value)
+  const runtimes = new Map<string, AISessionRuntime>()
+
+  function ensureRuntime(sessionId: string): AISessionRuntime {
+    let rt = runtimes.get(sessionId)
+    if (!rt) {
+      rt = createRuntime()
+      runtimes.set(sessionId, rt)
+    }
+    return rt
+  }
+
+  function peekRuntime(sessionId: string | null | undefined): AISessionRuntime | undefined {
+    if (!sessionId) return undefined
+    return runtimes.get(sessionId)
+  }
+
+  function getSession(sessionId: string | null | undefined): AISession | undefined {
+    if (!sessionId) return undefined
+    return sessions.value.find(s => s.id === sessionId)
+  }
+
+  function hasSession(sessionId: string | null | undefined): boolean {
+    return !!getSession(sessionId)
+  }
+
+  function getMessages(sessionId: string | null | undefined): AIMessage[] {
+    return getSession(sessionId)?.messages ?? []
+  }
+
+  function currentRuntime(): AISessionRuntime | undefined {
+    const sid = currentSessionId.value
+    if (!sid) return undefined
+    return ensureRuntime(sid)
+  }
+
+  // Writable computed proxies expose the current session's runtime state with
+  // the same shape the single-session store used to have. Background sessions
+  // are addressed directly through getRuntime(sessionId).
+  function runtimeField<K extends keyof AISessionRuntime>(key: K, fallback: AISessionRuntime[K]) {
+    return computed({
+      get: () => {
+        const rt = currentRuntime()
+        return rt ? rt[key] : fallback
+      },
+      set: (value: AISessionRuntime[K]) => {
+        const rt = currentRuntime()
+        if (rt) rt[key] = value
+      },
+    })
+  }
+
+  const isRunning = runtimeField('isRunning', false)
+  const activeRequestId = runtimeField('activeRequestId', '')
+  const retryStatus = runtimeField('retryStatus', null as RetryStatusState | null)
+  const failedRequest = runtimeField('failedRequest', null as FailedRequestState | null)
+  const stopRevision = runtimeField('stopRevision', 0)
+  const status = runtimeField('status', 'thinking' as AIAgentStatus)
+  const contextRevision = runtimeField('contextRevision', 0)
+  const compactionRequestId = runtimeField('compactionRequestId', '')
+  const contextRecord = runtimeField('contextRecord', null as ContextRecordState | null)
+  const compactionStartedAt = runtimeField('compactionStartedAt', 0)
+  const contextStats = runtimeField('contextStats', null as ContextStatsState | null)
+  const thinkingText = runtimeField('thinkingText', '')
+  const thinkingExpanded = runtimeField('thinkingExpanded', false)
+  const thinkingStartedAt = runtimeField('thinkingStartedAt', 0)
+  const stopRequested = runtimeField('stopRequested', false)
+  const pendingCommand = runtimeField('pendingCommand', null as PendingCommandState | null)
+  const pendingQuestion = runtimeField('pendingQuestion', null as PendingQuestionState | null)
+  const lockNotice = runtimeField('lockNotice', null as string | null)
+  const lastPanelContext = runtimeField('lastPanelContext', null as PanelContextState | null)
+  const lastDebugInfo = runtimeField('lastDebugInfo', null as DebugInfoState | null)
+  const interruptedRetry = runtimeField('interruptedRetry', null as InterruptedRetryState | null)
+
+  const messages = computed<AIMessage[]>(() => getMessages(currentSessionId.value))
+
+  function isSummaryValid(summary: AIContextSummary | undefined, list: AIMessage[]): summary is AIContextSummary {
+    return !!summary && summary.version === 1 && !!summary.content && list.some(m => m.id === summary.throughMessageId)
+  }
+
+  function contextSummaryFor(sessionId: string | null | undefined): AIContextSummary | undefined {
+    const s = getSession(sessionId)
+    if (!s) return undefined
+    return isSummaryValid(s.contextSummary, s.messages) ? s.contextSummary : undefined
+  }
+
+  const contextSummary = computed(() => contextSummaryFor(currentSessionId.value))
+
+  function targetRuntime(sessionId?: string): AISessionRuntime | undefined {
+    if (sessionId) return runtimes.get(sessionId)
+    return currentRuntime()
+  }
+
+  function clearFailedRequest(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.failedRequest = null
+  }
+
+  function clearInterruptedRetry(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.interruptedRetry = null
+  }
+
+  function invalidateContextSummary(sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value ?? undefined
+    if (!sid) return
+    clearFailedRequest(sid)
+    const rt = runtimes.get(sid)
+    if (rt) rt.contextRevision++
+    const session = getSession(sid)
     if (session) delete session.contextSummary
   }
 
-  function applyContextSummary(summary: AIContextSummary, revision: number): boolean {
-    const session = sessions.value.find(s => s.id === currentSessionId.value)
-    if (!session || contextRevision.value !== revision || !messages.value.some(m => m.id === summary.throughMessageId)) return false
+  function applyContextSummary(summary: AIContextSummary, revision: number, sessionId?: string): boolean {
+    const sid = sessionId ?? currentSessionId.value
+    if (!sid) return false
+    const session = getSession(sid)
+    const rt = runtimes.get(sid)
+    if (!session || !rt || rt.contextRevision !== revision || !session.messages.some(m => m.id === summary.throughMessageId)) return false
     session.contextSummary = summary
     return true
   }
-  // Live thinking/reasoning text streamed during the current run, shown in
-  // the expandable box under the "Thinking..." status indicator.
-  const thinkingText = ref('')
-  const thinkingExpanded = ref(false)
-  // Epoch ms when the current turn's thinking stream began; drives the live
-  // elapsed timer in the thinking box. 0 = not currently thinking.
-  const thinkingStartedAt = ref<number>(0)
-  const stopRequested = ref(false)
-  const sessions = ref<AISession[]>([])
-  const currentSessionId = ref<string | null>(null)
-  const lastDebugInfo = ref<{ request: string; error: string } | null>(null)
-  const initialized = ref(false)
-  const pendingCommand = ref<{
-    messageId: string
-    toolId: string
-    toolName: string
-    command: string
-    risk: string
-    dangerous: boolean
-    panel?: string
-    timeout?: number
-    headLines?: number
-    tailLines?: number
-  } | null>(null)
-  const pendingQuestion = ref<{
-    messageId: string
-    toolId: string
-    question: string
-    header?: string
-    options: Array<{ label: string; description: string }>
-    multiSelect: boolean
-  } | null>(null)
-  const lastPanelContext = ref<{ panelId: string; shellPath: string } | null>(null)
+
   // Queued user input while the agent is busy: stored as real user messages
   // flagged pendingSend so they show up in the conversation immediately and
   // are promoted to proper turns at the next turn boundary.
-  const queuedMessages = computed<AIMessage[]>(() => messages.value.filter(m => m.pendingSend))
-  let enqueueSeq = 0
-
-  function setLastPanelContext(panelId: string, shellPath: string) {
-    lastPanelContext.value = { panelId, shellPath }
+  function sessionQueuedMessages(sessionId: string | null | undefined): AIMessage[] {
+    return getMessages(sessionId).filter(m => m.pendingSend)
   }
 
-  function enqueueMessage(content: string, skillName?: string, skillBody?: string, commandBody?: string, attachments?: AIAttachment[]) {
+  const queuedMessages = computed<AIMessage[]>(() => messages.value.filter(m => m.pendingSend))
+  let enqueueSeq = 0
+  let sessionSeq = 0
+
+  // ── Terminal association and runtime occupancy ──
+
+  function getBoundPanelIds(sessionId: string | null | undefined = currentSessionId.value): string[] {
+    const s = getSession(sessionId)
+    if (!s) return []
+    return Array.isArray(s.boundPanelIds) ? [...s.boundPanelIds] : []
+  }
+
+  function ensureBoundPanel(sessionId: string, panelId: string): boolean {
+    const s = getSession(sessionId)
+    if (!s) return false
+    if (!Array.isArray(s.boundPanelIds)) s.boundPanelIds = []
+    if (!s.boundPanelIds.includes(panelId)) {
+      s.boundPanelIds.push(panelId)
+      doSave()
+    }
+    return true
+  }
+
+  function replaceBoundPanelIds(sessionId: string, panelIds: string[]) {
+    const s = getSession(sessionId)
+    if (!s) return
+    s.boundPanelIds = [...new Set(panelIds)]
+    doSave()
+  }
+
+  function addBoundPanel(panelId: string, sessionId?: string): boolean {
+    const sid = sessionId ?? currentSessionId.value
+    if (!sid) return false
+    if (isSessionBusy(sid)) return false
+    const tabStore = useTabStore()
+    const owner = tabStore.getAIPanelOwner?.(panelId)
+    if (owner && owner !== sid) return false
+    return ensureBoundPanel(sid, panelId)
+  }
+
+  function removeBoundPanel(panelId: string, sessionId?: string): boolean {
+    const sid = sessionId ?? currentSessionId.value
+    if (!sid) return false
+    if (isSessionBusy(sid)) return false
+    const s = getSession(sid)
+    if (!s) return false
+    const ids = Array.isArray(s.boundPanelIds) ? s.boundPanelIds : []
+    if (!ids.includes(panelId)) return false
+    s.boundPanelIds = ids.filter(id => id !== panelId)
+    doSave()
+    return true
+  }
+
+  function isSessionBusy(sessionId: string | null | undefined): boolean {
+    const rt = peekRuntime(sessionId)
+    if (!rt) return false
+    return rt.isRunning || !!rt.pendingCommand || !!rt.pendingQuestion
+  }
+
+  function sessionStatus(sessionId: string): AISessionStatus {
+    if (!hasSession(sessionId)) return 'blank'
+    const rt = ensureRuntime(sessionId)
+    if (rt.isRunning || rt.pendingCommand || rt.pendingQuestion) return 'running'
+    return rt.active ? 'active' : 'blank'
+  }
+
+  function markSessionCompleted(sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value
+    if (!sid || sid === currentSessionId.value) return
+    const rt = runtimes.get(sid)
+    if (rt) rt.completedUnread = true
+  }
+
+  function clearSessionCompleted(sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value
+    if (!sid) return
+    const rt = runtimes.get(sid)
+    if (rt) rt.completedUnread = false
+  }
+
+  function isSessionCompletedUnread(sessionId: string | null | undefined): boolean {
+    if (!sessionId) return false
+    return !!runtimes.get(sessionId)?.completedUnread
+  }
+
+  const hasUnreadCompletedSessions = computed(() =>
+    sessions.value.some(s => !!runtimes.get(s.id)?.completedUnread))
+
+  function setLastPanelContext(panelId: string, shellPath: string, sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.lastPanelContext = { panelId, shellPath }
+  }
+
+  function enqueueMessage(content: string, skillName?: string, skillBody?: string, commandBody?: string, attachments?: AIAttachment[], sessionId?: string) {
     const trimmed = content.trim()
     const hasAttachments = !!attachments?.length
     if (!trimmed && !commandBody && !skillName && !hasAttachments) return
@@ -219,15 +505,16 @@ export const useAIStore = defineStore('ai', () => {
       pendingSend: true,
       pendingMeta: (skillName || skillBody || commandBody) ? { skillName, skillBody, commandBody } : undefined,
       attachments: hasAttachments ? attachments : undefined,
-    })
+    }, sessionId)
   }
 
   // Promote pending-send user bubbles into real turns: apply the stored
   // skill/command context headers and clear the pending flag. Called at the
   // turn boundary by the agent loop.
-  function finalizePendingSend() {
+  function finalizePendingSend(sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value
     let changed = false
-    for (const m of messages.value) {
+    for (const m of getMessages(sid)) {
       if (!m.pendingSend) continue
       const meta = m.pendingMeta
       let header = ''
@@ -246,91 +533,113 @@ export const useAIStore = defineStore('ai', () => {
     if (changed) doSave()
   }
 
-  function setDebugInfo(request: unknown, error: string) {
+  function setDebugInfo(request: unknown, error: string, sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (!rt) return
     try {
       // Attachment bytes are stripped before the request is dumped: the debug
       // panel must never hold a multi-megabyte base64 image.
-      lastDebugInfo.value = {
+      rt.lastDebugInfo = {
         request: JSON.stringify(redactAttachmentsForLog(request), null, 2),
         error
       }
     } catch {
-      lastDebugInfo.value = {
+      rt.lastDebugInfo = {
         request: String(request),
         error
       }
     }
   }
 
-  function clearDebugInfo() {
-    lastDebugInfo.value = null
+  function clearDebugInfo(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.lastDebugInfo = null
   }
 
-  function setPendingCommand(cmd: { messageId: string; toolId: string; toolName: string; command: string; risk: string; dangerous: boolean; panel?: string; timeout?: number; headLines?: number; tailLines?: number }) {
-    pendingCommand.value = cmd
+  function setPendingCommand(cmd: PendingCommandState, sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.pendingCommand = cmd
   }
 
-  function clearPendingCommand() {
-    pendingCommand.value = null
+  function clearPendingCommand(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.pendingCommand = null
   }
 
-  function setPendingQuestion(q: { messageId: string; toolId: string; question: string; header?: string; options: Array<{ label: string; description: string }>; multiSelect: boolean }) {
-    pendingQuestion.value = q
+  function setPendingQuestion(q: PendingQuestionState, sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.pendingQuestion = q
   }
 
-  function clearPendingQuestion() {
-    pendingQuestion.value = null
+  function clearPendingQuestion(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.pendingQuestion = null
+  }
+
+  function setLockNotice(message: string, sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.lockNotice = message
+  }
+
+  function clearLockNotice(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.lockNotice = null
   }
 
   function toggle() {
     visible.value = !visible.value
   }
 
-  function addMessage(msg: AIMessage): AIMessage {
+  function addMessage(msg: AIMessage, sessionId?: string): AIMessage {
+    const sid = sessionId ?? currentSessionId.value
+    const s = getSession(sid)
     // A pendingSend message is queued input, not a new user turn yet: keep
     // any failed-request retry alive until the real turn is submitted.
-    if (msg.role === 'user' && !msg.pendingSend) clearFailedRequest()
+    if (msg.role === 'user' && !msg.pendingSend) {
+      const rt = sid ? runtimes.get(sid) : undefined
+      if (rt) rt.failedRequest = null
+    }
     const r = reactive({ createdAt: Date.now(), ...msg }) as AIMessage
+    if (!sid || !s) return r
     // A tool result must stay adjacent to its tool_use for the API. When the
     // user queued messages while a command was running, their pending bubbles
     // (plus the skill/command cards in front of them) sit at the tail — insert
     // the result before that block so the tool pairing is preserved and the
     // queued bubbles stay visually below the running command.
-    let insertAt = messages.value.length
+    let insertAt = s.messages.length
     if (msg.role === 'tool') {
       while (insertAt > 0) {
-        const tail = messages.value[insertAt - 1]
+        const tail = s.messages[insertAt - 1]
         const isUiCard = tail.role === 'user' && !tail.content && (!!tail.skillName || !!tail.commandName)
         if (tail.pendingSend || isUiCard) { insertAt--; continue }
         break
       }
     }
-    messages.value.splice(insertAt, 0, r)
-    if (currentSessionId.value) {
-      const s = sessions.value.find(s => s.id === currentSessionId.value)
-      if (s) {
-        s.messages.splice(insertAt, 0, r)
-        s.updatedAt = Date.now()
-        // Move to top on new activity
-        const idx = sessions.value.indexOf(s)
-        if (idx > 0) {
-          sessions.value.splice(idx, 1)
-          sessions.value.unshift(s)
-        }
-        if (msg.role === 'user' && isAutoNamed(s)) {
-          const trimmed = msg.content.trim()
-          if (trimmed) {
-            s.name = composeSessionName(terminalLabelForActiveTerminal(), trimmed)
-            s.autoNamed = false
-          }
-        }
-        doSave()
+    s.messages.splice(insertAt, 0, r)
+    s.updatedAt = Date.now()
+    const rt = ensureRuntime(s.id)
+    rt.active = true
+    // Move to top on new activity
+    const idx = sessions.value.indexOf(s)
+    if (idx > 0) {
+      sessions.value.splice(idx, 1)
+      sessions.value.unshift(s)
+    }
+    if (msg.role === 'user' && isAutoNamed(s)) {
+      const trimmed = msg.content.trim()
+      if (trimmed) {
+        s.name = composeSessionName(terminalLabelForActiveTerminal(s.id), trimmed)
+        s.autoNamed = false
       }
     }
+    doSave()
     return r
   }
 
-  function addSkillCard(name: string, source: 'explicit' | 'auto') {
+  function addSkillCard(name: string, source: 'explicit' | 'auto', sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value
+    const s = getSession(sid)
+    if (!s) return
     const r = reactive({
       id: `skill-${Date.now()}`,
       role: 'user' as const,
@@ -338,18 +647,16 @@ export const useAIStore = defineStore('ai', () => {
       skillName: name,
       skillSource: source,
     }) as AIMessage
-    messages.value.push(r)
-    if (currentSessionId.value) {
-      const s = sessions.value.find(s => s.id === currentSessionId.value)
-      if (s) {
-        s.messages.push(r)
-        s.updatedAt = Date.now()
-        doSave()
-      }
-    }
+    s.messages.push(r)
+    s.updatedAt = Date.now()
+    ensureRuntime(s.id).active = true
+    doSave()
   }
 
-  function addCommandCard(name: string, args: string) {
+  function addCommandCard(name: string, args: string, sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value
+    const s = getSession(sid)
+    if (!s) return
     const r = reactive({
       id: `cmd-${Date.now()}`,
       role: 'user' as const,
@@ -357,37 +664,38 @@ export const useAIStore = defineStore('ai', () => {
       commandName: name,
       commandArgs: args,
     }) as AIMessage
-    messages.value.push(r)
-    if (currentSessionId.value) {
-      const s = sessions.value.find(s => s.id === currentSessionId.value)
-      if (s) {
-        s.messages.push(r)
-        s.updatedAt = Date.now()
-        doSave()
-      }
-    }
+    s.messages.push(r)
+    s.updatedAt = Date.now()
+    ensureRuntime(s.id).active = true
+    doSave()
   }
 
-  function clearMessages() {
-    invalidateContextSummary()
-    contextRecord.value = null
-    contextStats.value = null
-    messages.value = []
-    if (currentSessionId.value) {
-      const s = sessions.value.find(s => s.id === currentSessionId.value)
-      if (s) {
-        s.messages = []
-        s.updatedAt = Date.now()
-        doSave()
-      }
+  function clearMessages(sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value
+    if (!sid) return
+    invalidateContextSummary(sid)
+    const rt = runtimes.get(sid)
+    if (rt) {
+      rt.contextRecord = null
+      rt.contextStats = null
+    }
+    const s = getSession(sid)
+    if (s) {
+      s.messages = []
+      s.updatedAt = Date.now()
+      doSave()
     }
   }
 
   async function init() {
     const data = await loadSessionsFromBackend()
+    runtimes.clear()
     sessions.value = data.sessions
       .filter(s => s.messages.length > 0)
       .sort((a, b) => b.updatedAt - a.updatedAt)
+    // Loaded history is not "active" until a conversation happens in this
+    // launch: create fresh blank runtimes for every loaded session.
+    for (const s of sessions.value) ensureRuntime(s.id)
     // Always start with a fresh session after restart
     currentSessionId.value = null
     initialized.value = true
@@ -396,25 +704,8 @@ export const useAIStore = defineStore('ai', () => {
     // AI panel became a regular dockable view (uiLayout), the on-screen
     // state lives in the dock layout and is mirrored INTO visible by App.vue.
 
-    // Restore current session or create a new one
-    if (currentSessionId.value) {
-      const s = sessions.value.find(s => s.id === currentSessionId.value)
-      if (s) {
-        messages.value = s.messages.map(m => {
-          const msg = { ...m }
-          if (typeof msg._rawApiMsg === 'string' && msg._rawApiMsg) {
-            try { msg._rawApiMsg = JSON.parse(msg._rawApiMsg) } catch { delete msg._rawApiMsg }
-          }
-          return reactive(msg) as AIMessage
-        })
-      } else {
-        createSession()
-      }
-    } else {
-      createSession()
-    }
+    createSession()
   }
-
 
   async function doSave() {
     try {
@@ -424,6 +715,7 @@ export const useAIStore = defineStore('ai', () => {
           name: s.name,
           createdAt: s.createdAt,
           updatedAt: s.updatedAt,
+          boundPanelIds: Array.isArray(s.boundPanelIds) ? s.boundPanelIds : [],
           contextSummary: s.contextSummary,
           messages: s.messages.map(m => ({
             id: m.id,
@@ -449,16 +741,17 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   // Default name for a new session (issue #1036): the active terminal's
-  // connection — the AI-locked panel first, then the active tab's panel —
+  // connection — the session's bound panel first, then the active tab's panel —
   // named after its connection name (falling back to user@host, then to the
   // tab's own name). Without an identifiable terminal the generic label
   // stays. The first-message auto-naming appends the message's first
   // sentence to this label (issue: session naming should pair the terminal
   // with the topic), and only touches auto-named sessions so a manual
   // rename survives.
-  function terminalLabelForActiveTerminal(): string | null {
+  function terminalLabelForActiveTerminal(sessionId?: string): string | null {
     const tabStore = useTabStore()
-    const panelId = tabStore.getAILockedPanel() || tabStore.getActivePanelId()
+    const bound = sessionId ? getBoundPanelIds(sessionId) : []
+    const panelId = bound[0] || tabStore.getActivePanelId()
     if (!panelId) return null
     const cfg = usePanelStore().getPanel(panelId)?.config ?? null
     if (cfg?.name) return cfg.name
@@ -487,54 +780,68 @@ export const useAIStore = defineStore('ai', () => {
     return s.autoNamed ?? s.name === t('ai.newSession')
   }
 
+  function disposeSessionRuntime(sessionId: string, cancel = true) {
+    const rt = runtimes.get(sessionId)
+    if (rt) {
+      if (cancel) {
+        cancelRequestSafely(rt.activeRequestId)
+        cancelCompactionSafely(rt.compactionRequestId)
+      }
+      rt.stopRevision++
+      rt.stopRequested = true
+      rt.isRunning = false
+      rt.retryStatus = null
+      rt.activeRequestId = ''
+      rt.compactionRequestId = ''
+    }
+    try {
+      useTabStore().releaseAILocks(sessionId)
+    } catch { /* ignore */ }
+    runtimes.delete(sessionId)
+  }
+
   function createSession(name?: string) {
-    clearFailedRequest()
-    contextRevision.value++
-    contextRecord.value = null
-    contextStats.value = null
     const now = Date.now()
     const auto = !name
     const session: AISession = {
-      id: `session-${now}`,
+      id: `session-${now}-${++sessionSeq}`,
       name: name || terminalLabelForActiveTerminal() || t('ai.newSession'),
       createdAt: now,
       updatedAt: now,
       messages: [],
+      boundPanelIds: [],
       autoNamed: auto
     }
     sessions.value.unshift(session)
+    ensureRuntime(session.id)
     currentSessionId.value = session.id
-    messages.value = []
-    // Trim to max 15 sessions
-    if (sessions.value.length > 15) {
-      sessions.value = sessions.value.slice(0, 15)
+    // Trim to max 15 sessions, never evicting a running session.
+    while (sessions.value.length > 15) {
+      let removeIdx = -1
+      for (let i = sessions.value.length - 1; i >= 0; i--) {
+        const cand = sessions.value[i]
+        if (cand.id === session.id) continue
+        if (!isSessionBusy(cand.id)) { removeIdx = i; break }
+      }
+      if (removeIdx === -1) break
+      const [removed] = sessions.value.splice(removeIdx, 1)
+      disposeSessionRuntime(removed.id, false)
     }
-    // The terminal binding is per-conversation: starting a new session drops
-    // the lock so the next conversation re-locks onto the active terminal.
-    useTabStore().clearAILockedPanels()
     // Don't save empty sessions — only persist when first message is added
   }
 
   function switchSession(sessionId: string) {
-    const s = sessions.value.find(s => s.id === sessionId)
+    const s = getSession(sessionId)
     if (!s) return
-    clearFailedRequest()
-    contextRevision.value++
-    contextRecord.value = null
-    contextStats.value = null
+    const rt = ensureRuntime(sessionId)
+    rt.completedUnread = false
     currentSessionId.value = sessionId
-    messages.value = s.messages.map(m => reactive({ ...m }) as AIMessage)
-    thinkingText.value = ''
-    thinkingExpanded.value = false
-    thinkingStartedAt.value = 0
-    // Viewing another session drops the lock so the next conversation
-    // re-locks onto the terminal active at that moment.
-    useTabStore().clearAILockedPanels()
   }
 
   function deleteSession(sessionId: string) {
     const idx = sessions.value.findIndex(s => s.id === sessionId)
     if (idx === -1) return
+    disposeSessionRuntime(sessionId, true)
     sessions.value.splice(idx, 1)
     doSave()
     if (currentSessionId.value === sessionId) {
@@ -547,42 +854,40 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   // Issue #756: drop one message (and its tool-result pairs) from the current
-  // session. messages[] and the owning session hold the same messages in the
-  // same order, so the same index range is spliced from both; doSave persists
-  // it. The session array must NOT be aliased to messages.value — addMessage
-  // pushes into both arrays, so sharing one array would store every later
-  // message twice.
+  // session. The session owns the single messages array; doSave persists it.
   function deleteMessage(messageId: string) {
-    const idx = messages.value.findIndex(m => m.id === messageId)
+    const s = getSession(currentSessionId.value)
+    if (!s) return
+    const idx = s.messages.findIndex(m => m.id === messageId)
     if (idx === -1) return
     invalidateContextSummary()
-    const m = messages.value[idx]
+    const m = s.messages[idx]
     // Remove matching tool messages so the API never sees an orphaned
     // tool_result (conversation() filters dangling ones, but the UI should
     // not keep dead rows either).
     let end = idx + 1
     if (m.role === 'assistant' && m.tool_calls?.length) {
       const ids = new Set(m.tool_calls.map(tc => tc.id))
-      while (end < messages.value.length) {
-        const n = messages.value[end]
+      while (end < s.messages.length) {
+        const n = s.messages[end]
         if (n.role === 'tool' && n.tool_call_id && ids.has(n.tool_call_id)) end++
         else break
       }
     }
-    messages.value.splice(idx, end - idx)
-    const session = sessions.value.find(s => s.id === currentSessionId.value)
-    if (session) session.messages.splice(idx, end - idx)
+    s.messages.splice(idx, end - idx)
     doSave()
   }
 
   // Drop a user message along with the AI's reply for that turn (everything up
   // to the next user message) so a mistyped question never leaves orphaned
   // assistant context behind. For any other message type it behaves like
-  // deleteMessage. Same splice-both-arrays semantics as deleteMessage.
+  // deleteMessage.
   function deleteMessageWithReply(messageId: string) {
-    const idx = messages.value.findIndex(m => m.id === messageId)
+    const s = getSession(currentSessionId.value)
+    if (!s) return
+    const idx = s.messages.findIndex(m => m.id === messageId)
     if (idx === -1) return
-    if (messages.value[idx].role !== 'user') {
+    if (s.messages[idx].role !== 'user') {
       deleteMessage(messageId)
       return
     }
@@ -591,25 +896,22 @@ export const useAIStore = defineStore('ai', () => {
     // results and follow-up assistant blocks all belong to it, and must not be
     // left dangling against the deleted prompt.
     let end = idx + 1
-    while (end < messages.value.length && messages.value[end].role !== 'user') {
+    while (end < s.messages.length && s.messages[end].role !== 'user') {
       end++
     }
-    messages.value.splice(idx, end - idx)
-    const session = sessions.value.find(s => s.id === currentSessionId.value)
-    if (session) session.messages.splice(idx, end - idx)
+    s.messages.splice(idx, end - idx)
     doSave()
   }
 
   // Issue #756: drop the message AND everything after it (context rollback,
-  // Trae-style partial deletion). Same splice-both-arrays semantics as
-  // deleteMessage.
+  // Trae-style partial deletion).
   function truncateFrom(messageId: string) {
-    const idx = messages.value.findIndex(m => m.id === messageId)
+    const s = getSession(currentSessionId.value)
+    if (!s) return
+    const idx = s.messages.findIndex(m => m.id === messageId)
     if (idx === -1) return
     invalidateContextSummary()
-    messages.value.splice(idx)
-    const session = sessions.value.find(s => s.id === currentSessionId.value)
-    if (session) session.messages.splice(idx)
+    s.messages.splice(idx)
     doSave()
   }
 
@@ -636,7 +938,7 @@ export const useAIStore = defineStore('ai', () => {
   }
 
   function renameSession(sessionId: string, name: string) {
-    const s = sessions.value.find(s => s.id === sessionId)
+    const s = sessions.value.find(x => x.id === sessionId)
     if (s) {
       s.name = name
       s.autoNamed = false
@@ -644,37 +946,64 @@ export const useAIStore = defineStore('ai', () => {
     }
   }
 
-  // Retry context preserved when the user presses Stop while an auto-retry
-  // is pending: the notice bar keeps showing what failed and how far the
-  // retries had gotten (stop() itself wipes retryStatus with the run).
-  const interruptedRetry = ref<{ retryNumber: number; maxRetries: number; error?: string } | null>(null)
-  function clearInterruptedRetry() {
-    interruptedRetry.value = null
-  }
-
-  function stop() {
-    if (retryStatus.value) {
-      interruptedRetry.value = {
-        retryNumber: retryStatus.value.retryNumber,
-        maxRetries: retryStatus.value.maxRetries,
-        error: retryStatus.value.error,
+  function stop(sessionId?: string) {
+    const sid = sessionId ?? currentSessionId.value ?? undefined
+    const rt = sid ? (sessionId ? runtimes.get(sid) : currentRuntime()) : undefined
+    if (rt) {
+      if (rt.retryStatus) {
+        // Retry context preserved when the user presses Stop while an
+        // auto-retry is pending: the notice bar keeps showing what failed and
+        // how far the retries had gotten (stop() wipes retryStatus with the run).
+        rt.interruptedRetry = {
+          retryNumber: rt.retryStatus.retryNumber,
+          maxRetries: rt.retryStatus.maxRetries,
+          error: rt.retryStatus.error,
+        }
+      }
+      rt.failedRequest = null
+      rt.retryStatus = null
+      rt.stopRevision++
+      rt.stopRequested = true
+      rt.isRunning = false
+      // Stop cancels a pending confirmation/question too: record the tool
+      // result so the transcript keeps its tool_use/tool_result pairing.
+      if (rt.pendingCommand) {
+        const cmd = rt.pendingCommand
+        rt.pendingCommand = null
+        addMessage({
+          id: `msg-${Date.now()}`,
+          role: 'tool',
+          content: 'User cancelled this command.',
+          tool_call_id: cmd.toolId,
+        }, sid)
+      }
+      if (rt.pendingQuestion) {
+        const q = rt.pendingQuestion
+        rt.pendingQuestion = null
+        addMessage({
+          id: `msg-${Date.now()}`,
+          role: 'tool',
+          content: 'User cancelled this question.',
+          tool_call_id: q.toolId,
+        }, sid)
       }
     }
-    clearFailedRequest()
-    retryStatus.value = null
-    stopRevision.value++
-    stopRequested.value = true
-    isRunning.value = false
+    if (sid) {
+      try {
+        useTabStore().releaseAILocks(sid)
+      } catch { /* ignore */ }
+    }
     // Queued (pendingSend) messages intentionally stay in the conversation:
     // they were already shown as user bubbles and are sent with the next run.
   }
 
-  function resetStop() {
-    stopRequested.value = false
+  function resetStop(sessionId?: string) {
+    const rt = targetRuntime(sessionId)
+    if (rt) rt.stopRequested = false
   }
 
   // Build Anthropic-native message array (system is separate top-level field)
-  function buildConversation(source: AIMessage[], summary?: AIContextSummary): Array<Record<string, unknown>> {
+  function buildConversation(source: AIMessage[], summary?: AIContextSummary, pendingCommandMessageId?: string): Array<Record<string, unknown>> {
     const recentMsgs = [...source]
 
     // Don't start the conversation with an orphaned tool_result whose matching
@@ -739,7 +1068,7 @@ export const useAIStore = defineStore('ai', () => {
           }).map(block => block.type === 'tool_use' && (typeof block.input !== 'object' || block.input === null || Array.isArray(block.input))
             ? { ...block, input: {} }
             : block)
-          if (filtered.length === 0 && !m.content && !(m.pendingTools?.length || pendingCommand.value?.messageId === m.id)) continue
+          if (filtered.length === 0 && !m.content && !(m.pendingTools?.length || pendingCommandMessageId === m.id)) continue
           result.push({ ...raw, role: (raw.role as string) || 'assistant', content: filtered })
         } else {
           result.push({ ...raw, role: (raw.role as string) || 'assistant' })
@@ -750,7 +1079,7 @@ export const useAIStore = defineStore('ai', () => {
       // Assistant with legacy tool_calls: filter dangling ones, build content blocks
       if (m.role === 'assistant' && m.tool_calls?.length) {
         const resolved = m.tool_calls.filter(tc => resolvedIds.has(tc.id))
-        if (!m.content && resolved.length === 0 && !(m.pendingTools?.length || pendingCommand.value?.messageId === m.id)) continue
+        if (!m.content && resolved.length === 0 && !(m.pendingTools?.length || pendingCommandMessageId === m.id)) continue
 
         const blocks: Array<Record<string, unknown>> = []
         if (m.content) {
@@ -766,7 +1095,7 @@ export const useAIStore = defineStore('ai', () => {
       }
 
       // Skip empty assistant messages (no content, no tool calls, no raw api msg, no pending tools)
-      if (m.role === 'assistant' && !m.content && !(m.pendingTools?.length || pendingCommand.value?.messageId === m.id)) continue
+      if (m.role === 'assistant' && !m.content && !(m.pendingTools?.length || pendingCommandMessageId === m.id)) continue
 
       // Inject dynamic context header into user messages for the API
       // (hidden from UI, stored in _contextHeader). Attachments turn the
@@ -856,7 +1185,13 @@ export const useAIStore = defineStore('ai', () => {
     return deduped
   }
 
-  const conversation = computed(() => buildConversation(activeHistory(messages.value, contextSummary.value), contextSummary.value))
+  function conversationFor(sessionId: string | null | undefined): Array<Record<string, unknown>> {
+    const summary = contextSummaryFor(sessionId)
+    const rt = peekRuntime(sessionId)
+    return buildConversation(activeHistory(getMessages(sessionId), summary), summary, rt?.pendingCommand?.messageId)
+  }
+
+  const conversation = computed(() => conversationFor(currentSessionId.value))
 
   const systemPrompt = computed(() => SYSTEM_RULES)
 
@@ -875,8 +1210,10 @@ export const useAIStore = defineStore('ai', () => {
     thinkingExpanded,
     thinkingStartedAt,
     conversation,
+    conversationFor,
     buildConversation,
     contextSummary,
+    contextSummaryFor,
     contextRevision,
     applyContextSummary,
     compactionRequestId,
@@ -906,13 +1243,34 @@ export const useAIStore = defineStore('ai', () => {
     pendingQuestion,
     setPendingQuestion,
     clearPendingQuestion,
+    lockNotice,
+    setLockNotice,
+    clearLockNotice,
     initialized,
     init,
     lastPanelContext,
     setLastPanelContext,
     queuedMessages,
+    sessionQueuedMessages,
     enqueueMessage,
     finalizePendingSend,
-    doSave
+    doSave,
+    // Per-session runtime access and terminal association
+    getRuntime: ensureRuntime,
+    peekRuntime,
+    hasSession,
+    getSession,
+    getMessages,
+    sessionStatus,
+    isSessionBusy,
+    markSessionCompleted,
+    clearSessionCompleted,
+    isSessionCompletedUnread,
+    hasUnreadCompletedSessions,
+    getBoundPanelIds,
+    ensureBoundPanel,
+    replaceBoundPanelIds,
+    addBoundPanel,
+    removeBoundPanel,
   }
 })

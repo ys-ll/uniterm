@@ -22,10 +22,11 @@
           <div class="scan-header">
             <span class="scan-title">{{ t('netscan.ipScan.title') }}</span>
             <div v-if="ipScanning" class="scan-progress">
-              <el-progress
+              <SimpleProgress
                 :percentage="ipProgressPercent"
                 :status="ipTotal > 0 && ipDone >= ipTotal ? 'success' : undefined"
                 :stroke-width="8"
+                :show-text="false"
               />
               <span class="progress-label">{{ ipDone }} / {{ ipTotal }}</span>
             </div>
@@ -165,10 +166,11 @@
           <div class="scan-header">
             <span class="scan-title">{{ t('netscan.portScan.title') }}</span>
             <div v-if="portScanning" class="scan-progress">
-              <el-progress
+              <SimpleProgress
                 :percentage="portProgressPercent"
                 :status="portTotal > 0 && portDone >= portTotal ? 'success' : undefined"
                 :stroke-width="8"
+                :show-text="false"
               />
               <span class="progress-label">{{ portDone }} / {{ portTotal }}</span>
             </div>
@@ -296,6 +298,7 @@ import { useI18n } from '../../i18n'
 import { uiPx } from '../../utils/uiScale'
 import { utf8ToBase64 } from '../../utils/base64'
 import { isWebServerMode, saveFileInBrowser } from '../../services/webSftpBridge'
+import SimpleProgress from '../SimpleProgress.vue'
 
 defineOptions({ name: 'NetworkScanTabContent' })
 
@@ -1078,7 +1081,7 @@ onUnmounted(() => {
   flex: 1;
   min-width: 12rem;
 }
-.scan-progress .el-progress { flex: 1; margin: 0; }
+.scan-progress .simple-progress { flex: 1; margin: 0; }
 .progress-label {
   font-family: var(--font-mono);
   font-size: 0.75rem;

@@ -58,12 +58,43 @@ wails3 build                # Production build
 - Write commit messages in **English**
 - Keep commits focused and atomic
 - Use the present tense ("Add feature", not "Added feature")
+- Do not include AI attribution or `Co-Authored-By` lines in commits
 
 ## Pull Request Guidelines
 
 - PR descriptions are recommended to be **bilingual**: English first, then Chinese, separated by `---`
 - Link related issues if applicable
 - Ensure the code compiles and passes local testing
+- Do not include AI attribution lines in PR descriptions
+- `CHANGELOG.md` is maintained by the project maintainers; contributors do not need to edit it
+
+## Code Conventions
+
+### Comments
+
+- Write code comments in English.
+- Explain why, not what; keep comments concise and up to date.
+- Do not put issue numbers or ticket IDs in code comments or test names. Put that context in the PR description or commit message instead.
+
+### Tests
+
+- One test file per source file: `foo.go` → `foo_test.go`, `foo.ts` / `foo.vue` → `foo.test.ts`, placed next to the source file. Group related cases with `describe` / `it` (or Go subtests) instead of adding extra files such as `foo.a.test.ts` or `foo.b.test.ts`.
+- Test the real implementation directly rather than copying production code into the test.
+- Tests must be hermetic: mock external dependencies and do not rely on local machine state, external services, or the network.
+- New features and bug fixes should include tests.
+- Run the relevant tests before submitting:
+  - Frontend: `cd frontend && npm test`
+  - Backend: `go test ./...`
+
+### Internationalization
+
+- Add every new or changed UI string to `frontend/src/i18n/locales/en.json` and all other locale files in the same PR. Key sets must match `en.json` exactly, values must be non-empty, and `{placeholder}` names must be identical across locales.
+- Do not create translation keys for protocol or technology names (for example SSH, RDP, VNC, Telnet); display them as-is.
+- `frontend/src/i18n/index.test.ts` checks locale consistency and verifies that literal `t('...')` keys used in source exist in `en.json`.
+
+### Settings Schema
+
+- When adding a key to frontend `DEFAULT_SETTINGS`, add the matching `json` tag to `backend/store/settings_store.go` and map it in `mergeSettings` (`frontend/src/stores/settingsStore.ts`). `frontend/src/types/settings.test.ts` verifies this parity.
 
 ## Project Structure
 
@@ -163,12 +194,43 @@ wails3 build                # 生产构建
 - 提交信息使用 **英文**
 - 保持每次提交聚焦且原子化
 - 使用现在时态（"Add feature" 而非 "Added feature"）
+- 提交信息中不要包含 AI 署名或 `Co-Authored-By` 行
 
 ## PR 规范
 
 - PR 描述建议使用 **英文 + 中文双语**：先写英文，后写中文，中间用 `---` 分隔
 - 如有相关 issue 请注明链接
 - 确保代码可编译通过并经过本地测试
+- PR 描述中不要包含 AI 署名行
+- `CHANGELOG.md` 由项目维护者维护，贡献者无需修改
+
+## 代码规范
+
+### 注释
+
+- 代码注释使用英文。
+- 注释说明"为什么"而不是"做了什么"，并保持简洁、与代码同步。
+- 代码注释和测试名称中不要写 issue 编号或任务编号，相关背景写在 PR 描述或提交信息中即可。
+
+### 测试
+
+- 一个源文件对应一个测试文件：`foo.go` → `foo_test.go`，`foo.ts` / `foo.vue` → `foo.test.ts`，且与源文件放在同一目录。相关用例用 `describe` / `it`（或 Go 子测试）分组，不要新增 `foo.a.test.ts`、`foo.b.test.ts` 之类拆分的测试文件。
+- 直接测试真实实现，不要把生产代码复制到测试里。
+- 测试要保持自包含：mock 外部依赖，不依赖本机状态、外部服务或网络。
+- 新功能和 Bug 修复应包含对应测试。
+- 提交前运行相关测试：
+  - 前端：`cd frontend && npm test`
+  - 后端：`go test ./...`
+
+### 国际化
+
+- 新增或修改的界面文案必须在同一个 PR 中同步更新 `frontend/src/i18n/locales/en.json` 及所有其他语言文件。各语言的 key 集合必须与 `en.json` 完全一致，值不能为空，`{placeholder}` 占位符名称在各语言间必须一致。
+- 协议或技术名词（如 SSH、RDP、VNC、Telnet）不要新增翻译项，直接按原文显示。
+- `frontend/src/i18n/index.test.ts` 会校验语言文件一致性，以及源码中字面量 `t('...')` key 是否都存在于 `en.json`。
+
+### 设置项 Schema
+
+- 在 frontend 的 `DEFAULT_SETTINGS` 中新增 key 时，需要同步在 `backend/store/settings_store.go` 中添加对应的 `json` tag，并在 `mergeSettings`（`frontend/src/stores/settingsStore.ts`）中映射。`frontend/src/types/settings.test.ts` 会校验两边的一致性。
 
 ## 项目结构
 

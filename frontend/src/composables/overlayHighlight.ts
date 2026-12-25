@@ -18,46 +18,53 @@
 // together before matching so wrapped strings highlight as one run.
 import { isCommandContinuation, isLogicalContinuation, updateCommandWraps } from '../services/terminalCommandWrap'
 import type { Terminal as XTerm, IBufferCell, IBufferLine, ICellColorSpan, IDisposable } from '@xterm/xterm'
-import { matchTextSpans, HIGHLIGHT_RULES, stitchLogicalText, splitSpansToRows, type HighlightCategory } from './highlightRules'
+import {
+  matchTextSpans,
+  HIGHLIGHT_RULES,
+  HIGHLIGHT_CATEGORY_ORDER,
+  DEFAULT_HIGHLIGHT_COLOR_KEYS,
+  isHighlightColorKey,
+  stitchLogicalText,
+  splitSpansToRows,
+  type HighlightCategory,
+  type HighlightColorKey,
+} from './highlightRules'
 import { useSettingsStore } from '../stores/settingsStore'
-
-// Category → xterm theme key, mirroring the legacy inject renderer's SGR
-// choices (30-37/90-97 follow the theme palette; we read the palette here).
-const CATEGORY_THEME_KEY: Record<HighlightCategory, string> = {
-  url: 'blue',
-  host: 'magenta',
-  path: 'magenta',
-  datetime: 'brightBlue',
-  string: 'yellow',
-  success: 'green',
-  error: 'red',
-  warning: 'yellow',
-  info: 'cyan',
-  brace: 'brightMagenta',
-  keyword: 'cyan',
-  ifname: 'magenta',
-}
 
 // xterm.js default palette values, used when the active theme doesn't
 // define the expected key.
-const FALLBACK_COLORS: Record<string, string> = {
+const FALLBACK_COLORS: Record<HighlightColorKey, string> = {
+  black: '#000000',
   red: '#cd3131',
   green: '#0dbc79',
   yellow: '#e5e510',
   blue: '#2472c8',
   magenta: '#bc3fbc',
   cyan: '#11a8cd',
+  white: '#e5e5e5',
+  brightBlack: '#666666',
+  brightRed: '#f14c4c',
+  brightGreen: '#23d18b',
+  brightYellow: '#f5f543',
   brightBlue: '#2f9ded',
   brightMagenta: '#d33682',
+  brightCyan: '#29b8db',
+  brightWhite: '#e5e5e5',
 }
 
 /** Resolve the highlight color for every category from the terminal's
- * current theme palette. */
-export function resolveHighlightColors(theme: unknown): Record<HighlightCategory, string> {
+ * current theme palette. `overrides` are the user's per-category palette key
+ * overrides; missing or invalid entries fall back to the category default. */
+export function resolveHighlightColors(
+  theme: unknown,
+  overrides?: Partial<Record<HighlightCategory, HighlightColorKey>>,
+): Record<HighlightCategory, string> {
   const t = theme as Record<string, string | undefined> | undefined
   const colors = {} as Record<HighlightCategory, string>
-  for (const category of Object.keys(CATEGORY_THEME_KEY) as HighlightCategory[]) {
-    colors[category] = t?.[CATEGORY_THEME_KEY[category]] ?? FALLBACK_COLORS[CATEGORY_THEME_KEY[category]] ?? '#cccccc'
+  for (const category of HIGHLIGHT_CATEGORY_ORDER) {
+    const override = overrides?.[category]
+    const key = isHighlightColorKey(override) ? override : DEFAULT_HIGHLIGHT_COLOR_KEYS[category]
+    colors[category] = t?.[key] ?? FALLBACK_COLORS[key] ?? '#cccccc'
   }
   return colors
 }
@@ -68,8 +75,9 @@ export function getLineHighlightColors(
   line: IBufferLine,
   cols: number,
   theme: unknown,
+  overrides?: Partial<Record<HighlightCategory, HighlightColorKey>>,
 ): Array<string | undefined> {
-  const colors = resolveHighlightColors(theme)
+  const colors = resolveHighlightColors(theme, overrides)
   const perCol: Array<string | undefined> = new Array(cols)
   const lineText = line.translateToString(true, 0, cols)
   if (!lineText) return perCol
@@ -220,10 +228,16 @@ export class OverlayHighlighter {
   }
 
   public dispose(): void {
+    if (this.dead) return
     this.dead = true
     this.invalidateAll()
-    for (const d of this.disposables) d.dispose()
-    this.disposables = []
+    for (const d of this.disposables.splice(0)) {
+      try {
+        d.dispose()
+      } catch {
+        // Keep disposing the remaining subscriptions after a failure.
+      }
+    }
   }
 
   private isEnabled(): boolean {
@@ -250,7 +264,11 @@ export class OverlayHighlighter {
 
   private invalidateAll(): void {
     this.clearTimers()
-    this.term.clearCellColorOverrides()
+    try {
+      this.term.clearCellColorOverrides()
+    } catch {
+      // Terminal may already be disposed during teardown.
+    }
     this.lineMatchCache.clear()
     this.disposeSentinel()
     this.bufferTrimmed = false
@@ -353,6 +371,21 @@ export class OverlayHighlighter {
    * rewrites them with the new theme's colors (and wiping the store drops
    * the stale colors baked into off-viewport rows). */
   public forceRefresh(): void {
+    if (this.dead) return
+    if (!this.isEnabled()) {
+      // Turning highlighting off must also remove colors already baked into
+      // cells while it was on.
+      this.clearTimers()
+      try {
+        this.term.clearCellColorOverrides()
+      } catch {
+        this.dead = true
+        return
+      }
+      this.lineMatchCache.clear()
+      this.lastViewportY = -1
+      return
+    }
     if (!this.canRefresh()) return
     this.term.clearCellColorOverrides()
     this.lineMatchCache.clear()
@@ -495,7 +528,10 @@ export class OverlayHighlighter {
       deadlineMs: performance.now() + MAX_REFRESH_TIME_MS,
       hitLimit: false,
     }
-    const colors = resolveHighlightColors(this.term.options.theme)
+    const colors = resolveHighlightColors(
+      this.term.options.theme,
+      useSettingsStore().settings.terminal.highlightColors,
+    )
 
     // Visible viewport only, bottom-up: newly output lines sit at the bottom
     // of the screen, so a truncated pass decorates them first.
@@ -575,6 +611,15 @@ export function attachOverlayHighlighter(term: XTerm): void {
   const highlighter = new OverlayHighlighter(term)
   attached.set(term, highlighter)
   highlighter.attach()
+}
+
+/** Dispose the highlighter bound to a terminal and drop its registry entry.
+ * Safe to call during terminal teardown, even if the terminal is already gone. */
+export function disposeOverlayHighlighter(term: XTerm): void {
+  const highlighter = attached.get(term)
+  if (!highlighter) return
+  attached.delete(term)
+  highlighter.dispose()
 }
 
 /** Call after the terminal's theme was swapped: re-applies highlight colors

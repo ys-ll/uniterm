@@ -23,7 +23,6 @@
       :maximized-panel-id="tab.maximizedPanelId || null"
       :tab-id="tab.id"
       @close-panel="closePanel"
-      @toggle-ai-lock="onToggleAiLock"
       @duplicate="onDuplicatePanel"
       @rename="onRenamePanel"
       @panel-drag-start="onPanelDragStart"
@@ -47,6 +46,9 @@ import type { WorkspaceTab } from '../types/workspace'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
 import PanelGrid from './PanelGrid.vue'
 import { CloseSession } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { disposeTerminal } from '../services/terminalManager'
+import { unregisterTransferRoute } from '../services/transferTaskCenter'
+import { clearForegroundCursor } from '../services/terminalAgent'
 import { ElMessageBox } from 'element-plus'
 import { useI18n } from '../i18n'
 
@@ -76,21 +78,24 @@ async function closePanel(panelId: string) {
       return
     }
   }
-  if (panel?.sessionId) {
-    try { await CloseSession(panel.sessionId) } catch (_) {}
+  const sid = panel?.sessionId
+  if (sid) {
+    try { await CloseSession(sid) } catch (_) {}
   }
   companionStore.disposeForPanel(panelId).catch(() => {})
+  if (sid) unregisterTransferRoute(sid)
+  panelStore.removeTransferTasks(panelId)
   tabStore.removePanelFromWorkspaceTab(props.tab.id, panelId)
   if (panel) {
+    tabStore.releaseAIPanelLock(panel.id)
     panelStore.removePanel(panel.id)
   }
-}
-
-function onToggleAiLock(panelId: string) {
-  if (tabStore.isPanelAILocked(panelId)) {
-    tabStore.removeAILockedPanel(panelId)
-  } else {
-    tabStore.addAILockedPanel(panelId)
+  // Release session-scoped frontend resources immediately, matching
+  // App.vue.closeTab; BaseTerminal's delayed unmount cleanup is too late.
+  if (sid) {
+    disposeTerminal(sid)
+    sessionStore.removeSession(sid)
+    clearForegroundCursor(sid)
   }
 }
 

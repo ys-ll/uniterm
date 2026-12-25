@@ -114,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount, h } from 'vue'
+import { computed, ref, watch, onActivated, onBeforeUnmount, onDeactivated, h } from 'vue'
 import { uiPx } from '../utils/uiScale'
 import {
   ElTable, ElTableColumn, ElInput, ElButton,
@@ -543,13 +543,25 @@ async function loadCrd() {
   finally { crdLoading.value = false }
 }
 
+// KeepAlive deactivation tears down watch subscriptions and polling; the
+// flag prevents prop watchers from re-subscribing while cached off-screen.
+let suspended = false
+
+function unsubscribeSubs() {
+  const old = subs
+  subs = []
+  for (const s of old) store.unsubscribe(props.connId, s.res, s.ns)
+}
+
 async function applySubs() {
   if (!props.connId) return
-  const old = subs
+  unsubscribeSubs()
   const next = subsFor(props.frame)
   subs = next
-  for (const s of old) store.unsubscribe(props.connId, s.res, s.ns)
-  for (const s of next) await store.subscribe(props.connId, s.res, s.ns)
+  for (const s of next) {
+    await store.subscribe(props.connId, s.res, s.ns)
+    if (suspended) { unsubscribeSubs(); return }
+  }
   startMetrics()
   if (props.frame.kind === 'custom') { crdItems.value = []; await loadCrd() }
 }
@@ -560,11 +572,11 @@ watch(resourceKey, () => { columnFilters.value = {} })
 watch(() => props.frame, async () => {
   // frame 变化即视为打开新列表：按 nameFilter 预填过滤词（无则清空）
   filter.value = props.frame.kind === 'list' ? (props.frame.nameFilter || '') : ''
-  if (props.connId) await applySubs()
+  if (props.connId && !suspended) await applySubs()
 })
 
 watch(() => props.connId, async (v) => {
-  if (v) await applySubs()
+  if (v && !suspended) await applySubs()
 }, { immediate: true })
 
 async function onRefresh() {
@@ -572,9 +584,24 @@ async function onRefresh() {
   await applySubs()
 }
 
-onBeforeUnmount(() => {
+onActivated(() => {
+  // Initial mount also fires onActivated; only resume after a real
+  // deactivation so the initial immediate watcher is not duplicated.
+  if (!suspended) return
+  suspended = false
+  applySubs()
+})
+
+onDeactivated(() => {
+  suspended = true
   stopMetrics()
-  for (const s of subs) store.unsubscribe(props.connId, s.res, s.ns)
+  unsubscribeSubs()
+})
+
+onBeforeUnmount(() => {
+  suspended = true
+  stopMetrics()
+  unsubscribeSubs()
 })
 </script>
 

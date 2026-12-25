@@ -12,9 +12,17 @@ const { FakeTerminal, FakeFitAddon } = vi.hoisted(() => {
     unicode = { activeVersion: '6' }
     buffer = { normal: { baseY: 0, cursorY: 0, getLine: () => undefined } }
     resizeHandlers: Array<(dims: { cols: number; rows: number }) => void> = []
+    static lastOptions: Record<string, unknown> = {}
 
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = options
+      FakeTerminal.lastOptions = options
+    }
     loadAddon(addon: { _terminal?: unknown }) {
       addon._terminal = this
+    }
+    write(_data: string, cb?: () => void) {
+      cb?.()
     }
     attachCustomWheelEventHandler() {}
     onResize(cb: (dims: { cols: number; rows: number }) => void) {
@@ -22,6 +30,9 @@ const { FakeTerminal, FakeFitAddon } = vi.hoisted(() => {
       return { dispose: () => {} }
     }
     onData(_cb: (data: string) => void) {
+      return { dispose: () => {} }
+    }
+    onTitleChange(_cb: (title: string) => void) {
       return { dispose: () => {} }
     }
     resize(cols: number, rows: number) {
@@ -70,7 +81,7 @@ vi.mock('@xterm/addon-progress', () => ({
   },
 }))
 vi.mock('@wailsio/runtime', () => ({
-  Events: { On: () => () => {} },
+  Events: { On: vi.fn(() => () => {}) },
 }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   SessionResize: vi.fn(() => Promise.resolve()),
@@ -105,9 +116,13 @@ vi.mock('../stores/panelStore', () => ({
 vi.mock('../stores/tabStore', () => ({
   useTabStore: () => ({ tabs: [], setTabProgress: () => {} }),
 }))
+vi.mock('../stores/sessionStore', () => ({
+  useSessionStore: () => ({ getData: () => '' }),
+}))
 
-import { getTerminalSize, waitForTerminalSize, acquireTerminal, attachTerminal, disposeTerminal } from './terminalManager'
+import { getTerminalSize, waitForTerminalSize, acquireTerminal, attachTerminal, disposeTerminal, ensureTerminalMirror } from './terminalManager'
 import { SessionResize } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { Events } from '@wailsio/runtime'
 
 // attachTerminal waits for ensureFontsLoaded (document.fonts.load), then two
 // rAFs, before fitting. The stub's font set has neither load() nor
@@ -143,6 +158,25 @@ describe('terminalManager sizing helpers', () => {
   afterEach(() => {
     disposeTerminal('s-a')
     disposeTerminal('s-b')
+  })
+
+  it('creates the headless mirror lazily only when an AI tool asks for it', () => {
+    vi.mocked(Events.On).mockClear()
+    acquireTerminal('s-a', 'ref-a', {})
+    expect(Events.On).not.toHaveBeenCalled()
+
+    expect(ensureTerminalMirror('s-a')).toBe(true)
+    expect(Events.On).toHaveBeenCalledWith('session:data', expect.any(Function))
+    expect(FakeTerminal.lastOptions.scrollback).toBe(200)
+
+    // A second request reuses the existing mirror.
+    vi.mocked(Events.On).mockClear()
+    expect(ensureTerminalMirror('s-a')).toBe(true)
+    expect(Events.On).not.toHaveBeenCalled()
+  })
+
+  it('ensureTerminalMirror returns false for a session without a terminal', () => {
+    expect(ensureTerminalMirror('missing-session')).toBe(false)
   })
 
   it('getTerminalSize returns 0,0 for an unknown session id', () => {

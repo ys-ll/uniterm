@@ -3,6 +3,8 @@ package localsrv
 import (
 	"context"
 	"fmt"
+	"net"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,10 +15,18 @@ import (
 // Stop/StopAll cancel the workers so no goroutines leak when the dialog closes
 // or the app exits.
 type Manager struct {
-	mu       sync.Mutex
-	servers  map[string]*runningServer
-	counter  atomic.Uint64
-	emitter  Emitter
+	mu      sync.Mutex
+	servers map[string]*runningServer
+	counter atomic.Uint64
+	emitter Emitter
+	// bindHost is empty in production (all interfaces); tests set it to
+	// loopback so test binaries do not trigger firewall prompts.
+	bindHost string
+}
+
+// listenAddr builds the listen address for port on the manager's bind host.
+func (m *Manager) listenAddr(port int) string {
+	return net.JoinHostPort(m.bindHost, strconv.Itoa(port))
 }
 
 // runningServer pairs a server's cancel func with a stop func that closes the

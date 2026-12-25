@@ -27,8 +27,8 @@ describe('utf8ToBase64', () => {
   })
 
   it('matches the chunked reference across the 8K boundary', () => {
-    // Same expectation as components/toBase64.test.ts: byte-identical to a
-    // per-byte TextEncoder reference, chunk boundary included.
+    // Byte-identical to a per-byte TextEncoder reference, chunk boundary
+    // included.
     const text = '中'.repeat(0x2000) + 'A'.repeat(0x2000)
     const bytes = new TextEncoder().encode(text)
     let ref = ''
