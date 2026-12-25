@@ -386,3 +386,15 @@ describe('message deletion keeps the session array independent', () => {
     expect(ai.messages.map(m => m.id)).toEqual(ids)
   })
 })
+
+describe('AI system rules for multiple attached terminals', () => {
+  it('tells the model every attached panel is a directly operable terminal', () => {
+    setActivePinia(createPinia())
+    const prompt = useAIStore().systemPrompt
+    expect(prompt).toContain('MULTIPLE TERMINALS')
+    expect(prompt).toContain('separate, already-connected, live terminal')
+    expect(prompt).toContain('pass "panel" with that panel\'s exact title')
+    expect(prompt).toContain('operate each machine directly through its own panel')
+    expect(prompt).toContain('do NOT ask the user for that machine\'s password')
+  })
+})
