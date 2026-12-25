@@ -334,7 +334,7 @@ func (s *LocalSession) Connect(config ConnectionConfig) error {
 				if t := ExplicitTermType(config.TermType); t != "" {
 					term = "TERM=" + t
 				}
-				cmd.Env = append(os.Environ(), term)
+				cmd.Env = ensureColorTermEnv(append(os.Environ(), term))
 				isMSYSBash = true
 			}
 		} else {

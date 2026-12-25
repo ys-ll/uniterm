@@ -596,3 +596,45 @@ func TestEmitBinaryPostStopFallsBackToSync(t *testing.T) {
 		t.Fatalf("post-stop emitBinary delivered %q, want %q", got, "ab")
 	}
 }
+
+func TestEnsureColorTermEnv(t *testing.T) {
+	cases := []struct {
+		name string
+		env  []string
+	}{
+		{name: "absent injects default", env: []string{"PATH=/bin"}},
+		{name: "inherited kept", env: []string{"COLORTERM=256color"}},
+		{name: "empty dropped", env: []string{"COLORTERM=", "PATH=/bin"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := ensureColorTermEnv(tc.env)
+			defaultCount := 0
+			for _, kv := range env {
+				if kv == "COLORTERM="+DefaultColorTerm {
+					defaultCount++
+				}
+				if kv == "COLORTERM=" {
+					t.Fatalf("env = %v, empty COLORTERM entry not dropped", env)
+				}
+			}
+			wantInherited := tc.name == "inherited kept"
+			if wantInherited {
+				if !containsEnv(env, "COLORTERM=256color") || defaultCount != 0 {
+					t.Fatalf("env = %v, want inherited COLORTERM=256color only", env)
+				}
+			} else if defaultCount != 1 {
+				t.Fatalf("env = %v, want exactly one COLORTERM=%s", env, DefaultColorTerm)
+			}
+		})
+	}
+}
+
+func containsEnv(env []string, want string) bool {
+	for _, kv := range env {
+		if kv == want {
+			return true
+		}
+	}
+	return false
+}

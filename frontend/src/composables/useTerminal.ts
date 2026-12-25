@@ -383,7 +383,7 @@ export function getXtermTheme(name: string, customThemes?: CustomTerminalTheme[]
         brightYellow: '#ffff36', brightBlue: '#1bbae9', brightMagenta: '#ff7dff',
         brightCyan: '#8eddf4', brightWhite: '#cccccc'
       }
-    // MobaXterm / GNOME Ubuntu terminal style (common built-in alternative)
+    // Ubuntu default (Tango palette on aubergine background)
     case 'mobaxterm-ubuntu':
       return {
         background: '#300a24', foreground: '#eeeeec', cursor: '#ffffff',

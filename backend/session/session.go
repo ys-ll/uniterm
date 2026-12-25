@@ -420,6 +420,33 @@ func (c ConnectionConfig) SecurityOffersCredSSP() bool {
 // TTYPE reply for telnet, and the TERM environment entry for local shells).
 const DefaultTermType = "xterm-256color"
 
+// DefaultColorTerm is the COLORTERM value advertised to local shells when the
+// environment does not already set a non-empty one. xterm.js renders 24-bit
+// SGR colors, and prompts/TUI tools (Terminator/VTE set the same value) only
+// emit truecolor output when COLORTERM says the terminal supports it.
+const DefaultColorTerm = "truecolor"
+
+// ensureColorTermEnv appends COLORTERM=truecolor when env has no non-empty
+// COLORTERM. Inherited non-empty values are kept; empty entries are dropped
+// so they cannot shadow the injected value.
+func ensureColorTermEnv(env []string) []string {
+	cleaned := make([]string, 0, len(env)+1)
+	hasColorTerm := false
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "COLORTERM=") {
+			if kv == "COLORTERM=" {
+				continue
+			}
+			hasColorTerm = true
+		}
+		cleaned = append(cleaned, kv)
+	}
+	if !hasColorTerm {
+		cleaned = append(cleaned, "COLORTERM="+DefaultColorTerm)
+	}
+	return cleaned
+}
+
 // supportedTermTypes whitelists the terminal names a connection may choose
 // from. The value is sent verbatim to remote hosts (SSH pty-req, telnet
 // TTYPE), so anything outside this set falls back to DefaultTermType instead
