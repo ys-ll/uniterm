@@ -201,7 +201,7 @@ import { ElMessageBox } from 'element-plus'
 import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
 import type { TerminalTab, SettingsTab, NetscanTab, SFTPTab, RDPTab, VNCTab, SPICETab, DBTab, MonitorTab, WorkspaceTab } from '../types/workspace'
 import { connectFileMenuKey, fileTransferProto, canOpenSshTerminal, asSshTerminalConfig } from '../utils/fileTransferUtils'
-import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon, connectionTypeColor, connectionTypeColorOfKind } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon, connectionTypeColor, connectionTypeColorOfKind, sshDistroBrandColor } from '../utils/connectionTypes'
 import { tabColorRgb, TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
@@ -356,14 +356,14 @@ const tabIcon = computed(() => {
   return connectionTypeIconOfKind(t.type)
 })
 
-// Tab icon tint: the connection registry's category color (--cat-* per
-// theme), same hue the sidebar tree uses for the same connection kind —
-// active and inactive tabs share it instead of accent/grey state colors.
-// Mirrors tabIcon()'s resolution order exactly.
+// Detected SSH marks can use their brand color. Other icons use their category tint.
 const tabIconColor = computed(() => {
   const t = props.tab
   if (t.type === 'terminal' || t.type === 'sftp') {
     const panel = panelStore.getPanel(t.panelId)
+    const live = panel?.sessionId ? sessionStore.getRemoteDistro(panel.sessionId) : undefined
+    const brandColor = sshDistroBrandColor(panel?.config, live)
+    if (brandColor) return brandColor
     if (t.type === 'sftp') return connectionTypeColorOfKind(fileTransferProto(panel?.config)) || connectionTypeColorOfKind('filetransfer')
     return connectionTypeColorOfKind(panel?.type) || connectionTypeColorOfKind('terminal')
   }

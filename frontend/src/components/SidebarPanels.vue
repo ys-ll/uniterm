@@ -90,7 +90,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
+            <span class="conn-icon" :style="{ '--conn-color': sshDistroBrandColor(conn) ?? (openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn)) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
               <RenameInput v-if="renamingConnId === conn.id" class="name" :initial="conn.name" @commit="applyConnRename(conn, $event)" @cancel="renamingConnId = null" />
               <span v-else class="name">{{ conn.name }}</span>
@@ -156,7 +156,7 @@
             @dblclick="onItemDblClick(conn)"
             @contextmenu.prevent="onContextMenu($event, conn)"
           >
-            <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
+            <span class="conn-icon" :style="{ '--conn-color': sshDistroBrandColor(conn) ?? (openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn)) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
             <div class="conn-details">
               <RenameInput v-if="renamingConnId === conn.id" class="name" :initial="conn.name" @commit="applyConnRename(conn, $event)" @cancel="renamingConnId = null" />
               <span v-else class="name">{{ conn.name }}</span>
@@ -192,7 +192,7 @@
           @dblclick="onItemDblClick(conn)"
           @contextmenu.prevent="onContextMenu($event, conn)"
         >
-          <span class="conn-icon" :style="{ '--conn-color': openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
+          <span class="conn-icon" :style="{ '--conn-color': sshDistroBrandColor(conn) ?? (openPanelConnIds.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn)) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
           <div class="conn-details">
             <RenameInput v-if="renamingConnId === conn.id" class="name" :initial="conn.name" @commit="applyConnRename(conn, $event)" @cancel="renamingConnId = null" />
             <span v-else class="name">{{ conn.name }}</span>
@@ -394,7 +394,7 @@ import DockHost from './DockHost.vue'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, sshDistroBrandColor } from '../utils/connectionTypes'
 import RenameInput from './RenameInput.vue'
 import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
@@ -2035,9 +2035,7 @@ defineExpose({
   color: var(--accent);
 }
 
-/* Open session → the icon's chip lights up with the row's hover background;
-   the glyph is set inline in the template (accent) — an inline --conn-color
-   would beat any rule here. */
+/* Open session: highlight the icon's chip with the row's hover background. */
 .connection-item.has-session .conn-icon {
   background: var(--bg-hover);
 }
