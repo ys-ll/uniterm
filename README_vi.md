@@ -393,6 +393,10 @@ Cảm ơn những người đã đóng góp mã nguồn và cải tiến dưới
     <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
     <td align="center"><a href="https://github.com/liuheo">@liuheo</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/sufferpriest">@sufferpriest</a></td>
+    <td align="center"><a href="https://github.com/xfurqan0">@xfurqan0</a></td>
+  </tr>
 </table>
 
 ## Giấy phép

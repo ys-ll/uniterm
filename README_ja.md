@@ -393,6 +393,10 @@ Issue、提案、フィードバックは [GitHub Issues](https://github.com/ys-
     <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
     <td align="center"><a href="https://github.com/liuheo">@liuheo</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/sufferpriest">@sufferpriest</a></td>
+    <td align="center"><a href="https://github.com/xfurqan0">@xfurqan0</a></td>
+  </tr>
 </table>
 
 ## ライセンス

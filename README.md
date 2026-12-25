@@ -393,6 +393,10 @@ Thanks to the following people for contributing code and improvements, and to ev
     <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
     <td align="center"><a href="https://github.com/liuheo">@liuheo</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/sufferpriest">@sufferpriest</a></td>
+    <td align="center"><a href="https://github.com/xfurqan0">@xfurqan0</a></td>
+  </tr>
 </table>
 
 ## License

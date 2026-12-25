@@ -1,5 +1,97 @@
 # Changelog
 
+## v2.3.0
+
+### What's Changed
+
+**New Features**
+
+- Connections: WinRM terminal connection type — runs a persistent PowerShell session over WS-Management with local line editing, command history and a working-directory prompt; supports NTLM, Basic and Kerberos authentication, optional HTTPS (with skip-verify), proxies and SSH jump-host tunnels. Sessions are line-oriented, so full-screen interactive programs are not supported.
+- Local Services: WebDAV server — share a local directory over HTTP with optional Basic authentication (anonymous when username and password are empty) and a browser directory index; mount it from Windows Explorer, macOS Finder, RaiDrive or other WebDAV clients. (@etanman)
+- Macros: a new dockable Macros sidebar to record, edit and replay terminal macros — steps support text, key, sleep and regex expect with configurable timeouts, playback can be stopped at any time, optional global hotkeys are supported, and macros are stored encrypted and included in cloud sync.
+- AI: concurrent AI sessions — multiple AI sessions can run at the same time and background sessions keep running while you use another one; the session list marks blank / active / running sessions and unread background results, and terminal occupancy is shown on the AI badge.
+- Terminal: clipboard images can be pasted into a session — SSH sessions upload the image to the remote host (local / WSL terminals stage it locally) and paste the quoted file path, so screenshots can be sent directly to terminal-based agents such as Codex and opencode; also available from the terminal context menu.
+- Windows: sign-in startup and tray controls — start automatically when signing in to Windows, optionally start straight in the tray, and keep the app in the tray when closing the main window (MCP keeps running); full exit remains in the tray menu. (@liuheo)
+- Monitor: remote monitoring now supports Windows and macOS SSH hosts — system info, performance, processes, disks, network interfaces, services and hardware details are collected natively on each platform. (@etanman)
+- Tools: a new IP network calculator for IPv4 and IPv6 — IP, mask and network details (network, broadcast, host range, usable counts), plus IPv6 normalize / abbreviate / range / PTR record. (@etanman)
+
+**Improvements**
+
+- Terminal: text highlight colors are configurable — each of the 12 highlight categories (URL, host, path, date/time, errors, warnings and more) can use a chosen ANSI terminal color from Settings → Terminal → Text Highlight.
+- Terminal: local Unix shells and MSYS bash now advertise `COLORTERM=truecolor` so prompts and TUI apps use 24-bit color; the built-in Ubuntu palette is named "Ubuntu" in the theme picker.
+- Terminal: Shift+Enter inserts a newline in full-screen apps that enable xterm modifyOtherKeys, including local Windows / WSL sessions through ConPTY — terminal-based agents such as opencode now insert a newline with Shift+Enter instead of sending the command; plain Enter is unchanged.
+- RDP: keyboard capture can be turned off per connection so local app / OS shortcuts take priority and IME input works, while normal typing still reaches the remote desktop; with capture on, Ctrl/Cmd+V and related shortcuts are restored and clipboard paste is more reliable. (@zielony360)
+- Quick commands: groups and commands can be reordered by drag and drop, and commands can be moved into another group at a chosen position; insertion indicators show where the item lands, and reordering is disabled while a search filter is active.
+- Quick commands: paste-only commands can set a cursor landing position with a 📍 marker — the command is pasted without pressing Enter and the caret is parked at the marked spot (multi-line commands fall back to a plain paste).
+- Tools: the timestamp tool is redesigned into four modes — Convert, Now, Calculate and Format — with second / millisecond / microsecond / nanosecond auto-detection, all IANA time zones with searchable localized names and offsets, custom format templates and a live clock. (@hshloveyy)
+- Tools: the URL tool is redesigned into four modes — Encode / Decode, Inspect, Query params and Build — with individual copy buttons for every field, editable query parameters, and explicit errors for invalid URLs. (@hshloveyy)
+- MCP: an approval request now unminimizes and brings the window to the front and temporarily pins it on top until the request is handled; this can be turned off with the "Bring window forward for approvals" switch in MCP settings. (@hshloveyy)
+- MCP: the header MCP menu shows the server status and listen address with a refresh button, and each session row shows Connected / Connecting status. (@hshloveyy)
+- SSH: a new per-connection "SSH auto discovery" switch (on by default) controls working-directory, OS and tmux probing and can be turned off for appliances that disconnect when probed. (@sufferpriest)
+- Performance: heavy editors, tool pages and dialogs are now loaded on first use, reducing startup work.
+
+**Bug Fixes**
+
+- SSH: password logins now try keyboard-interactive before password, matching OpenSSH's default order — fixes connections to OpenSSH servers with PAM / two-factor authentication that closed the connection right after login.
+- SSH: CLI-only appliances that reject exec requests no longer drop the connection during OS and tmux discovery. (@sufferpriest)
+- Terminal: glyphs that overhang their cell (the last column next to the scrollbar, wide or bold characters in the first column) are no longer clipped at row edges.
+- Terminal: the MobaXterm "Default" palette's cyan is restored to `#36ffff` so it stays distinct from blue. (@etanman)
+- Files: when WebDAV / SFTP / FTP / SCP / SMB authentication fails, the credential dialog now appears reliably, re-prompts until the login succeeds, and reloads the directory and local pane after reconnecting. (@etanman)
+- WebDAV: upload progress and speed now reflect the actual network transfer instead of jumping to 100% immediately. (@etanman)
+- Local Services (Windows): services now refuse to start when the port is already in use instead of reporting started while unreachable — covers FTP, HTTP, SFTP, Telnet, S3 and WebDAV. (@sopoka1999)
+- Container: the container detail view now shows the IP and gateway for containers on user-defined networks (including Docker Compose networks) and for containers on the default bridge on Docker Engine 29. (@xfurqan0)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @etanman, @hshloveyy, @zielony360, @liuheo, @sufferpriest, @sopoka1999 and @xfurqan0 for their contributions to this release.
+
+### 更新内容
+
+**新功能**
+
+- 连接：新增 WinRM 终端连接类型——在 WS-Management 会话中运行常驻 PowerShell，支持本地行编辑、命令历史与工作目录提示符；支持 NTLM、Basic、Kerberos 认证，可选 HTTPS（含跳过证书校验）、代理与 SSH 跳板隧道。会话为行模式，不支持全屏交互程序。
+- 本地服务：新增 WebDAV 服务器——通过 HTTP 共享本地目录，可选 Basic 认证（用户名和密码均为空时匿名访问），并带浏览器目录索引；可从 Windows 资源管理器、macOS Finder、RaiDrive 等 WebDAV 客户端挂载。(@etanman)
+- 宏命令：新增可停靠的宏命令边栏，用于录制、编辑和回放终端宏命令——步骤支持文本、按键、等待和正则 expect 并带可配置超时，回放过程中可随时停止，支持为宏命令设置全局快捷键，数据加密存储并纳入云同步。
+- AI：支持多个 AI 会话并发运行——后台会话在切换到其他会话时继续执行，会话列表区分空白 / 活跃 / 运行中状态并标记未读的后台结果，终端占用改为在 AI 徽标上显示。
+- 终端：现在可以把剪贴板中的图片粘贴到会话中——SSH 会话会将图片上传到远端（本地 / WSL 终端则暂存到本地）并粘贴带引号的文件路径，可直接将截图发送给终端内的 Codex、opencode 等 agent；终端右键菜单也提供该操作。
+- Windows：新增登录自启与托盘控制——登录 Windows 时自动启动，可选择启动后直接进入托盘，关闭主窗口时保留在托盘（MCP 服务继续运行）；托盘菜单仍可完全退出。(@liuheo)
+- 监控：远程监控新增对 Windows 与 macOS SSH 主机的支持——按平台原生采集系统信息、性能、进程、磁盘、网卡、服务与硬件详情。(@etanman)
+- 工具箱：新增 IP 网络计算器，支持 IPv4 与 IPv6——IP、掩码与网络信息（网络地址、广播地址、主机范围、可用地址数），以及 IPv6 规范化 / 缩写 / 地址范围 / PTR 记录。(@etanman)
+
+**改进**
+
+- 终端：文本高亮配色可配置——12 类高亮（网址、主机 / IP、路径、日期时间、错误、警告等）均可在「设置 → 终端 → 文本高亮」中选择期望的 ANSI 终端颜色。
+- 终端：本地 Unix shell 与 MSYS bash 会话会注入 `COLORTERM=truecolor`，让提示符和 TUI 应用输出 24 位色；主题选择器中的 Ubuntu 配色显示名改为「Ubuntu」。
+- 终端：在启用 xterm modifyOtherKeys 的全屏应用中，Shift+Enter 会插入换行（包括经 ConPTY 的 Windows / WSL 本地会话）——opencode 等终端内 agent 可以用 Shift+Enter 换行而不是直接发送命令；普通 Enter 不受影响。
+- RDP：可按连接关闭键盘捕获，让本地应用 / 系统快捷键优先且保留输入法输入，普通打字仍会发往远程桌面；开启捕获时恢复 Ctrl/Cmd+V 等快捷键，并提升剪贴板粘贴的可靠性。(@zielony360)
+- 快捷命令：分组和命令支持拖拽排序，命令可拖到其他分组的指定位置；拖拽时显示插入位置指示，搜索过滤状态下禁用排序。
+- 快捷命令：只粘贴不执行的命令可设置光标落点（📍 标记）——粘贴时不按 Enter，并将光标停在标记位置；多行命令退化为普通粘贴。
+- 工具箱：时间戳工具重做为四种模式——转换、当前时间、计算与格式化，自动识别秒 / 毫秒 / 微秒 / 纳秒，时区选择扩展为全部 IANA 时区并支持按本地化名称与偏移搜索，支持自定义格式模板与实时时钟。(@hshloveyy)
+- 工具箱：URL 工具重做为四种模式——编码 / 解码、URL 解析、查询参数与 URL 构建，每个字段可单独复制，查询参数可编辑并回写到 URL，无效 URL 会明确报错。(@hshloveyy)
+- MCP：收到审批请求时会自动将窗口从最小化还原、置前并临时置顶，直到审批处理完毕；可在 MCP 设置中用「审批时窗口置顶提醒」开关关闭。(@hshloveyy)
+- MCP：顶部 MCP 菜单显示服务运行状态与监听地址（带刷新按钮），并为每个会话显示已连接 / 连接中状态。(@hshloveyy)
+- SSH：新增按连接的「SSH 自动探测」开关（默认开启），用于控制工作目录、操作系统与 tmux 探测；探测会导致设备断开的场景可将其关闭。(@sufferpriest)
+- 性能：较重的编辑器、工具页和对话框改为首次使用时才加载，减少启动开销。
+
+**问题修复**
+
+- SSH：密码登录现在会先尝试 keyboard-interactive 再尝试 password，与 OpenSSH 默认顺序一致——修复使用 PAM / 双因素认证的 OpenSSH 服务器在登录成功后立即断开连接的问题。
+- SSH：仅提供 CLI 的设备在收到 exec 请求时会断开，现在系统与 tmux 探测会在确认 Shell 兼容后才执行，不再导致连接掉线。(@sufferpriest)
+- 终端：超出字符格宽度的字形（如滚动条旁最后一列的字符、第一列的宽字符或粗体字符）不再在行边缘被裁切。
+- 终端：MobaXterm「Default」配色的青色恢复为 `#36ffff`，与蓝色保持区分。(@etanman)
+- 文件：WebDAV / SFTP / FTP / SCP / SMB 认证失败时，凭据对话框会可靠弹出并循环提示直至登录成功，重连后自动刷新目录与本地窗格。(@etanman)
+- WebDAV：上传进度与速度现在反映实际网络传输，不再瞬间跳到 100%。(@etanman)
+- 本地服务（Windows）：端口已被占用时服务会拒绝启动，不再出现提示已启动却无法访问的情况——覆盖 FTP、HTTP、SFTP、Telnet、S3 与 WebDAV。(@sopoka1999)
+- 容器：使用自定义网络（含 Docker Compose 默认网络）的容器，以及 Docker Engine 29 上默认 bridge 网络的容器，详情视图现在能正确显示 IP 与网关。(@xfurqan0)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @etanman、@hshloveyy、@zielony360、@liuheo、@sufferpriest、@sopoka1999、@xfurqan0 对本版本发布的贡献。
+
 ## v2.2.3
 
 ### What's Changed

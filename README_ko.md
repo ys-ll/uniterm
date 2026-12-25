@@ -393,6 +393,10 @@ uniTerm이 도움이 되었다면 ⭐ Star를 눌러 주세요 — 프로젝트�
     <td align="center"><a href="https://github.com/mountaa">@mountaa</a></td>
     <td align="center"><a href="https://github.com/liuheo">@liuheo</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/sufferpriest">@sufferpriest</a></td>
+    <td align="center"><a href="https://github.com/xfurqan0">@xfurqan0</a></td>
+  </tr>
 </table>
 
 ## 라이선스
