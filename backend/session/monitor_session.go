@@ -34,6 +34,11 @@ type monitorState struct {
 	lastNetTx     uint64
 	hasPrev       bool
 
+	// cpuAbsPct indicates the CPU section reports absolute percentages that
+	// should be used directly (macOS: no cumulative tick source) instead of
+	// the delta-between-samples calculation used on Linux.
+	cpuAbsPct bool
+
 	// Per-core and per-interface deltas for the expandable detail lists.
 	lastPerCpu      map[int]cpuSample
 	lastNetPerIface map[string]netSample
@@ -97,6 +102,9 @@ type MonitorSession struct {
 	// OpenSSH (or a Windows shell answers the platform probe). All collectors
 	// branch on it to run PowerShell instead of POSIX shell commands.
 	isWindows bool
+	// isDarwin is set once during Connect when a POSIX probe reports Darwin
+	// (macOS has no /proc or Linux tools, so it uses its own collectors).
+	isDarwin  bool
 	ticker    *time.Ticker
 	quit      chan struct{}
 	quitOnce  sync.Once
@@ -202,6 +210,16 @@ func (s *MonitorSession) Connect(config ConnectionConfig) error {
 
 	s.client = client
 	s.isWindows = detectWindowsRemote(client)
+	if !s.isWindows {
+		s.isDarwin = detectDarwinRemote(client)
+	}
+	remoteOS := "linux"
+	if s.isWindows {
+		remoteOS = remoteOSWindowsOpenSSH
+	} else if s.isDarwin {
+		remoteOS = remoteOSDarwin
+	}
+	log.Writef("monitor %s remote detected: sv=%q remoteOS=%q", s.ID(), client.ServerVersion(), remoteOS)
 	s.setStatus(StatusConnected)
 
 	go s.pushSystemInfo()
@@ -226,6 +244,9 @@ func (s *MonitorSession) pushSystemInfo() {
 func (s *MonitorSession) collectSystemInfo() map[string]interface{} {
 	if s.isWindows {
 		return s.collectSystemInfoWindows()
+	}
+	if s.isDarwin {
+		return s.collectDarwinSystemInfo()
 	}
 	return s.collectSystemInfoPosix()
 }
@@ -285,6 +306,10 @@ func (s *MonitorSession) probePerformance(cpuOn, memOn, diskOn, netOn, allCpu, a
 }
 
 func (s *MonitorSession) collectPerformance() {
+	if s.isDarwin {
+		s.collectDarwinPerformance()
+		return
+	}
 	cpuOn := s.sectionEnabled("cpu")
 	memOn := s.sectionEnabled("memory")
 	diskOn := s.sectionEnabled("disk")
@@ -296,13 +321,20 @@ func (s *MonitorSession) collectPerformance() {
 		log.Writef("monitor %s performance poll failed: %v", s.ID(), err)
 		return
 	}
+	s.assemblePerformance(string(out), cpuOn, memOn, diskOn, netOn)
+}
 
+// assemblePerformance parses the sectioned remote-script output (the same
+// "---S:*---" / "---CORE---" / "---NETCARDS---" layout emitted by both the
+// Linux and Darwin collectors) and emits the "performance" payload. Holding
+// this in one place lets the Darwin collector reuse the identical gauges.
+func (s *MonitorSession) assemblePerformance(out string, cpuOn, memOn, diskOn, netOn bool) {
 	// Split the marker sections: "S:*" sections hold key=value lines, the
 	// detail sections keep raw lines for their parsers.
 	kv := map[string]map[string]string{}
 	raw := map[string][]string{}
 	cur := ""
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
@@ -353,7 +385,12 @@ func (s *MonitorSession) collectPerformance() {
 		cpuUserPct := 0.0
 		cpuSystemPct := 0.0
 		cpuIowaitPct := 0.0
-		if s.state.hasPrev {
+		if s.state.cpuAbsPct {
+			// macOS reports absolute percentages already (cpu_total=100).
+			cpuUsage = clampPct(100 - float64(cpuIdle))
+			cpuUserPct = clampPct(float64(cpuUser))
+			cpuSystemPct = clampPct(float64(cpuSystem))
+		} else if s.state.hasPrev {
 			if totalDiff, ok := uintDelta(cpuTotal, s.state.lastCpuTotal); ok && totalDiff > 0 {
 				if idleDiff, ok := uintDelta(cpuIdle, s.state.lastCpuIdle); ok {
 					cpuUsage = clampPct((float64(totalDiff) - float64(idleDiff)) / float64(totalDiff) * 100)
@@ -413,6 +450,11 @@ func (s *MonitorSession) collectPerformance() {
 		}
 		swapTotal := getU64("S:MEM", "swap_total")
 		swapFree := getU64("S:MEM", "swap_free")
+		if raw := getS("S:MEM", "swap_usage"); raw != "" {
+			if total, free, ok := parseDarwinSwapUsageKB(raw); ok {
+				swapTotal, swapFree = total, free
+			}
+		}
 		swapUsage := 0.0
 		if swapTotal > 0 {
 			swapUsage = float64(swapTotal-swapFree) / float64(swapTotal) * 100
@@ -632,12 +674,18 @@ func (s *MonitorSession) GetDisks() ([]DiskInfo, error) {
 	if s.isWindows {
 		return s.getDisksWindows()
 	}
+	if s.isDarwin {
+		return s.collectDarwinDisks()
+	}
 	return s.GetDisksPosix()
 }
 
 func (s *MonitorSession) GetNetworkCards() ([]NetCardInfo, error) {
 	if s.isWindows {
 		return s.getNetworkCardsWindows()
+	}
+	if s.isDarwin {
+		return s.getNetworkCardsDarwin()
 	}
 	return s.GetNetworkCardsPosix()
 }

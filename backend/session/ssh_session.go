@@ -44,6 +44,11 @@ const (
 
 	// RemoteOS value reported to the frontend when the marker matches.
 	remoteOSWindowsOpenSSH = "windows-openssh"
+
+	// RemoteOS value used when the probed remote is a macOS host (uname -s
+	// reports Darwin), where the Linux /proc- and GNU-tool based collectors do
+	// not apply.
+	remoteOSDarwin = "darwin"
 )
 
 type SSHSession struct {
