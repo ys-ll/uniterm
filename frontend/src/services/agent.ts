@@ -413,6 +413,7 @@ function buildDynamicContext(sessionId: string): string {
   }
 
   // Second pass: build display names
+  const multiple = panels.length > 1
   let idx = 1
   for (const p of panels) {
     if (!p) continue
@@ -431,15 +432,21 @@ function buildDynamicContext(sessionId: string): string {
     if (p.type === 'ssh' && p.config) {
       lineParts.push(` [SSH: ${p.config.user}@${p.config.host}:${p.config.port}]`)
     }
+    // Commands without an explicit panel run on the first live panel, so say
+    // which one that is instead of leaving the default implicit.
+    if (multiple && idx === 1) lineParts.push(' (default)')
 
     parts.push(lineParts.join(''))
     idx++
   }
 
-  // Multiple panels are ambiguous — make the model ask instead of guessing
-  // the first locked panel (issue #974).
-  if (panels.length > 1) {
-    parts.push('\nMultiple panels are associated. When the user has NOT specified which panel to run a command in, ask them first (via ask_user) instead of picking one yourself.')
+  // Every attached panel is a live terminal the model can drive directly via
+  // the `panel` tool argument. Without this, models treat only the default
+  // panel as usable and try to reach the other machines over SSH from it
+  // (asking the user for passwords) instead of using their attached panels.
+  if (multiple) {
+    parts.push('\nMultiple terminals are attached. Each panel above is a separate, live terminal on its own machine: pass its exact title as "panel" to any terminal tool to run there directly. Omitting "panel" runs on the default panel (marked above).')
+    parts.push('When a task spans several attached machines (for example, passwordless SSH between them), work on each machine through its own panel instead of connecting to it from another panel. Ask the user (via ask_user) only when it is unclear which single panel a command should target.')
   }
 
   parts.push('\n' + '='.repeat(40))

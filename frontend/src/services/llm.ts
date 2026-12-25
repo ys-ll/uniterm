@@ -277,6 +277,11 @@ export async function chat(options: ChatOptions): Promise<void> {
   }
 }
 
+// Every attached panel is a live terminal the model can address directly via
+// the `panel` argument; state that on every terminal tool so models do not
+// treat only the first panel as usable and reach other machines over SSH.
+const PANEL_DESCRIPTION = 'Target panel by its exact title from AVAILABLE PANELS in context. Each attached panel is a separate live terminal you can operate directly; omit to use the default panel.'
+
 export const AVAILABLE_TOOLS = [
   {
     name: 'execute_command',
@@ -310,7 +315,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: PANEL_DESCRIPTION
         }
       },
       required: ['command', 'risk']
@@ -333,7 +338,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: PANEL_DESCRIPTION
         }
       },
       required: ['command', 'risk']
@@ -352,7 +357,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: PANEL_DESCRIPTION
         }
       }
     }
@@ -380,7 +385,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: PANEL_DESCRIPTION
         }
       }
     }
@@ -406,7 +411,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: PANEL_DESCRIPTION
         }
       }
     }
@@ -419,7 +424,7 @@ export const AVAILABLE_TOOLS = [
       properties: {
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: PANEL_DESCRIPTION
         }
       }
     }
