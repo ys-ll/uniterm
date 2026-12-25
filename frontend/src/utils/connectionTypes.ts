@@ -572,6 +572,20 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   ruijie: BrandRuijie,
 }
 
+const SSH_DISTRO_BRAND_COLORS = new Map([
+  ['rocky', '#10B981'],
+  ['ubuntu', '#E95420'],
+])
+
+export function sshDistroBrandColor(
+  config: { type?: string; detectedOS?: string } | null | undefined,
+  liveDistro?: string,
+): string | undefined {
+  if (config?.type !== 'ssh') return undefined
+  const distro = liveDistro || config.detectedOS
+  return distro ? SSH_DISTRO_BRAND_COLORS.get(distro) : undefined
+}
+
 // Dedicated per-shell marks for local terminals (monochrome, currentColor).
 // Shells without a mark here fall back through the OS marks below and
 // ultimately keep the registry's Lucide icon.
