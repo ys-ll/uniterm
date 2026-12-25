@@ -77,7 +77,7 @@ func (s *MonitorSession) runPSScriptCombined(script string) ([]byte, error) {
 // (e.g. a deadlocked WMI/service call), so a stuck command cannot block the
 // monitor poll loop forever. It never fires for the fast, healthy scripts, so
 // it is harmless in the normal case.
-const psCommandTimeout = 120 * time.Second
+const psCommandTimeout = 1 * time.Minute
 
 func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	session, err := s.client.NewSession()
