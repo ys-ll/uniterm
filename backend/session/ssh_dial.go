@@ -118,13 +118,14 @@ func DialSSHClient(config ConnectionConfig) (*ssh.Client, error) {
 	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
 	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
 		return func() (*ssh.ClientConfig, func(), error) {
-			authMethods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
+			authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, challenge)
 			if err != nil {
 				return nil, nil, err
 			}
 			return &ssh.ClientConfig{
 				User:            config.User,
 				Auth:            authMethods,
+				AuthCallback:    authCallback,
 				Timeout:         30 * time.Second,
 				HostKeyCallback: HostKeyCallback(config.Host, strconv.Itoa(config.Port), ""),
 			}, cleanup, nil

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -67,13 +68,14 @@ func dialAuthTest(t *testing.T, addr, password string, kb ssh.KeyboardInteractiv
 	config := ConnectionConfig{AuthType: "password", Password: password}
 	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
 		return func() (*ssh.ClientConfig, func(), error) {
-			methods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
+			methods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, challenge)
 			if err != nil {
 				return nil, nil, err
 			}
 			return &ssh.ClientConfig{
 				User:            "tester",
 				Auth:            methods,
+				AuthCallback:    authCallback,
 				Timeout:         5 * time.Second,
 				HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 			}, cleanup, nil
@@ -102,13 +104,14 @@ func dialAuthTestInner(t *testing.T, addr, password string, kb ssh.KeyboardInter
 	config := ConnectionConfig{AuthType: "password", Password: password}
 	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
 		return func() (*ssh.ClientConfig, func(), error) {
-			methods, cleanup, err := makeSSHAuthMethodsForAttempt(config, challenge)
+			methods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, challenge)
 			if err != nil {
 				return nil, nil, err
 			}
 			return &ssh.ClientConfig{
 				User:            "tester",
 				Auth:            methods,
+				AuthCallback:    authCallback,
 				Timeout:         5 * time.Second,
 				HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 			}, cleanup, nil
@@ -162,9 +165,9 @@ func TestDialSSHWithAuthRetryColdKeyboardInteractive(t *testing.T) {
 		}
 	})
 
-	t.Run("right password connects without ever touching keyboard-interactive", func(t *testing.T) {
+	t.Run("right password connects after keyboard-interactive is cold-rejected", func(t *testing.T) {
 		client, err := dialAuthTest(t, addr, "right", func(user, instruction string, questions []string, echos []bool) ([]string, error) {
-			return nil, errors.New("keyboard-interactive must not be reached when the password is right")
+			return nil, errors.New("keyboard-interactive callback must not run when the server cold-rejects it")
 		})
 		if err != nil {
 			t.Fatalf("expected success: %v", err)
@@ -272,6 +275,47 @@ func TestMakeSSHAuthMethodsOffersKeyboardInteractiveInSameHandshake(t *testing.T
 	}
 	if len(methods) != 2 {
 		t.Fatalf("makeSSHAuthMethods() returned %d methods, want password + keyboard-interactive", len(methods))
+	}
+}
+
+// Password logins must try keyboard-interactive before the "password" method.
+// OpenSSH's PAM stack keeps the failed auth chain of a rejected "password"
+// method on the connection, and a later keyboard-interactive success makes
+// pam_setcred() fail right after authentication, closing the connection.
+func TestPasswordAuthTriesKeyboardInteractiveBeforePassword(t *testing.T) {
+	var mu sync.Mutex
+	var attempts []string
+	srv := &ssh.ServerConfig{
+		PasswordCallback: func(conn ssh.ConnMetadata, got []byte) (*ssh.Permissions, error) {
+			mu.Lock()
+			attempts = append(attempts, "password")
+			mu.Unlock()
+			return nil, errors.New("password method must not run when keyboard-interactive succeeds")
+		},
+		KeyboardInteractiveCallback: func(conn ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			mu.Lock()
+			attempts = append(attempts, "keyboard-interactive")
+			mu.Unlock()
+			answers, err := challenge("", "", []string{"Verification code: "}, []bool{false})
+			if err != nil {
+				return nil, err
+			}
+			if len(answers) != 1 || answers[0] != "123456" {
+				return nil, errors.New("wrong verification code")
+			}
+			return &ssh.Permissions{}, nil
+		},
+	}
+	addr := startAuthTestServer(t, srv)
+	client, err := dialAuthTest(t, addr, "rightpass", func(user, instruction string, questions []string, echos []bool) ([]string, error) {
+		return []string{"123456"}, nil
+	})
+	if err != nil {
+		t.Fatalf("expected keyboard-interactive authentication to succeed: %v", err)
+	}
+	client.Close()
+	if len(attempts) != 1 || attempts[0] != "keyboard-interactive" {
+		t.Fatalf("auth attempts = %v, want [keyboard-interactive] first and no password attempt", attempts)
 	}
 }
 
