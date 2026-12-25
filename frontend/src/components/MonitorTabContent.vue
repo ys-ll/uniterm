@@ -1656,6 +1656,7 @@ function startLiveUpdates() {
       const payload = JSON.parse(data.data)
       if (payload.type === 'system') {
         systemInfo.value = payload.system
+        hostClockAt.value = Date.now()
         return
       }
       if (payload.type === 'performance') {

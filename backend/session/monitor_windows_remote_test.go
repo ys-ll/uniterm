@@ -97,9 +97,13 @@ func TestBuildWindowsPerformanceScript(t *testing.T) {
 	if strings.ContainsRune(all, '`') {
 		t.Error("script must not contain backticks")
 	}
-	// The net card lines are tab-delimited so adapter names with spaces survive.
-	if !strings.Contains(all, "[string][char]9") {
-		t.Error("NETCARDS should be tab-delimited")
+	// Uses only formatted (not raw) perf counters, which are reliable on old
+	// servers such as Windows Server 2008 where raw-counter enumeration can hang.
+	if strings.Contains(all, "PerfRawData") {
+		t.Error("script must use formatted perf counters (PerfFormattedData), not raw")
+	}
+	if !strings.Contains(all, "PerfFormattedData_PerfOS_Processor") {
+		t.Error("script must query the formatted processor class")
 	}
 
 	summaryOnly := buildWindowsPerformanceScript(true, false, false, false, false, false)
@@ -135,9 +139,23 @@ func TestNormalizeWindowsPSResult(t *testing.T) {
 		}
 	})
 
-	t.Run("propagates other errors even with output", func(t *testing.T) {
+	t.Run("keeps other errors when output present", func(t *testing.T) {
+		// Win32-OpenSSH on hosts whose default shell is cmd (e.g. Windows
+		// Server 2008) can close the channel with a non-ExitMissing error even
+		// after powershell already produced valid output. As long as output was
+		// captured it is kept; only empty output surfaces the error.
+		out, err := normalizeWindowsPSResult([]byte("os=x\r\n"), errors.New("boom"))
+		if err != nil {
+			t.Fatalf("output should be kept despite error: %v", err)
+		}
+		if string(out) != "os=x\r\n" {
+			t.Fatalf("out = %q", out)
+		}
+	})
+
+	t.Run("propagates errors when no output at all", func(t *testing.T) {
 		sentinel := errors.New("boom")
-		if _, err := normalizeWindowsPSResult([]byte("partial"), sentinel); !errors.Is(err, sentinel) {
+		if _, err := normalizeWindowsPSResult(nil, sentinel); !errors.Is(err, sentinel) {
 			t.Fatalf("err = %v, want boom", err)
 		}
 	})
