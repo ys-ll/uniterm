@@ -280,3 +280,46 @@ describe('sessionStore late events after close', () => {
     expect(store.getData(id)).toBe('first chunk')
   })
 })
+
+describe('sessionStore modifyOtherKeys tracking', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  function emitData(id: string, data: string) {
+    runtimeState.dataHandler?.({ data: { id, data } })
+  }
+
+  it('tracks the XTMODKEYS level per session across chunk boundaries', () => {
+    const store = useSessionStore()
+    const id = 'mok-tracked'
+    const other = 'mok-other'
+    store.initSession(id)
+    store.initSession(other)
+    expect(store.getModifyOtherKeysLevel(id)).toBe(0)
+
+    emitData(id, 'start\x1b[>')
+    emitData(id, '4;')
+    emitData(id, '1m')
+    expect(store.getModifyOtherKeysLevel(id)).toBe(1)
+    expect(store.getModifyOtherKeysLevel(other)).toBe(0)
+
+    emitData(id, '\x1b[>4;0m')
+    expect(store.getModifyOtherKeysLevel(id)).toBe(0)
+  })
+
+  it('clears the level when the session is removed or re-initialised', () => {
+    const store = useSessionStore()
+    const id = 'mok-cleanup'
+    store.initSession(id)
+    emitData(id, '\x1b[>4;1m')
+    expect(store.getModifyOtherKeysLevel(id)).toBe(1)
+
+    store.initSession(id)
+    expect(store.getModifyOtherKeysLevel(id)).toBe(0)
+
+    emitData(id, '\x1b[>4;1m')
+    store.removeSession(id)
+    expect(store.getModifyOtherKeysLevel(id)).toBe(0)
+  })
+})

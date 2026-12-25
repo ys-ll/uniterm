@@ -225,6 +225,7 @@ import {
 } from '../services/terminalManager'
 import { getXtermTheme } from '../composables/useTerminal'
 import { createKeystrokeReorder } from '../utils/imeKeystrokeOrder'
+import { isConptyShiftEnterFallback } from '../utils/modifyOtherKeys'
 import { cursorCellHasContent, installGhostText, pickGhostSuggestion, type GhostText } from '../utils/terminalGhostText'
 import { resolveXtermBackground, applyTerminalBgVar, resolveTerminalThemeName } from '../composables/useTerminalTheme'
 import { stripCursorBlink } from '../utils/cursor'
@@ -1262,6 +1263,22 @@ function handleTerminalKey(e: KeyboardEvent): boolean {
   // has scrolled up to read history (issue #538). Short-circuit bare modifiers
   // before they reach xterm's scroll logic; they shouldn't be PTY input anyway.
   if (e.type === 'keydown' && (e.key === 'Control' || e.key === 'Shift' || e.key === 'Alt' || e.key === 'Meta')) {
+    return false
+  }
+
+  // Windows ConPTY input parsing drops xterm modifyOtherKeys sequences
+  // (CSI 27 ; mod ; key ~), so a TUI that enabled modifyOtherKeys would never
+  // receive shift+enter there. Fall back to LF (the byte Ctrl+J sends), which
+  // such apps bind to newline. Gated on the app having enabled the mode so
+  // plain shells and vim are unaffected.
+  if (isConptyShiftEnterFallback(
+    e,
+    props.mode,
+    document.documentElement.dataset.platform,
+    props.sessionId ? sessionStore.getModifyOtherKeysLevel(props.sessionId) : 0,
+  )) {
+    e.preventDefault()
+    writeTerminalInput('\n', terminal?.buffer.active.type === 'alternate')
     return false
   }
 
