@@ -10,6 +10,8 @@
 // new-connection form card. Pure UI tab kinds (workspace, settings, start)
 // are not connection types and stay local to their consumers.
 import type { Component } from 'vue'
+import type { ThemeColorPreset } from '../types/settings'
+import { getPresetSwatchColor } from './themePresets'
 import {
   Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
@@ -209,6 +211,10 @@ export function connectionTypeColorOfKind(type: string | null | undefined): stri
 // expanded. Pair partner of the 'group' registry entry's icon/iconOpen.
 export function connectionGroupIcon(expanded: boolean): Component {
   return expanded ? FolderOpen : Folder
+}
+
+export function connectionGroupColor(color: ThemeColorPreset | undefined, mode: 'dark' | 'light'): string {
+  return (color && getPresetSwatchColor(color, mode)) || CATEGORY_META.group.color
 }
 
 // ── JDBC plugin display names + icons ───────────────────────────────────────

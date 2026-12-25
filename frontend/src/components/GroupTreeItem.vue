@@ -21,7 +21,7 @@
       <el-icon size="0.875rem" v-if="expanded.has(node.group.id)"><ChevronDown /></el-icon>
       <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
     </span>
-    <span class="group-folder" :style="{ color: groupColor }">
+    <span class="group-folder" :style="{ color: connectionGroupColor(node.group.color, settingsStore.resolvedAppTheme) }">
       <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
     </span>
     <!-- Inline rename (issue #1732): the header turns into an edit field; the
@@ -108,7 +108,7 @@ import type { GroupTreeNode } from '../stores/connectionStore'
 import RenameInput from './RenameInput.vue'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { useSettingsStore } from '../stores/settingsStore'
-import { connectionGroupIcon as groupIcon, connectionTypeColor, connectionTypeColorOfKind } from '../utils/connectionTypes'
+import { connectionGroupColor, connectionGroupIcon as groupIcon, connectionTypeColor } from '../utils/connectionTypes'
 
 const props = defineProps<{
   node: GroupTreeNode
@@ -143,7 +143,6 @@ const { connIcon, getSubtitle, t } = utils
 const favoriteStore = useFavoriteStore()
 const settingsStore = useSettingsStore()
 // Folder icon pair + color come from the connectionTypes registry ('group').
-const groupColor = connectionTypeColorOfKind('group')
 // Mirrors Sidebar: "right-click menu" host-list mode hides the hover
 // star/⋯ buttons; the menu itself stays reachable via right-click (#934).
 const showHostRowButtons = computed(() => settingsStore.settings.hostListMenuStyle !== 'rightclick')

@@ -272,6 +272,8 @@
   "conn.moshPortPlaceholder": "örn. 65530:65535 (mosh-server'a -p olarak aktarılır)",
   "conn.parentGroup": "Üst grup",
   "conn.renameGroup": "Yeniden adlandır",
+  "conn.editGroup": "Grubu düzenle",
+  "conn.groupColor": "Grup rengi",
   "conn.deleteGroup": "Sil",
   "window.minimize": "Küçült",
   "window.maximize": "Büyüt",

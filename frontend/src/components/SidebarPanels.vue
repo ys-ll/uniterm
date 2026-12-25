@@ -307,7 +307,6 @@
       @new-connection="doNewConnInGroup"
       @sort-group="doSortGroup"
       @sort-all="doSortAll"
-      @rename="doRenameGroup"
       @change-parent="doChangeParentGroup"
       @delete-group="doDeleteGroup"
     />
@@ -1614,14 +1613,6 @@ function onVirtualGroupContextMenu(e: MouseEvent) {
   e.stopPropagation()
   selectedGroup.value = { id: '__ungrouped__', name: t('conn.noGroup') }
   openGroupMenuAt(e.clientX, e.clientY)
-}
-
-// ── Rename group ──
-// Inline edit on the group header (RenameInput in GroupTreeItem), same as
-// connection rows — the dialog flow was replaced (#1732).
-function doRenameGroup() {
-  if (!selectedGroup.value || selectedGroup.value.id === '__ungrouped__') return
-  renamingGroupId.value = selectedGroup.value.id
 }
 
 // ── Delete group ──
