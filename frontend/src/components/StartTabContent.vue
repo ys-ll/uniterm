@@ -188,7 +188,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group" :style="{ color: groupColor }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color, settingsStore.resolvedAppTheme) }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -261,7 +261,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group" :style="{ color: groupColor }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color, settingsStore.resolvedAppTheme) }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -349,12 +349,10 @@
       v-model:visible="groupMenuVisible"
       @new-group="doNewGroupFromCtx"
       @new-connection="doNewConnInGroup"
-      @rename="doRenameGroup"
       @change-parent="doChangeGroupParent"
       @delete-group="doDeleteGroup"
     />
 
-    <RenameGroupDialog v-if="renameGroupDialogMounted" v-model:visible="showRenameGroupDialog" :name="groupContextTarget?.name || ''" @confirm="onRenameGroupConfirm" />
 
     <NewGroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="onAddGroupConfirm" />
     <DeleteGroupDialog v-if="deleteGroupDialogMounted" v-model:visible="showDeleteGroupDialog" :group="deleteGroupTarget" @confirm="confirmDeleteGroup" />
@@ -392,7 +390,6 @@ import type GroupContextMenuComponent from './GroupContextMenu.vue'
 
 const ConnectionContextMenu = defineAsyncComponent(() => import('./ConnectionContextMenu.vue'))
 const GroupContextMenu = defineAsyncComponent(() => import('./GroupContextMenu.vue'))
-const RenameGroupDialog = defineAsyncComponent(() => import('./RenameGroupDialog.vue'))
 const NewGroupDialog = defineAsyncComponent(() => import('./NewGroupDialog.vue'))
 const DeleteGroupDialog = defineAsyncComponent(() => import('./DeleteGroupDialog.vue'))
 import type { StartTab } from '../types/workspace'
@@ -406,7 +403,7 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupColor, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'
@@ -1146,17 +1143,9 @@ function onGroupContextMenu(e: MouseEvent, groupId: string, groupName: string) {
   groupMenuMounted.value = true
 }
 
-const showRenameGroupDialog = ref(false)
 const showNewGroupDialog = ref(false)
 const newGroupParentId = ref<string | undefined>(undefined)
-const renameGroupDialogMounted = useLazyMount(showRenameGroupDialog)
 const newGroupDialogMounted = useLazyMount(showNewGroupDialog)
-
-function doRenameGroup() {
-  if (!groupContextTarget.value) return
-  closeGroupContextMenu()
-  showRenameGroupDialog.value = true
-}
 
 function openNewGroupDialog() {
   // Pre-set parent to current group if in a group view
@@ -1280,11 +1269,6 @@ function onCtxChangeGroup(targets: ConnectionConfig[]) {
 function onCtxDelete(targets: ConnectionConfig[]) {
   connectionStore.removeMany(targets.map(c => c.id))
   selectedIds.value = new Set()
-}
-
-function onRenameGroupConfirm(name: string) {
-  if (!groupContextTarget.value) return
-  connectionStore.renameGroup(groupContextTarget.value.id, name)
 }
 
 function onAddGroupConfirm(name: string, parentId: string | undefined) {

@@ -31,6 +31,7 @@ type ConnectionGroup struct {
 	ID       string  `json:"id"`
 	Name     string  `json:"name"`
 	ParentId *string `json:"parentId,omitempty"`
+	Color    string  `json:"color,omitempty"`
 }
 
 // SSHAlgoConfig holds per-connection SSH algorithm preferences. See

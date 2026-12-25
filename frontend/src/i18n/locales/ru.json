@@ -271,6 +271,8 @@
   "conn.moshPortPlaceholder": "напр. 65530:65535 (передаётся mosh-server как -p)",
   "conn.parentGroup": "Родительская группа",
   "conn.renameGroup": "Переименовать группу",
+  "conn.editGroup": "Редактировать группу",
+  "conn.groupColor": "Цвет группы",
   "conn.deleteGroup": "Удалить группу",
   "window.minimize": "Свернуть",
   "window.maximize": "Развернуть",

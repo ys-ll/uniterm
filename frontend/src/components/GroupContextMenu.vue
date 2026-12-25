@@ -15,24 +15,31 @@
          rename / move / delete make no sense for it. -->
     <template v-if="!isVirtual">
       <MenuDivider />
-      <MenuItem iconic :icon="Pencil" @click="close(); emit('rename')">{{ t('conn.renameGroup') }}</MenuItem>
+      <MenuItem iconic :icon="Pencil" @click="openEdit">{{ t('conn.editGroup') }}</MenuItem>
       <MenuItem iconic :icon="FolderInput" @click="close(); emit('changeParent')">{{ t('conn.moveTo') }}</MenuItem>
       <MenuDivider />
       <MenuItem iconic :icon="Trash2" class="danger" @click="close(); emit('deleteGroup')">{{ t('conn.deleteGroup') }}</MenuItem>
     </template>
   </Menu>
+  <EditGroupDialog
+    v-if="editingGroup"
+    v-model:visible="editVisible"
+    :group="editingGroup"
+    @closed="editingGroup = null"
+  />
 </template>
 
 <script setup lang="ts">
-// Shared group context menu. Actions are emitted with the target group; the
-// virtual (No Group) pseudo-group hides the destructive/renaming items.
 import { computed, ref } from 'vue'
 import { FolderPlus, Plus, LayoutDashboard, ArrowDownAZ, ListTree, Pencil, FolderInput, Trash2 } from '@lucide/vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
+import EditGroupDialog from './EditGroupDialog.vue'
 import { useI18n } from '../i18n'
+import { useConnectionStore } from '../stores/connectionStore'
+import type { ConnectionGroup } from '../types/session'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
 
@@ -47,12 +54,23 @@ const emit = defineEmits<{
   (e: 'newConnection'): void
   (e: 'sortGroup'): void
   (e: 'sortAll'): void
-  (e: 'rename'): void
   (e: 'changeParent'): void
   (e: 'deleteGroup'): void
 }>()
 
 const { t } = useI18n()
+const connectionStore = useConnectionStore()
+const editingGroup = ref<ConnectionGroup | null>(null)
+const editVisible = ref(false)
+
+function openEdit() {
+  const group = connectionStore.groups.find(group => group.id === props.group?.id)
+  close()
+  if (group) {
+    editingGroup.value = group
+    editVisible.value = true
+  }
+}
 
 const menuRef = ref<InstanceType<typeof Menu> | null>(null)
 defineExpose({ openAt: (x: number, y: number, data?: unknown) => menuRef.value?.openAt(x, y, data) })
