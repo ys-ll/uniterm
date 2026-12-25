@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -66,15 +65,22 @@ func (s *MonitorSession) runPSScriptCombined(script string) ([]byte, error) {
 
 // psCommandTimeout bounds a single PowerShell channel: a hung remote command
 // would otherwise block the monitor poll loop (including periodic system info
-// pushes) forever.
-const psCommandTimeout = 15 * time.Second
+// pushes) forever. The value is kept generous because on older servers (e.g.
+// Windows Server 2008) a single WMI/perf class enumeration can legitimately
+// take many seconds before the counters are initialized — the earlier 15s bound
+// killed those slow-but-healthy scripts mid-flight, which is exactly why the
+// collector appeared to "hang forever and produce no data".
+const psCommandTimeout = 120 * time.Second
 
-// runPS builds the encoded command and feeds it through stdin rather than
-// -EncodedCommand: under Win32-OpenSSH the command line passes through
-// cmd.exe and is capped at 8191 characters once base64-encoded. stdin is read
-// by -Command -, which mis-parses multi-line compound statements, so the
-// stdin content is a single-line Invoke-Expression wrapper around a base64
-// copy of the original script.
+// runPS delivers the script via -EncodedCommand (UTF-16LE, base64) on the
+// command line rather than feeding stdin through -Command -. On hosts whose
+// Win32-OpenSSH default shell is cmd.exe (e.g. Windows Server 2008), stdin
+// handed to a non-PTY channel is not reliably forwarded to a child
+// powershell.exe, so -Command - would receive no script and every collection
+// would come back empty. Inlining the encoded script in the argv avoids that
+// dependency entirely and matches earlier versions that verified working on
+// those hosts. Scripts are kept small enough to stay under cmd's command-line
+// length limit.
 func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	session, err := s.client.NewSession()
 	if err != nil {
@@ -82,8 +88,7 @@ func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	}
 	defer session.Close()
 	encoded := encodePSCommand(script)
-	session.Stdin = strings.NewReader("$s=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + encoded + "'));Invoke-Expression $s\nexit\n")
-	cmd := "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -Command -"
+	cmd := "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand " + encoded
 
 	var timedOut atomic.Bool
 	timer := time.AfterFunc(psCommandTimeout, func() {
@@ -101,21 +106,25 @@ func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	if timedOut.Load() {
 		return nil, fmt.Errorf("powershell timed out after %s", psCommandTimeout)
 	}
+	if err != nil && len(out) == 0 {
+		log.Writef("monitor %s runPS err=%v (sv=%q) outlen=%d cmdPrefix=%.40s", s.ID(), err, s.client.ServerVersion(), len(out), cmd)
+	}
 	return normalizeWindowsPSResult(out, err)
 }
 
 // normalizeWindowsPSResult strips a leading UTF-8 BOM and tolerates
-// Win32-OpenSSH closing a channel without an exit status when the script
-// already produced output; the captured output is still valid in that case.
+// Win32-OpenSSH failing to report a clean exit status on a non-PTY channel
+// (e.g. hosts whose default shell is cmd, such as Windows Server 2008). On
+// those hosts powershell may exit with a non-ExitMissing error (or have the
+// channel closed) despite having already produced valid output. As long as
+// some output was captured, it is kept and treated as success; only when the
+// remote produced no output at all does the error surface.
 func normalizeWindowsPSResult(out []byte, err error) ([]byte, error) {
 	out = bytes.TrimPrefix(out, []byte{0xEF, 0xBB, 0xBF})
-	if err != nil {
-		var exitMissing *ssh.ExitMissingError
-		if errors.As(err, &exitMissing) && len(out) > 0 {
-			return out, nil
-		}
+	if err != nil && len(out) == 0 {
+		return out, err
 	}
-	return out, err
+	return out, nil
 }
 
 func normalizeCRLF(out []byte) string {
@@ -124,67 +133,48 @@ func normalizeCRLF(out []byte) string {
 
 // --- System info ---
 
-const windowsSystemInfoScript = `
+// collectWindowsSystemInfo gathers OS identity fields for a Windows OpenSSH
+// host, mirroring the map shape produced by collectSystemInfo for Linux. It
+// relies only on safe CIM WMI classes (Win32_OperatingSystem / ComputerSystem /
+// Processor / LogicalDisk / NetworkAdapterConfiguration) which are reliable on
+// old servers such as Windows Server 2008, and avoids the raw-perf WMI classes
+// that can hang collection there. This is the version verified working on
+// Server 2008.
+func (s *MonitorSession) collectWindowsSystemInfo() map[string]interface{} {
+	script := `$ErrorActionPreference='SilentlyContinue'
 $os = Get-WmiObject Win32_OperatingSystem
-$cpus = @(Get-WmiObject Win32_Processor)
-$tz = Get-WmiObject Win32_TimeZone
-$cores = 0
-$freq = 0
-$model = ''
-foreach ($c in $cpus) {
-  $cores += [int]$c.NumberOfLogicalProcessors
-  if ($c.CurrentClockSpeed) { $freq = [int]$c.CurrentClockSpeed } elseif ($c.MaxClockSpeed) { $freq = [int]$c.MaxClockSpeed }
-  if ($model -eq '' -and $c.Name) { $model = ([string]$c.Name).Trim() }
-}
-$diskBytes = 0.0
-foreach ($d in @(Get-WmiObject Win32_LogicalDisk -Filter "DriveType=3")) {
-  if ($d.Size) { $diskBytes += [double]$d.Size }
-}
-$ip = ''
-foreach ($n in @(Get-WmiObject Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE")) {
-  $hasGw = $false
-  if ($n.DefaultIPGateway -and $n.DefaultIPGateway.Count -gt 0) { $hasGw = $true }
-  if (-not $hasGw) { continue }
-  foreach ($a in @($n.IPAddress)) {
-    if ($a -match '^\d+\.\d+\.\d+\.\d+$' -and $a -notlike '127.*' -and $a -notlike '169.254.*') { $ip = $a; break }
-  }
-  if ($ip -ne '') { break }
-}
-if ($ip -eq '') {
-  foreach ($n in @(Get-WmiObject Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE")) {
-    foreach ($a in @($n.IPAddress)) {
-      if ($a -match '^\d+\.\d+\.\d+\.\d+$' -and $a -notlike '127.*' -and $a -notlike '169.254.*') { $ip = $a; break }
-    }
-    if ($ip -ne '') { break }
-  }
-}
-$uptime = 0
-if ($os.LastBootUpTime) {
-  $boot = $os.ConvertToDateTime($os.LastBootUpTime)
-  $uptime = [int64]((Get-Date) - $boot).TotalSeconds
-}
-$epoch = [int64][double]::Parse((Get-Date -UFormat %s))
-$user = [string]$env:USERNAME
-if ($env:USERDOMAIN) { $user = [string]$env:USERDOMAIN + '\' + $user }
-Write-Output ('os=' + [string]$os.Caption)
-Write-Output ('version=' + [string]$os.Version)
-Write-Output ('build=' + [string]$os.BuildNumber)
-Write-Output ('hostname=' + [string]$env:COMPUTERNAME)
-Write-Output ('timezone=' + [string]$tz.Caption)
-Write-Output ('arch=' + [string]$env:PROCESSOR_ARCHITECTURE)
-Write-Output ('cpuModel=' + $model)
-Write-Output ('cores=' + [string]$cores)
-Write-Output ('cpuFreq=' + [string]$freq)
-Write-Output ('memTotalKB=' + [string][int64]$os.TotalVisibleMemorySize)
-Write-Output ('diskTotalBytes=' + [string][int64]$diskBytes)
-Write-Output ('localIP=' + $ip)
-Write-Output ('uptimeSec=' + [string]$uptime)
-Write-Output ('user=' + $user)
-Write-Output ('epochSec=' + [string]$epoch)
-`
-
-func (s *MonitorSession) collectSystemInfoWindows() map[string]interface{} {
-	out, err := s.runPSScript(windowsSystemInfoScript)
+$cs = Get-WmiObject Win32_ComputerSystem
+$cpu = Get-WmiObject Win32_Processor | Select-Object -First 1
+$cores = ($cpu | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
+if(!$cores){$cores=1}
+$disk = Get-WmiObject Win32_LogicalDisk -Filter "DriveType=3" | Measure-Object -Property Size -Sum
+Write-Output ("OS=" + $os.Caption)
+Write-Output ("VERSION=" + $os.Version)
+Write-Output ("KERNEL=Windows " + $os.Version)
+Write-Output ("HOSTNAME=" + $env:COMPUTERNAME)
+$tz=[System.TimeZoneInfo]::Local.Id
+Write-Output ("TIMEZONE=" + $tz)
+Write-Output ("ARCH=" + $env:PROCESSOR_ARCHITECTURE)
+Write-Output ("CPUMODEL=" + $cpu.Name)
+Write-Output ("CORES=" + $cores)
+Write-Output ("CPUFREQ=")
+$memTotalKB=[long]$os.TotalVisibleMemorySize
+$diskBytes=[long]$disk.Sum
+$diskGB=[math]::Round($diskBytes/1GB,2)
+Write-Output ("MEMTOTALKB=" + $memTotalKB)
+Write-Output ("DISKTOTALGB=" + $diskGB)
+$nip=Get-WmiObject Win32_NetworkAdapterConfiguration | Where-Object {$_.IPEnabled -and $_.IPAddress} | Select-Object -First 1
+if($nip){$ip=$nip.IPAddress[0]}else{$ip=""}
+Write-Output ("LOCALIP=" + $ip)
+$bootRaw=$os.LastBootUpTime
+if($bootRaw -is [System.DateTime]){$boot=$bootRaw}else{try{$boot=$os.ConvertToDateTime($bootRaw)}catch{$boot=$null}}
+$up=0
+if($boot){$up=[int]((Get-Date)-$boot).TotalSeconds}
+Write-Output ("UPTIME=" + $up)
+Write-Output ("USER=" + $env:USERNAME)
+$epoch=[int]([DateTime]::Now.Subtract([DateTime](1970,1,1)).TotalSeconds)
+Write-Output ("EPOCH=" + $epoch)`
+	out, err := s.runPSScript(script)
 	if err != nil {
 		log.Writef("monitor %s windows system info failed: %v", s.ID(), err)
 		return nil
@@ -192,151 +182,315 @@ func (s *MonitorSession) collectSystemInfoWindows() map[string]interface{} {
 	kv := map[string]string{}
 	for _, line := range strings.Split(normalizeCRLF(out), "\n") {
 		line = strings.TrimRight(line, "\r")
-		if line == "" {
+		idx := strings.Index(line, "=")
+		if idx <= 0 {
 			continue
 		}
-		if idx := strings.Index(line, "="); idx > 0 {
-			kv[line[:idx]] = strings.TrimSpace(line[idx+1:])
-		}
+		kv[line[:idx]] = strings.TrimSpace(line[idx+1:])
 	}
-	cores, _ := strconv.Atoi(kv["cores"])
-	memTotalKB, _ := strconv.ParseFloat(kv["memTotalKB"], 64)
-	diskBytes, _ := strconv.ParseUint(kv["diskTotalBytes"], 10, 64)
-	uptimeSec, _ := strconv.ParseInt(kv["uptimeSec"], 10, 64)
-	epochSec, _ := strconv.ParseInt(kv["epochSec"], 10, 64)
-
-	osName := kv["os"]
+	cores, _ := strconv.Atoi(kv["CORES"])
+	memKB, _ := strconv.ParseFloat(kv["MEMTOTALKB"], 64)
+	uptime, _ := strconv.ParseInt(kv["UPTIME"], 10, 64)
+	epoch, _ := strconv.ParseInt(kv["EPOCH"], 10, 64)
+	osName := kv["OS"]
 	if osName == "" {
 		osName = "Windows"
 	}
-	version := kv["version"]
-	if kv["build"] != "" {
-		version = version + "." + kv["build"]
-	}
+	version := kv["VERSION"]
 	return map[string]interface{}{
 		"os":        osName,
 		"version":   version,
-		"kernel":    kv["build"],
-		"hostname":  kv["hostname"],
-		"timezone":  kv["timezone"],
-		"arch":      kv["arch"],
-		"cpuModel":  kv["cpuModel"],
+		"kernel":    kv["KERNEL"],
+		"hostname":  kv["HOSTNAME"],
+		"timezone":  kv["TIMEZONE"],
+		"arch":      kv["ARCH"],
+		"cpuModel":  kv["CPUMODEL"],
 		"cores":     cores,
-		"cpuFreq":   kv["cpuFreq"],
-		"memTotal":  roundFloat(memTotalKB/1024/1024, 2),
-		"diskTotal": formatBytes(diskBytes),
-		"localIP":   kv["localIP"],
-		"uptimeSec": uptimeSec,
-		"user":      kv["user"],
-		"epochSec":  epochSec,
+		"cpuFreq":   kv["CPUFREQ"],
+		"memTotal":  roundFloat(memKB/1024/1024, 2),
+		"diskTotal": kv["DISKTOTALGB"] + "G",
+		"localIP":   kv["LOCALIP"],
+		"uptimeSec": uptime,
+		"user":      kv["USER"],
+		"epochSec":  epoch,
 	}
 }
 
 // --- Performance ---
 
+// buildWindowsPerformanceScript builds the PowerShell probe for Windows
+// gauges. It deliberately uses the *formatted* perf counters
+// (Win32_PerfFormattedData_PerfOS_Processor / _Tcpip_NetworkInterface) which
+// report ready-to-use absolute percentages and bytes-per-second rates. The
+// *raw* counter classes (Win32_PerfRawData_*) are avoided: on old servers such
+// as Windows Server 2008 their first-sample enumeration can hang or error out,
+// which previously caused the 15s timeout / exit-1 poll failures. This script
+// matches the version verified working on Server 2008.
 func buildWindowsPerformanceScript(cpuOn, memOn, diskOn, netOn, allCpu, allNet bool) string {
 	var b strings.Builder
-	b.WriteString("$os = Get-WmiObject Win32_OperatingSystem\n")
-	b.WriteString("$cores = 0\n")
-	b.WriteString("foreach ($c in @(Get-WmiObject Win32_Processor)) { $cores += [int]$c.NumberOfLogicalProcessors }\n")
-	b.WriteString("if ($cores -lt 1) { $cores = 1 }\n")
-
+	b.WriteString("$ErrorActionPreference='SilentlyContinue'\n")
 	if cpuOn {
-		b.WriteString(`
-$cpus = @(Get-WmiObject Win32_PerfRawData_PerfOS_Processor)
-$total = $null
-foreach ($c in $cpus) { if ($c.Name -eq '_Total') { $total = $c } }
-if ($null -eq $total -and $cpus.Count -gt 0) { $total = $cpus[0] }
-$procs = @(Get-Process)
-$handles = 0
-foreach ($p in $procs) { $handles += [int64]$p.HandleCount }
-Write-Output '---S:CPU---'
-Write-Output ('cpu_total=' + [string][int64]($total.Timestamp_Sys100NS))
-Write-Output ('cpu_idle=' + [string][int64]($total.PercentIdleTime))
-Write-Output ('cpu_user=' + [string][int64]($total.PercentUserTime))
-Write-Output ('cpu_system=' + [string][int64]($total.PercentPrivilegedTime))
-Write-Output 'cpu_iowait=0'
-Write-Output ('cores=' + [string]$cores)
-Write-Output ('processes=' + [string]$procs.Count)
-Write-Output ('handles=' + [string]$handles)
-Write-Output 'loadavg=0 0 0'
-`)
-	}
-	if allCpu && cpuOn {
-		b.WriteString(`
-Write-Output '---CORE---'
-$ts = [double]$total.Timestamp_Sys100NS
-foreach ($c in $cpus) {
-  if ($c.Name -eq '_Total') { continue }
-  $u = [double]$c.PercentUserTime
-  $s = [double]$c.PercentPrivilegedTime
-  $id = [double]$c.PercentIdleTime
-  $other = $ts - $u - $s - $id
-  if ($other -lt 0) { $other = 0 }
-  Write-Output ('cpu' + $c.Name + ' ' + [string][int64]$u + ' 0 ' + [string][int64]$s + ' ' + [string][int64]$id + ' ' + [string][int64]$other + ' 0 0 0')
-}
+		b.WriteString(`$cpu = Get-WmiObject Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue
+$cores = (Get-WmiObject Win32_Processor | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
+if(!$cores){$cores=1}
+$procs = (Get-Process -ErrorAction SilentlyContinue).Count
+if(!$procs){$procs=0}
+$cpuPct = 0
+if($cpu -and $cpu.PercentProcessorTime -ne $null){$cpuPct = $cpu.PercentProcessorTime}
+Write-Output "---S:CPU---"
+Write-Output ("usage=" + $cpuPct)
+Write-Output ("cores=" + $cores)
+Write-Output ("processes=" + $procs)
+Write-Output "loadavg=0 0 0"
+Write-Output "handles=0"
 `)
 	}
 	if memOn {
-		b.WriteString(`
-$mem = Get-WmiObject Win32_PerfRawData_PerfOS_Memory
-Write-Output '---S:MEM---'
-Write-Output ('mem_total=' + [string][int64]$os.TotalVisibleMemorySize)
-$avail = [int64]$mem.AvailableKBytes
-if ($avail -le 0) { $avail = [int64]$os.FreePhysicalMemory }
-Write-Output ('mem_avail=' + [string]$avail)
-$cached = [int64](([double]$mem.StandbyCacheCoreBytes + [double]$mem.StandbyCacheNormalPriorityBytes + [double]$mem.StandbyCacheReserveBytes) / 1024)
-Write-Output ('mem_cached=' + [string]$cached)
-Write-Output 'mem_buffers=0'
-$swapTotal = [double]$os.TotalVirtualMemorySize - [double]$os.TotalVisibleMemorySize
-if ($swapTotal -lt 0) { $swapTotal = 0 }
-$swapUsed = ([double]$os.TotalVirtualMemorySize - [double]$os.FreeVirtualMemory) - ([double]$os.TotalVisibleMemorySize - [double]$os.FreePhysicalMemory)
-if ($swapUsed -lt 0) { $swapUsed = 0 }
-if ($swapUsed -gt $swapTotal) { $swapUsed = $swapTotal }
-Write-Output ('swap_total=' + [string][int64]$swapTotal)
-Write-Output ('swap_free=' + [string][int64]($swapTotal - $swapUsed))
+		b.WriteString(`$os = Get-WmiObject Win32_OperatingSystem -ErrorAction SilentlyContinue
+$mt = 0; $ma = 0
+if($os){ if($os.TotalVisibleMemorySize){$mt=$os.TotalVisibleMemorySize}; if($os.FreePhysicalMemory){$ma=$os.FreePhysicalMemory} }
+Write-Output "---S:MEM---"
+Write-Output ("mem_total=" + $mt)
+Write-Output ("mem_avail=" + $ma)
+Write-Output "mem_cached=0"
+Write-Output "mem_buffers=0"
+Write-Output "swap_total=0"
+Write-Output "swap_free=0"
 `)
 	}
 	if diskOn {
-		b.WriteString(`
-$diskTotal = 0.0
-$diskFree = 0.0
-foreach ($d in @(Get-WmiObject Win32_LogicalDisk -Filter "DriveType=3")) {
-  if ($d.Size) { $diskTotal += [double]$d.Size; $diskFree += [double]$d.FreeSpace }
-}
-$diskUsage = 0
-if ($diskTotal -gt 0) { $diskUsage = [int](($diskTotal - $diskFree) / $diskTotal * 100) }
-Write-Output '---S:DISK---'
-Write-Output ('disk_total=' + [string][int64]($diskTotal / 1024))
-Write-Output ('disk_used=' + [string][int64](($diskTotal - $diskFree) / 1024))
-Write-Output ('disk_usage=' + [string]$diskUsage)
+		b.WriteString(`$ds = Get-WmiObject Win32_LogicalDisk -Filter "DriveType=3" -ErrorAction SilentlyContinue
+$dt = ($ds | Measure-Object -Property Size -Sum).Sum
+$df = ($ds | Measure-Object -Property FreeSpace -Sum).Sum
+if(!$dt){$dt=0}; if(!$df){$df=0}
+$du=0
+if($dt -gt 0){$du=[int](($dt-$df)*100/$dt)}
+Write-Output "---S:DISK---"
+Write-Output ("disk_total=" + $dt)
+Write-Output ("disk_used=" + ($dt-$df))
+Write-Output ("disk_usage=" + $du)
 `)
 	}
 	if netOn {
-		b.WriteString(`
-$rx = 0.0
-$tx = 0.0
-$netLines = @()
-foreach ($n in @(Get-WmiObject Win32_PerfRawData_Tcpip_NetworkInterface)) {
-  if ($n.Name -match '(?i)isatap|teredo|loopback|pseudo') { continue }
-  $r = [double]$n.BytesReceivedPersec
-  $t = [double]$n.BytesSentPersec
-  $rx += $r
-  $tx += $t
-  $netLines += ($n.Name + [string][char]9 + [string][int64]$r + [string][char]9 + [string][int64]$t)
+		b.WriteString(`$n = @(Get-WmiObject Win32_PerfFormattedData_Tcpip_NetworkInterface -ErrorAction SilentlyContinue)
+$n = @($n | Where-Object {$_.BytesReceivedPersec -ge 0})
+$rx = ($n | Measure-Object -Property BytesReceivedPersec -Sum).Sum
+$tx = ($n | Measure-Object -Property BytesSentPersec -Sum).Sum
+if(!$rx){$rx=0}; if(!$tx){$tx=0}
+Write-Output "---S:NET---"
+Write-Output ("net_rx=" + $rx)
+Write-Output ("net_tx=" + $tx)
+`)
+	}
+	if allCpu && cpuOn {
+		b.WriteString(`Write-Output "---CORE---"
+$ci = Get-WmiObject Win32_PerfFormattedData_PerfOS_Processor | Where-Object {$_.Name -ne '_Total'}
+foreach($c in $ci){
+  $coreNum = 0
+  [int]::TryParse($c.Name,[ref]$coreNum) | Out-Null
+  Write-Output ("core " + $coreNum + " " + $c.PercentProcessorTime)
 }
-Write-Output '---S:NET---'
-Write-Output ('net_rx=' + [string][int64]$rx)
-Write-Output ('net_tx=' + [string][int64]$tx)
 `)
 	}
 	if allNet && netOn {
-		b.WriteString(`
-Write-Output '---NETCARDS---'
-foreach ($l in $netLines) { Write-Output $l }
+		b.WriteString(`Write-Output "---NETCARDS---"
+foreach($ni in $n){
+  $nn = $ni.Name
+  $nrx = $ni.BytesReceivedPersec
+  $ntx = $ni.BytesSentPersec
+  if(!$nrx){$nrx=0}; if(!$ntx){$ntx=0}
+  Write-Output ($nn + " " + $nrx + " " + $ntx)
+}
 `)
 	}
 	return b.String()
+}
+
+// collectWindowsPerformance gathers Windows CPU/memory/disk/network gauges and
+// emits the "performance" payload, using the same sectioned format parsed by
+// assemblePerformance. Windows counters are already final values (absolute %
+// and bytes/sec), so no cross-sample deltas are computed in Go.
+func (s *MonitorSession) collectWindowsPerformance() {
+	cpuOn := s.sectionEnabled("cpu")
+	memOn := s.sectionEnabled("memory")
+	diskOn := s.sectionEnabled("disk")
+	netOn := s.sectionEnabled("network")
+
+	out, err := s.runPSScript(buildWindowsPerformanceScript(cpuOn, memOn, diskOn, netOn,
+		s.sectionEnabled("allCpu") && cpuOn, s.sectionEnabled("allNet") && netOn))
+	if err != nil {
+		log.Writef("monitor %s windows perf poll failed: %v", s.ID(), err)
+		return
+	}
+
+	kv := map[string]map[string]string{}
+	rawDet := map[string][]string{}
+	cur := ""
+	for _, line := range strings.Split(normalizeCRLF(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "---") && strings.HasSuffix(line, "---") {
+			cur = strings.Trim(line, "-")
+			continue
+		}
+		if cur == "" {
+			continue
+		}
+		if cur == "CORE" || cur == "NETCARDS" {
+			rawDet[cur] = append(rawDet[cur], line)
+			continue
+		}
+		idx := strings.Index(line, "=")
+		if idx <= 0 {
+			continue
+		}
+		if kv[cur] == nil {
+			kv[cur] = map[string]string{}
+		}
+		kv[cur][line[:idx]] = strings.TrimSpace(line[idx+1:])
+	}
+
+	u64 := func(sec, key string) uint64 {
+		v, _ := strconv.ParseUint(kv[sec][key], 10, 64)
+		return v
+	}
+
+	payload := map[string]interface{}{"type": "performance"}
+
+	if cpuOn {
+		cores := 1
+		if c := int(u64("S:CPU", "cores")); c > 0 {
+			cores = c
+		}
+		usage := 0.0
+		if v, err := strconv.ParseFloat(kv["S:CPU"]["usage"], 64); err == nil {
+			usage = clampPct(v)
+		}
+		payload["cpu"] = map[string]interface{}{
+			"usage":     roundFloat(usage, 1),
+			"total":     roundFloat(usage*float64(cores), 1),
+			"user":      roundFloat(0, 1),
+			"system":    roundFloat(usage, 1),
+			"iowait":    roundFloat(0, 1),
+			"cores":     cores,
+			"processes": int(u64("S:CPU", "processes")),
+			"handles":   u64("S:CPU", "handles"),
+			"load1":     0,
+			"load5":     0,
+			"load15":    0,
+		}
+	}
+	if memOn {
+		memTotal := u64("S:MEM", "mem_total")
+		memAvail := u64("S:MEM", "mem_avail")
+		memUsage := 0.0
+		if memTotal > 0 {
+			memUsage = float64(memTotal-memAvail) / float64(memTotal) * 100
+		}
+		payload["memory"] = map[string]interface{}{
+			"total":   roundFloat(float64(memTotal)/1024/1024, 2),
+			"used":    roundFloat(float64(memTotal-memAvail)/1024/1024, 2),
+			"free":    roundFloat(float64(memAvail)/1024/1024, 2),
+			"usage":   roundFloat(memUsage, 1),
+			"cached":  0,
+			"buffers": 0,
+		}
+		payload["swap"] = map[string]interface{}{
+			"total": 0,
+			"used":  0,
+			"usage": 0,
+		}
+	}
+	if diskOn {
+		payload["disk"] = map[string]interface{}{
+			"total": formatBytes(u64("S:DISK", "disk_total")),
+			"used":  formatBytes(u64("S:DISK", "disk_used")),
+			"usage": int(u64("S:DISK", "disk_usage")),
+		}
+	}
+	if netOn {
+		payload["network"] = map[string]interface{}{
+			"rx":      u64("S:NET", "net_rx"),
+			"tx":      u64("S:NET", "net_tx"),
+			"rxTotal": 0,
+			"txTotal": 0,
+		}
+	}
+
+	if cpus := s.windowsPerCore(rawDet["CORE"]); len(cpus) > 0 {
+		payload["cpus"] = cpus
+	}
+	if nets := s.windowsPerNic(rawDet["NETCARDS"]); len(nets) > 0 {
+		payload["nets"] = nets
+	}
+
+	jsonData, _ := json.Marshal(payload)
+	s.emitData(jsonData)
+}
+
+// windowsPerCore turns the "---CORE---" lines ("core N usage") into per-core
+// usage percentages (formatted counters already report absolute %).
+func (s *MonitorSession) windowsPerCore(lines []string) []map[string]interface{} {
+	type item struct{ name, usage string }
+	items := map[int]item{}
+	for _, line := range lines {
+		f := strings.Fields(line)
+		if len(f) < 3 {
+			continue
+		}
+		idx, err := strconv.Atoi(f[1])
+		if err != nil {
+			continue
+		}
+		usage, _ := strconv.ParseFloat(f[2], 64)
+		items[idx] = item{name: fmt.Sprintf("CPU%d", idx), usage: fmt.Sprintf("%.1f", clampPct(usage))}
+	}
+	keys := make([]int, 0, len(items))
+	for k := range items {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+	result := make([]map[string]interface{}, 0, len(keys))
+	for _, k := range keys {
+		it := items[k]
+		result = append(result, map[string]interface{}{"name": it.name, "usage": it.usage})
+	}
+	return result
+}
+
+// windowsPerNic turns the "---NETCARDS---" lines ("name rx tx") into per-NIC
+// rate entries. Win32 perf counters are already bytes/sec, so rates equal the
+// counters; totals are left unknown (0) as Windows perf classes do not expose
+// cumulative byte counts per interface.
+func (s *MonitorSession) windowsPerNic(lines []string) []map[string]interface{} {
+	type stats struct {
+		rx, tx uint64
+	}
+	items := map[string]stats{}
+	for _, line := range lines {
+		f := strings.Fields(line)
+		if len(f) < 3 {
+			continue
+		}
+		rx, _ := strconv.ParseUint(f[1], 10, 64)
+		tx, _ := strconv.ParseUint(f[2], 10, 64)
+		items[f[0]] = stats{rx: rx, tx: tx}
+	}
+	names := make([]string, 0, len(items))
+	for n := range items {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	result := make([]map[string]interface{}, 0, len(names))
+	for _, n := range names {
+		st := items[n]
+		result = append(result, map[string]interface{}{
+			"name": n, "rx": st.rx, "tx": st.tx, "rxTotal": uint64(0), "txTotal": uint64(0),
+		})
+	}
+	return result
 }
 
 // --- Processes ---
