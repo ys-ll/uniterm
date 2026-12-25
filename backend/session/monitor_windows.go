@@ -1,8 +1,10 @@
 package session
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -21,7 +23,7 @@ import (
 // key=value / tab-separated lines parsed on the Go side.
 
 const psPreamble = `$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding -ArgumentList $false
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding -ArgumentList $false } catch {}
 `
 
 // detectWindowsRemote reports whether the remote is Windows. The Microsoft
@@ -98,6 +100,20 @@ func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	}
 	if timedOut.Load() {
 		return nil, fmt.Errorf("powershell timed out after %s", psCommandTimeout)
+	}
+	return normalizeWindowsPSResult(out, err)
+}
+
+// normalizeWindowsPSResult strips a leading UTF-8 BOM and tolerates
+// Win32-OpenSSH closing a channel without an exit status when the script
+// already produced output; the captured output is still valid in that case.
+func normalizeWindowsPSResult(out []byte, err error) ([]byte, error) {
+	out = bytes.TrimPrefix(out, []byte{0xEF, 0xBB, 0xBF})
+	if err != nil {
+		var exitMissing *ssh.ExitMissingError
+		if errors.As(err, &exitMissing) && len(out) > 0 {
+			return out, nil
+		}
 	}
 	return out, err
 }
