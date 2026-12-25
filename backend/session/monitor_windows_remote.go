@@ -63,24 +63,22 @@ func (s *MonitorSession) runPSScriptCombined(script string) ([]byte, error) {
 	return s.runPS(script, true)
 }
 
-// psCommandTimeout bounds a single PowerShell channel: a hung remote command
-// would otherwise block the monitor poll loop (including periodic system info
-// pushes) forever. The value is kept generous because on older servers (e.g.
-// Windows Server 2008) a single WMI/perf class enumeration can legitimately
-// take many seconds before the counters are initialized — the earlier 15s bound
-// killed those slow-but-healthy scripts mid-flight, which is exactly why the
-// collector appeared to "hang forever and produce no data".
+// runPS delivers the script via -EncodedCommand (UTF-16LE, base64) on the
+// command line rather than feeding stdin through -Command -. Verified against
+// a real Win11 host: the command must be the plain
+// `powershell -NoProfile -NonInteractive -EncodedCommand` with NO extra flags.
+// Adding -WindowStyle Hidden (and the monitor-refactor's -Command - stdin form)
+// makes the remote PowerShell return empty output over a non-PTY SSH channel,
+// so the collector gets no data. On non-interactive SSH channels the remote
+// PowerShell does not need a terminal and does not pop a window, so omitting
+// -WindowStyle Hidden is safe.
+//
+// psCommandTimeout is only a safety net for a hung remote PowerShell process
+// (e.g. a deadlocked WMI/service call), so a stuck command cannot block the
+// monitor poll loop forever. It never fires for the fast, healthy scripts, so
+// it is harmless in the normal case.
 const psCommandTimeout = 120 * time.Second
 
-// runPS delivers the script via -EncodedCommand (UTF-16LE, base64) on the
-// command line rather than feeding stdin through -Command -. On hosts whose
-// Win32-OpenSSH default shell is cmd.exe (e.g. Windows Server 2008), stdin
-// handed to a non-PTY channel is not reliably forwarded to a child
-// powershell.exe, so -Command - would receive no script and every collection
-// would come back empty. Inlining the encoded script in the argv avoids that
-// dependency entirely and matches earlier versions that verified working on
-// those hosts. Scripts are kept small enough to stay under cmd's command-line
-// length limit.
 func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	session, err := s.client.NewSession()
 	if err != nil {
@@ -88,7 +86,7 @@ func (s *MonitorSession) runPS(script string, combined bool) ([]byte, error) {
 	}
 	defer session.Close()
 	encoded := encodePSCommand(script)
-	cmd := "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand " + encoded
+	cmd := "powershell -NoProfile -NonInteractive -EncodedCommand " + encoded
 
 	var timedOut atomic.Bool
 	timer := time.AfterFunc(psCommandTimeout, func() {
