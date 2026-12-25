@@ -104,8 +104,8 @@ type MonitorSession struct {
 	isWindows bool
 	// isDarwin is set once during Connect when a POSIX probe reports Darwin
 	// (macOS has no /proc or Linux tools, so it uses its own collectors).
-	isDarwin bool
-	ticker   *time.Ticker
+	isDarwin  bool
+	ticker    *time.Ticker
 	quit      chan struct{}
 	quitOnce  sync.Once
 	state     monitorState
@@ -443,6 +443,11 @@ func (s *MonitorSession) assemblePerformance(out string, cpuOn, memOn, diskOn, n
 		}
 		swapTotal := getU64("S:MEM", "swap_total")
 		swapFree := getU64("S:MEM", "swap_free")
+		if raw := getS("S:MEM", "swap_usage"); raw != "" {
+			if total, free, ok := parseDarwinSwapUsageKB(raw); ok {
+				swapTotal, swapFree = total, free
+			}
+		}
 		swapUsage := 0.0
 		if swapTotal > 0 {
 			swapUsage = float64(swapTotal-swapFree) / float64(swapTotal) * 100
@@ -671,6 +676,9 @@ func (s *MonitorSession) GetDisks() ([]DiskInfo, error) {
 func (s *MonitorSession) GetNetworkCards() ([]NetCardInfo, error) {
 	if s.isWindows {
 		return s.getNetworkCardsWindows()
+	}
+	if s.isDarwin {
+		return s.getNetworkCardsDarwin()
 	}
 	return s.GetNetworkCardsPosix()
 }
