@@ -15,6 +15,10 @@ type QuickCommand struct {
 	Command   string `json:"command"`
 	GroupID   string `json:"groupId,omitempty"`
 	SortOrder int    `json:"sortOrder"`
+	// CursorPos is the paste-only caret landing spot as a Unicode code point
+	// index into Command. Nil keeps the legacy paste-at-end behavior; a
+	// pointer distinguishes index 0 from unset.
+	CursorPos *int `json:"cursorPos,omitempty"`
 }
 
 type QuickCommandGroup struct {

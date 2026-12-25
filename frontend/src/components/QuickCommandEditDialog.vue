@@ -36,12 +36,22 @@
       </el-form-item>
       <el-form-item :label="t('quickCommands.command')">
         <el-input
+          ref="commandInputRef"
           v-model="formCommand"
           type="textarea"
           :rows="10"
           :placeholder="t('quickCommands.commandPlaceholder')"
           class="command-textarea"
         />
+        <div class="cursor-toolbar">
+          <el-button size="small" :icon="LocateFixed" @mousedown.prevent @click="onSetCursor">
+            {{ t('quickCommands.setCursor') }}
+          </el-button>
+          <el-button size="small" :disabled="!hasCursorMarker" @mousedown.prevent @click="onClearCursor">
+            {{ t('quickCommands.clearCursor') }}
+          </el-button>
+          <span class="cursor-hint">{{ t('quickCommands.cursorHint') }}</span>
+        </div>
       </el-form-item>
     </el-form>
 
@@ -70,8 +80,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
+import { LocateFixed } from '@lucide/vue'
+import type { InputInstance } from 'element-plus'
 import { useQuickCommandStore } from '../stores/quickCommandStore'
+import {
+  CURSOR_MARKER,
+  insertCursorMarker,
+  clearCursorMarker,
+  formatCommandWithCursor,
+  parseCursorCommand,
+} from '../utils/quickCommandCursor'
 import { useI18n } from '../i18n'
 
 const { t } = useI18n()
@@ -84,6 +103,7 @@ const props = defineProps<{
   initialCommand?: string
   initialGroupId?: string
   initialRemark?: string
+  initialCursorPos?: number
 }>()
 
 const emit = defineEmits<{
@@ -100,28 +120,60 @@ const formRemark = ref('')
 const formCommand = ref('')
 const formGroupId = ref<string | undefined>(undefined)
 const errorMsg = ref('')
+const commandInputRef = ref<InputInstance | null>(null)
+const hasCursorMarker = computed(() => formCommand.value.includes(CURSOR_MARKER))
 
 watch(visible, (v) => {
   if (v) {
     formName.value = props.initialName || ''
     formRemark.value = props.initialRemark || ''
-    formCommand.value = props.initialCommand || ''
+    formCommand.value = formatCommandWithCursor(props.initialCommand || '', props.initialCursorPos)
     formGroupId.value = props.initialGroupId || undefined
     errorMsg.value = ''
   }
 })
 
+function nativeTextarea(): HTMLTextAreaElement | null {
+  return commandInputRef.value?.textarea ?? null
+}
+
+function onSetCursor() {
+  const textarea = nativeTextarea()
+  // The buttons keep the textarea focused while it already had focus; if it
+  // never did, fall back to appending at the end.
+  const focused = !!textarea && document.activeElement === textarea
+  const caret = focused ? textarea!.selectionStart : formCommand.value.length
+  const result = insertCursorMarker(formCommand.value, caret)
+  formCommand.value = result.text
+  nextTick(() => {
+    if (!textarea) return
+    textarea.focus()
+    textarea.setSelectionRange(result.caret, result.caret)
+  })
+}
+
+function onClearCursor() {
+  const result = clearCursorMarker(formCommand.value)
+  formCommand.value = result.text
+  nextTick(() => {
+    const textarea = nativeTextarea()
+    if (!textarea) return
+    textarea.focus()
+    textarea.setSelectionRange(result.caret, result.caret)
+  })
+}
+
 function handleSave() {
-  const cmd = formCommand.value.trim()
+  const { command: cmd, cursorPos } = parseCursorCommand(formCommand.value)
   if (!cmd) {
     errorMsg.value = t('quickCommands.commandRequired')
     return
   }
   const remark = formRemark.value.trim()
   if (props.editingId) {
-    store.updateCommand(props.editingId, formName.value || undefined, cmd, formGroupId.value || undefined, remark)
+    store.updateCommand(props.editingId, formName.value || undefined, cmd, formGroupId.value || undefined, remark, cursorPos)
   } else {
-    store.addCommand(formName.value || undefined, cmd, formGroupId.value || undefined, remark)
+    store.addCommand(formName.value || undefined, cmd, formGroupId.value || undefined, remark, cursorPos)
   }
   visible.value = false
   resetForm()
@@ -158,6 +210,19 @@ function resetForm() {
 <style scoped>
 .command-textarea :deep(textarea) {
   font-family: var(--font-mono, 'Consolas', 'Courier New', monospace);
+}
+.cursor-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  width: 100%;
+}
+.cursor-hint {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 .form-error {
   color: var(--error);

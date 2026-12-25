@@ -1,6 +1,10 @@
 package store
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 // TestQuickCommandsStoreSyncRoundTrip pins the sync exchange contract for
 // quickCommands.json, including the Version backfill ImportPlain applies.
@@ -26,7 +30,39 @@ func TestQuickCommandsStoreSyncRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(got.Groups) != 1 || len(got.Commands) != 1 || got.Commands[0].Command != "ls -la" {
+		if len(got.Groups) != 1 || len(got.Commands) != 1 || got.Commands[0].Command != "ls -la" {
 		t.Fatalf("quick commands lost: %+v", got)
+	}
+}
+
+func TestQuickCommandCursorPosJSON(t *testing.T) {
+	zero := 0
+	mid := 4
+	legacy, err := json.Marshal(QuickCommand{ID: "q1", Command: "ssh host"})
+	if err != nil {
+		t.Fatalf("Marshal legacy: %v", err)
+	}
+	if strings.Contains(string(legacy), "cursorPos") {
+		t.Fatalf("unset CursorPos must be omitted: %s", legacy)
+	}
+	for _, tc := range []struct {
+		name string
+		pos  *int
+		want int
+	}{
+		{"start", &zero, 0},
+		{"middle", &mid, 4},
+	} {
+		blob, err := json.Marshal(QuickCommand{ID: "q", Command: "kubectl -n ns get pods", CursorPos: tc.pos})
+		if err != nil {
+			t.Fatalf("%s: Marshal: %v", tc.name, err)
+		}
+		var got QuickCommand
+		if err := json.Unmarshal(blob, &got); err != nil {
+			t.Fatalf("%s: Unmarshal: %v", tc.name, err)
+		}
+		if got.CursorPos == nil || *got.CursorPos != tc.want {
+			t.Fatalf("%s: CursorPos = %v, want %d", tc.name, got.CursorPos, tc.want)
+		}
 	}
 }

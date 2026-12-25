@@ -146,3 +146,32 @@ describe('quick command ordering', () => {
     expect(store.getCommandsByGroup('g2').map(c => c.sortOrder)).toEqual([0, 1, 2])
   })
 })
+
+describe('quick command cursor position', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.resetAllMocks()
+    backend.SaveQuickCommands.mockResolvedValue(undefined)
+  })
+
+  it('stores cursorPos on add, including index 0', async () => {
+    const store = await loadStore([], [])
+    const added = store.addCommand(undefined, 'ssh host', undefined, undefined, 0)
+    expect(added.cursorPos).toBe(0)
+    expect(store.commands[0].cursorPos).toBe(0)
+  })
+
+  it('omits cursorPos when not provided', async () => {
+    const store = await loadStore([], [])
+    const added = store.addCommand(undefined, 'ls')
+    expect('cursorPos' in added).toBe(false)
+  })
+
+  it('updates and clears cursorPos on edit', async () => {
+    const store = await loadStore([], [{ id: 'c1', command: 'ssh host', sortOrder: 0, cursorPos: 4 }])
+    store.updateCommand('c1', undefined, 'ssh host', undefined, undefined, 0)
+    expect(store.commands[0].cursorPos).toBe(0)
+    store.updateCommand('c1', undefined, 'ssh host', undefined, undefined)
+    expect('cursorPos' in store.commands[0]).toBe(false)
+  })
+})
