@@ -3078,6 +3078,18 @@ defineExpose({
 .terminal-area :deep(.xterm-viewport) {
   overflow: hidden;
 }
+/* xterm's DOM renderer sets an inline `overflow: hidden` on every row element
+   (width = cols * cellWidth) so tall content won't bleed into the next row.
+   That also hard-clips glyph ink that overhangs its advance box: the right
+   side of a last-column character is cut right at the scrollbar gutter, and
+   the left overhang of a wide/bold/fallback glyph in column 0 is cut at the
+   padding edge. Keep vertical clipping but let horizontal overhang paint into
+   the 0.5rem left padding / 14px scrollbar gutter. `visible` + `clip` is a
+   valid combination and does not turn `visible` into `auto`. */
+.terminal-area :deep(.xterm-rows > div) {
+  overflow-x: visible !important;
+  overflow-y: clip !important;
+}
 
 .drop-overlay {
   position: absolute;
