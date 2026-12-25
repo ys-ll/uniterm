@@ -49,7 +49,7 @@
             :key="cmd.id"
             class="qc-item"
             :class="[{ active: selectedId === cmd.id, 'qc-chip': isButtonMode, indented: !isButtonMode }, commandDropClasses(cmd.id)]"
-            :title="isButtonMode ? cmd.command : undefined"
+            :title="isButtonMode ? displayCommand(cmd) : undefined"
             draggable="true"
             @dragstart="onCommandDragStart($event, cmd)"
             @dragend="onDragEnd"
@@ -65,7 +65,7 @@
             <template v-if="!isButtonMode">
             <div class="qc-item-content">
               <div v-if="cmd.name" class="qc-item-name">{{ cmd.name }}</div>
-              <div class="qc-item-cmd" :class="{ 'qc-item-cmd-only': !cmd.name }">{{ cmd.command }}</div>
+              <div class="qc-item-cmd" :class="{ 'qc-item-cmd-only': !cmd.name }">{{ displayCommand(cmd) }}</div>
             </div>
             <div v-if="selectedId === cmd.id || hoveredId === cmd.id" class="qc-item-actions">
               <button class="btn btn-ghost btn-icon qc-action-btn run" @click.stop="runCommand(cmd)" :title="t('quickCommands.run')">
@@ -79,7 +79,7 @@
               </button>
             </div>
             </template>
-            <span v-else class="qc-chip-label">{{ cmd.name || cmd.command }}</span>
+            <span v-else class="qc-chip-label">{{ cmd.name || displayCommand(cmd) }}</span>
           </div>
         </template>
       </template>
@@ -91,7 +91,7 @@
           :key="cmd.id"
           class="qc-item"
           :class="[{ active: selectedId === cmd.id, 'qc-chip': isButtonMode }, commandDropClasses(cmd.id)]"
-          :title="isButtonMode ? cmd.command : undefined"
+          :title="isButtonMode ? displayCommand(cmd) : undefined"
           draggable="true"
           @dragstart="onCommandDragStart($event, cmd)"
           @dragend="onDragEnd"
@@ -107,7 +107,7 @@
           <template v-if="!isButtonMode">
           <div class="qc-item-content">
             <div v-if="cmd.name" class="qc-item-name">{{ cmd.name }}</div>
-            <div class="qc-item-cmd" :class="{ 'qc-item-cmd-only': !cmd.name }">{{ cmd.command }}</div>
+            <div class="qc-item-cmd" :class="{ 'qc-item-cmd-only': !cmd.name }">{{ displayCommand(cmd) }}</div>
           </div>
           <div v-if="selectedId === cmd.id || hoveredId === cmd.id" class="qc-item-actions">
             <button class="btn btn-ghost btn-icon qc-action-btn run" @click.stop="runCommand(cmd)" :title="t('quickCommands.run')">
@@ -121,7 +121,7 @@
             </button>
           </div>
           </template>
-          <span v-else class="qc-chip-label">{{ cmd.name || cmd.command }}</span>
+          <span v-else class="qc-chip-label">{{ cmd.name || displayCommand(cmd) }}</span>
         </div>
       </template>
 
@@ -147,7 +147,7 @@
             :key="cmd.id"
             class="qc-item"
             :class="[{ active: selectedId === cmd.id, 'qc-chip': isButtonMode, indented: !isButtonMode }, commandDropClasses(cmd.id)]"
-            :title="isButtonMode ? cmd.command : undefined"
+            :title="isButtonMode ? displayCommand(cmd) : undefined"
             draggable="true"
             @dragstart="onCommandDragStart($event, cmd)"
             @dragend="onDragEnd"
@@ -163,7 +163,7 @@
             <template v-if="!isButtonMode">
             <div class="qc-item-content">
               <div v-if="cmd.name" class="qc-item-name">{{ cmd.name }}</div>
-              <div class="qc-item-cmd" :class="{ 'qc-item-cmd-only': !cmd.name }">{{ cmd.command }}</div>
+              <div class="qc-item-cmd" :class="{ 'qc-item-cmd-only': !cmd.name }">{{ displayCommand(cmd) }}</div>
             </div>
             <div v-if="selectedId === cmd.id || hoveredId === cmd.id" class="qc-item-actions">
               <button class="btn btn-ghost btn-icon qc-action-btn run" @click.stop="runCommand(cmd)" :title="t('quickCommands.run')">
@@ -177,7 +177,7 @@
               </button>
             </div>
             </template>
-            <span v-else class="qc-chip-label">{{ cmd.name || cmd.command }}</span>
+            <span v-else class="qc-chip-label">{{ cmd.name || displayCommand(cmd) }}</span>
           </div>
         </template>
       </template>
@@ -244,6 +244,7 @@
       :initial-command="editingCmdCommand"
       :initial-group-id="editingCmdGroupId"
       :initial-remark="editingCmdRemark"
+      :initial-cursor-pos="editingCmdCursorPos"
     />
   </div>
 </template>
@@ -267,6 +268,7 @@ import { useI18n } from '../i18n'
 import { msg } from '../services/message'
 import { focusActivePanelTerminal } from '../composables/useFocusTerminal'
 import { writeClipboard } from '../composables/useClipboardWrite'
+import { buildPastePayload, formatCommandWithCursor } from '../utils/quickCommandCursor'
 import QuickCommandEditDialog from './QuickCommandEditDialog.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -345,6 +347,7 @@ const editingCmdName = ref<string | undefined>(undefined)
 const editingCmdCommand = ref('')
 const editingCmdGroupId = ref<string | undefined>(undefined)
 const editingCmdRemark = ref<string | undefined>(undefined)
+const editingCmdCursorPos = ref<number | undefined>(undefined)
 
 onMounted(async () => {
   await store.load()
@@ -360,6 +363,12 @@ function toggleGroup(id: string) {
   if (expandedGroups.value.has(id)) expandedGroups.value.delete(id)
   else expandedGroups.value.add(id)
   persistCollapsedGroups()
+}
+
+// Display-only command text with the cursor marker rendered at its landing
+// spot; stored/copied/sent commands stay clean.
+function displayCommand(cmd: QuickCommand): string {
+  return formatCommandWithCursor(cmd.command, cmd.cursorPos)
 }
 
 function matchesSearch(cmd: QuickCommand): boolean {
@@ -458,8 +467,10 @@ async function sendCommand(cmd: QuickCommand, mode: 'run' | 'paste') {
   if (sids.length === 0) return
 
   for (const sid of sids) {
-    if (mode === 'paste') {
-      queuedSessionWrite(sid, cmd.command)
+    // A command with a cursor landing spot always pastes without executing,
+    // even from the run action: the user still has to fill the blank.
+    if (mode === 'paste' || cmd.cursorPos !== undefined) {
+      queuedSessionWrite(sid, buildPastePayload(cmd.command, cmd.cursorPos))
       continue
     }
     const text = cmd.command.replace(/\r\n?/g, '\n')
@@ -499,6 +510,7 @@ function editCommand(cmd: QuickCommand) {
   editingCmdCommand.value = cmd.command
   editingCmdGroupId.value = cmd.groupId
   editingCmdRemark.value = cmd.remark
+  editingCmdCursorPos.value = cmd.cursorPos
   editDialogVisible.value = true
   ctxMenuVisible.value = false
 }
@@ -516,6 +528,7 @@ function addCommand(groupId?: string) {
   editingCmdCommand.value = ''
   editingCmdGroupId.value = groupId
   editingCmdRemark.value = undefined
+  editingCmdCursorPos.value = undefined
   editDialogVisible.value = true
   ctxMenuVisible.value = false
 }

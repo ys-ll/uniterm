@@ -10,6 +10,7 @@ export interface QuickCommand {
   command: string
   groupId?: string
   sortOrder: number
+  cursorPos?: number
 }
 
 export interface QuickCommandGroup {
@@ -122,7 +123,7 @@ export const useQuickCommandStore = defineStore('quickCommands', () => {
     save()
   }
 
-  function addCommand(name: string | undefined, command: string, groupId?: string, remark?: string): QuickCommand {
+  function addCommand(name: string | undefined, command: string, groupId?: string, remark?: string, cursorPos?: number): QuickCommand {
     const target = groupId || undefined
     const nextOrder = commands.value
       .filter(c => (c.groupId || undefined) === target)
@@ -135,18 +136,23 @@ export const useQuickCommandStore = defineStore('quickCommands', () => {
       groupId: target,
       sortOrder: nextOrder,
     }
+    if (cursorPos !== undefined) cmd.cursorPos = cursorPos
     commands.value.push(cmd)
     save()
     return cmd
   }
 
-  function updateCommand(id: string, name: string | undefined, command: string, groupId?: string, remark?: string) {
+  function updateCommand(id: string, name: string | undefined, command: string, groupId?: string, remark?: string, cursorPos?: number) {
     const c = commands.value.find(x => x.id === id)
     if (c) {
       const prevGroup = c.groupId || undefined
       const target = groupId || undefined
       c.name = name || undefined
       c.command = command
+      // Assigning undefined too so clearing the marker in the editor drops the
+      // field on save.
+      if (cursorPos === undefined) delete c.cursorPos
+      else c.cursorPos = cursorPos
       if (prevGroup !== target) {
         // Moving to another group appends at its end instead of keeping the
         // old sortOrder, which could place it in the middle of the target.
