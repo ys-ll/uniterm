@@ -243,7 +243,7 @@ func (s *MonitorSession) pushSystemInfo() {
 
 func (s *MonitorSession) collectSystemInfo() map[string]interface{} {
 	if s.isWindows {
-		return s.collectSystemInfoWindows()
+		return s.collectWindowsSystemInfo()
 	}
 	if s.isDarwin {
 		return s.collectDarwinSystemInfo()
@@ -308,6 +308,10 @@ func (s *MonitorSession) probePerformance(cpuOn, memOn, diskOn, netOn, allCpu, a
 func (s *MonitorSession) collectPerformance() {
 	if s.isDarwin {
 		s.collectDarwinPerformance()
+		return
+	}
+	if s.isWindows {
+		s.collectWindowsPerformance()
 		return
 	}
 	cpuOn := s.sectionEnabled("cpu")
