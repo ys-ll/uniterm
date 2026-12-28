@@ -188,6 +188,26 @@ describe('executeCommand', () => {
     await expect(executeCommand('ls')).rejects.toThrow('No active terminal session')
   })
 
+  it('refuses to pick a panel implicitly when multiple scoped panels are live', async () => {
+    vi.mocked(mockGetPanel).mockImplementation((id: any) => ({
+      ...mockPanel,
+      sessionId: `sess-${id}`,
+    }) as any)
+
+    await expect(executeCommand('ls', 60000, 50, 300, undefined, undefined, ['panel-1', 'panel-2']))
+      .rejects.toThrow('pass "panel" to choose the target terminal')
+    expect(mockStartForeground).not.toHaveBeenCalled()
+  })
+
+  it('still allows omitting panel when only one scoped panel is live', async () => {
+    vi.mocked(mockGetPanel).mockImplementation((id: any) => id === 'panel-live'
+      ? ({ ...mockPanel, sessionId: 'sess-live' } as any)
+      : ({ ...mockPanel, sessionId: '' } as any))
+
+    await executeCommand('ls', 60000, 50, 300, undefined, undefined, ['panel-dead', 'panel-live'])
+    expect(mockStartForeground).toHaveBeenCalledOnce()
+  })
+
   it('hands the command to the backend engine with no injected marker', async () => {
     mockStartForeground.mockResolvedValueOnce('fg-job-1')
     mockPollForeground.mockResolvedValueOnce(['hello\n', '', 0, 'exited'])

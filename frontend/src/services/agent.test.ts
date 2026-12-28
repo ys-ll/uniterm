@@ -214,6 +214,19 @@ describe('terminal tool parameter schema', () => {
       expect(props).not.toHaveProperty('timeoutMs')
     }
   })
+
+  it('tells the model each listed panel is an attached terminal it can target directly', async () => {
+    const { AVAILABLE_TOOLS } = await import('./llm')
+    for (const name of ['execute_command', 'start_command', 'capture_terminal', 'collect_output', 'send_terminal_key', 'interrupt_command']) {
+      const tool = AVAILABLE_TOOLS.find(t => t.name === name)!
+      const props = tool.input_schema.properties as Record<string, any>
+      expect(props.panel.description).toContain('AVAILABLE PANELS')
+      expect(props.panel.description).toContain('attached terminal')
+      expect(props.panel.description).toContain('no active session')
+      expect(props.panel.description).toContain('always pass this field')
+      expect(props.panel.description).not.toContain('default panel')
+    }
+  })
 })
 
 describe('getRisk (default-closed)', () => {
@@ -421,6 +434,118 @@ describe('runAgent locks associated terminals while running', () => {
     store.switchSession(firstId)
     expect(store.isSessionCompletedUnread(firstId)).toBe(false)
     expect(store.hasUnreadCompletedSessions).toBe(false)
+  })
+})
+
+describe('multi-panel context directs the model to use each attached terminal', () => {
+  function bindThreeSshPanels(): string[] {
+    const panelStore = usePanelStore()
+    const tabStore = useTabStore()
+    const ids: string[] = []
+    for (const ip of ['10.0.0.101', '10.0.0.102', '10.0.0.103']) {
+      const panel = panelStore.createPanel({ host: ip, user: 'root', port: 22, type: 'ssh' } as any, 'ssh')
+      panel.title = ip
+      panelStore.bindSession(panel.id, `sess-${ip}`)
+      tabStore.createTab('terminal', ip, panel.id)
+      ids.push(panel.id)
+    }
+    return ids
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    useTabStore().clearAILockedPanels()
+  })
+
+  it('lists every attached panel and tells the model to choose the target panel explicitly', async () => {
+    const ids = bindThreeSshPanels()
+    const store = useAIStore()
+    store.createSession()
+    store.replaceBoundPanelIds(store.currentSessionId!, ids)
+    mockExecuteCommand.mockResolvedValue({ output: 'host-102\n', exitCode: 0, timedOut: false, completed: true })
+    vi.mocked(chat)
+      .mockImplementationOnce(async (opts: any) => {
+        opts.onToolUse({ id: 'tu-1', name: 'execute_command', input: { command: 'hostname', risk: 'read', panel: '10.0.0.102' } })
+      })
+      .mockImplementationOnce(async (opts: any) => { opts.onChunk?.('done') })
+
+    await runAgent('set up passwordless ssh across the three hosts')
+
+    const request = vi.mocked(chat).mock.calls[0][0] as any
+    expect(request.system).toContain('MULTIPLE TERMINALS')
+    expect(request.system).toContain('attached terminal')
+    expect(request.system).toContain('no active session')
+    expect(request.system).toContain('pass "panel" with that panel\'s exact title')
+    expect(request.system).toContain('operate each machine directly through its own panel')
+    expect(request.system).toContain('do NOT ask the user for that machine\'s password')
+    expect(request.system).not.toContain('Omitting "panel" runs on the default panel')
+
+    const context = request.messages[0].content as string
+    expect(context).toContain('  1. "10.0.0.101" [SSH (Unix-like)] [SSH: root@10.0.0.101:22]')
+    expect(context).toContain('  2. "10.0.0.102" [SSH (Unix-like)] [SSH: root@10.0.0.102:22]')
+    expect(context).toContain('  3. "10.0.0.103" [SSH (Unix-like)] [SSH: root@10.0.0.103:22]')
+    expect(context).not.toContain('(default)')
+    expect(context).not.toMatch(/\] \(no active session\)/)
+    expect(context).toContain('Each panel above is an attached terminal')
+    expect(context).toContain('Pass the exact title of a live panel as "panel"')
+    expect(context).toContain('always choose the target panel explicitly instead of omitting "panel"')
+    expect(context).toContain('work on each machine through its own panel instead of connecting to it from another panel')
+    expect(context).not.toContain('ask them first (via ask_user) instead of picking one yourself')
+
+    // A command aimed at another attached machine reaches that panel directly.
+    expect(mockExecuteCommand).toHaveBeenCalledTimes(1)
+    const call = mockExecuteCommand.mock.calls[0]
+    expect(call[5]).toBe('10.0.0.102')
+    expect(call[6]).toEqual(ids)
+  })
+
+  it('keeps disconnected bound panels listed as unavailable instead of hiding them', async () => {
+    const panelStore = usePanelStore()
+    const tabStore = useTabStore()
+    const offline = panelStore.createPanel({ host: '10.0.0.101', user: 'root', port: 22, type: 'ssh' } as any, 'ssh')
+    offline.title = '10.0.0.101'
+    tabStore.createTab('terminal', offline.title, offline.id)
+    const live = panelStore.createPanel({ host: '10.0.0.102', user: 'root', port: 22, type: 'ssh' } as any, 'ssh')
+    live.title = '10.0.0.102'
+    panelStore.bindSession(live.id, 'sess-live')
+    tabStore.createTab('terminal', live.title, live.id)
+
+    const store = useAIStore()
+    store.createSession()
+    store.replaceBoundPanelIds(store.currentSessionId!, [offline.id, live.id])
+    vi.mocked(chat).mockImplementationOnce(async (opts: any) => { opts.onChunk?.('done') })
+
+    await runAgent('check disk usage')
+
+    const request = vi.mocked(chat).mock.calls[0][0] as any
+    const context = request.messages[0].content as string
+    expect(context).toContain('  1. "10.0.0.101" [SSH (Unix-like)] [SSH: root@10.0.0.101:22] (no active session)')
+    expect(context).toContain('  2. "10.0.0.102" [SSH (Unix-like)] [SSH: root@10.0.0.102:22]')
+    expect(context).not.toContain('(default)')
+    expect(context).toContain('Multiple terminals are attached')
+    expect(context).toContain('never substitute another panel silently')
+  })
+
+  it('keeps the single-panel context free of multi-terminal guidance', async () => {
+    const panelStore = usePanelStore()
+    const tabStore = useTabStore()
+    const panel = panelStore.createPanel({ host: '10.0.0.101', user: 'root', port: 22, type: 'ssh' } as any, 'ssh')
+    panel.title = '10.0.0.101'
+    panelStore.bindSession(panel.id, 'sess-solo')
+    tabStore.createTab('terminal', '10.0.0.101', panel.id)
+    const store = useAIStore()
+    store.createSession()
+    store.replaceBoundPanelIds(store.currentSessionId!, [panel.id])
+    vi.mocked(chat).mockImplementationOnce(async (opts: any) => { opts.onChunk?.('done') })
+
+    await runAgent('check disk usage')
+
+    const request = vi.mocked(chat).mock.calls[0][0] as any
+    const context = request.messages[0].content as string
+    expect(context).toContain('  1. "10.0.0.101" [SSH (Unix-like)] [SSH: root@10.0.0.101:22]')
+    expect(context).not.toContain('(default)')
+    expect(context).not.toContain('Multiple terminals are attached')
   })
 })
 
