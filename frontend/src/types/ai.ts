@@ -57,6 +57,30 @@ export interface AIAttachment {
   data: string
 }
 
+export interface AITokenUsage {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  reasoningTokens?: number
+  totalTokens: number
+  estimated?: boolean
+}
+
+export interface AISessionUsageSummary {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
+  reasoningTokens?: number
+  totalTokens: number
+  requestCount: number
+  estimatedCount?: number
+  lastRequestInputTokens?: number
+  lastRequestOutputTokens?: number
+  lastRequestEstimated?: boolean
+}
+
 export interface AIMessage {
   id: string
   role: 'user' | 'assistant' | 'tool'
@@ -67,6 +91,7 @@ export interface AIMessage {
   _rawApiMsg?: Record<string, unknown>  // exact message from API, passed back verbatim
   _contextHeader?: string  // dynamic context prepended in API requests but hidden in UI
   attachments?: AIAttachment[]  // user-message attachments forwarded to the model
+  usage?: AITokenUsage          // normalized token usage for this assistant turn
   tool_calls?: ToolCall[]
   tool_call_id?: string
   pendingTools?: PendingTool[]
@@ -96,6 +121,7 @@ export interface AISession {
   // terminals; the runtime occupancy lock itself lives in tabStore.
   boundPanelIds?: string[]
   contextSummary?: AIContextSummary
+  usageSummary?: AISessionUsageSummary
   // True while the name is still the auto-derived default (terminal label,
   // optionally combined with the first message) and may be re-composed by
   // the first user message. Cleared by manual rename or explicit naming.

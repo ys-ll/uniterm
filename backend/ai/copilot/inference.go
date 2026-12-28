@@ -119,11 +119,11 @@ func (r *CompletionRequest) Complete(ctx context.Context, onToken func(string), 
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		return "", &completionStatusError{status: resp.StatusCode, err: completionHTTPError(resp.StatusCode, raw)}
 	}
-	text, calls, messageID, err := consumeStream(resp.Body, onToken, observers...)
+	text, calls, messageID, usage, err := consumeStreamWithUsage(resp.Body, onToken, observers...)
 	if err != nil {
 		return "", err
 	}
-	return BuildAnthropicResponse(messageID, text, calls)
+	return BuildAnthropicResponseWithUsage(messageID, text, calls, usage)
 }
 
 type completionStatusError struct {
@@ -165,10 +165,16 @@ type streamCall struct {
 // assembles tool calls. Returns the final text, captured calls, and the
 // response ID for uniTerm's Anthropic-shaped response contract.
 func consumeStream(body io.Reader, onToken func(string), observers ...func(string)) (string, []ToolCall, string, error) {
+	text, calls, id, _, err := consumeStreamWithUsage(body, onToken, observers...)
+	return text, calls, id, err
+}
+
+func consumeStreamWithUsage(body io.Reader, onToken func(string), observers ...func(string)) (string, []ToolCall, string, *Usage, error) {
 	complete := false
 	var text strings.Builder
 	var calls map[int]*streamCall
 	var callOrder []int
+	var usage *Usage
 	messageID := ""
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -202,18 +208,49 @@ func consumeStream(body io.Reader, onToken func(string), observers ...func(strin
 				} `json:"delta"`
 				FinishReason any `json:"finish_reason"`
 			} `json:"choices"`
+			Usage *struct {
+				PromptTokens        int `json:"prompt_tokens"`
+				CompletionTokens    int `json:"completion_tokens"`
+				TotalTokens         int `json:"total_tokens"`
+				PromptTokensDetails *struct {
+					CachedTokens int `json:"cached_tokens"`
+				} `json:"prompt_tokens_details"`
+				CompletionTokensDetails *struct {
+					ReasoningTokens int `json:"reasoning_tokens"`
+				} `json:"completion_tokens_details"`
+			} `json:"usage"`
 			Error *struct {
 				Message string `json:"message"`
 			}
 		}
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
-			return "", nil, "", fmt.Errorf("decode Copilot stream: %w", err)
+			return "", nil, "", nil, fmt.Errorf("decode Copilot stream: %w", err)
 		}
 		if messageID == "" && chunk.ID != "" {
 			messageID = chunk.ID
 		}
 		if chunk.Error != nil {
-			return "", nil, "", fmt.Errorf("Copilot completion failed: %s", chunk.Error.Message)
+			return "", nil, "", nil, fmt.Errorf("Copilot completion failed: %s", chunk.Error.Message)
+		}
+		if chunk.Usage != nil && (chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0 || chunk.Usage.TotalTokens > 0) {
+			u := &Usage{
+				InputTokens:  chunk.Usage.PromptTokens,
+				OutputTokens: chunk.Usage.CompletionTokens,
+				TotalTokens:  chunk.Usage.TotalTokens,
+			}
+			if u.TotalTokens == 0 {
+				u.TotalTokens = u.InputTokens + u.OutputTokens
+			}
+			if chunk.Usage.PromptTokensDetails != nil {
+				u.CacheReadTokens = chunk.Usage.PromptTokensDetails.CachedTokens
+			}
+			if chunk.Usage.CompletionTokensDetails != nil {
+				u.ReasoningTokens = chunk.Usage.CompletionTokensDetails.ReasoningTokens
+			}
+			usage = u
+		}
+		if complete {
+			continue
 		}
 		for _, choice := range chunk.Choices {
 			if choice.Delta.Content != "" {
@@ -242,20 +279,17 @@ func consumeStream(body io.Reader, onToken func(string), observers ...func(strin
 			}
 			if reason, ok := choice.FinishReason.(string); ok && reason != "" {
 				if len(calls) > 0 && reason != "tool_calls" && reason != "stop" {
-					return "", nil, "", errors.New("Copilot tool call was truncated")
+					return "", nil, "", nil, errors.New("Copilot tool call was truncated")
 				}
 				complete = true
 			}
 		}
-		if complete {
-			break
-		}
 	}
 	if err := scanner.Err(); err != nil {
-		return "", nil, "", fmt.Errorf("Copilot stream read failed: %w", scanner.Err())
+		return "", nil, "", nil, fmt.Errorf("Copilot stream read failed: %w", scanner.Err())
 	}
 	if !complete {
-		return "", nil, "", fmt.Errorf("Copilot stream ended without completion: %w", io.ErrUnexpectedEOF)
+		return "", nil, "", nil, fmt.Errorf("Copilot stream ended without completion: %w", io.ErrUnexpectedEOF)
 	}
 	var final []ToolCall
 	for _, index := range callOrder {
@@ -263,12 +297,12 @@ func consumeStream(body io.Reader, onToken func(string), observers ...func(strin
 		input := map[string]any{}
 		if args := strings.TrimSpace(call.arguments.String()); args != "" {
 			if err := json.Unmarshal([]byte(args), &input); err != nil {
-				return "", nil, "", fmt.Errorf("decode tool call arguments: %w", err)
+				return "", nil, "", nil, fmt.Errorf("decode tool call arguments: %w", err)
 			}
 		}
 		final = append(final, ToolCall{ID: call.id, Name: call.name, Input: input})
 	}
-	return text.String(), final, messageID, nil
+	return text.String(), final, messageID, usage, nil
 }
 
 // ListModels returns models entitled to the specific authenticated GitHub

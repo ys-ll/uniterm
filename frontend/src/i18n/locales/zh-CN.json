@@ -3181,5 +3181,12 @@
   "macros.runFailed": "宏运行失败：{error}",
   "macros.saveFailed": "保存宏失败：{error}",
   "macros.sensitiveWarning": "宏中可能包含密码等敏感信息。",
-  "macros.untitled": "未命名宏"
+  "macros.untitled": "未命名宏",
+  "ai.usageTooltip": "输入: {input} · 输出: {output} · 请求数: {requests}",
+  "ai.usageCacheTooltip": "缓存命中率: {rate} (命中: {read})",
+  "ai.usageCacheWriteTooltip": "缓存写入: {write}",
+  "ai.usageReasoningTooltip": "推理消耗: {reasoning}",
+  "ai.usageEstimated": "本地估算值（服务商未返回 usage）",
+  "ai.contextUsageTooltip": "上下文占用: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "接近压缩阈值，建议使用 /compact 或新开会话"
 }

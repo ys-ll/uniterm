@@ -3181,5 +3181,12 @@
   "macros.runFailed": "Macro thất bại: {error}",
   "macros.saveFailed": "Lưu macro thất bại: {error}",
   "macros.sensitiveWarning": "Macro có thể chứa thông tin nhạy cảm như mật khẩu.",
-  "macros.untitled": "Macro chưa đặt tên"
+  "macros.untitled": "Macro chưa đặt tên",
+  "ai.usageTooltip": "Đầu vào: {input} · Đầu ra: {output} · Yêu cầu: {requests}",
+  "ai.usageCacheTooltip": "Tỷ lệ trúng cache: {rate} (Đọc: {read})",
+  "ai.usageCacheWriteTooltip": "Ghi cache: {write}",
+  "ai.usageReasoningTooltip": "Suy luận: {reasoning}",
+  "ai.usageEstimated": "Ước tính (nhà cung cấp không trả về usage)",
+  "ai.contextUsageTooltip": "Ngữ cảnh: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "Gần ngưỡng nén — cân nhắc dùng /compact hoặc mở phiên mới"
 }

@@ -3181,5 +3181,12 @@
   "macros.runFailed": "マクロの実行に失敗しました: {error}",
   "macros.saveFailed": "マクロの保存に失敗しました: {error}",
   "macros.sensitiveWarning": "マクロにはパスワードなどの機密情報が含まれる場合があります。",
-  "macros.untitled": "無名のマクロ"
+  "macros.untitled": "無名のマクロ",
+  "ai.usageTooltip": "入力: {input} · 出力: {output} · リクエスト: {requests}",
+  "ai.usageCacheTooltip": "キャッシュヒット率: {rate} (読込: {read})",
+  "ai.usageCacheWriteTooltip": "キャッシュ書込: {write}",
+  "ai.usageReasoningTooltip": "推論: {reasoning}",
+  "ai.usageEstimated": "推定値（プロバイダーが usage を返しませんでした）",
+  "ai.contextUsageTooltip": "コンテキスト使用量: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "圧縮しきい値に近づいています — /compact または新規セッションを検討してください"
 }

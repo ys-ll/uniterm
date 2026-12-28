@@ -3181,5 +3181,12 @@
   "macros.runFailed": "Makro fehlgeschlagen: {error}",
   "macros.saveFailed": "Makros konnten nicht gespeichert werden: {error}",
   "macros.sensitiveWarning": "Makros können vertrauliche Informationen wie Passwörter enthalten.",
-  "macros.untitled": "Unbenanntes Makro"
+  "macros.untitled": "Unbenanntes Makro",
+  "ai.usageTooltip": "Eingabe: {input} · Ausgabe: {output} · Anfragen: {requests}",
+  "ai.usageCacheTooltip": "Cache-Trefferquote: {rate} (Gelesen: {read})",
+  "ai.usageCacheWriteTooltip": "Cache-Schreibvorgang: {write}",
+  "ai.usageReasoningTooltip": "Reasoning: {reasoning}",
+  "ai.usageEstimated": "Geschätzt (Anbieter lieferte keine Usage-Daten)",
+  "ai.contextUsageTooltip": "Kontext: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "Komprimierungsschwelle fast erreicht — /compact oder neue Sitzung erwägen"
 }

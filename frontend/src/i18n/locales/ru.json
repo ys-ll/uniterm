@@ -3181,5 +3181,12 @@
   "macros.runFailed": "Ошибка макроса: {error}",
   "macros.saveFailed": "Не удалось сохранить макросы: {error}",
   "macros.sensitiveWarning": "Макросы могут содержать конфиденциальные данные, например пароли.",
-  "macros.untitled": "Безымянный макрос"
+  "macros.untitled": "Безымянный макрос",
+  "ai.usageTooltip": "Ввод: {input} · Вывод: {output} · Запросы: {requests}",
+  "ai.usageCacheTooltip": "Попадание в кэш: {rate} (Чтение: {read})",
+  "ai.usageCacheWriteTooltip": "Запись в кэш: {write}",
+  "ai.usageReasoningTooltip": "Рассуждение: {reasoning}",
+  "ai.usageEstimated": "Оценка (провайдер не вернул usage)",
+  "ai.contextUsageTooltip": "Контекст: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "Приближение к порогу сжатия — используйте /compact или новую сессию"
 }

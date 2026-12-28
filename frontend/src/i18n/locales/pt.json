@@ -3181,5 +3181,12 @@
   "macros.runFailed": "Falha na macro: {error}",
   "macros.saveFailed": "Falha ao salvar macros: {error}",
   "macros.sensitiveWarning": "As macros podem conter informações sensíveis, como senhas.",
-  "macros.untitled": "Macro sem título"
+  "macros.untitled": "Macro sem título",
+  "ai.usageTooltip": "Entrada: {input} · Saída: {output} · Requisições: {requests}",
+  "ai.usageCacheTooltip": "Acerto de cache: {rate} (Leitura: {read})",
+  "ai.usageCacheWriteTooltip": "Escrita de cache: {write}",
+  "ai.usageReasoningTooltip": "Raciocínio: {reasoning}",
+  "ai.usageEstimated": "Estimado (o provedor não retornou usage)",
+  "ai.contextUsageTooltip": "Contexto: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "Próximo ao limite de compactação — considere /compact ou uma nova sessão"
 }

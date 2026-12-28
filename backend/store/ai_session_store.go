@@ -19,13 +19,43 @@ type AISessionData struct {
 }
 
 type AISessionEntry struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	CreatedAt      int64             `json:"createdAt"`
-	UpdatedAt      int64             `json:"updatedAt"`
-	Messages       []AIMessageEntry  `json:"messages"`
-	BoundPanelIDs  []string          `json:"boundPanelIds,omitempty"`
-	ContextSummary *AIContextSummary `json:"contextSummary,omitempty"`
+	ID             string                 `json:"id"`
+	Name           string                 `json:"name"`
+	CreatedAt      int64                  `json:"createdAt"`
+	UpdatedAt      int64                  `json:"updatedAt"`
+	Messages       []AIMessageEntry       `json:"messages"`
+	BoundPanelIDs  []string               `json:"boundPanelIds,omitempty"`
+	ContextSummary *AIContextSummary      `json:"contextSummary,omitempty"`
+	UsageSummary   *AISessionUsageSummary `json:"usageSummary,omitempty"`
+}
+
+// AITokenUsage stores normalized token usage for a single LLM request.
+// InputTokens always represents total input tokens (including cached tokens)
+// so cache hit rate = CacheReadTokens / InputTokens across all protocols.
+type AITokenUsage struct {
+	InputTokens      int  `json:"inputTokens"`
+	OutputTokens     int  `json:"outputTokens"`
+	CacheReadTokens  int  `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens int  `json:"cacheWriteTokens,omitempty"`
+	ReasoningTokens  int  `json:"reasoningTokens,omitempty"`
+	TotalTokens      int  `json:"totalTokens"`
+	Estimated        bool `json:"estimated,omitempty"`
+}
+
+// AISessionUsageSummary stores cumulative token usage and the latest request's
+// context footprint for an AI session.
+type AISessionUsageSummary struct {
+	InputTokens             int  `json:"inputTokens"`
+	OutputTokens            int  `json:"outputTokens"`
+	CacheReadTokens         int  `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens        int  `json:"cacheWriteTokens,omitempty"`
+	ReasoningTokens         int  `json:"reasoningTokens,omitempty"`
+	TotalTokens             int  `json:"totalTokens"`
+	RequestCount            int  `json:"requestCount"`
+	EstimatedCount          int  `json:"estimatedCount,omitempty"`
+	LastRequestInputTokens  int  `json:"lastRequestInputTokens,omitempty"`
+	LastRequestOutputTokens int  `json:"lastRequestOutputTokens,omitempty"`
+	LastRequestEstimated    bool `json:"lastRequestEstimated,omitempty"`
 }
 
 // AIContextSummary is a checkpoint for API context only. Messages remain intact.
@@ -55,6 +85,7 @@ type AIMessageEntry struct {
 	// feature existed — decoding simply leaves it nil, so old files load
 	// unchanged.
 	Attachments []interface{} `json:"attachments,omitempty"`
+	Usage       *AITokenUsage `json:"usage,omitempty"`
 }
 
 type AISessionStore struct {

@@ -6,8 +6,9 @@ import { t } from '../i18n'
 import { useLocalStateStore } from '../stores/localStateStore'
 import type { AIModelConfig } from '../types/settings'
 import { normalizeAIRequestTimeoutSeconds, normalizeAIRetryCount, normalizeAIRetryInterval } from '../types/settings'
-import type { AIReasoningPreference } from '../types/ai'
+import type { AIReasoningPreference, AITokenUsage } from '../types/ai'
 import { normalizeReasoning, reasoningParameters } from './aiReasoning'
+import { estimateUsageFallback, normalizeUsagePayload } from './aiUsage'
 
 export interface ChatConfiguration {
   model: AIModelConfig
@@ -36,6 +37,7 @@ export interface ChatOptions {
   }>
   onChunk?: (chunk: string) => void
   onToolUse?: (tool: { id: string; name: string; input: Record<string, unknown> }) => void
+  onUsage?: (usage: AITokenUsage) => void
 }
 
 export class ChatCancelledError extends Error {
@@ -247,6 +249,13 @@ export async function chat(options: ChatOptions): Promise<void> {
     role: json.role || 'assistant',
     content: rawContent
   }
+
+  // Capture provider-reported usage, falling back to local estimation when
+  // the upstream does not report token counts.
+  const usage = normalizeUsagePayload(json.usage)
+    ?? estimateUsageFallback(options.system, options.messages, options.tools, rawContent)
+  ;(options as any)._usage = usage
+  options.onUsage?.(usage)
 
   // Dispatch text and tool_use blocks.
   let finalText = ''
