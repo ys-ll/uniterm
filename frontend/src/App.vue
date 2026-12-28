@@ -286,7 +286,7 @@ const EncryptionModeDialog = defineAsyncComponent(() => import('./components/Enc
 const CredentialUnlockDialog = defineAsyncComponent(() => import('./components/CredentialUnlockDialog.vue'))
 const CredentialPrompt = defineAsyncComponent(() => import('./components/CredentialPrompt.vue'))
 const MCPApprovalDialog = defineAsyncComponent(() => import('./components/MCPApprovalDialog.vue'))
-import { ElMessageBox, ElCheckbox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElCheckbox } from 'element-plus'
 import { useConnectionStore } from './stores/connectionStore'
 import { useTabStore } from './stores/tabStore'
 import { usePanelStore } from './stores/panelStore'
@@ -700,6 +700,9 @@ unsubMcpSessionStatus = Events.On('session:status', (ev) => {
   mcpSessionStore.onStatus(payload.id, payload.status)
   if (payload.status === 'disconnected' || payload.status === 'error') {
     void autoCleanupMcpSession(payload.id)
+  }
+  if (payload.status === 'disconnected') {
+    onExitWhenDoneSessionEnded(payload.id)
   }
 })
 
@@ -1217,7 +1220,16 @@ onMounted(async () => {
   unsubTrayOpenNetscan = Events.On('app:open-netscan', () => openNetscan())
   unsubTrayOpenPacketcap = Events.On('app:open-packetcap', () => openPacketcap())
   unsubDeepLink = Events.On('app:deeplink', (ev) => {
-    const p = ev?.data as { action?: string; connectionId?: string; section?: string; telnet?: { host?: unknown; port?: unknown; name?: unknown } } | undefined
+    const p = ev?.data as {
+      action?: string
+      connectionId?: string
+      bookmarkName?: string
+      section?: string
+      exitWhenDone?: boolean
+      telnet?: { host?: unknown; port?: unknown; name?: unknown }
+      ssh?: { host?: unknown; port?: unknown; user?: unknown; keyPath?: unknown; remoteCommand?: unknown; enableX11?: unknown }
+      local?: { command?: unknown }
+    } | undefined
     if (!p?.action) return
     if (p.action === 'settings') {
       openSettings(p.section || undefined)
@@ -1229,8 +1241,14 @@ onMounted(async () => {
         const conn = connectionStore.connections.find(c => c.id === p.connectionId)
         if (conn) await onConnect(conn)
       })()
+    } else if (p.action === 'bookmark' && p.bookmarkName) {
+      void openCLIBookmark(p.bookmarkName, !!p.exitWhenDone)
     } else if (p.action === 'telnet-open') {
-      enqueueTelnetConsole(p.telnet)
+      enqueueTelnetConsole(p.telnet, !!p.exitWhenDone)
+    } else if (p.action === 'cli-ssh') {
+      void openCLISSH(p.ssh, !!p.exitWhenDone)
+    } else if (p.action === 'cli-local') {
+      void openCLILocal(p.local, !!p.exitWhenDone)
     }
   })
   try {
@@ -2054,6 +2072,142 @@ async function connectTerminalSession(config: ConnectionConfig, persist: boolean
   return { status: 'ok', panelId: panel.id }
 }
 
+// ── CLI -exitwhendone lifecycle tracking (issue #1831) ──
+const exitWhenDoneSessionIds = new Set<string>()
+let exitWhenDonePendingCount = 0
+
+function onExitWhenDoneSessionEnded(sessionId: string) {
+  if (!exitWhenDoneSessionIds.delete(sessionId)) return
+  if (exitWhenDoneSessionIds.size === 0 && exitWhenDonePendingCount === 0) {
+    try {
+      Events.Emit('app:cli-exit-when-done')
+    } catch { /* non-Wails test environment */ }
+  }
+}
+
+function trackExitWhenDonePanel(panelId: string | undefined) {
+  if (!panelId) return
+  const sid = panelStore.getPanel(panelId)?.sessionId
+  if (sid) exitWhenDoneSessionIds.add(sid)
+}
+
+// ── MobaXterm-compatible CLI actions (-newtab / -exec / -bookmark) ──
+function findBookmarkConnection(name: string): ConnectionConfig | undefined {
+  const trimmed = name.trim()
+  if (!trimmed) return undefined
+  const lower = trimmed.toLowerCase()
+  const conns = connectionStore.connections
+  return (
+    conns.find(c => !c.groupId && c.name === trimmed) ||
+    conns.find(c => c.name === trimmed) ||
+    conns.find(c => !c.groupId && c.name.toLowerCase() === lower) ||
+    conns.find(c => c.name.toLowerCase() === lower)
+  )
+}
+
+async function openCLIBookmark(name: string, exitWhenDone: boolean) {
+  if (exitWhenDone) exitWhenDonePendingCount++
+  try {
+    if (connectionStore.connections.length === 0) {
+      await connectionStore.load()
+    }
+    const conn = findBookmarkConnection(name)
+    if (!conn) {
+      const msg = `Bookmark not found: ${name}`
+      console.error(msg)
+      ElMessage.error(msg)
+      try {
+        Events.Emit('app:cli-error', msg)
+      } catch { /* non-Wails test environment */ }
+      return
+    }
+    const beforePanelIds = new Set(panelStore.panels.keys())
+    await onConnect(conn)
+    if (exitWhenDone) {
+      for (const [id, panel] of panelStore.panels.entries()) {
+        if (!beforePanelIds.has(id) && panel.sessionId) {
+          exitWhenDoneSessionIds.add(panel.sessionId)
+        }
+      }
+    }
+  } finally {
+    if (exitWhenDone) exitWhenDonePendingCount = Math.max(0, exitWhenDonePendingCount - 1)
+  }
+}
+
+async function openCLISSH(target: unknown, exitWhenDone: boolean) {
+  const s = (target ?? {}) as {
+    host?: unknown
+    port?: unknown
+    user?: unknown
+    keyPath?: unknown
+    remoteCommand?: unknown
+    enableX11?: unknown
+  }
+  const host = typeof s.host === 'string' ? s.host.trim() : ''
+  const port = Number(s.port) || 22
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return
+  const user = typeof s.user === 'string' ? s.user.trim() : ''
+  const keyPath = typeof s.keyPath === 'string' ? s.keyPath.trim() : ''
+  const remoteCommand = typeof s.remoteCommand === 'string' ? s.remoteCommand.trim() : ''
+  const enableX11 = s.enableX11 === true
+
+  const label = user ? `${user}@${host}` : host
+  const config: ConnectionConfig = {
+    id: `cli-ssh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: port !== 22 ? `${label}:${port}` : label,
+    type: 'ssh',
+    host,
+    port,
+    user,
+    authType: keyPath ? 'key' : 'password',
+    ...(keyPath ? { keyPath } : {}),
+    ...(remoteCommand ? { postLoginScript: remoteCommand } : {}),
+    ...(enableX11 ? { enableX11: true } : {}),
+  }
+  if (exitWhenDone) exitWhenDonePendingCount++
+  try {
+    const res = await connectTerminalSession(config, false, undefined)
+    if (exitWhenDone) {
+      if (res.status === 'ok') {
+        trackExitWhenDonePanel(res.panelId)
+      } else if (res.status === 'cancelled' && exitWhenDoneSessionIds.size === 0 && exitWhenDonePendingCount <= 1) {
+        try {
+          Events.Emit('app:cli-exit-when-done')
+        } catch { /* non-Wails test environment */ }
+      }
+    }
+  } finally {
+    if (exitWhenDone) exitWhenDonePendingCount = Math.max(0, exitWhenDonePendingCount - 1)
+  }
+}
+
+async function openCLILocal(target: unknown, exitWhenDone: boolean) {
+  const l = (target ?? {}) as { command?: unknown }
+  const command = typeof l.command === 'string' ? l.command.trim() : ''
+  if (!command) return
+  const label = command.length > 32 ? `${command.slice(0, 32)}…` : command
+  const config: ConnectionConfig = {
+    id: `cli-local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: label,
+    type: 'local',
+    host: '',
+    port: 0,
+    user: '',
+    authType: 'password',
+    postLoginScript: command,
+  }
+  if (exitWhenDone) exitWhenDonePendingCount++
+  try {
+    const res = await connectTerminalSession(config, false, undefined)
+    if (exitWhenDone && res.status === 'ok') {
+      trackExitWhenDonePanel(res.panelId)
+    }
+  } finally {
+    if (exitWhenDone) exitWhenDonePendingCount = Math.max(0, exitWhenDonePendingCount - 1)
+  }
+}
+
 // ── telnet:// console links (EVE-NG / GNS3) ──
 // The backend validates the URL and hands over only { host, port, name }
 // through the same app:deeplink event used by uniterm:// actions. Links open
@@ -2062,16 +2216,16 @@ async function connectTerminalSession(config: ConnectionConfig, persist: boolean
 // unreachable device cannot hold back the tabs queued behind it.
 let telnetConsoleChain: Promise<unknown> = Promise.resolve()
 
-function enqueueTelnetConsole(target: unknown) {
+function enqueueTelnetConsole(target: unknown, exitWhenDone = false) {
   telnetConsoleChain = telnetConsoleChain
     .then(() => Promise.race([
-      openTelnetConsole(target),
+      openTelnetConsole(target, exitWhenDone),
       new Promise(r => setTimeout(r, 3000)),
     ]))
     .catch((e) => console.error('Failed to open telnet link:', e))
 }
 
-async function openTelnetConsole(target: unknown) {
+async function openTelnetConsole(target: unknown, exitWhenDone = false) {
   const t = (target ?? {}) as { host?: unknown; port?: unknown; name?: unknown }
   const host = typeof t.host === 'string' ? t.host : ''
   const port = Number(t.port)
@@ -2091,7 +2245,15 @@ async function openTelnetConsole(target: unknown) {
   // sends the node name on connect) retitle the tab, the way terminal
   // emulators do.
   if (!name) followRemoteTitle(config.id)
-  await connectTerminalSession(config, false, undefined)
+  if (exitWhenDone) exitWhenDonePendingCount++
+  try {
+    const res = await connectTerminalSession(config, false, undefined)
+    if (exitWhenDone && res.status === 'ok') {
+      trackExitWhenDonePanel(res.panelId)
+    }
+  } finally {
+    if (exitWhenDone) exitWhenDonePendingCount = Math.max(0, exitWhenDonePendingCount - 1)
+  }
 }
 
 // ── Workspace orchestration ──
