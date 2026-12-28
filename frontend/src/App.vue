@@ -222,6 +222,7 @@
 </template>
 
 <script setup lang="ts">
+import { updateWinRMVersion } from './services/panelShell'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, provide, h, defineAsyncComponent, type Component } from 'vue'
 import { Scissors, Copy, ClipboardPaste, ListChecks } from '@lucide/vue'
 import { remoteDesktopOwnsKey } from './utils/remoteKeyboard'
@@ -694,11 +695,16 @@ unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
 })
 // Status can arrive before mcp:session-created; onCreated reconciles that
 // case, so an unknown id here is simply not a tracked MCP session.
+const unsubWinRMVersion = Events.On('session:winrm-version', ev => {
+  const { id, version } = ev.data || {}
+  if (typeof id === 'string') updateWinRMVersion(id, version)
+})
 unsubMcpSessionStatus = Events.On('session:status', (ev) => {
   const payload: { id?: string; status?: SessionStatus } = ev.data || {}
   if (!payload.id || !payload.status) return
   mcpSessionStore.onStatus(payload.id, payload.status)
   if (payload.status === 'disconnected' || payload.status === 'error') {
+    updateWinRMVersion(payload.id)
     void autoCleanupMcpSession(payload.id)
   }
   if (payload.status === 'disconnected') {
@@ -1587,6 +1593,7 @@ onUnmounted(() => {
   unsubDeepLink?.()
   unsubMcpApproval?.()
   unsubMcpSessionCreated?.()
+  unsubWinRMVersion()
   unsubMcpSessionStatus?.()
   unsubTerminalCwd?.()
   settingsStore.dispose?.()

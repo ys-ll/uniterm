@@ -1192,7 +1192,12 @@ type ptyAdapter struct {
 	taps tapSource
 }
 
-func (p ptyAdapter) Write(data []byte) error { return p.s.Write(data) }
+func (p ptyAdapter) Write(data []byte) error {
+	if w, ok := p.s.(*session.WinRMSession); ok && len(data) > 1 && data[len(data)-1] == 10 {
+		return w.WriteForegroundLine(string(data[:len(data)-1]))
+	}
+	return p.s.Write(data)
+}
 
 func (p ptyAdapter) OnData(cb func([]byte)) func() {
 	if p.taps != nil {
@@ -1213,6 +1218,9 @@ func (p ptyAdapter) OnStatusChange(cb func(string)) func() {
 func (p ptyAdapter) Alive() bool { return p.s.Status() == session.StatusConnected }
 
 func (p ptyAdapter) ForegroundShell() string {
+	if _, ok := p.s.(*session.WinRMSession); ok {
+		return "winrm-powershell"
+	}
 	if shell, ok := p.s.(interface{ ForegroundShell() string }); ok {
 		return shell.ForegroundShell()
 	}

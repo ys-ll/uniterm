@@ -227,6 +227,13 @@ describe('executeCommand', () => {
     expect(result.output).toContain('hello')
   })
 
+  it('uses PowerShell for WinRM even with a stale Unix shell path', async () => {
+    mockGetPanel.mockReturnValue({ ...mockPanel, type: 'winrm' })
+    mockPollForeground.mockResolvedValueOnce(['ok', '', 0, 'exited'])
+    await executeCommand('Get-Location')
+    expect(mockStartForeground.mock.calls[0][1]).toBe('Get-Location')
+  })
+
   it('sends no newline and no leading space for Windows OpenSSH (the engine appends CR)', async () => {
     vi.mocked(mockGetRemoteOS).mockReturnValue('windows-openssh')
     mockPollForeground.mockResolvedValueOnce(['dir listing\n', '', 0, 'exited'])
@@ -312,7 +319,7 @@ describe('executeCommand', () => {
     expect(first.timedOut).toBe(true)
     expect(first.completed).toBe(false)
     const next = await collectOutput(1000)
-    expect(next).toEqual({ output: 'late replies\nstatistics\n', completed: true, timedOut: false })
+    expect(next).toEqual({ output: 'late replies\nstatistics\n', completed: true, timedOut: false, exitCode: 0 })
     expect(mockPollForeground).toHaveBeenLastCalledWith('fg-resume', new TextEncoder().encode('中文 first\n').length, 65536)
     expect(mockStartForeground).toHaveBeenCalledTimes(1)
     expect(mockInterruptForeground).not.toHaveBeenCalled()
@@ -428,16 +435,21 @@ describe('shared backend terminal tools', () => {
   })
 
   it('collects using a read-only backend job without sending a command', async () => {
-    expect(await collectOutput(5000)).toEqual({ output: 'collected', completed: true, timedOut: false })
+    expect(await collectOutput(5000)).toEqual({ output: 'collected', completed: true, timedOut: false, exitCode: 0 })
     expect(mockStartForegroundCapture).toHaveBeenCalledWith('test-session-id', 5000)
     expect(mockPollForeground).toHaveBeenCalledWith('fg-observer', 0, 65536)
     expect(mockStartForeground).not.toHaveBeenCalled()
     expect(mockSessionWrite).not.toHaveBeenCalled()
   })
 
+  it('preserves failure codes on collection', async () => {
+    mockPollForeground.mockResolvedValueOnce(['error', '', 7, 'exited'])
+    expect(await collectOutput()).toMatchObject({ completed: true, exitCode: 7 })
+  })
+
   it('keeps timeout distinct from completion during collection', async () => {
     mockPollForeground.mockResolvedValueOnce(['partial', '', -1, 'timeout'])
-    expect(await collectOutput()).toEqual({ output: 'partial', completed: false, timedOut: true })
+    expect(await collectOutput()).toEqual({ output: 'partial', completed: false, timedOut: true, exitCode: -1 })
   })
 
   it('cancels the observer without typing Ctrl+C into the terminal', async () => {

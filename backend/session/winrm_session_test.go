@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -278,4 +279,128 @@ func TestWinRMIntegrationLive(t *testing.T) {
 
 	_ = s.Write([]byte("Write-Output \"中文测试\"\r"))
 	waitFor("中文测试", 15*time.Second)
+}
+
+func TestWinRMForegroundShell(t *testing.T) {
+	if got := NewWinRMSession("test").ForegroundShell(); got != "powershell" {
+		t.Fatalf("unexpected WinRM shell: %q", got)
+	}
+}
+
+type winrmTestWriter struct {
+	bytes.Buffer
+	short    bool
+	maxWrite int
+}
+
+func (w *winrmTestWriter) Write(b []byte) (int, error) {
+	w.maxWrite = max(w.maxWrite, len(b))
+	if w.short || len(b) > winrmInputChunk {
+		return len(b) - 1, nil
+	}
+	return w.Buffer.Write(b)
+}
+func TestWinRMInputChunks(t *testing.T) {
+	for _, line := range []string{"short", strings.Repeat("x", winrmInputChunk-1), strings.Repeat("中文abc", 30000)} {
+		var w winrmTestWriter
+		if err := writeWinRMLine(&w, line); err != nil || w.String() != line+"\r\n" {
+			t.Fatalf("bad transport for %d bytes: %v", len(line), err)
+		}
+	}
+	if err := writeWinRMLine(&winrmTestWriter{short: true}, "short"); err != io.ErrShortWrite {
+		t.Fatal("missed short write")
+	}
+}
+
+func TestWinRMForegroundLine(t *testing.T) {
+	s := NewWinRMSession("local-test")
+	out := collectWinRMOutput(s)
+	body := strings.Repeat("abcd", 45000)
+	line := "__UE_JOB__:fg-test:180000:" + body
+	if err := s.WriteForegroundLine(line); err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(<-s.inputCh, "\r\n")
+	if parts[0] != "__UE_JOB__:fg-test:180000" || parts[len(parts)-1] != "." || strings.Join(parts[1:len(parts)-1], "") != body || out.String() != "\r\n" {
+		t.Fatal("unexpected echo or truncated command")
+	}
+	s.line = []rune("unfinished")
+	if s.WriteForegroundLine(line) == nil || string(s.line) != "unfinished" {
+		t.Fatal("pending input not protected")
+	}
+}
+
+func TestWinRMFrameBoundaries(t *testing.T) {
+	for _, n := range []int{0, 4, 636, 640, 644, 1024, 32768, 260000} {
+		body := strings.Repeat("A", n)
+		frame, err := frameWinRMJob("__UE_JOB__:fg-test:" + strconv.Itoa(n) + ":" + body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w winrmTestWriter
+		if err := writeWinRMLine(&w, frame); err != nil {
+			t.Fatal(err)
+		}
+		if w.maxWrite > 642 {
+			t.Fatalf("overlong write: %d", w.maxWrite)
+		}
+		lines := strings.Split(w.String(), "\r\n")
+		for _, line := range lines {
+			if len(line) > 640 {
+				t.Fatal("overlong line")
+			}
+		}
+		if strings.Join(lines[1:len(lines)-2], "") != body || lines[len(lines)-2] != "." {
+			t.Fatalf("broken frame for %d", n)
+		}
+	}
+	for _, bad := range []string{"__UE_JOB__:fg-test:8:AAAA", "__UE_JOB__:fg-test:4:A\r\n.", "bad"} {
+		if _, err := frameWinRMJob(bad); err == nil {
+			t.Fatal("accepted invalid input")
+		}
+	}
+}
+
+func TestWinRMTextSplitBoundaries(t *testing.T) {
+	const input = "\ufeffHOST-中文\n\ufeffCONSOLE\r\n中\ufeff文\rprogress\n\n"
+	const want = "HOST-中文\r\nCONSOLE\r\n中\ufeff文\rprogress\r\n\r\n"
+	for i := 0; i <= len(input); i++ {
+		var norm winRMText
+		got := string(norm.normalize([]byte(input[:i]))) + string(norm.normalize([]byte(input[i:])))
+		if got != want {
+			t.Fatalf("split %d: %q", i, got)
+		}
+	}
+}
+func TestWinRMTextPromptBoundary(t *testing.T) {
+	s := NewWinRMSession("split")
+	out := collectWinRMOutput(s)
+	for _, c := range []byte("HOST\n\ufeff中文\r\nEND" + winrmSentinel + "C:\\Temp\n") {
+		s.consumeOutput([]byte{c})
+	}
+	if out.String() != "HOST\r\n中文\r\nEND\r\n"+s.promptText() || !strings.Contains(out.String(), `PS C:\Temp>`) {
+		t.Fatalf("unexpected output %q", out.String())
+	}
+}
+
+func TestWinRMStartupVersion(t *testing.T) {
+	for _, v := range []string{"2.0", "5.1", "", "invalid", "5.1 extra"} {
+		s := NewWinRMSession("version")
+		out := collectWinRMOutput(s)
+		var versions []string
+		s.SetVersionCallback(func(v string) { versions = append(versions, v) })
+		for _, b := range []byte(winrmSentinel + "PSVER=" + v + "\tC:\\Temp\n" + winrmSentinel + "C:\\Next\n") {
+			s.consumeOutput([]byte{b})
+		}
+		if strings.Contains(out.String(), "PSVER") || !strings.Contains(out.String(), `PS C:\Temp>`) || !strings.Contains(out.String(), `PS C:\Next>`) {
+			t.Fatal(out.String())
+		}
+		if v == "2.0" || v == "5.1" {
+			if len(versions) != 1 || versions[0] != v {
+				t.Fatal(versions)
+			}
+		} else if len(versions) != 0 {
+			t.Fatal(versions)
+		}
+	}
 }

@@ -178,6 +178,11 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 		}
 	}
 
+	if w, ok := s.(*session.WinRMSession); ok {
+		w.SetVersionCallback(func(version string) {
+			a.emit("session:winrm-version", map[string]string{"id": w.ID(), "version": version})
+		})
+	}
 	a.sessionCaptureFor(s)
 	s.SetOnDataCallback(func(data []byte) {
 		a.emit("session:data", map[string]interface{}{
