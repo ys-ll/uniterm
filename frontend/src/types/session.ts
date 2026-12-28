@@ -1,4 +1,4 @@
-import type { ThemeColorPreset } from './settings'
+import type { IconColorKey } from '../utils/iconPalette'
 
 export type SessionStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -6,7 +6,10 @@ export interface ConnectionGroup {
   id: string
   name: string
   parentId?: string
-  color?: ThemeColorPreset
+  // Optional preset color key overriding the default group tint.
+  color?: IconColorKey
+  // Optional custom icon catalog key overriding the default folder icon.
+  icon?: string
 }
 
 export interface PostLoginExpectStep {
@@ -31,8 +34,13 @@ export interface ConnectionConfig {
   id: string
   name: string
   remark?: string
-  /** Optional preset tab colour key (red/orange/yellow/green/cyan/blue/purple). Empty = no tint. */
+  /** Optional preset tab colour key (red/orange/yellow/green/cyan/blue/purple/pink/brown/gray). Empty = no tint. */
   color?: string
+  // Optional custom icon catalog key (see utils/iconCatalog) overriding the
+  // automatic icon; empty = automatic.
+  customIcon?: string
+  // Optional preset color key overriding the icon tint; empty = automatic.
+  customIconColor?: IconColorKey
   type: 'ssh' | 'telnet' | 'winrm' | 'mosh' | 'rdp' | 'vnc' | 'spice' | 'database' | 'redis' | 'mongodb' | 'elasticsearch' | 'opensearch' | 'valkey' | 'local' | 'wsl' | 'wsl-file' | 'local-file' | 'sftp' | 'scp' | 'monitor' | 'ftp' | 'serial' | 'smb' | 'webdav' | 's3' | 'tcp' | 'k8s' | 'container' | 'container-file' | 'x11-desktop' | 'web' | 'workspace'
   host: string
   port: number

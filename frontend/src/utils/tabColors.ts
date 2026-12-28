@@ -19,6 +19,7 @@ export const TAB_COLOR_OPTIONS: TabColorOption[] = [
   { key: 'purple', rgb: '168, 85, 247', i18nKey: 'conn.colorPurple' },
   { key: 'pink', rgb: '236, 72, 153', i18nKey: 'conn.colorPink' },
   { key: 'brown', rgb: '161, 98, 7', i18nKey: 'conn.colorBrown' },
+  { key: 'gray', rgb: '156, 163, 175', i18nKey: 'conn.colorGray' },
 ]
 
 /** Resolve a stored colour key to its CSS RGB channels, or null if unset/unknown. */

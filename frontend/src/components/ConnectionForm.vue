@@ -99,16 +99,24 @@
                 <el-input v-model="form.name" :placeholder="t('conn.namePlaceholder')" class="name-input" />
                 <el-tree-select
                   v-model="selectedGroupId" filterable
-                  :data="groupTreeData"
+                  :data="groupSelectTreeData"
                   :render-after-expand="false"
                   check-strictly
                   clearable
                   :placeholder="t('conn.noGroup')"
                   class="group-select"
+                  @change="onGroupSelect"
                 />
-                <el-button class="new-group-btn" @click="onGroupSelect('__new__')" :title="t('conn.newGroup')">
-                  <Plus :size="'0.875rem'" />
-                </el-button>
+                <button
+                  type="button"
+                  class="icon-edit-btn"
+                  :style="{ color: iconPreviewColor }"
+                  :title="t('conn.iconAppearance')"
+                  :aria-label="t('conn.iconAppearance')"
+                  @click="iconPickerVisible = true"
+                >
+                  <el-icon size="1rem"><component :is="iconPreview" /></el-icon>
+                </button>
               </div>
             </el-form-item>
             <!-- ── Local/WSL file browser: distro ── -->
@@ -490,27 +498,6 @@
             </template>
             <el-form-item :label="t('conn.remark')">
               <el-input v-model="form.remark" type="textarea" :rows="3" />
-            </el-form-item>
-            <el-form-item :label="t('conn.tabColor')">
-              <div class="tab-color-row">
-                <el-button
-                  class="tab-color-none"
-                  :class="{ selected: !form.color }"
-                  :title="t('conn.colorNone')"
-                  @click="form.color = ''"
-                >{{ t('conn.colorNone') }}</el-button>
-                <button
-                  v-for="opt in TAB_COLOR_OPTIONS"
-                  :key="opt.key"
-                  type="button"
-                  class="tab-color-swatch"
-                  :class="{ selected: form.color === opt.key }"
-                  :style="{ background: `rgb(${opt.rgb})` }"
-                  :title="t(opt.i18nKey)"
-                  :aria-label="t(opt.i18nKey)"
-                  @click="form.color = opt.key"
-                ><Check v-if="form.color === opt.key" :size="14" /></button>
-              </div>
             </el-form-item>
             <div v-if="showAdvancedToggle" class="advanced-toggle" @click="showAdvanced = !showAdvanced">
               <el-icon size="0.875rem" class="advanced-arrow" :class="{ expanded: showAdvanced }"><ChevronRight /></el-icon>
@@ -944,6 +931,7 @@
   <ProxyEditDialog v-model:visible="proxyDialogVisible" :proxy="null" @saved="onProxySaved" />
   <!-- SSH algorithm editor for custom mode -->
   <SSHAlgorithmsDialog v-model:visible="sshAlgoDialogVisible" :config="form.sshAlgorithms" @save="onSSHAlgoSaved" />
+  <IconPickerDialog v-model="iconPickerVisible" v-model:color="form.customIconColor" v-model:tab-color="form.color" :selected="form.customIcon || undefined" :default-icon="iconDefault" show-tab-color @pick="form.customIcon = $event || ''" />
 </template>
 
 <script setup lang="ts">
@@ -959,7 +947,7 @@ import type { ConnectionConfig, PostLoginExpectStep, SSHAlgoConfig } from '../ty
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database } from '@lucide/vue'
+import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Database } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -967,6 +955,7 @@ import IdentityEditDialog from './IdentityEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
+import IconPickerDialog from './IconPickerDialog.vue'
 import { isSqlDbType } from '../utils/quickConnect'
 import {
   isWebServerMode,
@@ -975,8 +964,8 @@ import {
   readBrowserFileAsText,
 } from '../services/webSftpBridge'
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
-import { TAB_COLOR_OPTIONS } from '../utils/tabColors'
-import { brandIcon, CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor, setJDBCPluginLabels } from '../utils/connectionTypes'
+import { isIconColorKey } from '../utils/iconPalette'
+import { brandIcon, CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionDisplayColor, connectionDisplayIcon, connectionTypeFormLabel, connectionTypeIcon, connectionTypeInfo, defaultPortFor, setJDBCPluginLabels } from '../utils/connectionTypes'
 import { JdbcGetPlugins } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
@@ -1474,6 +1463,8 @@ const form = reactive<ConnectionConfig>({
   name: '',
   remark: '',
   color: '',
+  customIcon: '',
+  customIconColor: undefined,
   type: 'ssh',
   host: '',
   port: 22,
@@ -1560,6 +1551,15 @@ const form = reactive<ConnectionConfig>({
   x11DesktopCustomCmd: '',
   sshAlgorithms: undefined,
 })
+
+const iconPickerVisible = ref(false)
+// Live preview of the icon/color the connection will show in the sidebar.
+const iconPreview = computed(() =>
+  connectionDisplayIcon(form, undefined) ?? connectionTypeIcon(form) ?? Database)
+const iconDefault = computed(() =>
+  connectionDisplayIcon({ ...form, customIcon: undefined }) ?? connectionTypeIcon(form) ?? Database)
+const iconPreviewColor = computed(() =>
+  connectionDisplayColor(form) ?? 'var(--text-secondary)')
 
 // SSH algorithm mode: a connection-level preference stored in
 // sshAlgorithms. undefined = compatible (the built-in full set); custom
@@ -1737,6 +1737,13 @@ const groupTreeData = computed<TreeOption[]>(() => {
     ...buildTree(connectionStore.groupedConnections.roots),
   ]
 })
+
+// Main group picker adds a "New Group" entry at the top; the parent-group
+// picker inside the new-group dialog reuses the plain tree.
+const groupSelectTreeData = computed<TreeOption[]>(() => [
+  { value: '__new__', label: t('conn.newGroup') },
+  ...groupTreeData.value,
+])
 
 // New group dialog
 const showNewGroupDialog = ref(false)
@@ -2001,6 +2008,9 @@ function resetForm() {
   form.name = ''
   form.remark = ''
   form.color = ''
+  form.customIcon = ''
+  form.customIconColor = undefined
+  iconPickerVisible.value = false
   form.type = 'ssh'
   form.host = ''
   form.port = 22
@@ -2098,15 +2108,18 @@ function resetForm() {
 
 // Sync tree-select value to form
 watch(selectedGroupId, (val) => {
+  if (val === '__new__') return
   form.groupId = val === '__none__' ? undefined : (val || undefined)
 })
 
 function onGroupSelect(value: string | undefined) {
   if (value === '__new__') {
+    // The "New Group" entry is an action, not a selectable group: restore the
+    // previous selection and open the create dialog.
+    selectedGroupId.value = form.groupId
     showNewGroupDialog.value = true
     newGroupName.value = ''
     newGroupParentId.value = undefined
-    return
   }
 }
 
@@ -2295,6 +2308,8 @@ function normalizeForm(): ConnectionConfig {
     form.serialParity = serialParityValue.value
   }
   const normalized = { ...form }
+  normalized.customIcon = normalized.customIcon?.trim() || undefined
+  if (!isIconColorKey(normalized.customIconColor)) normalized.customIconColor = undefined
   // Terminal type only applies to ssh/telnet/local; strip it elsewhere so
   // other connection JSON stays clean.
   if (normalized.type !== 'ssh' && normalized.type !== 'telnet' && normalized.type !== 'local') {
@@ -2821,46 +2836,23 @@ function onConnect() {
   flex-shrink: 0;
 }
 
-.new-group-btn {
+/* ── Custom icon button (end of the name row) ── */
+.icon-edit-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
   flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-}
-
-/* ── Tab colour swatches ── */
-.tab-color-row {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  flex-wrap: wrap;
-}
-.tab-color-none {
-  margin-right: 0.125rem;
-}
-.tab-color-none.selected {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.tab-color-swatch {
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: 2px solid transparent;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
+  background: var(--bg-surface);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  transition: transform 0.12s ease, border-color 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
-.tab-color-swatch:hover {
-  transform: scale(1.1);
-}
-.tab-color-swatch.selected {
-  border-color: var(--text-primary);
-  box-shadow: 0 0 0 1px var(--bg-base);
+.icon-edit-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hover);
 }
 
 /* ── Host + port row ── */

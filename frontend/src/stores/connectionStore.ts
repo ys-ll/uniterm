@@ -161,15 +161,16 @@ export const useConnectionStore = defineStore('connection', () => {
     }
   }
 
-  async function editGroup(id: string, name: string, color: ConnectionGroup['color']) {
+  async function editGroup(id: string, name: string, color: ConnectionGroup['color'], icon?: ConnectionGroup['icon']) {
     const group = groups.value.find(g => g.id === id)
     if (!group) return false
-    const previous = { name: group.name, color: group.color }
+    const previous = { name: group.name, color: group.color, icon: group.icon }
     const nextName = uniqueGroupName(name, group.parentId, id)
     group.name = nextName
     group.color = color
+    group.icon = icon
     const saved = await save()
-    if (!saved && group.name === nextName && group.color === color) {
+    if (!saved && group.name === nextName && group.color === color && group.icon === icon) {
       Object.assign(group, previous)
     }
     return saved

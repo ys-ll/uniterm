@@ -21,8 +21,8 @@
       <el-icon size="0.875rem" v-if="expanded.has(node.group.id)"><ChevronDown /></el-icon>
       <el-icon size="0.875rem" v-else><ChevronRight /></el-icon>
     </span>
-    <span class="group-folder" :style="{ color: connectionGroupColor(node.group.color, settingsStore.resolvedAppTheme) }">
-      <component :is="groupIcon(expanded.has(node.group.id))" :size="'0.875rem'" />
+    <span class="group-folder" :style="{ color: connectionGroupColor(node.group.color) }">
+      <component :is="resolveGroupIcon(node.group, expanded.has(node.group.id))" :size="'0.875rem'" />
     </span>
     <!-- Inline rename (issue #1732): the header turns into an edit field; the
          folder stays clickable-toggled around it since RenameInput stops
@@ -70,7 +70,7 @@
       @dblclick="onItemDblClick(conn)"
       @contextmenu.prevent="onConnCtxMenu($event, conn)"
     >
-      <span class="conn-icon" :style="{ '--conn-color': sshDistroBrandColor(conn) ?? (openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn)) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
+      <span class="conn-icon" :style="{ '--conn-color': connectionBrandColor(conn) ?? (openConns.has(conn.id) ? 'var(--accent)' : connectionTypeColor(conn)) }"><el-icon size="0.875rem"><component :is="connIcon(conn)" /></el-icon></span>
       <div class="conn-details">
         <RenameInput
           v-if="groupRename?.isRenamingConn(conn.id)"
@@ -108,7 +108,7 @@ import type { GroupTreeNode } from '../stores/connectionStore'
 import RenameInput from './RenameInput.vue'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { useSettingsStore } from '../stores/settingsStore'
-import { connectionGroupColor, connectionGroupIcon as groupIcon, connectionTypeColor, sshDistroBrandColor } from '../utils/connectionTypes'
+import { connectionBrandColor, connectionGroupColor, connectionTypeColor, resolveGroupIcon } from '../utils/connectionTypes'
 
 const props = defineProps<{
   node: GroupTreeNode

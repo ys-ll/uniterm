@@ -32,6 +32,7 @@ type ConnectionGroup struct {
 	Name     string  `json:"name"`
 	ParentId *string `json:"parentId,omitempty"`
 	Color    string  `json:"color,omitempty"`
+	Icon     string  `json:"icon,omitempty"`
 }
 
 // SSHAlgoConfig holds per-connection SSH algorithm preferences. See
@@ -84,10 +85,16 @@ type ConnectionConfig struct {
 	// connections to different environments can be told apart at a glance.
 	// Empty means no tint.
 	Color string `json:"color,omitempty"`
-	Type  string `json:"type"`
-	Host  string `json:"host"`
-	Port  int    `json:"port"`
-	User  string `json:"user"`
+	// CustomIcon is an optional icon catalog key overriding the automatic
+	// connection icon; empty means automatic.
+	CustomIcon string `json:"customIcon,omitempty"`
+	// CustomIconColor is an optional preset color key overriding the icon
+	// tint; empty means automatic.
+	CustomIconColor string `json:"customIconColor,omitempty"`
+	Type            string `json:"type"`
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	User            string `json:"user"`
 	// SSHAlgorithms customizes the negotiated algorithms for SSH-based
 	// sessions. nil keeps the compatible default.
 	SSHAlgorithms *SSHAlgoConfig `json:"sshAlgorithms,omitempty"`
