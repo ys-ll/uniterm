@@ -3183,5 +3183,12 @@
   "macros.runFailed": "매크로 실행 실패: {error}",
   "macros.saveFailed": "매크로 저장 실패: {error}",
   "macros.sensitiveWarning": "매크로에 비밀번호 등 민감한 정보가 포함될 수 있습니다.",
-  "macros.untitled": "제목 없는 매크로"
+  "macros.untitled": "제목 없는 매크로",
+  "ai.usageTooltip": "입력: {input} · 출력: {output} · 요청: {requests}",
+  "ai.usageCacheTooltip": "캐시 적중률: {rate} (읽기: {read})",
+  "ai.usageCacheWriteTooltip": "캐시 쓰기: {write}",
+  "ai.usageReasoningTooltip": "추론: {reasoning}",
+  "ai.usageEstimated": "추정치 (제공자가 usage를 반환하지 않음)",
+  "ai.contextUsageTooltip": "컨텍스트 사용량: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "압축 임계값에 근접했습니다 — /compact 또는 새 세션을 고려하세요"
 }

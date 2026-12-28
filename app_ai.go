@@ -447,6 +447,9 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 		case "message_start":
 			if msg, ok := event["message"].(map[string]interface{}); ok {
 				messageRole, _ = msg["role"].(string)
+				if u, ok := msg["usage"].(map[string]interface{}); ok {
+					usage = mergeUsageMaps(usage, u)
+				}
 			}
 
 		case "content_block_start":
@@ -527,18 +530,21 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 
 		case "message_delta":
 			if u, ok := event["usage"].(map[string]interface{}); ok {
-				usage = u
+				usage = mergeUsageMaps(usage, u)
 			}
 			if delta, ok := event["delta"].(map[string]interface{}); ok {
 				if stopReason, ok := delta["stop_reason"].(string); ok {
-					state.emit(a, "ai:done", map[string]interface{}{
+					donePayload := map[string]interface{}{
 						"message": map[string]interface{}{
 							"role":    messageRole,
 							"content": contentBlocks,
 						},
-						"usage":       usage,
 						"stop_reason": stopReason,
-					})
+					}
+					if normalized := normalizeAnthropicUsage(usage); normalized != nil {
+						donePayload["usage"] = usageToMap(normalized)
+					}
+					state.emit(a, "ai:done", donePayload)
 				}
 			}
 
@@ -549,6 +555,9 @@ func (a *App) chatCompletionAnthropic(apiKey, baseURL, model string, reqBody map
 			fullMessage := map[string]interface{}{
 				"role":    messageRole,
 				"content": contentBlocks,
+			}
+			if normalized := normalizeAnthropicUsage(usage); normalized != nil {
+				fullMessage["usage"] = normalized
 			}
 			resultJSON, err := json.Marshal(fullMessage)
 			if err != nil {
@@ -780,6 +789,11 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 		"stream":     true,
 		"max_tokens": reqBody["max_tokens"],
 	}
+	if !probe {
+		openaiBody["stream_options"] = map[string]interface{}{
+			"include_usage": true,
+		}
+	}
 	for _, key := range []string{"thinking", "reasoning_effort"} {
 		if value, ok := reqBody[key]; ok {
 			openaiBody[key] = value
@@ -830,33 +844,61 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 	state, ctx, cleanup := a.aiAttempt(timeout, states)
 	defer cleanup()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(requestJSON))
-	if err != nil {
-		return "", err
+	sendOpenAIReq := func(payload []byte) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		req.Header.Set("User-Agent", userAgent)
+		applySessionHeader(req, sessionHeader, sessionID, baseURL)
+		return client.Do(req)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("User-Agent", userAgent)
-	applySessionHeader(req, sessionHeader, sessionID, baseURL)
 
-	res, err := client.Do(req)
+	res, err := sendOpenAIReq(requestJSON)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return "", aiTimeoutError{}
 		}
 		return "", err
 	}
-	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
 		// F-305: cap the error-body read at 64 KiB so a hostile or
 		// buggy upstream returning a multi-GB error body can't OOM
 		// the Go process.
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 64*1024))
-		// A vision-less model answers a multimodal request with a 4xx; report
-		// that as a readable attachment error instead of the raw upstream body.
-		return "", upstreamError(res.StatusCode, body, hasImages)
+		res.Body.Close()
+		// Some older OpenAI-compatible relays reject stream_options. Retry once
+		// without it so streaming continues to work seamlessly (usage falls back
+		// to local estimation on the frontend).
+		if !probe && shouldRetryWithoutStreamOptions(res.StatusCode, body) {
+			delete(openaiBody, "stream_options")
+			retryJSON, marshalErr := json.Marshal(openaiBody)
+			if marshalErr == nil {
+				res, err = sendOpenAIReq(retryJSON)
+				if err != nil {
+					if ctx.Err() == context.DeadlineExceeded {
+						return "", aiTimeoutError{}
+					}
+					return "", err
+				}
+				if res.StatusCode != http.StatusOK {
+					retryBody, _ := io.ReadAll(io.LimitReader(res.Body, 64*1024))
+					res.Body.Close()
+					return "", upstreamError(res.StatusCode, retryBody, hasImages)
+				}
+			} else {
+				return "", upstreamError(res.StatusCode, body, hasImages)
+			}
+		} else {
+			// A vision-less model answers a multimodal request with a 4xx; report
+			// that as a readable attachment error instead of the raw upstream body.
+			return "", upstreamError(res.StatusCode, body, hasImages)
+		}
 	}
+	defer res.Body.Close()
 
 	// --- Parse OpenAI SSE stream, emit Anthropic-format events ---
 	var contentBlocks []map[string]interface{}
@@ -906,6 +948,31 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 		Role: "assistant",
 	})
 
+	var lastUsage *store.AITokenUsage
+	finished := false
+	finishedStopReason := "end_turn"
+
+	finishOpenAI := func(stopReason string) (string, error) {
+		state.emit(a, "ai:done", aiDoneEvent{
+			Message: map[string]interface{}{
+				"role":    messageRole,
+				"content": contentBlocks,
+			},
+			Usage:      usageToMap(lastUsage),
+			StopReason: stopReason,
+		})
+
+		fullMessage := map[string]interface{}{
+			"role":    messageRole,
+			"content": contentBlocks,
+		}
+		if lastUsage != nil {
+			fullMessage["usage"] = lastUsage
+		}
+		resultJSON, _ := json.Marshal(fullMessage)
+		return string(resultJSON), nil
+	}
+
 	for scanner.Scan() {
 		line := scanner.Text()
 		if !strings.HasPrefix(line, "data: ") {
@@ -914,6 +981,9 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 		dataStr := line[6:]
 
 		if strings.TrimSpace(dataStr) == "[DONE]" {
+			if finished {
+				return finishOpenAI(finishedStopReason)
+			}
 			if len(activeToolCalls) > 0 {
 				return "", errors.New("OpenAI stream ended before tool calls completed")
 			}
@@ -924,22 +994,7 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 					Index: currentBlockIndex,
 				})
 			}
-			// Emit message_delta and message_stop
-			// F-320: typed payload.
-			state.emit(a, "ai:done", aiDoneEvent{
-				Message: map[string]interface{}{
-					"role":    messageRole,
-					"content": contentBlocks,
-				},
-				StopReason: "end_turn",
-			})
-
-			fullMessage := map[string]interface{}{
-				"role":    messageRole,
-				"content": contentBlocks,
-			}
-			resultJSON, _ := json.Marshal(fullMessage)
-			return string(resultJSON), nil
+			return finishOpenAI("end_turn")
 		}
 
 		state.observe("openai", dataStr)
@@ -962,7 +1017,14 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 				return "", nil
 			}
 		}
-		if len(ev.Choices) == 0 {
+		// Capture usage before checking choices: with stream_options.include_usage,
+		// OpenAI and DeepSeek emit a trailing chunk with choices=[] and usage={...}.
+		if ev.Usage != nil {
+			if u := normalizeOpenAIUsage(ev.Usage); u != nil {
+				lastUsage = u
+			}
+		}
+		if finished || len(ev.Choices) == 0 {
 			continue
 		}
 		choice := ev.Choices[0]
@@ -1122,21 +1184,10 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 				stopReason = "end_turn"
 			}
 
-			// F-320: typed payload.
-			state.emit(a, "ai:done", aiDoneEvent{
-				Message: map[string]interface{}{
-					"role":    messageRole,
-					"content": contentBlocks,
-				},
-				StopReason: stopReason,
-			})
-
-			fullMessage := map[string]interface{}{
-				"role":    messageRole,
-				"content": contentBlocks,
-			}
-			resultJSON, _ := json.Marshal(fullMessage)
-			return string(resultJSON), nil
+			// Do not return immediately: with stream_options.include_usage,
+			// the trailing usage chunk arrives after finish_reason and before [DONE].
+			finished = true
+			finishedStopReason = stopReason
 		}
 	}
 
@@ -1145,6 +1196,10 @@ func (a *App) chatCompletionOpenAI(apiKey, baseURL, model string, reqBody map[st
 			return "", aiTimeoutError{}
 		}
 		return "", err
+	}
+
+	if finished {
+		return finishOpenAI(finishedStopReason)
 	}
 
 	if probe {
@@ -1424,21 +1479,28 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 		Role: "assistant",
 	})
 
-	finish := func(stopReason string) (string, error) {
+	finish := func(stopReason string, usage *store.AITokenUsage) (string, error) {
 		fullMessage := map[string]interface{}{
 			"role":    "assistant",
 			"content": contentBlocks,
+		}
+		if usage != nil {
+			fullMessage["usage"] = usage
 		}
 		resultJSON, err := json.Marshal(fullMessage)
 		if err != nil {
 			return "", fmt.Errorf("marshal final message: %w", err)
 		}
-		// F-320: typed payload with json.RawMessage so the
-		// already-marshaled message bytes pass through untouched.
-		state.emit(a, "ai:done", map[string]interface{}{
+		donePayload := map[string]interface{}{
 			"message":     json.RawMessage(resultJSON),
 			"stop_reason": stopReason,
-		})
+		}
+		if usage != nil {
+			donePayload["usage"] = usageToMap(usage)
+		}
+		// F-320: typed payload with json.RawMessage so the
+		// already-marshaled message bytes pass through untouched.
+		state.emit(a, "ai:done", donePayload)
 		return string(resultJSON), nil
 	}
 
@@ -1631,7 +1693,16 @@ func (a *App) chatCompletionResponses(apiKey, baseURL, model string, reqBody map
 					break
 				}
 			}
-			return finish(stopReason)
+			var completedUsage *store.AITokenUsage
+			if len(ev.Response) > 0 {
+				var respObj struct {
+					Usage *responsesUsagePayload `json:"usage"`
+				}
+				if json.Unmarshal(ev.Response, &respObj) == nil {
+					completedUsage = normalizeResponsesUsage(respObj.Usage)
+				}
+			}
+			return finish(stopReason, completedUsage)
 
 		case "response.failed", "response.incomplete", "response.cancelled", "error":
 			return "", responsesStreamError([]byte(dataStr), ev.Type, requestID)
@@ -1752,9 +1823,9 @@ func (a *App) SummarizeAIContext(apiKey, baseURL, model, protocol, userAgent, pr
 	// handoff request with a tool call (tools ride along only for cache-prefix
 	// identity). Non-standard relays may reject the parameter: retry once
 	// without it and fall back to the instruction plus response validation.
-	summary, err := a.summarizeAttempt(ctx, client, apiKey, baseURL, model, protocol, userAgent, neutral, sessionID, sessionHeader, true)
+	summary, err := a.summarizeAttempt(ctx, client, apiKey, baseURL, model, protocol, userAgent, neutral, sessionID, sessionHeader, requestID, true)
 	if err != nil && strings.HasSuffix(err.Error(), "HTTP_400") {
-		summary, err = a.summarizeAttempt(ctx, client, apiKey, baseURL, model, protocol, userAgent, neutral, sessionID, sessionHeader, false)
+		summary, err = a.summarizeAttempt(ctx, client, apiKey, baseURL, model, protocol, userAgent, neutral, sessionID, sessionHeader, requestID, false)
 	}
 	return summary, err
 }
@@ -1848,7 +1919,7 @@ func (a *App) summarizeChatGPTPlan(ctx context.Context, client *http.Client, acc
 	return parseAISummary(payload, "responses")
 }
 
-func (a *App) summarizeAttempt(ctx context.Context, client *http.Client, apiKey, baseURL, model, protocol, userAgent string, neutral map[string]interface{}, sessionID, sessionHeader string, toolChoiceNone bool) (string, error) {
+func (a *App) summarizeAttempt(ctx context.Context, client *http.Client, apiKey, baseURL, model, protocol, userAgent string, neutral map[string]interface{}, sessionID, sessionHeader, requestID string, toolChoiceNone bool) (string, error) {
 	body, endpoint := summaryProtocolBody(protocol, model, baseURL, neutral, toolChoiceNone)
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -1889,7 +1960,17 @@ func (a *App) summarizeAttempt(ctx context.Context, client *http.Client, apiKey,
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("AI_COMPACTION_HTTP_%d", resp.StatusCode)
 	}
-	return parseAISummary(data, protocol)
+	summary, err := parseAISummary(data, protocol)
+	if err != nil {
+		return "", err
+	}
+	if usage := extractSummaryUsage(data, protocol); usage != nil && requestID != "" {
+		a.emit("ai:usage", map[string]interface{}{
+			"requestId": requestID,
+			"usage":     usage,
+		})
+	}
+	return summary, nil
 }
 
 // summaryProtocolBody assembles the wire body for the compaction request from
@@ -2488,6 +2569,7 @@ type openaiStreamChoice struct {
 
 type openaiStreamEvent struct {
 	Choices []openaiStreamChoice `json:"choices"`
+	Usage   *openaiUsagePayload  `json:"usage,omitempty"`
 	Error   json.RawMessage      `json:"error"`
 }
 
@@ -2505,6 +2587,7 @@ type responsesStreamEvent struct {
 	Type        string          `json:"type"`
 	OutputIndex int             `json:"output_index"`
 	Item        json.RawMessage `json:"item"`
+	Response    json.RawMessage `json:"response"`
 	Delta       string          `json:"delta"`
 }
 

@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed, reactive } from 'vue'
-import type { AIAttachment, AIMessage, AIContextSummary, ExecutionMode, AISession, AISessionStatus, AIAgentStatus } from '../types/ai'
+import type { AIAttachment, AIMessage, AIContextSummary, AISessionUsageSummary, AITokenUsage, ExecutionMode, AISession, AISessionStatus, AIAgentStatus } from '../types/ai'
 import { activeHistory } from '../services/aiContext'
+import { mergeSessionUsage } from '../services/aiUsage'
 import { SaveAISessions, LoadAISessions, CancelAIRequest, CancelAICompaction } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { buildUserContent, redactAttachmentsForLog } from '../services/attachments'
 import { useTabStore } from './tabStore'
@@ -98,6 +99,8 @@ async function loadSessionsFromBackend(): Promise<{ sessions: AISession[], curre
       boundPanelIds: Array.isArray(s.boundPanelIds) ? [...s.boundPanelIds] : [],
       contextSummary: s.contextSummary?.version === 1 && typeof s.contextSummary.content === 'string'
         && typeof s.contextSummary.throughMessageId === 'string' ? s.contextSummary : undefined,
+      usageSummary: s.usageSummary && typeof s.usageSummary.totalTokens === 'number'
+        ? s.usageSummary as AISessionUsageSummary : undefined,
       messages: (s.messages || []).map((m: any) => ({
         id: m.id,
         role: m.role,
@@ -114,6 +117,7 @@ async function loadSessionsFromBackend(): Promise<{ sessions: AISession[], curre
         // Sessions written before attachments existed simply lack the field;
         // defaulting to undefined keeps those messages working unchanged.
         attachments: Array.isArray(m.attachments) && m.attachments.length ? m.attachments : undefined,
+        usage: m.usage && typeof m.usage.totalTokens === 'number' ? m.usage as AITokenUsage : undefined,
         _rawApiMsg: m._rawApiMsg ? JSON.parse(m._rawApiMsg) : undefined,
       }))
     }))
@@ -720,6 +724,7 @@ export const useAIStore = defineStore('ai', () => {
           updatedAt: s.updatedAt,
           boundPanelIds: Array.isArray(s.boundPanelIds) ? s.boundPanelIds : [],
           contextSummary: s.contextSummary,
+          usageSummary: s.usageSummary,
           messages: s.messages.map(m => ({
             id: m.id,
             role: m.role,
@@ -732,6 +737,7 @@ export const useAIStore = defineStore('ai', () => {
             tool_calls: m.tool_calls || [],
             pendingTools: m.pendingTools || [],
             attachments: m.attachments?.length ? m.attachments : undefined,
+            usage: m.usage,
             _rawApiMsg: m._rawApiMsg ? JSON.stringify(m._rawApiMsg) : '',
           }))
         })),
@@ -1198,6 +1204,13 @@ export const useAIStore = defineStore('ai', () => {
 
   const systemPrompt = computed(() => SYSTEM_RULES)
 
+  function recordSessionUsage(sessionId: string | null | undefined, usage: AITokenUsage, updateLastRequest = true) {
+    const id = sessionId || currentSessionId.value
+    const target = id ? sessions.value.find(s => s.id === id) : undefined
+    if (!target) return
+    target.usageSummary = mergeSessionUsage(target.usageSummary, usage, updateLastRequest)
+  }
+
   return {
     visible,
     toggle,
@@ -1258,6 +1271,7 @@ export const useAIStore = defineStore('ai', () => {
     enqueueMessage,
     finalizePendingSend,
     doSave,
+    recordSessionUsage,
     // Per-session runtime access and terminal association
     getRuntime: ensureRuntime,
     peekRuntime,

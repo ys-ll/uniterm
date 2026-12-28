@@ -1,5 +1,7 @@
 import { SummarizeAIContext } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { Events } from '@wailsio/runtime'
 import { useAIStore } from '../stores/aiStore'
+import { normalizeUsagePayload } from './aiUsage'
 import { useSettingsStore } from '../stores/settingsStore'
 import type { AIContextSummary } from '../types/ai'
 import type { AIModelConfig } from '../types/settings'
@@ -171,6 +173,12 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
     rt.compactionRequestId = requestId
     rt.status = 'compacting'
     rt.compactionStartedAt = Date.now()
+    const unsubUsage = Events.On('ai:usage', (ev) => {
+      const data: any = ev.data
+      if (data?.requestId !== requestId) return
+      const u = normalizeUsagePayload(data.usage)
+      if (u) store.recordSessionUsage(sessionId, u, false)
+    })
     try {
       if (!model) throw new Error('AI model not configured')
       const credentialRef = model.protocol === 'chatgpt'
@@ -234,6 +242,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
         return { messages: original, failed: true }
       }
     } finally {
+      unsubUsage?.()
       if (rt.compactionRequestId === requestId) {
         rt.compactionRequestId = ''
         rt.compactionStartedAt = 0

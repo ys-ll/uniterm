@@ -830,6 +830,13 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       if (chatOptions._rawApiMsg) {
         assistantMsg._rawApiMsg = chatOptions._rawApiMsg
       }
+      // Record normalized token usage (real or estimated fallback) on both
+      // the assistant message and the session cumulative summary.
+      const turnUsage = (chatOptions as any)._usage
+      if (turnUsage) {
+        assistantMsg.usage = turnUsage
+        store.recordSessionUsage(sessionId, turnUsage, true)
+      }
       // Backfill thinking if live ai:thinking events were missed
       const thinkingFromResponse = (chatOptions as any)._thinkingText as string | undefined
       if (thinkingFromResponse && !assistantMsg.thinking) {

@@ -3183,5 +3183,12 @@
   "macros.runFailed": "巨集執行失敗：{error}",
   "macros.saveFailed": "儲存巨集失敗：{error}",
   "macros.sensitiveWarning": "巨集中可能包含密碼等敏感資訊。",
-  "macros.untitled": "未命名巨集"
+  "macros.untitled": "未命名巨集",
+  "ai.usageTooltip": "輸入: {input} · 輸出: {output} · 請求數: {requests}",
+  "ai.usageCacheTooltip": "快取命中率: {rate} (命中: {read})",
+  "ai.usageCacheWriteTooltip": "快取寫入: {write}",
+  "ai.usageReasoningTooltip": "推理消耗: {reasoning}",
+  "ai.usageEstimated": "本地估算值（服務商未回傳 usage）",
+  "ai.contextUsageTooltip": "上下文佔用: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "接近壓縮閾值，建議使用 /compact 或新開工作階段"
 }

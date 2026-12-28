@@ -71,10 +71,26 @@ func supportsChatCompletions(endpoints []string) bool {
 	return false
 }
 
+// Usage stores normalized token usage captured from Copilot's OpenAI-compatible
+// streaming response when provided by the gateway.
+type Usage struct {
+	InputTokens     int `json:"inputTokens"`
+	OutputTokens    int `json:"outputTokens"`
+	CacheReadTokens int `json:"cacheReadTokens,omitempty"`
+	ReasoningTokens int `json:"reasoningTokens,omitempty"`
+	TotalTokens     int `json:"totalTokens"`
+}
+
 // BuildAnthropicResponse adapts the gateway result to uniTerm's existing
 // Anthropic Messages response contract. No synthetic token counts or
 // credentials are included in the response.
 func BuildAnthropicResponse(messageID, text string, calls []ToolCall) (string, error) {
+	return BuildAnthropicResponseWithUsage(messageID, text, calls, nil)
+}
+
+// BuildAnthropicResponseWithUsage adapts the gateway result plus optional
+// real usage metadata reported by Copilot to uniTerm's response contract.
+func BuildAnthropicResponseWithUsage(messageID, text string, calls []ToolCall, usage *Usage) (string, error) {
 	content := make([]map[string]any, 0, len(calls)+1)
 	if text != "" {
 		content = append(content, map[string]any{"type": "text", "text": text})
@@ -105,6 +121,9 @@ func BuildAnthropicResponse(messageID, text string, calls []ToolCall) (string, e
 		"content":       content,
 		"stop_reason":   stopReason,
 		"stop_sequence": nil,
+	}
+	if usage != nil && (usage.InputTokens > 0 || usage.OutputTokens > 0 || usage.TotalTokens > 0) {
+		response["usage"] = usage
 	}
 	encoded, err := json.Marshal(response)
 	if err != nil {

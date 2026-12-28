@@ -3183,5 +3183,12 @@
   "macros.runFailed": "Makro başarısız: {error}",
   "macros.saveFailed": "Makrolar kaydedilemedi: {error}",
   "macros.sensitiveWarning": "Makrolar parola gibi hassas bilgiler içerebilir.",
-  "macros.untitled": "Adsız makro"
+  "macros.untitled": "Adsız makro",
+  "ai.usageTooltip": "Giriş: {input} · Çıkış: {output} · İstekler: {requests}",
+  "ai.usageCacheTooltip": "Önbellek isabeti: {rate} (Okuma: {read})",
+  "ai.usageCacheWriteTooltip": "Önbellek yazma: {write}",
+  "ai.usageReasoningTooltip": "Akıl yürütme: {reasoning}",
+  "ai.usageEstimated": "Tahmini (sağlayıcı usage döndürmedi)",
+  "ai.contextUsageTooltip": "Bağlam: {used} / {budget} ({percent})",
+  "ai.contextUsageCompactHint": "Sıkıştırma eşiğine yaklaşıldı — /compact veya yeni oturum düşünün"
 }

@@ -40,6 +40,7 @@
             @click="onSessionSelect(s.id)"
           >
             <span class="session-item-name">{{ s.name }}</span>
+            <span v-if="sessionUsageBadge(s)" class="session-usage" :title="sessionUsageTooltip(s)">{{ sessionUsageBadge(s) }}</span>
             <span class="session-time">{{ formatRelativeTime(s.updatedAt) }}</span>
             <template #trailing>
               <el-icon size="0.875rem" class="session-delete" :title="t('ai.renameSession')" @click.stop="onSessionRename(s.id)"><Pencil /></el-icon>
@@ -50,6 +51,34 @@
         <button class="ai-action-btn" @click="searchVisible = !searchVisible" :title="t('ai.search')">
           <el-icon size="0.875rem"><Search /></el-icon>
         </button>
+      </div>
+    </div>
+
+    <div v-if="showUsageBar" class="ai-usage-bar">
+      <div class="usage-metrics" :title="currentUsageTooltip">
+        <template v-if="currentSessionUsage">
+          <span class="usage-chip" :class="{ estimated: currentUsageAllEstimated }">
+            {{ currentUsageAllEstimated ? '~' : '' }}↑{{ formatTokenCount(currentSessionUsage.inputTokens) }} ↓{{ formatTokenCount(currentSessionUsage.outputTokens) }}
+          </span>
+          <span
+            v-if="currentCacheHitRate !== null"
+            class="usage-chip usage-cache"
+            :class="{ good: currentCacheHitRate >= 0.7, low: currentCacheHitRate < 0.4 && currentSessionUsage.requestCount >= 2 }"
+          >
+            ⚡{{ Math.round(currentCacheHitRate * 100) }}%
+          </span>
+        </template>
+      </div>
+      <div
+        v-if="currentContextOccupancy.usedTokens > 0"
+        class="usage-context"
+        :class="currentContextOccupancy.level"
+        :title="currentContextTooltip"
+      >
+        <span class="usage-ctx-label">{{ currentContextOccupancy.estimated ? '~' : '' }}{{ Math.min(999, Math.round(currentContextOccupancy.ratio * 100)) }}%</span>
+        <span class="usage-ctx-meter" aria-hidden="true">
+          <span class="usage-ctx-fill" :style="{ width: `${Math.min(100, Math.round(currentContextOccupancy.ratio * 100))}%` }"></span>
+        </span>
       </div>
     </div>
 
@@ -432,8 +461,9 @@ import MenuDivider from './MenuDivider.vue'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { formatClock, formatDuration } from '../utils/timeFormat'
 import { useLocalStateStore } from '../stores/localStateStore'
-import { effectiveModelNames } from '../types/settings'
+import { effectiveModelNames, DEFAULT_CONTEXT_TOKEN_BUDGET } from '../types/settings'
 import { aiBrandIcon } from '../utils/aiBrandIcons'
+import { computeCacheHitRate, computeContextOccupancy, formatTokenCount } from '../services/aiUsage'
 
 const aiStore = useAIStore()
 const settingsStore = useSettingsStore()
@@ -1156,10 +1186,103 @@ const messagesRef = ref<HTMLDivElement>()
 
 // Header-left label: the current session's name, falling back to the
 // new-session label before a session exists.
+const currentSessionObj = computed(() =>
+  aiStore.sessions.find(s => s.id === aiStore.currentSessionId),
+)
+
 const currentSessionName = computed(() => {
-  const s = aiStore.sessions.find(s => s.id === aiStore.currentSessionId)
-  return s?.name?.trim() || t('ai.newSession')
+  return currentSessionObj.value?.name?.trim() || t('ai.newSession')
 })
+
+const currentSessionUsage = computed(() => currentSessionObj.value?.usageSummary)
+
+const currentUsageAllEstimated = computed(() => {
+  const u = currentSessionUsage.value
+  return !!u && u.requestCount > 0 && (u.estimatedCount || 0) >= u.requestCount
+})
+
+const currentCacheHitRate = computed(() => computeCacheHitRate(currentSessionUsage.value))
+
+const currentContextBudget = computed(() => {
+  const configured = settingsStore.settings.ai.contextTokenBudget
+  return typeof configured === 'number' && Number.isFinite(configured) && configured > 0
+    ? Math.max(16000, Math.min(2000000, Math.floor(configured)))
+    : DEFAULT_CONTEXT_TOKEN_BUDGET
+})
+
+const currentContextOccupancy = computed(() =>
+  computeContextOccupancy(currentSessionObj.value, currentContextBudget.value),
+)
+
+const showUsageBar = computed(() =>
+  !!currentSessionUsage.value || currentContextOccupancy.value.usedTokens > 0,
+)
+
+function buildUsageTooltip(u: AISession['usageSummary']): string {
+  if (!u) return ''
+  const parts = [
+    t('ai.usageTooltip', {
+      input: u.inputTokens.toLocaleString(),
+      output: u.outputTokens.toLocaleString(),
+      requests: String(u.requestCount),
+    }),
+  ]
+  const rate = computeCacheHitRate(u)
+  if (rate !== null) {
+    parts.push(t('ai.usageCacheTooltip', {
+      rate: `${Math.round(rate * 100)}%`,
+      read: (u.cacheReadTokens || 0).toLocaleString(),
+    }))
+  }
+  if (u.cacheWriteTokens) {
+    parts.push(t('ai.usageCacheWriteTooltip', { write: u.cacheWriteTokens.toLocaleString() }))
+  }
+  if (u.reasoningTokens) {
+    parts.push(t('ai.usageReasoningTooltip', { reasoning: u.reasoningTokens.toLocaleString() }))
+  }
+  if (u.estimatedCount && u.estimatedCount > 0) {
+    parts.push(t('ai.usageEstimated'))
+  }
+  return parts.join('\n')
+}
+
+const currentUsageTooltip = computed(() => buildUsageTooltip(currentSessionUsage.value))
+
+const currentContextTooltip = computed(() => {
+  const occ = currentContextOccupancy.value
+  const pct = `${Math.round(occ.ratio * 100)}%`
+  const usedStr = `${occ.estimated ? '~' : ''}${occ.usedTokens.toLocaleString()}`
+  const lines = [
+    t('ai.contextUsageTooltip', {
+      used: usedStr,
+      budget: occ.budgetTokens.toLocaleString(),
+      percent: pct,
+    }),
+  ]
+  if (occ.estimated) {
+    lines.push(t('ai.usageEstimated'))
+  }
+  if (occ.level !== 'normal') {
+    lines.push(t('ai.contextUsageCompactHint'))
+  }
+  return lines.join('\n')
+})
+
+function sessionUsageBadge(s: AISession): string {
+  const u = s.usageSummary
+  if (!u || u.totalTokens <= 0) return ''
+  const allEst = u.requestCount > 0 && (u.estimatedCount || 0) >= u.requestCount
+  const total = `${allEst ? '~' : ''}${formatTokenCount(u.totalTokens)}`
+  const rate = computeCacheHitRate(u)
+  if (rate !== null && (u.cacheReadTokens || 0) > 0) {
+    return `${total} · ${Math.round(rate * 100)}%`
+  }
+  return total
+}
+
+function sessionUsageTooltip(s: AISession): string {
+  return buildUsageTooltip(s.usageSummary)
+}
 
 // Click the header session name for an inline rename (no dialog): the label
 // swaps for an input, Enter/blur commits, Escape cancels. No-op before a
@@ -2405,6 +2528,75 @@ defineExpose({ focusInput })
   font-weight: 600;
   color: var(--text-primary);
 }
+.ai-usage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.1875rem 0.5rem 0.3125rem;
+  font-size: 0.6875rem;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+}
+.usage-metrics {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  overflow: hidden;
+}
+.usage-chip {
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.usage-chip.estimated {
+  color: var(--text-muted);
+}
+.usage-cache.good {
+  color: var(--success, #22c55e);
+}
+.usage-cache.low {
+  color: var(--warning, #f59e0b);
+}
+.usage-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+.usage-context.warning {
+  color: var(--warning, #f59e0b);
+}
+.usage-context.danger {
+  color: var(--danger, #ef4444);
+}
+.usage-ctx-label {
+  white-space: nowrap;
+}
+.usage-ctx-meter {
+  display: inline-block;
+  width: 2rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+.usage-ctx-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.usage-context.warning .usage-ctx-fill {
+  background: var(--warning, #f59e0b);
+}
+.usage-context.danger .usage-ctx-fill {
+  background: var(--danger, #ef4444);
+}
 .ai-session-name {
   /* Long session names clip instead of pushing the action buttons out.
      Extra left inset matches the dock title bars (0.625rem from the edge). */
@@ -2504,6 +2696,13 @@ defineExpose({ focusInput })
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-usage {
+  margin-left: 0.375rem;
+  font-size: 0.625rem;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 .session-time {
