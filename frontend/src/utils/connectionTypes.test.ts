@@ -3,7 +3,7 @@
 // closed/open folder pair, and the string-based lookup used by TabItem stays
 // type-correct (a bare string must not be treated as a {type} object).
 import { describe, it, expect } from 'vitest'
-import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, localShellMarkId, setJDBCPluginLabels, brandIcon } from './connectionTypes'
+import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, localShellMarkId, setJDBCPluginLabels, brandIcon, sshDistroBrandColor } from './connectionTypes'
 
 import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
 import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
@@ -216,6 +216,15 @@ describe('connectionTypes registry', () => {
     // unknown distro / non-ssh types keep the registry icon
     expect(connectionDisplayIcon({ type: 'ssh' })).toBe(connectionTypeInfo('ssh')!.icon)
     expect(connectionDisplayIcon({ type: 'telnet', detectedOS: 'ubuntu' })).toBe(connectionTypeInfo('telnet')!.icon)
+  })
+
+  it('uses the detected SSH distro brand color with live detection taking precedence', () => {
+    const ubuntu = { type: 'ssh', detectedOS: 'ubuntu' }
+    expect(sshDistroBrandColor(ubuntu)).toBe('#E95420')
+    expect(sshDistroBrandColor(ubuntu, 'rocky')).toBe('#10B981')
+    expect(sshDistroBrandColor(ubuntu, 'unknown')).toBeUndefined()
+    expect(sshDistroBrandColor({ type: 'ssh' })).toBeUndefined()
+    expect(sshDistroBrandColor({ type: 'telnet', detectedOS: 'ubuntu' })).toBeUndefined()
   })
 
   it('resolves the local-shell mark from the launched shell, no detection', () => {

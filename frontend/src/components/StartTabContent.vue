@@ -123,7 +123,7 @@
             @contextmenu.prevent="onContextMenu($event, config, 'fav:')"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
+              <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
@@ -156,7 +156,7 @@
             @contextmenu.prevent="onContextMenu($event, config, 'recent:')"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
+              <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
@@ -228,7 +228,7 @@
             @contextmenu.prevent="onContextMenu($event, config)"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
+              <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
@@ -283,7 +283,7 @@
 	          @contextmenu.prevent="onContextMenu($event, config)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon" :style="{ '--card-color': connectionTypeColor(config) }">
+            <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
               <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
             </div>
             <div>
@@ -406,7 +406,7 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS, sshDistroBrandColor } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'
