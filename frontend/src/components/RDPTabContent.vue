@@ -195,7 +195,7 @@ import type { RdpQuality } from '../utils/rdpQuality'
 import { RDP_RESOLUTION_PRESETS, resolutionSentinels, seedResolutionChoice } from '../utils/rdpResolutions'
 import type { RdpResolutionChoice } from '../utils/rdpResolutions'
 import { proxyAuthToken, toWebSocketURL } from '../utils/webSocketUrl'
-import { rdpErrorHintKey } from '../utils/rdpErrorHint'
+import { rdpErrorHintKey, sanitizeRdpError } from '../utils/rdpErrorHint'
 import { observeRdpCanvas, observeRdpEngineLogs } from '../utils/rdpDiagnostics'
 import { loadWasm } from '../utils/rdpWasm'
 import type { RDPModule } from '../utils/rdpWasm'
@@ -431,7 +431,18 @@ function splitDomainUser(username: string, cfg: ConnectionConfig): { username: s
   return { username, domain }
 }
 
-async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSize) {
+interface RdpRedirectOverride {
+  hop?: number
+  target?: string
+  hasUsername?: boolean
+  username?: string
+  hasDomain?: boolean
+  domain?: string
+  hasPassword?: boolean
+  password?: string
+}
+
+async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSize, redirectOverride?: RdpRedirectOverride) {
   if (disposed || started || !props.config || !canvasEl.value) return
   if (clientGeneration === 0) activeSecurityMode = resolveSecurityMode(props.config)
   started = true
@@ -448,16 +459,18 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
 
   clearConnectTimer()
   try {
-    const ready = await credentials.ensure(activeSecurityMode)
-    if (disposed || generation !== clientGeneration) return
-    if (!ready) {
-      clientLog('credentials canceled')
-      status.value = 'disconnected'
-      teardownClient('credentials canceled')
-      if (currentSessionId.value) {
-        try { await CloseSession(currentSessionId.value) } catch (_) {}
+    if (!redirectOverride) {
+      const ready = await credentials.ensure(activeSecurityMode)
+      if (disposed || generation !== clientGeneration) return
+      if (!ready) {
+        clientLog('credentials canceled')
+        status.value = 'disconnected'
+        teardownClient('credentials canceled')
+        if (currentSessionId.value) {
+          try { await CloseSession(currentSessionId.value) } catch (_) {}
+        }
+        return
       }
-      return
     }
     // Time spent entering credentials is not part of the network deadline.
     stage = 'wasm load'
@@ -475,10 +488,16 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     wasmModule = mod
     if (disposed || generation !== clientGeneration) return
     clientLog('wasm ready')
-    const { username, domain } = splitDomainUser(effectiveUser.value, props.config)
+    const baseCreds = splitDomainUser(effectiveUser.value, props.config)
+    const username = redirectOverride?.hasUsername ? (redirectOverride.username || '') : baseCreds.username
+    const domain = redirectOverride?.hasDomain ? (redirectOverride.domain || '') : baseCreds.domain
+    const password = redirectOverride?.hasPassword ? (redirectOverride.password || '') : effectivePassword.value
+    if (redirectOverride) {
+      clientLog(`following server redirection: hop=${redirectOverride.hop ?? 1} target=${redirectOverride.target || '(same)'} userOverridden=${!!redirectOverride.hasUsername} domainOverridden=${!!redirectOverride.hasDomain} passwordOverridden=${!!redirectOverride.hasPassword}`)
+    }
     const userForm = effectiveUser.value.includes('\\') ? 'domain-qualified' : effectiveUser.value.includes('@') ? 'upn' : 'bare'
     const domainSource = props.config.rdpDomain ? 'explicit' : domain ? 'username-prefix' : 'empty'
-    clientLog(`authentication config: securityMode=${activeSecurityMode} authType=${props.config.authType} credentialSource=${credentials.credentialSource.value} userForm=${userForm} userPresent=${!!username} domainSource=${domainSource} domainPresent=${!!domain} passwordPresent=${!!effectivePassword.value} adminSession=${!!props.config.rdpAdminSession}`)
+    clientLog(`authentication config: securityMode=${activeSecurityMode} authType=${props.config.authType} credentialSource=${credentials.credentialSource.value} userForm=${userForm} userPresent=${!!username} domainSource=${domainSource} domainPresent=${!!domain} passwordPresent=${!!password} adminSession=${!!props.config.rdpAdminSession}`)
     if (!desktopSizeOverride && isAdaptive() && !adaptiveDesktopSize()) {
       // Hidden tab started before any visible one measured the pane.
       await waitForViewport(500)
@@ -500,7 +519,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
 
     const builder = new mod.SessionBuilder()
       .username(username)
-      .password(effectivePassword.value)
+      .password(password)
       .destination(props.config.host)
       .proxyAddress(wsUrl)
       .authToken(authToken)
@@ -515,7 +534,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
     builder.extension(new mod.Extension('enable_standard_rdp_security', activeSecurityMode === 'unencrypted'))
     // Auto-logon with the saved credentials (mstsc saved-creds equivalent) —
     // requires the autologon extension patch in the WASM build.
-    builder.extension(new mod.Extension('autologon', !!effectivePassword.value))
+    builder.extension(new mod.Extension('autologon', !!password))
     // Low-bandwidth tiers negotiate a smaller connection_type and strip
     // server-side graphics features (wallpaper, theming, animations). The
     // selected tier is always sent, including the default `balanced`: the
@@ -660,7 +679,7 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
   } catch (e: any) {
     if (disposed || generation !== clientGeneration) return
     clearConnectTimer()
-    const detail = describeError(e)
+    const detail = sanitizeRdpError(describeError(e))
     clientLog(`connect failed: stage=${stage} ${detail}`)
     if (/STATUS_LOGON_FAILURE|STATUS_WRONG_PASSWORD|0xc000006d|0xc000006a/i.test(detail)) credentials.authenticationFailed()
     if (retryWithSecurityFallback(detail)) return
@@ -672,20 +691,21 @@ async function startClient(proxyUrl: string, desktopSizeOverride?: RdpDesktopSiz
 
 function runEnded(reason: string, isError = false) {
   if (disposed) return
-  if (retryWithSecurityFallback(reason)) return
+  const safeReason = sanitizeRdpError(reason)
+  if (retryWithSecurityFallback(safeReason)) return
   onFocusOut()
   stopClipboardPoll()
   clearResizeProbe()
   pressedMouseButtons.clear()
-  if (isError) rdpLog(`session failed: ${reason || '(unknown)'}`)
+  if (isError) rdpLog(`session failed: ${safeReason || '(unknown)'}`)
   if (status.value === 'connecting') {
     // Never reached an active session.
-    errorMessage.value = reason || t('rdp.error')
+    errorMessage.value = safeReason || t('rdp.error')
     status.value = 'error'
     teardownClient('session ended before connected')
     return
   }
-  if (isError && reason) errorMessage.value = reason
+  if (isError && safeReason) errorMessage.value = safeReason
   status.value = isError ? 'error' : 'disconnected'
   teardownClient(isError ? 'session run error' : 'session run ended')
 }
@@ -1671,6 +1691,7 @@ function onContainerResize() {
 // ── Lifecycle ──
 
 let unsubStatus: (() => void) | null = null
+let unsubRedirect: (() => void) | null = null
 let unsubKeyboard: (() => void) | null = null
 let stopProxyWatch: (() => void) | null = null
 
@@ -1688,6 +1709,17 @@ onMounted(() => {
   canvasObserver.observe(canvasEl.value!, { attributes: true, attributeFilter: ['width', 'height'] })
   unsubKeyboard = Events.On('remote-desktop:keyboard', ev => onNativeKey(ev.data as NativeRdpKey))
   if (props.sessionId) currentSessionId.value = props.sessionId
+
+  unsubRedirect = Events.On('rdp:redirect', (ev) => {
+    if (disposed) return
+    const data = ev.data as (RdpRedirectOverride & { sessionId?: string }) | undefined
+    if (!data || data.sessionId !== currentSessionId.value) return
+    const proxyAddr = panelStore.getProxyAddr(props.panelId)
+    if (!proxyAddr) return
+    rdpLog(`server redirection event: hop=${data.hop ?? 1} target=${data.target || '(same)'} hasUser=${!!data.hasUsername} hasDomain=${!!data.hasDomain} hasPass=${!!data.hasPassword}`)
+    teardownClient('server redirection')
+    void startClient(proxyAddr, undefined, data)
+  })
 
   // Register BEFORE starting the client — with the synchronous proxy connect
   // the session:status event fires during CreateSession (VNC lesson).
@@ -1762,6 +1794,8 @@ function disposeComponent(reason: string) {
   resetKeyboardState()
   unsubKeyboard?.()
   unsubKeyboard = null
+  unsubRedirect?.()
+  unsubRedirect = null
   unsubStatus?.()
   unsubStatus = null
   stopProxyWatch?.()

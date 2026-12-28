@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rdpErrorHintKey } from './rdpErrorHint'
+import { rdpErrorHintKey, sanitizeRdpError } from './rdpErrorHint'
 
 describe('rdpErrorHintKey', () => {
   it('maps a CredSSP (NLA) negotiation failure to the NLA hint', () => {
@@ -22,5 +22,21 @@ describe('rdpErrorHintKey', () => {
   it('returns null for unmatched or empty errors', () => {
     expect(rdpErrorHintKey('kind=5 | failed to connect (WebSocket is Closed)')).toBeNull()
     expect(rdpErrorHintKey('')).toBeNull()
+  })
+})
+
+describe('sanitizeRdpError', () => {
+  it('redacts routing token cookies and GNOME Remote Desktop handover client IDs', () => {
+    expect(
+      sanitizeRdpError('[X224] decode failed: Cookie: msts=12345.67890.0000 | tail'),
+    ).toBe('[X224] decode failed: Cookie: [REDACTED] | tail')
+    expect(
+      sanitizeRdpError('handover /org/gnome/RemoteDesktop/Client/4232829924 failed'),
+    ).toBe('handover /org/gnome/RemoteDesktop/Client/[REDACTED] failed')
+  })
+
+  it('leaves unrelated error messages intact', () => {
+    expect(sanitizeRdpError('connection refused')).toBe('connection refused')
+    expect(sanitizeRdpError('')).toBe('')
   })
 })
