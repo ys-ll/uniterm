@@ -188,6 +188,12 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 
 	s.SetOnBinaryCallback(a.instrumentedBinaryEmitter(s.ID()))
 
+	if rdp, ok := s.(*session.RDPSession); ok {
+		rdp.SetOnRedirect(func(ev session.RDPRedirectEvent) {
+			a.emit("rdp:redirect", ev)
+		})
+	}
+
 	s.SetOnStatusChangeCallback(func(status session.SessionStatus) {
 		payload := map[string]interface{}{
 			"id":     s.ID(),

@@ -36,9 +36,19 @@ const tlsProbeTimeout = time.Second
 // CreateSession returns synchronously with ProxyAddr.
 type RDPSession struct {
 	baseSession
-	proxy     *RDPProxy
-	proxyAddr string
-	lastError string
+	proxy      *RDPProxy
+	proxyAddr  string
+	lastError  string
+	onRedirect func(RDPRedirectEvent)
+}
+
+func (s *RDPSession) SetOnRedirect(fn func(RDPRedirectEvent)) {
+	s.mu.Lock()
+	s.onRedirect = fn
+	if s.proxy != nil {
+		s.proxy.SetOnRedirect(fn)
+	}
+	s.mu.Unlock()
 }
 
 func NewRDPSession(id string) *RDPSession {
@@ -94,6 +104,12 @@ func (s *RDPSession) Connect(config ConnectionConfig) error {
 			s.setStatus(StatusDisconnected)
 		}
 	})
+	s.mu.RLock()
+	onRedirect := s.onRedirect
+	s.mu.RUnlock()
+	if onRedirect != nil {
+		proxy.SetOnRedirect(onRedirect)
+	}
 	url, err := proxy.Start()
 	if err != nil {
 		s.setStatus(StatusError)
@@ -165,9 +181,21 @@ type RDPProxy struct {
 	tcpConn          net.Conn
 	onUpstreamClosed func() // fired when the RDP server drops the tunnel
 	onError          func(error)
+	onRedirect       func(RDPRedirectEvent)
+	redirectCount    int
+	pendingRedirect  *rdpPendingRedirect
 	ctx              context.Context
 	cancel           context.CancelFunc
 	options          RDPOptions
+}
+
+type rdpPendingRedirect struct {
+	target       string
+	routingToken []byte
+	sessionID    uint32
+	hasSessionID bool
+	targetCert   []byte
+	hop          int
 }
 
 type RDPOptions struct {
@@ -201,6 +229,12 @@ func NewRDPProxy(target string, upstream *SocksProxy, authToken string, options 
 func (p *RDPProxy) SetOnError(fn func(error)) {
 	p.mu.Lock()
 	p.onError = fn
+	p.mu.Unlock()
+}
+
+func (p *RDPProxy) SetOnRedirect(fn func(RDPRedirectEvent)) {
+	p.mu.Lock()
+	p.onRedirect = fn
 	p.mu.Unlock()
 }
 
@@ -345,6 +379,30 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		ws.Close()
 		return
 	}
+	// Consume any pending server redirection target/routing token prepared by
+	// the previous leg so this WebSocket connects to the redirected endpoint.
+	p.mu.Lock()
+	activeRedirect := p.pendingRedirect
+	p.pendingRedirect = nil
+	p.mu.Unlock()
+
+	dialTarget := p.target
+	cacheKey := p.destination
+	if activeRedirect != nil {
+		dialTarget = activeRedirect.target
+		cacheKey = activeRedirect.target
+		if len(activeRedirect.routingToken) > 0 {
+			x224Req, err = injectX224RoutingToken(x224Req, activeRedirect.routingToken)
+			if err != nil {
+				reportError(fmt.Errorf("RDP redirection routing token error: %w", err))
+				log.Writef("[RDPProxy] Failed to inject X.224 routing token: %v", err)
+				_ = p.writeRDCleanPathErr(ws, "routing token error")
+				ws.Close()
+				return
+			}
+		}
+	}
+
 	// Honor the connection setting; never silently downgrade an enabled NLA
 	// request. Older servers can still be used with CredSSP explicitly off.
 	if !p.options.EnableCredSSP {
@@ -357,7 +415,7 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 	// public key delivered out-of-band in the Response). The proxy therefore
 	// dials, replays the client's X.224 request, terminates TLS to the server
 	// and relays the decrypted plaintext.
-	upstreamConn, selected, certChain, x224Resp, err := establishUpstream(ctx, p.target, p.destination, p.upstream, x224Req)
+	upstreamConn, selected, certChain, x224Resp, err := establishUpstream(ctx, dialTarget, cacheKey, p.upstream, x224Req)
 	if err != nil {
 		reportError(err)
 		log.Writef("[RDPProxy] Upstream establishment failed: %v", err)
@@ -375,6 +433,15 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		}
 		ws.Close()
 		return
+	}
+	if activeRedirect != nil && len(activeRedirect.targetCert) > 0 {
+		if len(certChain) == 0 || !bytes.Equal(certChain[0], activeRedirect.targetCert) {
+			reportError(errRDPRedirectCertVerify)
+			log.Writef("[RDPProxy] Redirected server certificate mismatch on hop %d for %s", activeRedirect.hop, dialTarget)
+			_ = p.writeRDCleanPathErr(ws, "redirected server certificate mismatch")
+			ws.Close()
+			return
+		}
 	}
 
 	p.mu.Lock()
@@ -421,7 +488,23 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 	}
 	clientTrace, serverTrace := trace("client -> server"), trace("server -> client")
 
-	handshake := &rdpClientHandshake{adminSession: p.options.AdminSession}
+	handshake := &rdpClientHandshake{
+		adminSession:           p.options.AdminSession,
+		redirectedSessionID:    func() uint32 { if activeRedirect != nil { return activeRedirect.sessionID }; return 0 }(),
+		hasRedirectedSessionID: activeRedirect != nil && activeRedirect.hasSessionID,
+	}
+	var redirected bool
+	var redirectMu sync.Mutex
+	setRedirected := func() {
+		redirectMu.Lock()
+		redirected = true
+		redirectMu.Unlock()
+	}
+	isRedirected := func() bool {
+		redirectMu.Lock()
+		defer redirectMu.Unlock()
+		return redirected
+	}
 
 	go func() {
 		defer relayWG.Done()
@@ -469,6 +552,9 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 		defer relayWG.Done()
 		defer func() {
 			ws.Close()
+			if isRedirected() {
+				return
+			}
 			// The RDP server dropped the tunnel (or we are stopping). The
 			// stop path reports Disconnected itself via Disconnect(); only
 			// surface the unexpected close here.
@@ -481,6 +567,7 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 			}
 		}()
 		buf := make([]byte, 32768)
+		redirectFilter := &rdpServerRedirectFilter{}
 		for {
 			select {
 			case <-p.stopCh:
@@ -492,16 +579,90 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 			if n > 0 {
 				toClientBytes += int64(n)
 				toClientMessages++
-				serverTrace.feed(buf[:n])
-				if writeErr := ws.WriteMessage(websocket.BinaryMessage, buf[:n]); writeErr != nil {
-					logClose("WebSocket write", writeErr)
-					log.Writef("[RDPProxy] WebSocket write error: %v", writeErr)
+				forward, redirInfo, redirErr := redirectFilter.feed(buf[:n])
+				if len(forward) > 0 {
+					serverTrace.feed(forward)
+					if writeErr := ws.WriteMessage(websocket.BinaryMessage, forward); writeErr != nil {
+						logClose("WebSocket write", writeErr)
+						log.Writef("[RDPProxy] WebSocket write error: %v", writeErr)
+						return
+					}
+				}
+				if redirErr != nil {
+					logClose("server redirection decode", redirErr)
+					reportError(fmt.Errorf("RDP server redirection failed: %w", redirErr))
+					log.Writef("[RDPProxy] Server redirection decode failed: session=%s error=%v", p.options.SessionID, redirErr)
+					closeUpstreamImmediate(upstreamConn)
+					return
+				}
+				if redirInfo != nil {
+					if redirInfo.NoRedirect {
+						logClose("server redirection LB_NOREDIRECT", errRDPRedirectNoRedirect)
+						reportError(errRDPRedirectNoRedirect)
+						log.Writef("[RDPProxy] Server sent LB_NOREDIRECT: session=%s", p.options.SessionID)
+						closeUpstreamImmediate(upstreamConn)
+						return
+					}
+					p.mu.Lock()
+					p.redirectCount++
+					hop := p.redirectCount
+					onRedirect := p.onRedirect
+					if hop > maxRDPRedirectHops {
+						p.mu.Unlock()
+						logClose("server redirection hop limit", errRDPRedirectHopLimit)
+						reportError(errRDPRedirectHopLimit)
+						log.Writef("[RDPProxy] Server redirection hop limit exceeded (%d): session=%s", hop, p.options.SessionID)
+						closeUpstreamImmediate(upstreamConn)
+						return
+					}
+					nextTarget := resolveRedirectTarget(dialTarget, redirInfo.TargetHost())
+					if p.target != p.destination && (redirInfo.TargetHost() == "" || nextTarget == p.destination) {
+						nextTarget = p.target
+					}
+					p.pendingRedirect = &rdpPendingRedirect{
+						target:       nextTarget,
+						routingToken: redirInfo.LoadBalanceInfo,
+						sessionID:    redirInfo.SessionID,
+						hasSessionID: redirInfo.SessionID != 0,
+						targetCert:   redirInfo.TargetCertificate,
+						hop:          hop,
+					}
+					// Release the single-WS slot before notifying the frontend so
+					// the redirected reconnect is accepted immediately.
+					if p.wsConn == ws {
+						p.wsConn = nil
+					}
+					p.mu.Unlock()
+
+					setRedirected()
+					logClose("server redirection", nil)
+					log.Writef("[RDPProxy] server redirection intercepted: session=%s hop=%d target=%s hasToken=%t hasCreds=%t hasCert=%t",
+						p.options.SessionID, hop, nextTarget,
+						len(redirInfo.LoadBalanceInfo) > 0,
+						redirInfo.HasUsername || redirInfo.HasPassword || redirInfo.HasDomain,
+						len(redirInfo.TargetCertificate) > 0)
+					if onRedirect != nil {
+						onRedirect(RDPRedirectEvent{
+							SessionID:   p.options.SessionID,
+							Hop:         hop,
+							Target:      nextTarget,
+							HasUsername: redirInfo.HasUsername,
+							Username:    redirInfo.Username,
+							HasDomain:   redirInfo.HasDomain,
+							Domain:      redirInfo.Domain,
+							HasPassword: redirInfo.HasPassword,
+							Password:    redirInfo.Password,
+						})
+					} else {
+						reportError(fmt.Errorf("RDP server requested redirection to %s", nextTarget))
+					}
+					closeUpstreamImmediate(upstreamConn)
 					return
 				}
 			}
 			if err != nil {
 				logClose("TCP read", err)
-				if err != io.EOF {
+				if err != io.EOF && !isRedirected() {
 					reportError(fmt.Errorf("RDP server connection failed: %w", err))
 				}
 				log.Writef("[RDPProxy] TCP read error: %v", err)
@@ -1382,6 +1543,13 @@ func initializeLegacyStaticChannels(packet []byte) int {
 // server. Session ID zero with REDIRECTED_SESSIONID_FIELD_VALID requests the
 // administrative/console session, as mstsc /admin does.
 func requestRDPAdminSession(packet []byte) ([]byte, error) {
+	return applyRDPClusterSessionID(packet, 0)
+}
+
+// applyRDPClusterSessionID sets REDIRECTED_SESSIONID_FIELD_VALID and
+// RedirectedSessionID in GCC TS_UD_CS_CLUSTER (used both for mstsc /admin
+// with sessionID=0 and for MS-RDPBCGR §2.2.13 server redirection).
+func applyRDPClusterSessionID(packet []byte, sessionID uint32) ([]byte, error) {
 	gcc := parseClientGCC(packet)
 	if gcc == nil {
 		return nil, fmt.Errorf("invalid RDP MCS Connect Initial")
@@ -1404,11 +1572,16 @@ func requestRDPAdminSession(packet []byte) ([]byte, error) {
 		blocks = blocks[length:]
 	}
 	if cluster != nil {
-		binary.LittleEndian.PutUint32(cluster[4:], binary.LittleEndian.Uint32(cluster[4:])|2)
-		binary.LittleEndian.PutUint32(cluster[8:], 0)
+		binary.LittleEndian.PutUint32(cluster[4:], binary.LittleEndian.Uint32(cluster[4:])|lbRedirectionSupported|2)
+		binary.LittleEndian.PutUint32(cluster[8:], sessionID)
 		return packet, nil
 	}
-	blocks := append(append([]byte{}, gcc.blocks...), []byte{4, 0xc0, 12, 0, 2, 0, 0, 0, 0, 0, 0, 0}...)
+	newCluster := make([]byte, 12)
+	binary.LittleEndian.PutUint16(newCluster[0:2], 0xc004)
+	binary.LittleEndian.PutUint16(newCluster[2:4], 12)
+	binary.LittleEndian.PutUint32(newCluster[4:8], lbRedirectionSupported|2)
+	binary.LittleEndian.PutUint32(newCluster[8:12], sessionID)
+	blocks := append(append([]byte{}, gcc.blocks...), newCluster...)
 	// Both GCC PER length determinants are limited to fifteen bits.
 	if len(blocks)+14 > 0x7fff {
 		return nil, fmt.Errorf("RDP GCC data too large")
@@ -1444,9 +1617,11 @@ func encodeRDPPERLength(length int) []byte {
 // untouched, then buffer the first TPKT so fragmented WebSocket messages and
 // later/coalesced RDP packets cannot interfere with GCC changes.
 type rdpClientHandshake struct {
-	adminSession bool
-	done         bool
-	pending      []byte
+	adminSession           bool
+	redirectedSessionID    uint32
+	hasRedirectedSessionID bool
+	done                   bool
+	pending                []byte
 }
 
 func (h *rdpClientHandshake) rewrite(data []byte) ([]byte, error) {
@@ -1506,7 +1681,13 @@ func (h *rdpClientHandshake) rewrite(data []byte) ([]byte, error) {
 	}
 	packet := h.pending[:length]
 	initializeLegacyStaticChannels(packet)
-	if h.adminSession {
+	if h.hasRedirectedSessionID {
+		var err error
+		packet, err = applyRDPClusterSessionID(packet, h.redirectedSessionID)
+		if err != nil {
+			return nil, err
+		}
+	} else if h.adminSession {
 		var err error
 		packet, err = requestRDPAdminSession(packet)
 		if err != nil {

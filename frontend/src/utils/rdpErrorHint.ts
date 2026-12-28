@@ -17,3 +17,13 @@ export function rdpErrorHintKey(reason: string): string | null {
   }
   return null
 }
+
+// Redacts routing tokens / cookies (e.g. "Cookie: msts=..." or GNOME Remote
+// Desktop handover IDs) from raw RDP engine error strings so sensitive tokens
+// are never displayed in the UI or copied into issue reports (issue #2013).
+export function sanitizeRdpError(reason: string): string {
+  if (!reason) return reason
+  return reason
+    .replace(/Cookie:\s*[^\r\n"'|\s]+/gi, 'Cookie: [REDACTED]')
+    .replace(/\/org\/gnome\/RemoteDesktop\/Client\/\S+/gi, '/org/gnome/RemoteDesktop/Client/[REDACTED]')
+}
