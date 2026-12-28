@@ -360,7 +360,7 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import MenuDivider from './MenuDivider.vue'
-import { Application, Screens, System, Window } from '@wailsio/runtime'
+import { Screens, System, Window } from '@wailsio/runtime'
 import { GetMCPStatus, SaveWindowState } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { MCPStatus } from '../types/mcp'
 
@@ -783,7 +783,7 @@ async function onClose() {
     }
   }
   await saveWindowState()
-  Application.Quit()
+  window.dispatchEvent(new Event('uniterm:flush-quit'))
 }
 
 function onDblClick(e: MouseEvent) {

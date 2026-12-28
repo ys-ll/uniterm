@@ -1,9 +1,10 @@
+import { coalesceSaves } from './coalesceSaves'
 import { defineStore } from 'pinia'
 import { ref, computed, reactive } from 'vue'
 import type { AIAttachment, AIMessage, AIContextSummary, AISessionUsageSummary, AITokenUsage, ExecutionMode, AISession, AISessionStatus, AIAgentStatus } from '../types/ai'
 import { activeHistory } from '../services/aiContext'
 import { mergeSessionUsage } from '../services/aiUsage'
-import { SaveAISessions, LoadAISessions, CancelAIRequest, CancelAICompaction } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { SaveAISessionChanges, LoadAISessions, CancelAIRequest, CancelAICompaction } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { buildUserContent, redactAttachmentsForLog } from '../services/attachments'
 import { useTabStore } from './tabStore'
 import { usePanelStore } from './panelStore'
@@ -422,7 +423,7 @@ export const useAIStore = defineStore('ai', () => {
     if (!Array.isArray(s.boundPanelIds)) s.boundPanelIds = []
     if (!s.boundPanelIds.includes(panelId)) {
       s.boundPanelIds.push(panelId)
-      doSave()
+      doSave(s.id)
     }
     return true
   }
@@ -431,7 +432,7 @@ export const useAIStore = defineStore('ai', () => {
     const s = getSession(sessionId)
     if (!s) return
     s.boundPanelIds = [...new Set(panelIds)]
-    doSave()
+    doSave(s.id)
   }
 
   function addBoundPanel(panelId: string, sessionId?: string): boolean {
@@ -453,7 +454,7 @@ export const useAIStore = defineStore('ai', () => {
     const ids = Array.isArray(s.boundPanelIds) ? s.boundPanelIds : []
     if (!ids.includes(panelId)) return false
     s.boundPanelIds = ids.filter(id => id !== panelId)
-    doSave()
+    doSave(s.id)
     return true
   }
 
@@ -537,7 +538,7 @@ export const useAIStore = defineStore('ai', () => {
       m.pendingSend = false
       changed = true
     }
-    if (changed) doSave()
+    if (changed) doSave(sid)
   }
 
   function setDebugInfo(request: unknown, error: string, sessionId?: string) {
@@ -639,7 +640,7 @@ export const useAIStore = defineStore('ai', () => {
         s.autoNamed = false
       }
     }
-    doSave()
+    doSave(s.id)
     return r
   }
 
@@ -657,7 +658,7 @@ export const useAIStore = defineStore('ai', () => {
     s.messages.push(r)
     s.updatedAt = Date.now()
     ensureRuntime(s.id).active = true
-    doSave()
+    doSave(s.id)
   }
 
   function addCommandCard(name: string, args: string, sessionId?: string) {
@@ -674,7 +675,7 @@ export const useAIStore = defineStore('ai', () => {
     s.messages.push(r)
     s.updatedAt = Date.now()
     ensureRuntime(s.id).active = true
-    doSave()
+    doSave(s.id)
   }
 
   function clearMessages(sessionId?: string) {
@@ -690,7 +691,7 @@ export const useAIStore = defineStore('ai', () => {
     if (s) {
       s.messages = []
       s.updatedAt = Date.now()
-      doSave()
+      doSave(s.id)
     }
   }
 
@@ -714,10 +715,21 @@ export const useAIStore = defineStore('ai', () => {
     createSession()
   }
 
-  async function doSave() {
+  const pending = new Set<string>()
+  const deleted = new Set<string>()
+  // Opening the blank startup session alone must not prune saved history.
+  const evicted = new Set<string>()
+  const saveFailed = ref(false)
+  const drainSaves = coalesceSaves(async () => {
+    const ids = new Set(pending)
+    const removed = [...deleted]
+    pending.clear()
+    deleted.clear()
+    if (!ids.size && !removed.length) return
     try {
       const data = {
-        sessions: sessions.value.map(s => ({
+        deletedIds: removed,
+        sessions: sessions.value.filter(s => ids.has(s.id)).map(s => ({
           id: s.id,
           name: s.name,
           createdAt: s.createdAt,
@@ -743,10 +755,36 @@ export const useAIStore = defineStore('ai', () => {
         })),
         currentSessionId: currentSessionId.value || '',
       }
-      await SaveAISessions(data as any)
+      try {
+        await SaveAISessionChanges(data as any)
+      } catch {
+        await new Promise(resolve => setTimeout(resolve, 300))
+        await SaveAISessionChanges(data as any)
+      }
+      saveFailed.value = false
     } catch {
-      // ignore save errors
+      for (const id of ids) if (hasSession(id)) pending.add(id)
+      for (const id of removed) deleted.add(id)
+      saveFailed.value = true
     }
+  })
+
+  function doSave(id: string | null = currentSessionId.value) {
+    if (id && hasSession(id)) {
+      pending.add(id)
+      for (const old of evicted) deleted.add(old)
+      evicted.clear()
+    }
+    return drainSaves()
+  }
+
+  async function flushForQuit() {
+    if (sessions.value.some(s => isSessionBusy(s.id))) return 'busy'
+    // Capture streamed text even when Stop interrupted the normal completion save.
+    for (const s of sessions.value) if (peekRuntime(s.id)?.active) pending.add(s.id)
+    await drainSaves()
+    if (sessions.value.some(s => isSessionBusy(s.id))) return 'busy'
+    return saveFailed.value || pending.size || deleted.size ? 'failed' : 'ok'
   }
 
   // Default name for a new session (issue #1036): the active terminal's
@@ -834,6 +872,8 @@ export const useAIStore = defineStore('ai', () => {
       }
       if (removeIdx === -1) break
       const [removed] = sessions.value.splice(removeIdx, 1)
+      evicted.add(removed.id)
+      pending.delete(removed.id)
       disposeSessionRuntime(removed.id, false)
     }
     // Don't save empty sessions — only persist when first message is added
@@ -852,7 +892,9 @@ export const useAIStore = defineStore('ai', () => {
     if (idx === -1) return
     disposeSessionRuntime(sessionId, true)
     sessions.value.splice(idx, 1)
-    doSave()
+    deleted.add(sessionId)
+    pending.delete(sessionId)
+    drainSaves()
     if (currentSessionId.value === sessionId) {
       if (sessions.value.length > 0) {
         switchSession(sessions.value[0].id)
@@ -884,7 +926,7 @@ export const useAIStore = defineStore('ai', () => {
       }
     }
     s.messages.splice(idx, end - idx)
-    doSave()
+    doSave(s.id)
   }
 
   // Drop a user message along with the AI's reply for that turn (everything up
@@ -909,7 +951,7 @@ export const useAIStore = defineStore('ai', () => {
       end++
     }
     s.messages.splice(idx, end - idx)
-    doSave()
+    doSave(s.id)
   }
 
   // Issue #756: drop the message AND everything after it (context rollback,
@@ -921,7 +963,7 @@ export const useAIStore = defineStore('ai', () => {
     if (idx === -1) return
     invalidateContextSummary()
     s.messages.splice(idx)
-    doSave()
+    doSave(s.id)
   }
 
   // Issue #756: serialize the current session to markdown for export.
@@ -951,7 +993,7 @@ export const useAIStore = defineStore('ai', () => {
     if (s) {
       s.name = name
       s.autoNamed = false
-      doSave()
+      doSave(s.id)
     }
   }
 
@@ -1209,6 +1251,7 @@ export const useAIStore = defineStore('ai', () => {
     const target = id ? sessions.value.find(s => s.id === id) : undefined
     if (!target) return
     target.usageSummary = mergeSessionUsage(target.usageSummary, usage, updateLastRequest)
+    void doSave(target.id)
   }
 
   return {
@@ -1272,6 +1315,8 @@ export const useAIStore = defineStore('ai', () => {
     finalizePendingSend,
     doSave,
     recordSessionUsage,
+    saveFailed,
+    flushForQuit,
     // Per-session runtime access and terminal association
     getRuntime: ensureRuntime,
     peekRuntime,

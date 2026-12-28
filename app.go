@@ -2228,6 +2228,12 @@ func (a *App) SaveAISessions(data store.AISessionData) error {
 	return a.aiSessionStore.Save(data)
 }
 
+// SaveAISessionChanges is separate so an old backend cannot mistake a patch for a full snapshot.
+func (a *App) SaveAISessionChanges(data store.AISessionData) error {
+	data.Partial = true
+	return a.SaveAISessions(data)
+}
+
 func (a *App) LoadAISessions() (store.AISessionData, error) {
 	if a.aiSessionStore == nil {
 		return store.AISessionData{}, fmt.Errorf("AI session store not initialized")

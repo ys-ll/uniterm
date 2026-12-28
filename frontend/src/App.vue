@@ -496,6 +496,28 @@ const keyBarSessionId = computed(() => {
 })
 const { duplicateSession } = useDuplicateSession()
 const aiStore = useAIStore()
+watch(() => aiStore.saveFailed, failed => {
+  if (failed) ElMessage.error(t('ai.historySaveFailed'))
+})
+let flushingQuit = false
+async function flushAndQuit() {
+  if (flushingQuit) return
+  flushingQuit = true
+  try {
+    const status = await aiStore.flushForQuit()
+    if (status === 'busy') return ElMessage.warning(t('ai.quitBusy'))
+    if (status !== 'ok') return ElMessage.error(t('ai.quitUnsaved'))
+    Application.Quit()
+  } finally {
+    flushingQuit = false
+  }
+}
+const unsubFlushQuit = Events.On('app:flush-quit', () => { void flushAndQuit() })
+window.addEventListener('uniterm:flush-quit', flushAndQuit)
+onUnmounted(() => {
+  unsubFlushQuit()
+  window.removeEventListener('uniterm:flush-quit', flushAndQuit)
+})
 const companionStore = useCompanionStore()
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
@@ -1121,7 +1143,7 @@ function onPlatformSystemShortcut(e: KeyboardEvent) {
   const key = e.key.toLowerCase()
   if (key === 'q') {
     e.preventDefault()
-    Application.Quit()
+    void flushAndQuit()
   } else if (key === 'w') {
     e.preventDefault()
     const t = tabStore.activeTab

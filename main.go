@@ -574,7 +574,7 @@ func main() {
 					window.Hide()
 					return
 				}
-				app.app.Quit()
+				app.emit("app:flush-quit")
 			}()
 		})
 	}
@@ -932,7 +932,8 @@ func buildTrayMenu(app *App, lang string) *application.Menu {
 	})
 	menu.AddSeparator()
 	menu.Add(trayLabel(lang, trayQuit)).OnClick(func(*application.Context) {
-		app.app.Quit()
+		showMainWindow(app.window)
+		app.emit("app:flush-quit")
 	})
 	return menu
 }
