@@ -86,7 +86,7 @@
           show-icon
           style="margin-bottom: 0.75rem"
         />
-        <el-form label-position="right" label-width="3.75rem" size="small">
+        <el-form require-asterisk-position="right" label-position="top" size="small">
           <el-form-item :label="t('settings.commandsDescription')">
             <el-input
               v-model="editForm.description"

@@ -7,8 +7,8 @@
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     destroy-on-close
-    class="firewall-dialog"
-    style="display:flex; flex-direction:column; height:88vh; border-radius:var(--radius-sm);"
+    class="dialog-flat"
+    style="height:88vh;"
     @update:model-value="(v: boolean) => {
       if (!v) handleDialogClose()
       emit('update:visible', v)
@@ -489,26 +489,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.firewall-dialog {
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-}
-.firewall-dialog :deep(.el-dialog__header) {
-  margin: 0;
-  padding: 12px 16px;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border-subtle);
-}
-.firewall-dialog :deep(.el-dialog__title) { color: var(--text-primary); font-size: 14px; }
-.firewall-dialog :deep(.el-dialog__body) {
-  flex: 1;
-  min-height: 0;
-  padding: 12px 16px 16px;
-  overflow: hidden;
-  background: var(--bg-base);
-}
-
 .fw-content { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; color: var(--text-primary); }
 .fw-hostbar, .fw-form, .fw-actions, .fw-alert { flex-shrink: 0; }
 .fw-hostbar {
@@ -575,8 +555,6 @@ onUnmounted(() => {
 .fw-backend { margin-left: 2px; color: var(--text-secondary); }
 .fw-backend-on { color: var(--success); }
 .pill { padding: 1px 8px; border-radius: 999px; font-size: 12px; }
-.p-on { background: var(--success-subtle); color: var(--success); }
-.p-off { background: var(--danger-subtle); color: var(--danger); }
 .p-pending { background: var(--warning-subtle); color: var(--warning); }
 
 .fw-alert { margin: 0; --el-alert-bg-color: var(--bg-base); }

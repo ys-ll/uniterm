@@ -1,6 +1,6 @@
 <template>
   <el-dialog append-to-body v-model="visible" :title="t('container.commitImage')" width="34rem" :close-on-click-modal="false">
-    <el-form label-width="7rem" :disabled="busy" @submit.prevent="submit">
+    <el-form require-asterisk-position="right" label-position="top" :disabled="busy" @submit.prevent="submit">
       <el-form-item :label="t('container.colName')">
         <span class="target-name">{{ target?.name }}</span>
       </el-form-item>
@@ -14,10 +14,10 @@
         <el-input v-model="message" type="textarea" :rows="2" />
       </el-form-item>
     </el-form>
-    <p class="operation-hint">{{ t('container.commitHint') }}</p>
+    <p class="field-hint">{{ t('container.commitHint') }}</p>
     <p v-if="busy" class="operation-status" role="status">{{ t('container.committingImage') }}</p>
     <p v-if="error" class="operation-error" role="alert">{{ error }}</p>
-    <p v-if="busy" class="operation-hint">{{ t('container.imageCancelHint') }}</p>
+    <p v-if="busy" class="field-hint">{{ t('container.imageCancelHint') }}</p>
     <template #footer>
       <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
       <el-button type="primary" :loading="busy" :disabled="busy || !image.trim()" @click="submit">{{ t('container.commitImage') }}</el-button>
@@ -65,7 +65,5 @@ async function submit() {
   font-family: var(--font-mono, monospace);
   overflow-wrap: anywhere;
 }
-.operation-hint { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .operation-status { margin: 0.25rem 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
-.operation-error { color: var(--el-color-danger); overflow-wrap: anywhere; }
 </style>

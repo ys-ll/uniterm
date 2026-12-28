@@ -227,7 +227,7 @@
 
     <!-- New Key Dialog -->
     <el-dialog append-to-body v-model="showNewKeyDialog" :title="t('redis.newKey')" width="31.25rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('redis.keyName')">
           <el-input v-model="newKeyName" />
         </el-form-item>

@@ -108,10 +108,4 @@ async function copyCode() {
 .totp-error {
   color: var(--el-color-danger);
 }
-
-.field-hint {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
 </style>

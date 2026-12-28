@@ -39,12 +39,13 @@
       </div>
     </template>
     <template #footer>
-      <div class="multiline-paste-footer">
+      <div class="dialog-footer-row">
         <el-checkbox v-if="state.mode === 'multiline'" v-model="state.dontAskAgain" class="multiline-paste-dontask">
           {{ t('terminal.multilinePasteDontAsk') }}
         </el-checkbox>
         <span v-else />
-        <div class="multiline-paste-footer-buttons">
+        <div class="dialog-footer-spacer" />
+        <div class="dialog-footer-group">
           <el-button @click="onCancel">{{ t('common.cancel') }}</el-button>
           <el-button type="primary" :disabled="state.mode === 'manual' && !state.text" @click="onConfirm">{{ t('common.paste') }}</el-button>
         </div>
@@ -195,17 +196,5 @@ function onCancel() {
 .multiline-paste-wrap :deep(.el-checkbox__label) {
   font-size: 11px;
   color: var(--el-text-color-secondary);
-}
-
-.multiline-paste-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
-.multiline-paste-footer-buttons {
-  display: flex;
-  gap: 0.5rem;
 }
 </style>

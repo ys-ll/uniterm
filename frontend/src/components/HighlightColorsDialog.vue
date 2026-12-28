@@ -20,9 +20,10 @@
       </div>
     </div>
     <template #footer>
-      <div class="highlight-colors-footer">
+      <div class="dialog-footer-row">
         <el-button @click="resetDefaults">{{ t('settings.highlightColorsReset') }}</el-button>
-        <div class="highlight-colors-footer-right">
+        <div class="dialog-footer-spacer" />
+        <div class="dialog-footer-group">
           <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
           <el-button type="primary" @click="save">{{ t('common.save') }}</el-button>
         </div>
@@ -124,17 +125,5 @@ function save() {
 .highlight-color-row :deep(.el-select) {
   width: 13.5rem;
   flex-shrink: 0;
-}
-
-.highlight-colors-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.highlight-colors-footer-right {
-  display: flex;
-  gap: 0.5rem;
 }
 </style>

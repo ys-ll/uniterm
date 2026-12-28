@@ -249,7 +249,7 @@
       :title="t('mongodb.newCollection')"
       width="23.75rem"
     >
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('mongodb.collection')">
           <el-input v-model="newColName" :placeholder="t('mongodb.collection')" />
         </el-form-item>
@@ -269,7 +269,7 @@
 
     <!-- New Database dialog -->
     <el-dialog append-to-body v-model="newDbDialogVisible" :title="t('db.newDatabase')" width="23.75rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.databases')">
           <el-input v-model="newDbName" :placeholder="t('db.databases')" />
         </el-form-item>

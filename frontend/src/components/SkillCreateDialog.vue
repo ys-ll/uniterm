@@ -42,7 +42,7 @@
         <span class="import-hint">{{ t('settings.skillsImportFolderHint') }}</span>
       </div>
 
-      <el-form label-position="right" label-width="4.5rem" size="small">
+      <el-form require-asterisk-position="right" label-position="top" size="small">
         <el-form-item required :label="t('settings.skillsName')">
           <el-input
             v-model="form.name"

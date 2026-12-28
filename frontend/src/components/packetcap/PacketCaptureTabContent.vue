@@ -7,8 +7,8 @@
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     destroy-on-close
-    class="packetcap-dialog"
-    style="display:flex; flex-direction:column; height:90vh; max-height:90vh; border-radius:var(--radius-sm);"
+    class="dialog-flat"
+    style="height:90vh; max-height:90vh;"
     @update:model-value="(v: boolean) => {
       if (!v) handleDialogClose()
       emit('update:visible', v)
@@ -968,38 +968,6 @@ watch(() => props.visible, (v) => {
 </script>
 
 <style scoped>
-.packetcap-dialog {
-  display: flex;
-  flex-direction: column;
-  height: 90vh;
-  max-height: 90vh;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-}
-.packetcap-dialog :deep(.el-dialog__header) {
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
-  margin: 0;
-  background: var(--bg-elevated);
-  flex-shrink: 0;
-}
-.packetcap-dialog :deep(.el-dialog__title) {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-}
-.packetcap-dialog :deep(.el-dialog__body) {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  overflow: hidden;
-}
-
 .packetcap-content {
   display: flex;
   flex-direction: column;

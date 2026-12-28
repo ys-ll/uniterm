@@ -58,13 +58,11 @@
                 <span>{{ sqlTypesExpanded ? t('conn.fewerDbTypes') : t('common.more') }}</span>
               </button>
             </div>
-            <!-- Same key/value structure and styling as the form items below;
-                 label-width/label-position are set explicitly since this sits
-                 outside el-form. -->
+            <!-- Same top-label structure and styling as the form items below;
+                 label-position is set explicitly since this sits outside el-form. -->
             <el-form-item
               v-if="sqlTypesExpanded"
-              label-width="6.5rem"
-              label-position="right"
+              label-position="top"
               :label="t('conn.dbTypeLabel')"
               class="subtype-more-item"
             >
@@ -93,10 +91,12 @@
 
         <!-- Form fields -->
         <div class="conn-fields">
-          <el-form :model="form" label-width="6.5rem" @submit.prevent="onSave">
-            <el-form-item :label="t('conn.name')">
-              <div class="name-group-row">
+          <el-form label-position="top" :model="form" require-asterisk-position="right" @submit.prevent="onSave">
+            <div class="name-group-row">
+              <el-form-item :label="t('conn.name')" class="name-field">
                 <el-input v-model="form.name" :placeholder="t('conn.namePlaceholder')" class="name-input" />
+              </el-form-item>
+              <el-form-item :label="t('conn.group')" class="group-field">
                 <el-tree-select
                   v-model="selectedGroupId" filterable
                   :data="groupSelectTreeData"
@@ -107,6 +107,8 @@
                   class="group-select"
                   @change="onGroupSelect"
                 />
+              </el-form-item>
+              <el-form-item :label="t('conn.icon')" class="icon-field">
                 <button
                   type="button"
                   class="icon-edit-btn"
@@ -117,8 +119,8 @@
                 >
                   <el-icon size="1rem"><component :is="iconPreview" /></el-icon>
                 </button>
-              </div>
-            </el-form-item>
+              </el-form-item>
+            </div>
             <!-- ── Local/WSL file browser: distro ── -->
             <template v-if="form.type === 'local-file' || form.type === 'wsl-file'">
               <el-form-item v-if="form.type === 'wsl-file'" :label="t('conn.wslDistro')" required>
@@ -138,24 +140,23 @@
                 <el-radio-button value="sentinel">{{ t('conn.redisModeSentinel') }}</el-radio-button>
               </el-radio-group>
             </el-form-item>
-            <template v-if="isRedisSentinel">
-              <el-form-item :label="t('conn.redisSentinels')" required>
-                <el-input v-model="form.redisSentinels" :placeholder="t('conn.redisSentinelsPlaceholder')" />
-              </el-form-item>
+            <div v-if="isRedisSentinel" class="field-row">
               <el-form-item :label="t('conn.redisMasterName')" required>
                 <el-input v-model="form.redisMasterName" placeholder="mymaster" />
               </el-form-item>
-            </template>
-            <el-form-item :label="form.type === 's3' ? 'Endpoint' : form.type === 'webdav' || form.type === 'web' ? 'URL' : t('conn.host')" :required="form.type !== 'web'" v-if="!isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'k8s' && form.type !== 'container' && !isRedisSentinel">
-              <div class="host-port-row">
-                <el-input ref="hostInputRef" v-model="form.host" class="host-input" :class="{ 'host-input-full': form.type === 's3' || form.type === 'webdav' || form.type === 'web' }" :placeholder="form.type === 's3' ? 'e.g. https://s3.amazonaws.com' : form.type === 'webdav' ? 'https://dav.example.com/dav/' : form.type === 'web' ? t('conn.webUrlPlaceholder') : t('conn.hostPlaceholder')" />
-                <template v-if="form.type !== 's3' && form.type !== 'webdav' && form.type !== 'web'">
-                  <span class="host-port-sep">:</span>
-                  <el-input-number v-model="form.port" :min="0" :max="65535" class="port-input" controls-position="right" />
-                </template>
-              </div>
-              <div v-if="form.type === 'web'" class="field-hint">{{ t('conn.webUrlHint') }}</div>
-            </el-form-item>
+              <el-form-item :label="t('conn.redisSentinels')" required>
+                <el-input v-model="form.redisSentinels" :placeholder="t('conn.redisSentinelsPlaceholder')" />
+              </el-form-item>
+            </div>
+            <div v-if="!isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'k8s' && form.type !== 'container' && !isRedisSentinel" class="host-port-row">
+              <el-form-item :label="form.type === 's3' ? 'Endpoint' : form.type === 'webdav' || form.type === 'web' ? 'URL' : t('conn.host')" :required="form.type !== 'web'" class="host-field">
+                <el-input ref="hostInputRef" v-model="form.host" class="host-input" :placeholder="form.type === 's3' ? 'e.g. https://s3.amazonaws.com' : form.type === 'webdav' ? 'https://dav.example.com/dav/' : form.type === 'web' ? t('conn.webUrlPlaceholder') : t('conn.hostPlaceholder')" />
+                <div v-if="form.type === 'web'" class="field-hint">{{ t('conn.webUrlHint') }}</div>
+              </el-form-item>
+              <el-form-item v-if="form.type !== 's3' && form.type !== 'webdav' && form.type !== 'web'" :label="t('conn.port')" class="port-field">
+                <el-input-number v-model="form.port" :min="0" :max="65535" class="port-input" />
+              </el-form-item>
+            </div>
             <el-form-item v-if="isSqliteDb" :label="t('db.sqlitePath')" required>
               <div class="host-port-row">
                 <el-input v-model="form.host" style="flex: 1; min-width: 0" :placeholder="t('db.sqlitePathPlaceholder')" />
@@ -173,25 +174,25 @@
                 <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
               </el-radio-group>
             </el-form-item>
-            <el-form-item
-              v-if="form.authType === 'identity' && supportsIdentityAuth"
-              :label="t('conn.identity')"
-            >
-              <div class="inline-add-row">
-                <el-select v-model="form.identityId" filterable style="flex: 1; min-width: 0">
+            <div v-if="form.authType === 'identity' && supportsIdentityAuth" class="field-row">
+              <el-form-item v-if="showsIdentityUserField" :label="t('conn.identityUserOverride')">
+                <el-input v-model="form.user" :placeholder="t('conn.identityUserOverrideHint')" />
+              </el-form-item>
+              <el-form-item :label="t('conn.identity')">
+                <el-select v-model="form.identityId" filterable style="width: 100%" @change="onIdentitySelect">
+                  <el-option :label="`+ ${t('conn.newIdentity')}`" value="__new__" />
                   <el-option v-for="id in selectableIdentities" :key="id.id" :label="`${id.name} (${id.username})`" :value="id.id" />
                 </el-select>
-                <el-button class="inline-add-btn" :title="t('conn.newIdentity')" @click="openNewIdentityDialog">
-                  <Plus :size="'0.875rem'" />
-                </el-button>
-              </div>
-            </el-form-item>
-            <el-form-item v-if="(form.authType !== 'identity' || showsIdentityUserField) && !(form.type === 'winrm' && form.authType === 'kerberos') && form.type !== 'spice' && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isEsApiKey" :label="form.authType === 'identity' ? t('conn.identityUserOverride') : (form.type === 's3' ? 'Access Key' : t('conn.user'))">
-              <el-input v-model="form.user" :placeholder="form.authType === 'identity' ? t('conn.identityUserOverrideHint') : (form.type === 's3' ? 'Access Key ID' : (form.type === 'vnc' ? t('conn.vncUserPlaceholder') : t('conn.userPlaceholder')))" />
-            </el-form-item>
-            <el-form-item v-if="form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && form.authType !== 'identity' && ((form.authType === 'password') || (form.type === 'winrm' && form.authType !== 'kerberos') || form.type === 'vnc' || form.type === 'spice' || form.type === 'database' || form.type === 'telnet' || form.type === 'ftp' || form.type === 'smb' || form.type === 'webdav' || form.type === 's3' || isElasticsearch) && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb" :label="form.type === 's3' ? 'Secret Key' : (isEsApiKey ? t('conn.esApiKey') : t('conn.password'))">
-              <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="form.type === 's3' ? 'Secret Access Key' : (isEsApiKey ? t('conn.esApiKeyPlaceholder') : '')" />
-            </el-form-item>
+              </el-form-item>
+            </div>
+            <div class="field-row">
+              <el-form-item v-if="form.authType !== 'identity' && !(form.type === 'winrm' && form.authType === 'kerberos') && form.type !== 'spice' && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb && form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && !isEsApiKey" :label="form.type === 's3' ? 'Access Key' : t('conn.user')">
+                <el-input v-model="form.user" :placeholder="form.type === 's3' ? 'Access Key ID' : (form.type === 'vnc' ? t('conn.vncUserPlaceholder') : t('conn.userPlaceholder'))" />
+              </el-form-item>
+              <el-form-item v-if="form.type !== 'local' && form.type !== 'wsl' && form.type !== 'local-file' && form.type !== 'wsl-file' && form.type !== 'serial' && form.type !== 'tcp' && form.type !== 'k8s' && form.type !== 'container' && form.type !== 'web' && form.authType !== 'identity' && ((form.authType === 'password') || (form.type === 'winrm' && form.authType !== 'kerberos') || form.type === 'vnc' || form.type === 'spice' || form.type === 'database' || form.type === 'telnet' || form.type === 'ftp' || form.type === 'smb' || form.type === 'webdav' || form.type === 's3' || isElasticsearch) && !(form.type === 'database' && form.dbType === 'rqlite') && !isSqliteDb" :label="form.type === 's3' ? 'Secret Key' : (isEsApiKey ? t('conn.esApiKey') : t('conn.password'))">
+                <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="form.type === 's3' ? 'Secret Access Key' : (isEsApiKey ? t('conn.esApiKeyPlaceholder') : '')" />
+              </el-form-item>
+            </div>
             <el-form-item v-if="form.authType === 'kerberos' && !isMobilePlatform() && !webServerMode" :label="t('conn.kerberos')">
               <div class="field-hint">{{ t('conn.kerberosHint') }}</div>
             </el-form-item>
@@ -210,14 +211,14 @@
                 </div>
               </el-form-item>
             </template>
-            <template v-if="isRedisSentinel">
+            <div v-if="isRedisSentinel" class="field-row">
               <el-form-item :label="t('conn.sentinelUser')">
                 <el-input v-model="form.sentinelUser" :placeholder="t('conn.sentinelAuthHint')" />
               </el-form-item>
               <el-form-item :label="t('conn.sentinelPassword')">
                 <el-input v-model="form.sentinelPassword" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.sentinelAuthHint')" />
               </el-form-item>
-            </template>
+            </div>
             <el-form-item v-if="!webServerMode && form.authType === 'key' && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyPath')">
               <el-input v-model="form.keyPath" :placeholder="t('conn.keyPathPlaceholder')">
                 <template #append>
@@ -317,7 +318,7 @@
                   style="width:100%"
                 />
               </el-form-item>
-              <div class="inline-pair-row">
+              <div class="field-row">
                 <el-form-item :label="t('serial.dataBits')">
                   <el-select v-model="serialDataBitsValue">
                     <el-option v-for="b in [5,6,7,8]" :key="b" :label="String(b)" :value="b" />
@@ -328,32 +329,34 @@
                     <el-option v-for="b in [1,1.5,2]" :key="b" :label="String(b)" :value="b" />
                   </el-select>
                 </el-form-item>
+                <el-form-item :label="t('serial.parity')">
+                  <el-select v-model="serialParityValue">
+                    <el-option :label="t('serial.parityNone')" value="none" />
+                    <el-option :label="t('serial.parityOdd')" value="odd" />
+                    <el-option :label="t('serial.parityEven')" value="even" />
+                    <el-option :label="t('serial.parityMark')" value="mark" />
+                    <el-option :label="t('serial.paritySpace')" value="space" />
+                  </el-select>
+                </el-form-item>
               </div>
-              <el-form-item :label="t('serial.parity')">
-                <el-select v-model="serialParityValue">
-                  <el-option :label="t('serial.parityNone')" value="none" />
-                  <el-option :label="t('serial.parityOdd')" value="odd" />
-                  <el-option :label="t('serial.parityEven')" value="even" />
-                  <el-option :label="t('serial.parityMark')" value="mark" />
-                  <el-option :label="t('serial.paritySpace')" value="space" />
-                </el-select>
-              </el-form-item>
             </template>
-            <template v-if="form.type === 'smb'">
+            <div v-if="form.type === 'smb'" class="field-row">
               <el-form-item :label="t('conn.smbDomain')" required>
                 <el-input v-model="form.smbDomain" placeholder="e.g. WORKGROUP" />
               </el-form-item>
               <el-form-item :label="t('conn.smbShare')">
                 <el-input v-model="form.smbShare" placeholder="Share name (leave empty to browse all)" />
               </el-form-item>
-            </template>
+            </div>
             <template v-if="form.type === 's3'">
-              <el-form-item :label="t('conn.s3Region')" required>
-                <el-input v-model="form.s3Region" :placeholder="t('conn.s3RegionPlaceholder')" />
-              </el-form-item>
-              <el-form-item :label="t('conn.s3Bucket')">
-                <el-input v-model="form.s3Bucket" placeholder="my-bucket (leave empty to list all buckets)" />
-              </el-form-item>
+              <div class="field-row">
+                <el-form-item :label="t('conn.s3Region')" required>
+                  <el-input v-model="form.s3Region" :placeholder="t('conn.s3RegionPlaceholder')" />
+                </el-form-item>
+                <el-form-item :label="t('conn.s3Bucket')">
+                  <el-input v-model="form.s3Bucket" placeholder="my-bucket (leave empty to list all buckets)" />
+                </el-form-item>
+              </div>
               <el-form-item :label="t('conn.s3UrlStyle')">
                 <el-select v-model="form.s3UrlStyle">
                   <el-option label="Virtual-hosted (https://bucket.endpoint/key)" value="virtual" />
@@ -507,17 +510,19 @@
             <template v-if="advGroupProtocol">
               <div class="adv-grid">
               <div class="adv-group-title">{{ t('conn.advGroupProtocol') }}</div>
-                <el-form-item v-if="form.type === 'local' || form.type === 'wsl'" :label="t('conn.shellArgs')">
-                  <el-input v-model="form.shellArgs" :placeholder="t('conn.shellArgsPlaceholder')" clearable />
-                </el-form-item>
-                <el-form-item v-if="form.type === 'local' || form.type === 'wsl'" :label="t('conn.workingDir')">
-                  <el-input v-model="form.cwd" :placeholder="t('conn.workingDirPlaceholder')" clearable />
-                </el-form-item>
+                <div v-if="form.type === 'local' || form.type === 'wsl'" class="field-row">
+                  <el-form-item :label="t('conn.shellArgs')">
+                    <el-input v-model="form.shellArgs" :placeholder="t('conn.shellArgsPlaceholder')" clearable />
+                  </el-form-item>
+                  <el-form-item :label="t('conn.workingDir')">
+                    <el-input v-model="form.cwd" :placeholder="t('conn.workingDirPlaceholder')" clearable />
+                  </el-form-item>
+                </div>
                 <!-- File-panel start paths: the local pane (left) and the remote
                      pane (right). Empty keeps the respective home default;
                      opening the panel from a terminal still lands at the shell's
                      cwd. -->
-                <template v-if="hasFileStartPaths">
+                <div v-if="hasFileStartPaths" class="field-row">
                   <!-- The local pane (and with it this start path) does not exist in web -->
                   <el-form-item v-if="!webServerMode" :label="t('conn.localStartPath')">
                     <el-input v-model="form.localDir" :placeholder="t('conn.localStartPathPlaceholder')" clearable />
@@ -525,7 +530,7 @@
                   <el-form-item :label="t('conn.remoteStartPath')">
                     <el-input v-model="form.cwd" :placeholder="t('conn.remoteStartPathPlaceholder')" clearable />
                   </el-form-item>
-                </template>
+                </div>
                 <el-form-item v-if="isSSHAlgoType" :label="t('conn.sshAlgoMode')">
                   <el-radio-group v-model="sshAlgoMode">
                     <el-radio-button value="compatible">{{ t('conn.sshAlgoModeCompatible') }}</el-radio-button>
@@ -544,7 +549,7 @@
                   <el-switch v-model="form.sshDiscoveryEnabled" />
                   <span class="field-hint hint-after-switch">{{ t('conn.sshDiscoveryDesc') }}</span>
                 </el-form-item>
-                <div v-if="form.type === 'ssh'" class="inline-pair-row">
+                <div v-if="form.type === 'ssh'" class="field-row">
                   <el-form-item :label="t('conn.sshKeepAlive')">
                     <el-switch v-model="sshKeepAliveOn" />
                   </el-form-item>
@@ -559,19 +564,21 @@
                 <template v-if="form.type === 'rdp'">
                   <!-- rdpDomain stays connection-local even under identity auth:
                        the keystore identity carries no domain. -->
-                  <el-form-item :label="t('conn.rdpDomain')">
-                    <el-input v-model="form.rdpDomain" placeholder="e.g. WORKGROUP or WIN-ABC123" />
-                  </el-form-item>
-                  <el-form-item :label="t('remoteDesktop.resolution')">
-                    <el-select v-model="rdpResolution" placeholder="1280×720">
-                      <el-option
-                        v-for="r in rdpResolutionOptions"
-                        :key="r.value"
-                        :label="r.label"
-                        :value="r.value"
-                      />
-                    </el-select>
-                  </el-form-item>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.rdpDomain')">
+                      <el-input v-model="form.rdpDomain" placeholder="e.g. WORKGROUP or WIN-ABC123" />
+                    </el-form-item>
+                    <el-form-item :label="t('remoteDesktop.resolution')">
+                      <el-select v-model="rdpResolution" placeholder="1280×720">
+                        <el-option
+                          v-for="r in rdpResolutionOptions"
+                          :key="r.value"
+                          :label="r.label"
+                          :value="r.value"
+                        />
+                      </el-select>
+                    </el-form-item>
+                  </div>
                   <el-form-item v-if="rdpResolution === RDP_CUSTOM_RESOLUTION" :label="t('rdp.customResolution')">
                     <div class="rdp-custom-resolution">
                       <el-input-number v-model="rdpCustomWidth" :min="320" :max="7680" :step="8" controls-position="right" />
@@ -579,33 +586,37 @@
                       <el-input-number v-model="rdpCustomHeight" :min="240" :max="4320" :step="8" controls-position="right" />
                     </div>
                   </el-form-item>
-                  <el-form-item :label="t('conn.rdpAdminSession')">
-                    <el-select v-model="form.rdpAdminSession" style="width: 100%">
-                      <el-option :value="false" :label="t('conn.rdpAdminSessionOff')" />
-                      <el-option :value="true" :label="t('conn.rdpAdminSessionOn')" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item :label="t('conn.rdpQuality')">
-                    <el-select v-model="form.rdpQuality" style="width: 100%">
-                      <el-option value="high" :label="t('conn.rdpQualityHigh')" />
-                      <el-option value="balanced" :label="t('conn.rdpQualityBalanced')" />
-                      <el-option value="low" :label="t('conn.rdpQualityLow')" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item :label="t('conn.rdpSecurityMode')">
-                    <el-select v-model="form.rdpSecurityMode" style="width: 100%">
-                      <el-option value="nla-prefer" :label="t('conn.rdpSecurityNlaPrefer')" />
-                      <el-option value="nla" :label="t('conn.rdpSecurityNla')" />
-                      <el-option value="tls" :label="t('conn.rdpSecurityTls')" />
-                      <el-option value="unencrypted" :label="t('conn.rdpSecurityUnencrypted')" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item :label="t('conn.rdpKeyboardCapture')">
-                    <el-switch v-model="form.rdpKeyboardCapture" />
-                    <span class="field-hint hint-after-switch">{{ t('conn.rdpKeyboardCaptureDesc') }}</span>
-                  </el-form-item>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.rdpAdminSession')">
+                      <el-select v-model="form.rdpAdminSession" style="width: 100%">
+                        <el-option :value="false" :label="t('conn.rdpAdminSessionOff')" />
+                        <el-option :value="true" :label="t('conn.rdpAdminSessionOn')" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item :label="t('conn.rdpQuality')">
+                      <el-select v-model="form.rdpQuality" style="width: 100%">
+                        <el-option value="high" :label="t('conn.rdpQualityHigh')" />
+                        <el-option value="balanced" :label="t('conn.rdpQualityBalanced')" />
+                        <el-option value="low" :label="t('conn.rdpQualityLow')" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.rdpSecurityMode')">
+                      <el-select v-model="form.rdpSecurityMode" style="width: 100%">
+                        <el-option value="nla-prefer" :label="t('conn.rdpSecurityNlaPrefer')" />
+                        <el-option value="nla" :label="t('conn.rdpSecurityNla')" />
+                        <el-option value="tls" :label="t('conn.rdpSecurityTls')" />
+                        <el-option value="unencrypted" :label="t('conn.rdpSecurityUnencrypted')" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item :label="t('conn.rdpKeyboardCapture')">
+                      <el-switch v-model="form.rdpKeyboardCapture" />
+                      <span class="field-hint hint-after-switch">{{ t('conn.rdpKeyboardCaptureDesc') }}</span>
+                    </el-form-item>
+                  </div>
                 </template>
-                <div class="inline-pair-row">
+                <div class="field-row">
                   <el-form-item v-if="form.type === 'ssh'" :label="t('conn.fileTransferProto')">
                     <el-radio-group v-model="form.fileTransferProto">
                       <el-radio-button value="sftp">SFTP</el-radio-button>
@@ -643,45 +654,51 @@
                   <el-form-item :label="t('conn.vncShared')">
                     <el-switch v-model="form.vncShared" />
                   </el-form-item>
-                  <el-form-item :label="t('conn.vncRepeaterID')">
-                    <el-input v-model="form.vncRepeaterID" :placeholder="t('conn.vncRepeaterIDPlaceholder')" />
-                  </el-form-item>
-                  <el-form-item :label="t('conn.vncClipboardEncoding')">
-                    <el-select v-model="form.vncClipboardEncoding">
-                      <el-option :label="t('conn.vncClipboardEncodingDefault')" value="auto" />
-                      <el-option label="Unicode (UTF-8)" value="utf-8" />
-                      <el-option label="Simplified Chinese (GBK)" value="gbk" />
-                      <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
-                      <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
-                      <el-option label="Traditional Chinese (Big5)" value="big5" />
-                      <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
-                      <el-option label="Japanese (EUC-JP)" value="euc-jp" />
-                      <el-option label="Korean (EUC-KR)" value="euc-kr" />
-                      <el-option label="Latin-1" value="latin1" />
-                    </el-select>
-                  </el-form-item>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.vncRepeaterID')">
+                      <el-input v-model="form.vncRepeaterID" :placeholder="t('conn.vncRepeaterIDPlaceholder')" />
+                    </el-form-item>
+                    <el-form-item :label="t('conn.vncClipboardEncoding')">
+                      <el-select v-model="form.vncClipboardEncoding">
+                        <el-option :label="t('conn.vncClipboardEncodingDefault')" value="auto" />
+                        <el-option label="Unicode (UTF-8)" value="utf-8" />
+                        <el-option label="Simplified Chinese (GBK)" value="gbk" />
+                        <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
+                        <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
+                        <el-option label="Traditional Chinese (Big5)" value="big5" />
+                        <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
+                        <el-option label="Japanese (EUC-JP)" value="euc-jp" />
+                        <el-option label="Korean (EUC-KR)" value="euc-kr" />
+                        <el-option label="Latin-1" value="latin1" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
                 </template>
                 <template v-if="form.type === 'winrm'">
-                  <el-form-item v-if="form.authType !== 'kerberos'" :label="t('conn.winrmAuthType')">
-                    <el-radio-group v-model="form.winrmAuthType">
-                      <el-radio-button value="ntlm">NTLM</el-radio-button>
-                      <el-radio-button value="basic">Basic</el-radio-button>
-                    </el-radio-group>
-                  </el-form-item>
-                  <el-form-item v-if="form.authType !== 'kerberos'" :label="t('conn.rdpDomain')">
-                    <el-input v-model="form.rdpDomain" placeholder="e.g. CORP" clearable />
-                  </el-form-item>
-                  <el-form-item :label="t('conn.winrmUseHttps')">
-                    <div class="nla-row">
-                      <el-switch v-model="form.winrmUseHttps" />
-                      <span class="field-hint hint-after-switch">{{ t('conn.winrmUseHttpsHint') }}</span>
-                    </div>
-                  </el-form-item>
-                  <el-form-item v-if="form.winrmUseHttps" :label="t('conn.winrmSkipVerify')">
-                    <el-switch v-model="form.winrmSkipVerify" />
-                  </el-form-item>
+                  <div v-if="form.authType !== 'kerberos'" class="field-row">
+                    <el-form-item :label="t('conn.winrmAuthType')">
+                      <el-radio-group v-model="form.winrmAuthType">
+                        <el-radio-button value="ntlm">NTLM</el-radio-button>
+                        <el-radio-button value="basic">Basic</el-radio-button>
+                      </el-radio-group>
+                    </el-form-item>
+                    <el-form-item :label="t('conn.rdpDomain')">
+                      <el-input v-model="form.rdpDomain" placeholder="e.g. CORP" clearable />
+                    </el-form-item>
+                  </div>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.winrmUseHttps')">
+                      <div class="nla-row">
+                        <el-switch v-model="form.winrmUseHttps" />
+                        <span class="field-hint hint-after-switch">{{ t('conn.winrmUseHttpsHint') }}</span>
+                      </div>
+                    </el-form-item>
+                    <el-form-item v-if="form.winrmUseHttps" :label="t('conn.winrmSkipVerify')">
+                      <el-switch v-model="form.winrmSkipVerify" />
+                    </el-form-item>
+                  </div>
                 </template>
-                <template v-if="form.type === 'telnet'">
+                <div v-if="form.type === 'telnet'" class="field-row">
                   <el-form-item :label="t('conn.telnetNegotiationMode')">
                     <el-select v-model="form.telnetNegotiationMode">
                       <el-option :label="t('conn.telnetNegotiationActive')" value="active" />
@@ -694,62 +711,64 @@
                       <el-option :label="t('conn.telnetSendModeLine')" value="line" />
                     </el-select>
                   </el-form-item>
-                </template>
-                <template v-if="form.type === 'mosh'">
+                </div>
+                <div v-if="form.type === 'mosh'" class="field-row">
                   <el-form-item :label="t('conn.moshPort')">
                     <el-input v-model="form.moshPort" :placeholder="t('conn.moshPortPlaceholder')" clearable />
                   </el-form-item>
                   <el-form-item :label="t('conn.moshLang')">
                     <el-input v-model="form.moshLang" :placeholder="t('conn.moshLangPlaceholder')" clearable />
                   </el-form-item>
-                </template>
+                </div>
               </div>
             </template>
             <template v-if="advGroupTerminal">
               <div class="adv-grid">
               <div class="adv-group-title">{{ t('conn.advGroupTerminal') }}</div>
-                <el-form-item
-                  v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'tcp' || form.type === 'ftp'"
-                  :label="t('conn.encoding')"
-                >
-                  <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
-                    <el-option label="Unicode (UTF-8)" value="utf-8" />
-                    <el-option label="Simplified Chinese (GBK)" value="gbk" />
-                    <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
-                    <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
-                    <el-option label="Traditional Chinese (Big5)" value="big5" />
-                    <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
-                    <el-option label="Japanese (EUC-JP)" value="euc-jp" />
-                    <el-option label="Korean (EUC-KR)" value="euc-kr" />
-                    <el-option label="Latin-1" value="latin-1" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item
-                  v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'local'"
-                  :label="t('conn.termType')"
-                >
-                  <el-select v-model="form.termType">
-                    <el-option label="xterm-256color" value="xterm-256color" />
-                    <el-option label="xterm" value="xterm" />
-                    <el-option label="vt100" value="vt100" />
-                    <el-option label="vt220" value="vt220" />
-                    <el-option label="vt320" value="vt320" />
-                    <el-option label="ansi" value="ansi" />
-                    <el-option label="linux" value="linux" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item
-                  v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'tcp'"
-                  :label="t('conn.backspaceKey')"
-                >
-                  <el-select v-model="form.backspaceKey">
-                    <el-option label="Backspace (Ctrl+H)" value="bs" />
-                    <el-option label="ASCII 127 (Ctrl+?)" value="del" />
-                    <el-option label="VT220 Del (Esc[3~)" value="vt220" />
-                  </el-select>
-                </el-form-item>
+                <div class="field-row">
+                  <el-form-item
+                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'tcp' || form.type === 'ftp'"
+                    :label="t('conn.encoding')"
+                  >
+                    <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
+                      <el-option label="Unicode (UTF-8)" value="utf-8" />
+                      <el-option label="Simplified Chinese (GBK)" value="gbk" />
+                      <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
+                      <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
+                      <el-option label="Traditional Chinese (Big5)" value="big5" />
+                      <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
+                      <el-option label="Japanese (EUC-JP)" value="euc-jp" />
+                      <el-option label="Korean (EUC-KR)" value="euc-kr" />
+                      <el-option label="Latin-1" value="latin-1" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item
+                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'local'"
+                    :label="t('conn.termType')"
+                  >
+                    <el-select v-model="form.termType">
+                      <el-option label="xterm-256color" value="xterm-256color" />
+                      <el-option label="xterm" value="xterm" />
+                      <el-option label="vt100" value="vt100" />
+                      <el-option label="vt220" value="vt220" />
+                      <el-option label="vt320" value="vt320" />
+                      <el-option label="ansi" value="ansi" />
+                      <el-option label="linux" value="linux" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item
+                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'tcp'"
+                    :label="t('conn.backspaceKey')"
+                  >
+                    <el-select v-model="form.backspaceKey">
+                      <el-option label="Backspace (Ctrl+H)" value="bs" />
+                      <el-option label="ASCII 127 (Ctrl+?)" value="del" />
+                      <el-option label="VT220 Del (Esc[3~)" value="vt220" />
+                    </el-select>
+                  </el-form-item>
+                </div>
                 <template v-if="form.type === 'telnet' || form.type === 'serial' || form.type === 'tcp'">
-                  <div class="inline-pair-row">
+                  <div class="field-row">
                     <el-form-item :label="t('conn.localEcho')">
                       <el-switch v-model="form.localEcho" />
                     </el-form-item>
@@ -839,25 +858,27 @@
             <template v-if="advGroupNetwork">
               <div class="adv-grid">
               <div class="adv-group-title">{{ t('conn.advGroupNetwork') }}</div>
-                <el-form-item v-if="showTunnel" :label="t('conn.tunnel')">
-                  <el-select
-                    v-model="form.tunnelSSHConnId"
-                    :placeholder="t('conn.tunnelPlaceholder')"
-                    clearable
-                    filterable
-                  >
-                    <el-option
-                      v-for="c in sshConnections"
-                      :key="c.id"
-                      :label="`${c.name} (${c.user}@${c.host}:${c.port})`"
-                      :value="c.id"
-                    />
-                  </el-select>
-                  <div class="field-hint">{{ t('conn.tunnelChainHint') }}</div>
-                </el-form-item>
-                <el-form-item v-if="showProxy" :label="t('conn.proxy')">
-                  <div class="inline-add-row">
-                    <el-select v-model="form.proxyId" :placeholder="t('conn.proxyPlaceholder')" clearable filterable style="flex: 1; min-width: 0">
+                <div class="field-row">
+                  <el-form-item v-if="showTunnel" :label="t('conn.tunnel')">
+                    <el-select
+                      v-model="form.tunnelSSHConnId"
+                      :placeholder="t('conn.tunnelPlaceholder')"
+                      clearable
+                      filterable
+                      style="width: 100%"
+                    >
+                      <el-option
+                        v-for="c in sshConnections"
+                        :key="c.id"
+                        :label="`${c.name} (${c.user}@${c.host}:${c.port})`"
+                        :value="c.id"
+                      />
+                    </el-select>
+                    <div class="field-hint">{{ t('conn.tunnelChainHint') }}</div>
+                  </el-form-item>
+                  <el-form-item v-if="showProxy" :label="t('conn.proxy')">
+                    <el-select v-model="form.proxyId" :placeholder="t('conn.proxyPlaceholder')" clearable filterable style="width: 100%" @change="onProxySelect">
+                      <el-option :label="`+ ${t('conn.newProxy')}`" value="__new__" />
                       <el-option :label="t('conn.proxySystemOption')" value="system" />
                       <el-option
                         v-for="p in proxyStore.proxies"
@@ -867,11 +888,8 @@
                         :disabled="p.enabled === false"
                       />
                     </el-select>
-                    <el-button class="inline-add-btn" :title="t('conn.newProxy')" @click="openNewProxyDialog">
-                      <Plus :size="'0.875rem'" />
-                    </el-button>
-                  </div>
-                </el-form-item>
+                  </el-form-item>
+                </div>
               </div>
             </template>
             </template>
@@ -898,32 +916,7 @@
   </el-dialog>
 
   <!-- New group dialog -->
-  <el-dialog append-to-body v-model="showNewGroupDialog" :title="t('conn.newGroupTitle')" width="25rem">
-    <el-form label-width="5rem" @submit.prevent="confirmNewGroup">
-      <el-form-item :label="t('conn.groupName')">
-        <el-input
-          v-model="newGroupName"
-          :placeholder="t('conn.groupNamePlaceholder')"
-          @keyup.enter="confirmNewGroup"
-        />
-      </el-form-item>
-      <el-form-item :label="t('conn.parentGroup')">
-        <el-tree-select
-          v-model="newGroupParentId" filterable
-          :data="groupTreeData"
-          :render-after-expand="false"
-          check-strictly
-          clearable
-          :placeholder="t('conn.noGroup')"
-          style="width:100%"
-        />
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="showNewGroupDialog = false">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" @click="confirmNewGroup">{{ t('common.save') }}</el-button>
-    </template>
-  </el-dialog>
+  <GroupDialog v-model:visible="showNewGroupDialog" @saved="onGroupSaved" />
 
   <!-- New identity / keychain dialog (reuses the settings one) -->
   <IdentityEditDialog v-model:visible="identityDialogVisible" :identity="null" @saved="onIdentitySaved" />
@@ -943,7 +936,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useProxyStore } from '../stores/proxyStore'
 import { useI18n } from '../i18n'
-import type { ConnectionConfig, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
+import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
@@ -952,6 +945,7 @@ import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
 import IdentityEditDialog from './IdentityEditDialog.vue'
+import GroupDialog from './GroupDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
@@ -1747,8 +1741,6 @@ const groupSelectTreeData = computed<TreeOption[]>(() => [
 
 // New group dialog
 const showNewGroupDialog = ref(false)
-const newGroupName = ref('')
-const newGroupParentId = ref<string | undefined>(undefined)
 
 // New identity / proxy dialogs (reuse the settings ones, in "create" mode)
 const identityDialogVisible = ref(false)
@@ -1756,6 +1748,19 @@ const proxyDialogVisible = ref(false)
 
 function openNewIdentityDialog() {
   identityDialogVisible.value = true
+}
+
+// The synthetic "New ..." entry in the picker is an action: restore the
+// previous selection and open the create dialog.
+let previousIdentityId: string | undefined
+watch(() => form.identityId, (val) => {
+  if (val !== '__new__') previousIdentityId = val
+}, { immediate: true })
+
+function onIdentitySelect(value: string | undefined) {
+  if (value !== '__new__') return
+  form.identityId = previousIdentityId || ''
+  openNewIdentityDialog()
 }
 
 // Enable toggle (issue #749): disabled proxies are dimmed and unselectable for
@@ -1769,9 +1774,20 @@ function openNewProxyDialog() {
   proxyDialogVisible.value = true
 }
 
-// After creating an item from the "+" button, select it immediately so the
-// user keeps typing. The stores are already up to date (the dialogs add via
-// the same stores), so no explicit reload is needed.
+let previousProxyId: string | undefined
+watch(() => form.proxyId, (val) => {
+  if (val !== '__new__') previousProxyId = val
+}, { immediate: true })
+
+function onProxySelect(value: string | undefined) {
+  if (value !== '__new__') return
+  form.proxyId = previousProxyId
+  openNewProxyDialog()
+}
+
+// After creating an item from the picker's "New ..." entry, select it
+// immediately so the user keeps typing. The stores are already up to date
+// (the dialogs add via the same stores), so no explicit reload is needed.
 function onIdentitySaved(id: Identity) {
   form.identityId = id.id
 }
@@ -2118,20 +2134,10 @@ function onGroupSelect(value: string | undefined) {
     // previous selection and open the create dialog.
     selectedGroupId.value = form.groupId
     showNewGroupDialog.value = true
-    newGroupName.value = ''
-    newGroupParentId.value = undefined
   }
 }
 
-async function confirmNewGroup() {
-  const name = newGroupName.value.trim()
-  if (!name) {
-    return
-  }
-  showNewGroupDialog.value = false
-  const group = await connectionStore.addGroup(name, newGroupParentId.value)
-  newGroupParentId.value = undefined
-  newGroupName.value = ''
+function onGroupSaved(group: ConnectionGroup) {
   form.groupId = group.id
   selectedGroupId.value = group.id
 }
@@ -2821,9 +2827,14 @@ function onConnect() {
 /* ── Name + group row ── */
 .name-group-row {
   display: flex;
-  align-items: center;
-  gap: 0.375rem;
+  align-items: flex-start;
+  gap: 0.75rem;
   width: 100%;
+}
+
+.name-field {
+  flex: 1;
+  min-width: 0;
 }
 
 .name-input {
@@ -2831,8 +2842,16 @@ function onConnect() {
   min-width: 0;
 }
 
-.group-select {
+.group-field {
   width: 10rem;
+  flex-shrink: 0;
+}
+
+.group-select {
+  width: 100%;
+}
+
+.icon-field {
   flex-shrink: 0;
 }
 
@@ -2840,8 +2859,8 @@ function onConnect() {
 .icon-edit-btn {
   display: grid;
   place-items: center;
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: var(--el-input-height);
+  block-size: var(--el-input-height);
   padding: 0;
   flex-shrink: 0;
   border: 1px solid var(--border-subtle);
@@ -2859,34 +2878,33 @@ function onConnect() {
 .host-port-row {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.75rem;
   width: 100%;
 }
 
-.host-input {
-  width: calc(100% - 9.375rem) !important;
+.host-field {
+  flex: 1;
+  min-width: 0;
 }
 
-/* No port spinner next to it (s3 / webdav / web): take the full row. */
-.host-input-full {
+.host-input {
   width: 100% !important;
 }
 
-.host-port-sep {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.port-input {
-  width: 8.125rem !important;
+.port-field {
+  width: 8.125rem;
   flex-shrink: 0;
 }
 
-/* ── Field hint text ── */
-.field-hint {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 1.4;
+.port-input {
+  width: 100% !important;
+}
+
+/* Both-side controls: trim EP's default 42px wrapper padding to match the
+   1.5rem decrease/increase buttons and leave the 5-digit port readable. */
+.port-input :deep(.el-input__wrapper) {
+  padding-left: 1.75rem !important;
+  padding-right: 1.75rem !important;
 }
 
 /* ── Live TOTP code under the secret field (issue #1583) ── */
@@ -2974,17 +2992,6 @@ function onConnect() {
   border-radius: var(--radius-sm);
   padding: 0.625rem 0.875rem 0;
   margin-bottom: 0.75rem;
-}
-
-/* Two short fields share one row (e.g. transfer proto + concurrency) */
-.inline-pair-row {
-  display: flex;
-  gap: 1rem;
-}
-
-.inline-pair-row .el-form-item {
-  flex: 1;
-  min-width: 0;
 }
 
 /* ── Post-login config ── */
@@ -3078,35 +3085,4 @@ function onConnect() {
   font-size: 0.75rem;
   line-height: 1.4;
 }
-
-/* ── Group selector row ── */
-.group-select-row {
-  display: flex;
-  gap: 0.375rem;
-  align-items: center;
-}
-.add-group-btn {
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-}
-
-/* ── Inline select + "+" rows (identity / proxy) ── */
-.inline-add-row {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  width: 100%;
-}
-.inline-add-btn {
-  flex-shrink: 0;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-}
-
-/* ── Dialog overrides ── */
-/* The body's padding/display override lives in style.css (.conn-dialog):
-   scoped :deep() can't reach the teleport'd append-to-body dialog. */
 </style>

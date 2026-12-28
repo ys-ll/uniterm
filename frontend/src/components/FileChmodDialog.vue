@@ -12,7 +12,7 @@
       <span class="chmod-filename">{{ name }}</span>
       <span v-if="owner || group" class="chmod-ownergroup">{{ owner || '-' }}:{{ group || '-' }}</span>
     </div>
-    <el-form class="chmod-form" label-width="5rem">
+    <el-form require-asterisk-position="right" label-position="top" class="chmod-form">
       <el-form-item label="Owner">
         <el-checkbox v-model="ownerR">Read</el-checkbox>
         <el-checkbox v-model="ownerW">Write</el-checkbox>
@@ -141,9 +141,6 @@ function close(ok: boolean) {
 }
 .chmod-form {
   margin-top: 0.25rem;
-}
-.chmod-form .el-form-item {
-  margin-bottom: 0.75rem;
 }
 .chmod-octal-input {
   width: 7.5rem;

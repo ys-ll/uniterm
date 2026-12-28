@@ -56,7 +56,7 @@
 
         <div v-if="queryLoading" class="loading-overlay">
           <div class="loading-box">
-            <div class="spinner" />
+            <div class="loading-spinner" />
             <span class="loading-text">{{ t('db.loading') }}</span>
           </div>
         </div>
@@ -149,7 +149,7 @@
       width="40rem"
       destroy-on-close
     >
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item v-if="docDialogMode === 'create'" :label="t('es.documentId')">
           <el-input v-model="docEditId" :placeholder="t('es.documentIdAuto')" />
         </el-form-item>
@@ -594,31 +594,7 @@ function onTopResizeStart(e: MouseEvent) {
   font-size: 0.75rem;
   white-space: pre-wrap;
 }
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-.loading-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-}
-.spinner {
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 0.125rem solid var(--border-subtle);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: iv-spin 0.8s linear infinite;
-}
-@keyframes iv-spin { to { transform: rotate(360deg); } }
-.loading-text { font-size: 0.75rem; color: var(--text-secondary); }
+
 
 .select-hint {
   padding: 1rem;
