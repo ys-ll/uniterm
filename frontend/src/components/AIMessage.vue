@@ -80,7 +80,7 @@
           <div class="tool-box in-box">
             <div class="tool-box-header" @click="inExpanded = !inExpanded">
               <span class="tool-box-label">{{ t('ai.in') }}</span>
-              <span class="tool-box-name">{{ formatToolName(tc) }}</span>
+              <span class="tool-box-name">{{ formatToolName(tc) }}<span v-if="toolPanelLabel(tc)" class="panel-badge">#{{ toolPanelLabel(tc) }}</span></span>
               <span class="tool-box-count"></span>
               <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-in'" /><Copy v-else /></el-icon></button>
               <span class="toggle-icon">{{ inExpanded ? '▼' : '▶' }}</span>
@@ -110,7 +110,7 @@
           <div class="tool-name">
             {{ pendingCmd.toolName }}
             <span v-if="pendingCmd.dangerous" class="danger-badge">{{ t('ai.dangerous') }}</span>
-            <span v-if="pendingCmd.panel" class="panel-badge">#{{ pendingCmd.panel }}</span>
+            <span v-if="pendingPanelLabel" class="panel-badge">#{{ pendingPanelLabel }}</span>
           </div>
           <code class="tool-args">{{ pendingCmd.command }}</code>
           <div class="tool-actions">
@@ -261,6 +261,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X } from '@lucide/vue'
 import { useAIStore } from '../stores/aiStore'
+import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
 import { sanitizeRenderedHtml, escapeHtml as escapeHtmlBase, renderMarkdownHtml, codeCopyTarget, COPY_ICON, CHECK_ICON } from '../utils/markdown'
@@ -284,6 +285,7 @@ const isPending = computed(() =>
   aiStore.pendingCommand?.messageId === props.message.id
 )
 const pendingCmd = computed(() => isPending.value ? aiStore.pendingCommand! : null)
+const pendingPanelLabel = computed(() => pendingCmd.value?.panel || defaultPanelTitle())
 
 const isPendingQ = computed(() =>
   aiStore.pendingQuestion?.messageId === props.message.id
@@ -436,6 +438,7 @@ function handleReject() {
 }
 
 const aiStore = useAIStore()
+const panelStore = usePanelStore()
 const settingsStore = useSettingsStore()
 const { t, locale } = useI18n()
 // 'bubble' right-aligns user messages as chat bubbles (issue #1478);
@@ -591,6 +594,31 @@ async function onTextClick(event: MouseEvent) {
 
 function snakeToCamel(s: string): string {
   return s.replace(/_([a-z])/g, (_, c) => c.toUpperCase())
+}
+
+const PANEL_TOOLS = new Set([
+  'execute_command', 'start_command', 'capture_terminal',
+  'collect_output', 'send_terminal_key', 'interrupt_command',
+])
+
+// Runtime fallback when the model omits `panel`: the first associated panel
+// with an active session (or the legacy active tab when no panel is bound).
+function defaultPanelTitle(): string | undefined {
+  const boundIds = aiStore.getBoundPanelIds?.(aiStore.currentSessionId) || []
+  for (const id of boundIds) {
+    const panel = panelStore.getPanel(id)
+    if (panel?.sessionId) return panel.title
+  }
+  return undefined
+}
+
+function toolPanelLabel(tc: { function: { name: string; arguments: string } }): string | undefined {
+  if (!PANEL_TOOLS.has(tc.function.name)) return undefined
+  try {
+    const args = JSON.parse(tc.function.arguments || '{}')
+    if (typeof args.panel === 'string' && args.panel.trim()) return args.panel.trim()
+  } catch {}
+  return defaultPanelTitle()
 }
 
 function formatToolName(tc: { function: { name: string; arguments: string } }): string {

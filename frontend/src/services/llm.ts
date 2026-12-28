@@ -284,10 +284,12 @@ export async function chat(options: ChatOptions): Promise<void> {
 // default panel.
 const PANEL_DESCRIPTION = 'Target panel by its exact title from AVAILABLE PANELS in context. Each listed panel is an attached terminal; panels marked "(no active session)" cannot be targeted. When multiple panels are listed, always pass this field to choose the target explicitly.'
 
+const RISK_DESCRIPTION = 'Risk level of the command:\n- "read": only inspects/views data (e.g. ls, cat, grep, ps, df, git status)\n- "write": modifies or creates data without system damage (e.g. touch, mkdir, cp, echo > file, npm install, git commit)\n- "dangerous": potentially destructive or system-altering (e.g. rm, chmod, chown, shutdown, mkfs, dd, reboot)\nWhen unsure, pick the higher level.'
+
 export const AVAILABLE_TOOLS = [
   {
     name: 'execute_command',
-    description: 'Execute a shell command in the active terminal session and return its output. You MUST classify every command with a risk level. Use "timeout_ms" to control how long to wait — short commands need less time, long tasks (builds, installs) need more.',
+    description: 'Execute a shell command in the target terminal panel (choose it via the "panel" argument) and return its output. You MUST classify every command with a risk level. Use "timeout_ms" to control how long to wait — short commands need less time, long tasks (builds, installs) need more.',
     input_schema: {
       type: 'object',
       properties: {
@@ -298,7 +300,7 @@ export const AVAILABLE_TOOLS = [
         risk: {
           type: 'string',
           enum: ['read', 'write', 'dangerous'],
-          description: 'The risk level of this command:\n- "read": only inspects/views data, absolutely no modifications (e.g. ls, cat, grep, head, tail, df, du, ps, top, find, pwd, whoami, git status, git log, docker ps, npm list)\n- "write": modifies or creates data but not system-destructive (e.g. echo > file, touch, mkdir, cp, mv, git commit, curl POST, npm install, pip install)\n- "dangerous": potentially destructive or system-altering (e.g. rm, > overwrite, chmod, chown, shutdown, mkfs, dd, reboot, force push)'
+          description: RISK_DESCRIPTION
         },
         timeout_ms: {
           type: 'integer',
@@ -325,7 +327,7 @@ export const AVAILABLE_TOOLS = [
   },
   {
     name: 'start_command',
-    description: 'Start a background/long-running command and return its initial output (first 3 seconds). Use this for servers (npm run dev, redis-server, python -m http.server) or any command you do NOT want to wait for. You MUST classify every command with a risk level.',
+    description: 'Start a background/long-running command in the target terminal panel (choose it via the "panel" argument) and return its initial output (first 3 seconds). Use this for servers (npm run dev, redis-server, python -m http.server) or any command you do NOT want to wait for. You MUST classify every command with a risk level.',
     input_schema: {
       type: 'object',
       properties: {
@@ -336,7 +338,7 @@ export const AVAILABLE_TOOLS = [
         risk: {
           type: 'string',
           enum: ['read', 'write', 'dangerous'],
-          description: 'The risk level of this command:\n- "read": only inspects/views data, absolutely no modifications\n- "write": modifies or creates data but not system-destructive\n- "dangerous": potentially destructive or system-altering'
+          description: RISK_DESCRIPTION
         },
         panel: {
           type: 'string',
@@ -348,7 +350,7 @@ export const AVAILABLE_TOOLS = [
   },
   {
     name: 'capture_terminal',
-    description: 'Take an instant snapshot of the terminal screen. Use this to check what is currently visible without running any command. Useful after a command times out or returns, to see if the shell prompt is back or to read error messages on screen.',
+    description: 'Take an instant snapshot of the target terminal screen (choose it via the "panel" argument). Use this to check what is currently visible without running any command. Useful after a command times out or returns, to see if the shell prompt is back or to read error messages on screen.',
     input_schema: {
       type: 'object',
       properties: {
@@ -366,7 +368,7 @@ export const AVAILABLE_TOOLS = [
   },
   {
     name: 'collect_output',
-    description: 'Wait and collect terminal output WITHOUT sending any command or text to the terminal. Resumes the original job and its unread buffered output; waits for completion or timeout, never terminal silence. Use this when a command is still running and you want to wait for more output. You can call this repeatedly to wait in stages.',
+    description: 'Wait and collect output from the target terminal (choose it via the "panel" argument) WITHOUT sending any command or text to the terminal. Resumes the original job and its unread buffered output; waits for completion or timeout, never terminal silence. Use this when a command is still running and you want to wait for more output. You can call this repeatedly to wait in stages.',
     input_schema: {
       type: 'object',
       properties: {
@@ -394,7 +396,7 @@ export const AVAILABLE_TOOLS = [
   },
   {
     name: 'send_terminal_key',
-    description: 'Send text or a control character to the active terminal. Use this ONLY when you can SEE an interactive prompt in the output (password request, y/n confirmation, etc.). NEVER guess that a prompt is there.',
+    description: 'Send text or a control character to the target terminal panel (choose it via the "panel" argument). Use this ONLY when you can SEE an interactive prompt in the output (password request, y/n confirmation, etc.). NEVER guess that a prompt is there.',
     input_schema: {
       type: 'object',
       properties: {
@@ -420,7 +422,7 @@ export const AVAILABLE_TOOLS = [
   },
   {
     name: 'interrupt_command',
-    description: 'Send Ctrl+C to cancel the currently running command. Use this when a command is stuck, hanging, or needs to be stopped before running a different command.',
+    description: 'Send Ctrl+C to cancel the currently running command in the target terminal panel (choose it via the "panel" argument). Use this when a command is stuck, hanging, or needs to be stopped before running a different command.',
     input_schema: {
       type: 'object',
       properties: {
@@ -475,7 +477,7 @@ export const AVAILABLE_TOOLS = [
   },
   {
     name: 'save_skill',
-    description: 'Create or update a reusable skill (a command-line workflow / SOP) so it can be invoked later via /name. Use this when the user asks to save the current approach as a skill, or when you and the user just worked out a repeatable command-line procedure worth keeping. Write a thin skill: only include steps the model would NOT do by default, use imperative steps, state clearly in the description what it does AND when to use it. Locked skills cannot be overwritten.',
+    description: 'Create or update a reusable skill (a command-line workflow / SOP) so it can be invoked later via /name. Use when the user asks to save the current approach as a skill, or when you worked out a repeatable command-line procedure worth keeping. Locked skills cannot be overwritten.',
     input_schema: {
       type: 'object',
       properties: {
@@ -485,7 +487,7 @@ export const AVAILABLE_TOOLS = [
         },
         description: {
           type: 'string',
-          description: 'One line: what the skill does AND when to use it (drives matching). E.g. "Clean up merged local git branches. Use when the user wants to delete/tidy git branches."'
+          description: 'One line stating what the skill does and when to use it (drives future matching).'
         },
         body: {
           type: 'string',
