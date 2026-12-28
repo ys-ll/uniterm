@@ -161,6 +161,20 @@ export const useConnectionStore = defineStore('connection', () => {
     }
   }
 
+  async function editGroup(id: string, name: string, color: ConnectionGroup['color']) {
+    const group = groups.value.find(g => g.id === id)
+    if (!group) return false
+    const previous = { name: group.name, color: group.color }
+    const nextName = uniqueGroupName(name, group.parentId, id)
+    group.name = nextName
+    group.color = color
+    const saved = await save()
+    if (!saved && group.name === nextName && group.color === color) {
+      Object.assign(group, previous)
+    }
+    return saved
+  }
+
   async function deleteGroup(id: string, connAction: 'delete-connections' | 'move-out', childAction: 'move-up' | 'delete-all' = 'move-up') {
     const targetGroup = groups.value.find(g => g.id === id)
     const parentId = targetGroup?.parentId
@@ -451,6 +465,7 @@ export const useConnectionStore = defineStore('connection', () => {
     removeMany,
     addGroup,
     renameGroup,
+    editGroup,
     deleteGroup,
     reparentGroup,
     isDescendantOf,

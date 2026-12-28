@@ -272,6 +272,8 @@
   "conn.moshPortPlaceholder": "e.g. 65530:65535 (passed to mosh-server as -p)",
   "conn.parentGroup": "Parent Group",
   "conn.renameGroup": "Rename",
+  "conn.editGroup": "Edit Group",
+  "conn.groupColor": "Group Color",
   "conn.deleteGroup": "Delete",
   "window.minimize": "Minimize",
   "window.maximize": "Maximize",

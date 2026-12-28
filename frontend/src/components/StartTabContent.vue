@@ -188,7 +188,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group" :style="{ color: groupColor }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color, settingsStore.resolvedAppTheme) }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -261,7 +261,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group" :style="{ color: groupColor }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color, settingsStore.resolvedAppTheme) }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -406,7 +406,7 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS, sshDistroBrandColor } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupColor, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS, sshDistroBrandColor } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'
@@ -1187,6 +1187,11 @@ function doChangeGroupParent() {
   emit('change-group-parent', groupContextTarget.value.id)
 }
 
+function onRenameGroupConfirm(name: string) {
+  if (!groupContextTarget.value) return
+  connectionStore.renameGroup(groupContextTarget.value.id, name)
+}
+
 const showDeleteGroupDialog = ref(false)
 const deleteGroupDialogMounted = useLazyMount(showDeleteGroupDialog)
 const deleteGroupTarget = ref<ConnectionGroup | null>(null)
@@ -1280,11 +1285,6 @@ function onCtxChangeGroup(targets: ConnectionConfig[]) {
 function onCtxDelete(targets: ConnectionConfig[]) {
   connectionStore.removeMany(targets.map(c => c.id))
   selectedIds.value = new Set()
-}
-
-function onRenameGroupConfirm(name: string) {
-  if (!groupContextTarget.value) return
-  connectionStore.renameGroup(groupContextTarget.value.id, name)
 }
 
 function onAddGroupConfirm(name: string, parentId: string | undefined) {

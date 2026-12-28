@@ -1,9 +1,12 @@
+import type { ThemeColorPreset } from './settings'
+
 export type SessionStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
 export interface ConnectionGroup {
   id: string
   name: string
   parentId?: string
+  color?: ThemeColorPreset
 }
 
 export interface PostLoginExpectStep {

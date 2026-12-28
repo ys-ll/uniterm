@@ -272,6 +272,8 @@
   "conn.moshPortPlaceholder": "如 65530:65535（傳給 mosh-server 的 -p）",
   "conn.parentGroup": "父分組",
   "conn.renameGroup": "重新命名分組",
+  "conn.editGroup": "編輯分組",
+  "conn.groupColor": "分組顏色",
   "conn.deleteGroup": "刪除分組",
   "window.minimize": "最小化",
   "window.maximize": "最大化",

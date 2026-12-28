@@ -271,6 +271,8 @@
   "conn.moshPortPlaceholder": "例: 65530:65535（mosh-server の -p に渡されます）",
   "conn.parentGroup": "親グループ",
   "conn.renameGroup": "グループ名を変更",
+  "conn.editGroup": "グループを編集",
+  "conn.groupColor": "グループの色",
   "conn.deleteGroup": "グループを削除",
   "window.minimize": "最小化",
   "window.maximize": "最大化",

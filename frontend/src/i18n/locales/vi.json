@@ -271,6 +271,8 @@
   "conn.moshPortPlaceholder": "vd. 65530:65535 (được truyền cho mosh-server qua -p)",
   "conn.parentGroup": "Nhóm cha",
   "conn.renameGroup": "Đổi tên",
+  "conn.editGroup": "Chỉnh sửa nhóm",
+  "conn.groupColor": "Màu nhóm",
   "conn.deleteGroup": "Xóa",
   "window.minimize": "Thu nhỏ",
   "window.maximize": "Phóng to",

@@ -271,6 +271,8 @@
   "conn.moshPortPlaceholder": "예: 65530:65535 (mosh-server의 -p 옵션으로 전달)",
   "conn.parentGroup": "상위 그룹",
   "conn.renameGroup": "그룹 이름 변경",
+  "conn.editGroup": "그룹 편집",
+  "conn.groupColor": "그룹 색상",
   "conn.deleteGroup": "그룹 삭제",
   "window.minimize": "최소화",
   "window.maximize": "최대화",
