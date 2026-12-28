@@ -586,7 +586,9 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 		// content, so the hash-skip would swallow the lazy encryption.
 		_ = s.ForceSave(settings)
 	} else {
+		s.mu.Lock()
 		s.lastSavedHash = hash
+		s.mu.Unlock()
 	}
 
 	return settings, nil
