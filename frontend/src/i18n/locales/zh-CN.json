@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "推理消耗: {reasoning}",
   "ai.usageEstimated": "本地估算值（服务商未返回 usage）",
   "ai.contextUsageTooltip": "上下文占用: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "接近压缩阈值，建议使用 /compact 或新开会话"
+  "ai.contextUsageCompactHint": "接近压缩阈值，建议使用 /compact 或新开会话",
+  "terminal.manualPasteTitle": "粘贴到终端",
+  "terminal.manualPasteHint": "浏览器限制了直接读取剪贴板（如非 HTTPS 环境），请在下方按 Ctrl+V / Cmd+V 粘贴。",
+  "terminal.manualPastePlaceholder": "按 Ctrl+V / Cmd+V 粘贴文本..."
 }

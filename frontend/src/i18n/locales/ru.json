@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Рассуждение: {reasoning}",
   "ai.usageEstimated": "Оценка (провайдер не вернул usage)",
   "ai.contextUsageTooltip": "Контекст: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Приближение к порогу сжатия — используйте /compact или новую сессию"
+  "ai.contextUsageCompactHint": "Приближение к порогу сжатия — используйте /compact или новую сессию",
+  "terminal.manualPasteTitle": "Вставить в терминал",
+  "terminal.manualPasteHint": "Браузер заблокировал прямой доступ к буферу обмена (например, по HTTP). Нажмите Ctrl+V / Cmd+V ниже для вставки.",
+  "terminal.manualPastePlaceholder": "Нажмите Ctrl+V / Cmd+V для вставки..."
 }

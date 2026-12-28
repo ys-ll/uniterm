@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Suy luận: {reasoning}",
   "ai.usageEstimated": "Ước tính (nhà cung cấp không trả về usage)",
   "ai.contextUsageTooltip": "Ngữ cảnh: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Gần ngưỡng nén — cân nhắc dùng /compact hoặc mở phiên mới"
+  "ai.contextUsageCompactHint": "Gần ngưỡng nén — cân nhắc dùng /compact hoặc mở phiên mới",
+  "terminal.manualPasteTitle": "Dán vào terminal",
+  "terminal.manualPasteHint": "Trình duyệt đã chặn truy cập trực tiếp vào bảng nhớ tạm (ví dụ: qua HTTP). Nhấn Ctrl+V / Cmd+V bên dưới để dán.",
+  "terminal.manualPastePlaceholder": "Nhấn Ctrl+V / Cmd+V để dán..."
 }

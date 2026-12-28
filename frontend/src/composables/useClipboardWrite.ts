@@ -104,7 +104,23 @@ export const writeClipboard: ClipboardWriter = async (text) => {
 // of silently killing a paste.
 const READ_RETRY_DELAY_MS = 120
 
-const browserReader = async (): Promise<string> => {
+export interface ClipboardReadResult {
+  text: string
+  /** True when the browser refused programmatic clipboard reads (e.g. plain-HTTP
+   *  Docker deployment where navigator.clipboard is undefined, or permission denied). */
+  blocked: boolean
+}
+
+/** True when the browser exposes the async Clipboard API for reading text. */
+export function canReadBrowserClipboard(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
+}
+
+const browserReaderWithStatus = async (): Promise<ClipboardReadResult> => {
+  if (!canReadBrowserClipboard()) {
+    return { text: '', blocked: true }
+  }
+  let lastBlocked = false
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, READ_RETRY_DELAY_MS))
     try {
@@ -112,21 +128,41 @@ const browserReader = async (): Promise<string> => {
         navigator.clipboard.readText().then(t => t ?? ''),
         () => '',
       )
-      if (text) return text
-    } catch {
-      // Read refused (no permission, insecure origin) — fall through to the retry.
+      if (text) return { text, blocked: false }
+      lastBlocked = false
+    } catch (err: unknown) {
+      // Read refused (no permission, insecure origin, unfocused document).
+      const name = (err as { name?: string } | null)?.name || ''
+      lastBlocked = name === 'NotAllowedError' || name === 'SecurityError' || !canReadBrowserClipboard()
+      if (lastBlocked) return { text: '', blocked: true }
     }
   }
-  return ''
+  return { text: '', blocked: lastBlocked }
+}
+
+export async function readClipboardTextWithStatus(): Promise<ClipboardReadResult> {
+  // Web-server mode: read through the browser. On plain-HTTP deployments or
+  // when clipboard-read permission is denied, return blocked=true so callers
+  // can fall back to a native paste event / manual paste prompt (issue #2022).
+  if (await isWebServerMode()) {
+    return browserReaderWithStatus()
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, READ_RETRY_DELAY_MS))
+    let text = ''
+    try {
+      text = await withTimeout(Clipboard.Text().then(t => t ?? ''), () => '')
+    } catch {
+      text = ''
+    }
+    if (text) return { text, blocked: false }
+  }
+  return { text: '', blocked: false }
 }
 
 export async function readClipboardText(): Promise<string> {
-  // Web-server mode: read through the browser (secure origins only). On
-  // plain-HTTP deployments the browser refuses programmatic reads and there
-  // is no way to reach the clipboard outside a paste event — paste stays
-  // empty there; plain Ctrl+V (xterm's native paste event) still works.
   if (await isWebServerMode()) {
-    return await browserReader()
+    return (await browserReaderWithStatus()).text
   }
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0) await new Promise(resolve => setTimeout(resolve, READ_RETRY_DELAY_MS))

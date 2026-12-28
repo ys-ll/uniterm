@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "推論: {reasoning}",
   "ai.usageEstimated": "推定値（プロバイダーが usage を返しませんでした）",
   "ai.contextUsageTooltip": "コンテキスト使用量: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "圧縮しきい値に近づいています — /compact または新規セッションを検討してください"
+  "ai.contextUsageCompactHint": "圧縮しきい値に近づいています — /compact または新規セッションを検討してください",
+  "terminal.manualPasteTitle": "ターミナルに貼り付け",
+  "terminal.manualPasteHint": "ブラウザがクリップボードの直接読み取りを制限しています（HTTP環境など）。下で Ctrl+V / Cmd+V を押して貼り付けてください。",
+  "terminal.manualPastePlaceholder": "Ctrl+V / Cmd+V で貼り付け..."
 }

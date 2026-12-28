@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Reasoning: {reasoning}",
   "ai.usageEstimated": "Geschätzt (Anbieter lieferte keine Usage-Daten)",
   "ai.contextUsageTooltip": "Kontext: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Komprimierungsschwelle fast erreicht — /compact oder neue Sitzung erwägen"
+  "ai.contextUsageCompactHint": "Komprimierungsschwelle fast erreicht — /compact oder neue Sitzung erwägen",
+  "terminal.manualPasteTitle": "In Terminal einfügen",
+  "terminal.manualPasteHint": "Der Browser blockiert den direkten Zugriff auf die Zwischenablage (z. B. über HTTP). Drücken Sie unten Strg+V / Cmd+V zum Einfügen.",
+  "terminal.manualPastePlaceholder": "Strg+V / Cmd+V zum Einfügen drücken..."
 }
