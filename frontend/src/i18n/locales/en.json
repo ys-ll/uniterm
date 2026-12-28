@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Reasoning: {reasoning}",
   "ai.usageEstimated": "Estimated (provider did not return usage)",
   "ai.contextUsageTooltip": "Context: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Approaching compaction threshold — consider /compact or a new session"
+  "ai.contextUsageCompactHint": "Approaching compaction threshold — consider /compact or a new session",
+  "terminal.manualPasteTitle": "Paste into Terminal",
+  "terminal.manualPasteHint": "The browser blocked direct clipboard access (e.g. over plain HTTP). Press Ctrl+V / Cmd+V below to paste.",
+  "terminal.manualPastePlaceholder": "Press Ctrl+V / Cmd+V to paste..."
 }

@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Razonamiento: {reasoning}",
   "ai.usageEstimated": "Estimado (el proveedor no devolvió usage)",
   "ai.contextUsageTooltip": "Contexto: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Cerca del umbral de compactación — considera /compact o una nueva sesión"
+  "ai.contextUsageCompactHint": "Cerca del umbral de compactación — considera /compact o una nueva sesión",
+  "terminal.manualPasteTitle": "Pegar en la terminal",
+  "terminal.manualPasteHint": "El navegador bloqueó el acceso directo al portapapeles (p. ej., sobre HTTP). Pulsa Ctrl+V / Cmd+V abajo para pegar.",
+  "terminal.manualPastePlaceholder": "Pulsa Ctrl+V / Cmd+V para pegar..."
 }

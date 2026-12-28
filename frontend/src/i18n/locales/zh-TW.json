@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "推理消耗: {reasoning}",
   "ai.usageEstimated": "本地估算值（服務商未回傳 usage）",
   "ai.contextUsageTooltip": "上下文佔用: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "接近壓縮閾值，建議使用 /compact 或新開工作階段"
+  "ai.contextUsageCompactHint": "接近壓縮閾值，建議使用 /compact 或新開工作階段",
+  "terminal.manualPasteTitle": "貼上到終端機",
+  "terminal.manualPasteHint": "瀏覽器限制了直接讀取剪貼簿（如非 HTTPS 環境），請在下方按 Ctrl+V / Cmd+V 貼上。",
+  "terminal.manualPastePlaceholder": "按 Ctrl+V / Cmd+V 貼上文字..."
 }

@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Akıl yürütme: {reasoning}",
   "ai.usageEstimated": "Tahmini (sağlayıcı usage döndürmedi)",
   "ai.contextUsageTooltip": "Bağlam: {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Sıkıştırma eşiğine yaklaşıldı — /compact veya yeni oturum düşünün"
+  "ai.contextUsageCompactHint": "Sıkıştırma eşiğine yaklaşıldı — /compact veya yeni oturum düşünün",
+  "terminal.manualPasteTitle": "Terminale Yapıştır",
+  "terminal.manualPasteHint": "Tarayıcı panoya doğrudan erişimi engelledi (ör. HTTP üzerinde). Yapıştırmak için aşağıda Ctrl+V / Cmd+V tuşlarına basın.",
+  "terminal.manualPastePlaceholder": "Yapıştırmak için Ctrl+V / Cmd+V basın..."
 }

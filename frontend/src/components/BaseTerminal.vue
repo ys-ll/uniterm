@@ -204,7 +204,7 @@ import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTerminalMenu } from '../composables/useTerminalMenu'
 import { useOutputLog } from '../composables/useOutputLog'
-import { writeClipboard, readClipboardText } from '../composables/useClipboardWrite'
+import { writeClipboard, readClipboardTextWithStatus, canReadBrowserClipboard } from '../composables/useClipboardWrite'
 import { filterTerminalInput, stripDeviceReplies } from '../utils/terminalInputFilter'
 import { isAuthFailureError } from '../utils/authError'
 import { DcsReassembler } from '../utils/dcsReassembler'
@@ -233,7 +233,7 @@ import { applyBackspaceKey } from '../utils/terminalOptions'
 import { handleTerminalWordDelete } from '../utils/terminalWordDelete'
 import { formatFontFamily } from '../utils/formatFontFamily'
 import { normalizePastedText, pasteWithScroll } from '../utils/terminalPaste'
-import { confirmMultilinePaste } from '../composables/multilinePasteDialog'
+import { confirmMultilinePaste, requestManualPaste } from '../composables/multilinePasteDialog'
 import {
   sanitizeTerminalOutput,
   sanitizeLiveTerminalOutput,
@@ -400,6 +400,7 @@ let unsubscribe: (() => void) | null = null
 let statusUnsubscribe: (() => void) | null = null
 let onDocumentMouseDown: ((e: MouseEvent) => void) | null = null
 let onTerminalAuxClick: ((e: MouseEvent) => void) | null = null
+let onNativeWebPaste: ((e: ClipboardEvent) => void) | null = null
 let onOpenSearch: ((e: Event) => void) | null = null
 let onExport: ((e: Event) => void) | null = null
 let onResetOutput: ((e: Event) => void) | null = null
@@ -1249,10 +1250,33 @@ function writeTerminalInput(data: string, inAlternateScreen: boolean) {
   queuedSessionWrite(sid, translated)
 }
 
+function isNativeBrowserPasteKey(e: KeyboardEvent): boolean {
+  if (e.key !== 'v' && e.key !== 'V') return false
+  if (isMac) {
+    return e.metaKey && !e.ctrlKey && !e.altKey
+  }
+  return e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey
+}
+
 function handleTerminalKey(e: KeyboardEvent): boolean {
   // Password offer first: its fill shortcut / Esc must not reach global
   // shortcuts or the remote while a password prompt is waiting.
   if (passwordOffer.handleKey(e) === false) return false
+
+  // Web/Docker deployment over plain HTTP (issue #2022): browsers forbid
+  // programmatic navigator.clipboard.readText(). Letting native browser paste
+  // shortcuts (Ctrl+Shift+V / Cmd+V / Cmd+Shift+V) bypass preventDefault()
+  // allows the browser to fire a native DOM `paste` event into xterm's
+  // textarea, which onNativeWebPaste intercepts and routes through
+  // pasteToSession(). Returning false still stops xterm from emitting raw input.
+  if (
+    webServerMode.value &&
+    !canReadBrowserClipboard() &&
+    e.type === 'keydown' &&
+    isNativeBrowserPasteKey(e)
+  ) {
+    return false
+  }
 
   // Check global shortcuts first (Ctrl+Shift+/Alt+ combos)
   if (e.type === 'keydown' && !onTerminalKey(e)) return false
@@ -1957,6 +1981,25 @@ onMounted(() => {
   }
   document.addEventListener('auxclick', onTerminalAuxClick)
 
+  // Web/Docker deployment native paste capture (issue #2022): intercepts
+  // browser-dispatched paste events targeting xterm's textarea (e.g.
+  // Ctrl+Shift+V or Ctrl+V on plain HTTP) so line-ending normalization,
+  // multi-line confirmation, bracketed paste, and broadcast mode all apply.
+  onNativeWebPaste = (event: ClipboardEvent) => {
+    if (!webServerMode.value || !isActive.value) return
+    if (!terminalRef.value?.contains(event.target as Node)) return
+    const text = event.clipboardData?.getData('text/plain')
+    if (!text) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (props.mode === 'ssh' || props.mode === 'local') {
+      void pasteToSession(text)
+    } else {
+      void pasteToTerminal(text)
+    }
+  }
+  document.addEventListener('paste', onNativeWebPaste, true)
+
   // Session data
   unsubscribe =Events.On('session:data', (ev) => { const payload: { id: string; data: string } = ev.data;
     if (!isActive.value) {
@@ -2659,6 +2702,10 @@ onUnmounted(() => {
     document.removeEventListener('auxclick', onTerminalAuxClick)
     onTerminalAuxClick = null
   }
+  if (onNativeWebPaste) {
+    document.removeEventListener('paste', onNativeWebPaste, true)
+    onNativeWebPaste = null
+  }
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('split:resize-start', onSplitResizeStart)
   window.removeEventListener('split:resize-end', onSplitResizeEnd)
@@ -2703,9 +2750,16 @@ function writeSessionPastedText(text: string) {
 // is pasted.
 async function pasteClipboardToSession() {
   if (props.mode !== 'ssh' && props.mode !== 'local') return
-  const text = await readClipboardText()
+  const { text, blocked } = await readClipboardTextWithStatus()
   if (text) {
     await pasteToSession(text)
+    return
+  }
+  if (blocked) {
+    const manual = await requestManualPaste()
+    if (manual) {
+      await pasteToSession(manual, true)
+    }
     return
   }
   await uploadClipboardImageToTerminal(false)
@@ -2749,7 +2803,7 @@ async function pasteToTerminal(text: string) {
   }
 }
 
-async function pasteToSession(text: string) {
+async function pasteToSession(text: string, skipMultilineConfirm = false) {
   if (props.mode === 'ssh' || props.mode === 'local') {
     // Normalize line endings (CRLF -> LF, drop stray CR) so pasting into
     // editors like vim doesn't double newlines (Windows clipboard has \r\n).
@@ -2759,7 +2813,7 @@ async function pasteToSession(text: string) {
     // lines at once — each line becomes its own Enter press on the remote
     // side, and an unattended multi-line paste can run commands unseen.
     // The dialog shows an editable preview; what it returns is what pastes.
-    const confirmed = await confirmMultilinePaste(normalized)
+    const confirmed = skipMultilineConfirm ? normalized : await confirmMultilinePaste(normalized)
     if (confirmed === null) return
 
     // Broadcast mode: write to every target panel instead of only this
@@ -2939,8 +2993,9 @@ const menu = useTerminalMenu({
     if (props.mode === 'ssh' || props.mode === 'local') {
       await pasteClipboardToSession()
     } else {
-      const text = await readClipboardText()
-      if (text) await pasteToTerminal(text)
+      const { text, blocked } = await readClipboardTextWithStatus()
+      const finalText = text || (blocked ? await requestManualPaste() : null)
+      if (finalText) await pasteToTerminal(finalText)
     }
     focus()
   },

@@ -3202,5 +3202,8 @@
   "ai.usageReasoningTooltip": "Raisonnement : {reasoning}",
   "ai.usageEstimated": "Estimé (le fournisseur n'a pas renvoyé usage)",
   "ai.contextUsageTooltip": "Contexte : {used} / {budget} ({percent})",
-  "ai.contextUsageCompactHint": "Proche du seuil de compaction — envisagez /compact ou une nouvelle session"
+  "ai.contextUsageCompactHint": "Proche du seuil de compaction — envisagez /compact ou une nouvelle session",
+  "terminal.manualPasteTitle": "Coller dans le terminal",
+  "terminal.manualPasteHint": "Le navigateur bloque l'accès direct au presse-papiers (ex. en HTTP). Appuyez sur Ctrl+V / Cmd+V ci-dessous pour coller.",
+  "terminal.manualPastePlaceholder": "Appuyez sur Ctrl+V / Cmd+V pour coller..."
 }
