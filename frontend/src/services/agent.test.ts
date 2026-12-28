@@ -225,7 +225,17 @@ describe('terminal tool parameter schema', () => {
       expect(props.panel.description).toContain('no active session')
       expect(props.panel.description).toContain('always pass this field')
       expect(props.panel.description).not.toContain('default panel')
+      expect(tool.description).not.toContain('active terminal')
     }
+  })
+
+  it('lists every exposed tool in the system rules, in schema order', async () => {
+    const { AVAILABLE_TOOLS } = await import('./llm')
+    setActivePinia(createPinia())
+    const rules = useAIStore().systemPrompt
+    const indexes = AVAILABLE_TOOLS.map(tool => rules.indexOf(`${tool.name} —`))
+    expect(indexes.every(i => i >= 0)).toBe(true)
+    expect([...indexes].sort((a, b) => a - b)).toEqual(indexes)
   })
 })
 
@@ -476,7 +486,7 @@ describe('multi-panel context directs the model to use each attached terminal', 
     expect(request.system).toContain('MULTIPLE TERMINALS')
     expect(request.system).toContain('attached terminal')
     expect(request.system).toContain('no active session')
-    expect(request.system).toContain('pass "panel" with that panel\'s exact title')
+    expect(request.system).toContain('target panel\'s exact title from AVAILABLE PANELS')
     expect(request.system).toContain('operate each machine directly through its own panel')
     expect(request.system).toContain('do NOT ask the user for that machine\'s password')
     expect(request.system).not.toContain('Omitting "panel" runs on the default panel')
@@ -487,10 +497,7 @@ describe('multi-panel context directs the model to use each attached terminal', 
     expect(context).toContain('  3. "10.0.0.103" [SSH (Unix-like)] [SSH: root@10.0.0.103:22]')
     expect(context).not.toContain('(default)')
     expect(context).not.toMatch(/\] \(no active session\)/)
-    expect(context).toContain('Each panel above is an attached terminal')
-    expect(context).toContain('Pass the exact title of a live panel as "panel"')
-    expect(context).toContain('always choose the target panel explicitly instead of omitting "panel"')
-    expect(context).toContain('work on each machine through its own panel instead of connecting to it from another panel')
+    expect(context).toContain('Multiple terminals are attached. Always pass the target panel\'s exact title as "panel"')
     expect(context).not.toContain('ask them first (via ask_user) instead of picking one yourself')
 
     // A command aimed at another attached machine reaches that panel directly.
@@ -524,7 +531,7 @@ describe('multi-panel context directs the model to use each attached terminal', 
     expect(context).toContain('  2. "10.0.0.102" [SSH (Unix-like)] [SSH: root@10.0.0.102:22]')
     expect(context).not.toContain('(default)')
     expect(context).toContain('Multiple terminals are attached')
-    expect(context).toContain('never substitute another panel silently')
+    expect(request.system).toContain('never silently use a different panel')
   })
 
   it('keeps the single-panel context free of multi-terminal guidance', async () => {

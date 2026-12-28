@@ -361,15 +361,15 @@ function getShellName(path?: string): string {
  */
 function getShellGuidance(shellPath?: string, isWindowsShell?: boolean, isWindowsOpenSSH?: boolean): string {
   if (isWindowsOpenSSH) {
-    return '\n\nThe active terminal is a Windows OpenSSH remote. Its shell could be CMD or PowerShell — determine which first (e.g. run `echo %COMSPEC%` / `ver` for CMD, or `$PSVersionTable` for PowerShell), then use the matching syntax: CMD (dir, type, cd, wmic) or PowerShell (Get-ChildItem, Get-Content, Set-Location).'
+    return '\n\nThe first listed panel with an active session is a Windows OpenSSH remote. Its shell could be CMD or PowerShell — determine which first (e.g. run `echo %COMSPEC%` / `ver` for CMD, or `$PSVersionTable` for PowerShell), then use the matching syntax: CMD (dir, type, cd, wmic) or PowerShell (Get-ChildItem, Get-Content, Set-Location).'
   }
   if (isWindowsShell) {
     const isCmd = shellPath?.toLowerCase().includes('cmd')
     return isCmd
-      ? '\n\nThe active terminal is Windows CMD. Use CMD syntax (dir, cd, type, wmic, etc.).'
-      : '\n\nThe active terminal is Windows PowerShell. Use cmdlets like Get-ChildItem, Set-Location, Get-Content, etc.'
+      ? '\n\nThe first listed panel with an active session is Windows CMD. Use CMD syntax (dir, cd, type, wmic, etc.).'
+      : '\n\nThe first listed panel with an active session is Windows PowerShell. Use cmdlets like Get-ChildItem, Set-Location, Get-Content, etc.'
   }
-  return '\n\nThe active terminal is a Unix-like shell. Use standard Unix syntax (ls, cat, grep, find, etc.).'
+  return '\n\nThe first listed panel with an active session is a Unix-like shell. Use standard Unix syntax (ls, cat, grep, find, etc.).'
 }
 
 /**
@@ -451,20 +451,18 @@ function buildDynamicContext(sessionId: string): string {
   // implicit default panel, so the model never assumes a target that differs
   // from what runtime resolution would pick.
   if (multiple) {
-    parts.push('\nMultiple terminals are attached. Each panel above is an attached terminal; panels marked "(no active session)" are currently disconnected and cannot be targeted. Pass the exact title of a live panel as "panel" to every terminal tool to run there directly, and always choose the target panel explicitly instead of omitting "panel".')
-    parts.push('When a task spans several attached machines (for example, passwordless SSH between them), work on each machine through its own panel instead of connecting to it from another panel. If the user asks to operate a panel marked "(no active session)", tell them it has no active session and ask them to reconnect it or choose another panel; never substitute another panel silently. Ask the user (via ask_user) only when it is unclear which single panel a command should target.')
+    parts.push('\nMultiple terminals are attached. Always pass the target panel\'s exact title as "panel"; a panel marked "(no active session)" cannot be targeted.')
   }
 
   parts.push('\n' + '='.repeat(40))
 
-  // Terminal switch detection
+  // Associated panel set changed: a previously used panel is no longer bound.
+  // There is no single implicit "now targeting" panel — every tool call picks
+  // its target explicitly via the `panel` argument — so just point the model
+  // back at the refreshed list.
   const lastCtx = store.peekRuntime(sessionId)?.lastPanelContext
   if (lastCtx && boundPanels.length > 0 && !boundPanels.includes(lastCtx.panelId)) {
-    const prev = lastCtx.shellPath ? getShellName(lastCtx.shellPath) : 'another terminal'
-    const firstPanel = panelStore.getPanel(boundPanels[0])
-    const currShell = firstPanel?.config?.shellPath
-    const curr = currShell ? getShellName(currShell) : (firstPanel?.type === 'ssh' ? 'SSH' : 'local terminal')
-    parts.push(`\n【NOTICE】User changed AI panel selection from "${prev}" to "${curr}". Now targeting "${firstPanel?.title || 'unknown'}". Reassess the environment from scratch.`)
+    parts.push('\n【NOTICE】The set of associated panels changed: a previously used panel is no longer attached. Re-read AVAILABLE PANELS above and pass the target panel\'s exact title as "panel".')
   }
 
   return parts.join('\n')
