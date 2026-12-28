@@ -69,12 +69,14 @@ type App struct {
 	// already-quitting closes pass through to the default close handler.
 	quitting    atomic.Bool
 	closeToTray atomic.Bool
-	// Launch / deep-link state (issue #1571).
-	startHidden      bool
-	forceStartMCP    bool
-	deepLinkMu       stdsync.Mutex
-	deepLinkReady    bool
-	pendingDeepLinks []DeepLinkAction
+	// Launch / deep-link state (issue #1571, #1831).
+	startHidden        bool
+	forceStartMCP      bool
+	standaloneInstance bool
+	exitWhenDone       bool
+	deepLinkMu         stdsync.Mutex
+	deepLinkReady      bool
+	pendingDeepLinks   []DeepLinkAction
 	// launchEcho holds the launch URLs parsed from argv during cold start.
 	// Windows/Linux deliver a single URL argument both in os.Args and (via
 	// Wails) as an ApplicationLaunchedWithUrl event, so the event is matched
@@ -848,7 +850,7 @@ func (a *App) StartupError() string {
 // saveWindowStateFromRuntime saves the current window geometry using runtime
 // API calls. Called from the WndProc event loop on Windows (WM_EXITSIZEMOVE).
 func (a *App) saveWindowStateFromRuntime() {
-	if a.localStateStore == nil {
+	if a.standaloneInstance || a.localStateStore == nil {
 		return
 	}
 	// Server mode (headless): no window to query.

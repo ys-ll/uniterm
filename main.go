@@ -237,25 +237,50 @@ func main() {
 	}
 	defer log.Close()
 
+	launchOpts := parseLaunchArgs(os.Args[1:])
+	if launchOpts.InstallProtoHandler {
+		if err := installProtocolHandler(); err != nil {
+			log.Writef("cli: -installprotohandler failed: %v", err)
+		} else {
+			log.Writef("cli: registered %s:// URL protocol handler", deepLinkScheme)
+		}
+		if !launchOpts.HasLaunchAction() {
+			return
+		}
+	}
+
 	// Prepare the embedded-browser proxy's loopback TLS certificate before the
 	// WebView2 environment is created: its SPKI hash goes into the browser
 	// args below, and only that certificate is exempt from certificate errors
 	// (see backend/webproxy for why https is served on the loopback at all).
 	webproxy.InitTLS()
 
-	// Fixed folder (not per-PID): the single-instance lock guarantees only one
-	// GUI process owns the WebView2 user-data folder; dev and release builds
-	// each get their own folder so they can still run side by side. See
-	// webview2DataPath above.
+	// Fixed folder (not per-PID) for the normal single-instance GUI: the
+	// single-instance lock guarantees only one GUI process owns the WebView2
+	// user-data folder; dev and release builds each get their own folder so
+	// they can still run side by side. See webview2DataPath above.
+	//
+	// Standalone CLI instances (-exec, or -bookmark with -exitwhendone) bypass
+	// the single-instance lock so they always open a fresh process, and use an
+	// isolated per-PID temp WebView2 folder that is removed after shutdown so
+	// they never contend with the primary instance's browser process tree.
+	standaloneInstance := launchOpts.ForceNewInstance
 	webviewDataPath := webview2DataPath()
+	if standaloneInstance {
+		webviewDataPath = filepath.Join(os.TempDir(), "uniTerm-cli-webview2-"+strconv.Itoa(os.Getpid()))
+	}
 	os.MkdirAll(webviewDataPath, 0700)
 	// Before the WebView2 environment starts: stale HSTS entries for the
 	// loopback origin would keep upgrading navigations to https (see
 	// clearWebview2HSTS).
-	clearWebview2HSTS()
+	if !standaloneInstance {
+		clearWebview2HSTS()
+	}
 
 	app := NewApp(webviewDataPath)
-	app.applyLaunchOptions(parseLaunchArgs(os.Args[1:]))
+	app.standaloneInstance = standaloneInstance
+	app.exitWhenDone = launchOpts.ExitWhenDone && standaloneInstance
+	app.applyLaunchOptions(launchOpts)
 	startHidden := os.Getenv("UNITERM_UPDATE_AUTOTEST") == "1" || app.startHidden
 
 	// Read persisted window geometry and theme before creating the window —
@@ -360,6 +385,16 @@ func main() {
 	// runs after startup) can capture it.
 	var window *application.WebviewWindow
 
+	var singleInstanceOpts *application.SingleInstanceOptions
+	if !standaloneInstance {
+		singleInstanceOpts = &application.SingleInstanceOptions{
+			UniqueID: singleInstanceID,
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				app.handleSecondInstance(data.Args)
+			},
+		}
+	}
+
 	w3app := application.New(application.Options{
 		Name:   "uniTerm",
 		Server: BuildServerOptions(), // empty unless built with -tags server
@@ -379,14 +414,11 @@ func main() {
 		// This prevents two GUI processes from racing on the shared stores in
 		// the user's data directory (settings.json, connections, credentials).
 		// The admin-shell broker process never reaches application.New, so it
-		// is exempt. RelaunchApp sets relaunchPending and quits first; the
-		// successor is spawned after shutdown releases the lock.
-		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: singleInstanceID,
-			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				app.handleSecondInstance(data.Args)
-			},
-		},
+		// is exempt. Standalone -exec instances set singleInstanceOpts=nil so
+		// they always run in their own process. RelaunchApp sets
+		// relaunchPending and quits first; the successor is spawned after
+		// shutdown releases the lock.
+		SingleInstance: singleInstanceOpts,
 		// WebviewUserDataPath is a Windows-only path for WebView2 user data; it is
 		// harmless (ignored) on other platforms.
 		Windows: application.WindowsOptions{
@@ -542,7 +574,7 @@ func main() {
 			event.Cancel()
 			go func() {
 				app.saveWindowStateFromRuntime()
-				if app.closeToTray.Load() && !serverMode {
+				if app.closeToTray.Load() && !serverMode && !app.standaloneInstance {
 					window.Hide()
 					return
 				}
@@ -591,6 +623,17 @@ func main() {
 	w3app.Event.On("app:deeplink-ready", func(_ *application.CustomEvent) {
 		app.markDeepLinkReady()
 	})
+	w3app.Event.On("app:cli-error", func(ev *application.CustomEvent) {
+		if msg, ok := ev.Data.(string); ok && strings.TrimSpace(msg) != "" {
+			log.Writef("cli: %s", strings.TrimSpace(msg))
+		}
+	})
+	w3app.Event.On("app:cli-exit-when-done", func(_ *application.CustomEvent) {
+		if app.exitWhenDone && !app.quitting.Load() {
+			log.Writef("cli: -exitwhendone session finished, quitting instance")
+			go app.app.Quit()
+		}
+	})
 
 	// Browser streaming SFTP/SCP + file staging routes (/api/web/*) exist only
 	// in the headless server build; a no-op on desktop.
@@ -621,7 +664,7 @@ func main() {
 	// exists so the click handlers can drive it. Skipped entirely when the
 	// user turned the icon off; created lazily if re-enabled at runtime
 	// (see applyTrayVisibility).
-	if trayRequired(&savedSettings) || app.startHidden {
+	if !standaloneInstance && (trayRequired(&savedSettings) || app.startHidden) {
 		setupTray(w3app, app, window, savedSettings.Language)
 	}
 
@@ -663,6 +706,9 @@ func main() {
 	err := w3app.Run()
 	if err != nil {
 		log.Writef("Wails run error: %v", err)
+	}
+	if standaloneInstance {
+		_ = os.RemoveAll(webviewDataPath)
 	}
 
 	// Quit-then-spawn relaunch (RelaunchApp / update autotest): the process
