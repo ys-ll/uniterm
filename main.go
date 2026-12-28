@@ -551,18 +551,14 @@ func main() {
 		})
 	}
 
-	// Native close paths (Alt+F4, taskkill, any external WM_CLOSE) close the
-	// window WITHOUT running the application quit flow: wails v3 on Windows
-	// only runs cleanup()/OnShutdown when App.Quit is called explicitly (the
-	// in-app close button and the tray Quit item do that). The window then
-	// merely unregisters, Run() returns, and main() calls os.Exit(0) with the
-	// WebView2 controller still alive — the DLL-detach teardown inside
-	// ExitProcess blocks on the browser subprocess, leaving a frozen residual
-	// process that still holds the single-instance lock, so relaunching fails.
-	// Cancel the native close and either hide the window or run the same
-	// full quit path as the in-app close button. The hook must run on Windows
-	// only: on macOS Cmd+Q terminates via AppKit's terminate (cleanup runs),
-	// and on Linux the GTK delete-event handler calls cleanup directly.
+	// Native close paths (Alt+F4, taskkill, any external WM_CLOSE) go through
+	// this hook so close-to-tray can hide the window instead and the window
+	// geometry is saved before quitting. Wails v3.2.0 runs the quit flow and
+	// OnShutdown when the last window closes, so the hook is no longer needed
+	// to keep WebView2 teardown from being skipped; it remains for the tray and
+	// window-state behaviour above. The hook must run on Windows only: on macOS
+	// Cmd+Q terminates via AppKit's terminate (cleanup runs), and on Linux the
+	// GTK delete-event handler calls cleanup directly.
 	if runtime.GOOS == "windows" {
 		window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 			// Already quitting (App.shutdown started, or this close comes from
