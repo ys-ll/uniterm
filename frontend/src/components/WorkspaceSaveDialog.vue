@@ -8,7 +8,7 @@
     @open="onOpen"
     @close="onCancel"
   >
-    <el-form label-width="5rem" @submit.prevent="onConfirm">
+    <el-form require-asterisk-position="right" label-position="top" @submit.prevent="onConfirm">
       <el-form-item :label="t('conn.name')">
         <el-input
           ref="nameInputRef"

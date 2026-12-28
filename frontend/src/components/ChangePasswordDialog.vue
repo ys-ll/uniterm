@@ -6,7 +6,7 @@
     :close-on-click-modal="false"
     @close="handleClose"
   >
-    <el-form label-width="7.5rem" class="change-password-form">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('changePassword.current')">
         <el-input
           v-model="currentPassword"
@@ -113,12 +113,6 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
-.change-password-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
 .password-warning {
   font-size: 0.75rem;
   color: var(--text-muted);
@@ -126,9 +120,4 @@ async function handleSubmit() {
   line-height: 1.4;
 }
 
-.form-error {
-  color: var(--el-color-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.5rem;
-}
 </style>

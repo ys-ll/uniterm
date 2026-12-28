@@ -1,7 +1,7 @@
 <template>
   <el-dialog append-to-body v-model="visible" :title="t('container.loadArchive')" width="34rem" :close-on-click-modal="false">
-    <p class="operation-hint">{{ t('container.archiveHint') }}</p>
-    <el-form label-width="7rem" @submit.prevent="submit">
+    <p class="field-hint">{{ t('container.archiveHint') }}</p>
+    <el-form require-asterisk-position="right" label-position="top" @submit.prevent="submit">
       <el-form-item :label="t('container.archiveFile')" required>
         <div class="archive-path">
           <el-input v-model="archivePath" :disabled="busy" :placeholder="t('container.archivePathHint')" />
@@ -11,7 +11,7 @@
     </el-form>
     <p v-if="busy" role="status">{{ t('container.loadingArchive') }}</p>
     <p v-if="error" class="operation-error" role="alert">{{ error }}</p>
-    <p v-if="busy" class="operation-hint">{{ t('container.imageCancelHint') }}</p>
+    <p v-if="busy" class="field-hint">{{ t('container.imageCancelHint') }}</p>
     <template #footer>
       <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
       <el-button type="primary" :loading="busy" :disabled="busy || !archivePath.trim()" @click="submit">{{ t('container.loadArchive') }}</el-button>
@@ -69,6 +69,4 @@ async function submit() {
 
 <style scoped>
 .archive-path { display: flex; gap: 8px; width: 100%; }
-.operation-hint { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
-.operation-error { color: var(--el-color-danger); overflow-wrap: anywhere; }
 </style>

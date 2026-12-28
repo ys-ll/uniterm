@@ -7,8 +7,8 @@
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     destroy-on-close
-    class="netscan-dialog"
-    style="display:flex; flex-direction:column; height:90vh; max-height:90vh; border-radius:var(--radius-sm);"
+    class="dialog-flat"
+    style="height:90vh; max-height:90vh;"
     @update:model-value="(v: boolean) => emit('update:visible', v)"
   >
     <!-- ── Content root: fixed-height flex column. A fixed height here (rather
@@ -857,51 +857,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* Aligned with the SFTP built-in editor / file-list look: a dialog whose
-   header is a single full-width flat toolbar, with CSS-variable theming so the
-   whole scan UI follows dark / deep-blue / light automatically. */
-/* The el-dialog root carries class="netscan-dialog" directly, so style it with
-   that selector (NOT ".netscan-dialog :deep(.el-dialog)" — that descendant form
-   never matches because they are the same element, which silently disabled the
-   fixed-height flex column and collapsed the tables). */
-.netscan-dialog {
-  display: flex;
-  flex-direction: column;
-  height: 90vh;
-  max-height: 90vh;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-}
-.netscan-dialog :deep(.el-dialog__header) {
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
-  margin: 0;
-  background: var(--bg-elevated);
-  flex-shrink: 0;
-}
-.netscan-dialog :deep(.el-dialog__title) {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-}
-.netscan-dialog :deep(.el-dialog__body) {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  overflow: hidden;
-}
-.netscan-dialog :deep(.el-dialog__footer) {
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  flex-shrink: 0;
-}
-
 /* Fixed-height content root ensures the two sections always have room to lay
    out, independent of el-dialog's internal header/body/footer sizing. Keep the
    explicit height here: relying on flex:1 against el-dialog__body collapses to

@@ -51,7 +51,7 @@
 
         <div v-if="queryLoading" class="loading-overlay">
           <div class="loading-box">
-            <div class="spinner" />
+            <div class="loading-spinner" />
             <span class="loading-text">{{ t('db.loading') }}</span>
             <button class="btn btn-default" @click="cancelQuery">{{ t('common.cancel') }}</button>
           </div>
@@ -131,7 +131,7 @@
     <div v-if="activeSubTab === 'indexes'" class="indexes-section">
       <div v-if="indexLoading" class="loading-overlay">
         <div class="loading-box">
-          <div class="spinner" />
+          <div class="loading-spinner" />
           <span class="loading-text">{{ t('db.loading') }}</span>
         </div>
       </div>
@@ -165,7 +165,7 @@
 
     <!-- Indexes sub-tab -->
     <el-dialog append-to-body v-model="newIndexDialogVisible" :title="t('db.addIndex')" width="25rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.colName')">
           <el-input v-model="newIndexName" placeholder="index_name" />
         </el-form-item>
@@ -684,37 +684,7 @@ watch(() => [props.dbName, props.collectionName], () => {
   font-size: 0.8125rem;
 }
 
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-.loading-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-}
-.spinner {
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 0.1875rem solid var(--border-subtle);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.loading-text {
-  font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-}
+
 
 .result-grid {
   flex: 1;

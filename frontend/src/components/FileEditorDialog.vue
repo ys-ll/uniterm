@@ -10,7 +10,7 @@
     @update:model-value="(v: boolean) => emit('update:visible', v)"
     @closed="onClosed"
   >
-    <div class="editor-toolbar">
+    <div class="editor-dialog-toolbar">
       <!-- Clipboard ops: cut/copy/paste through the editor (Wails clipboard). -->
       <button class="toolbar-icon-btn" :title="t('common.cut')" @click="editorRef?.cut()">
         <el-icon size="0.875rem"><Scissors /></el-icon>
@@ -73,7 +73,7 @@
       />
     </div>
     <template #footer>
-      <div class="editor-footer">
+      <div class="dialog-footer-row">
         <div class="editor-opts">
           <el-select v-model="syntaxLang" style="width: 6.875rem" filterable>
             <el-option v-for="l in LANG_OPTIONS" :key="l.value" :label="l.label" :value="l.value" />
@@ -115,7 +115,7 @@
             <el-option label="CR (old Mac)" value="cr" />
           </el-select>
         </div>
-        <div class="editor-buttons">
+        <div class="dialog-footer-group">
           <el-button v-if="!isMobilePlatform() && !webServerMode" size="small" @click="onExternal">{{ t('sftp.editExternal') }}</el-button>
           <el-button @click="close">{{ t('common.cancel') }}</el-button>
           <el-button :loading="saving" @click="onSave(false)">{{ t('common.save') }}</el-button>
@@ -490,85 +490,6 @@ defineExpose({ open })
 </script>
 
 <style scoped>
-/* Slim toolbar above the editor, same icon-button style as the SFTP
-   flat toolbar (FileList.vue .filter-icon-btn): transparent, muted,
-   hover-bright, with hairline dividers between groups. */
-.editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-  padding: 0 0.625rem 0.375rem;
-}
-.toolbar-divider {
-  width: 1px;
-  height: 1rem;
-  margin: 0 0.1875rem;
-  flex-shrink: 0;
-  background: var(--border-subtle);
-}
-.toolbar-icon-btn {
-  width: 1.625rem;
-  height: 1.625rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  flex-shrink: 0;
-  transition: all 0.12s ease;
-}
-.toolbar-icon-btn:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-.toolbar-icon-btn:disabled {
-  opacity: 0.4;
-  background: transparent;
-  color: var(--text-muted);
-}
-.toolbar-icon-btn.active {
-  color: var(--accent);
-  background: var(--accent-subtle);
-}
-.font-size-label {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  min-width: 2.25rem;
-  text-align: center;
-  flex-shrink: 0;
-}
-.editor-host {
-  height: 60vh;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: #282c34;
-}
-.editor-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  /* Narrow windows: the opts row drops the action buttons onto a clean
-     second line (right-aligned via margin-left:auto below) instead of
-     squeezing/overflowing them. */
-  flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
-  width: 100%;
-}
-.editor-buttons {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-left: auto;
-}
-/* el-button adds a default 0.75rem left margin between siblings; drop it so the
-   buttons sit at the flex gap instead of 0.5rem+0.75rem. */
-.editor-buttons .el-button + .el-button {
-  margin-left: 0;
-}
 .editor-opts {
   display: flex;
   align-items: center;

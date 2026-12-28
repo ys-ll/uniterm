@@ -8,7 +8,7 @@
     :close-on-press-escape="false"
     :show-close="!firstRun"
   >
-    <el-form label-width="6.25rem" class="datadir-form">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('config.dataDir')">
         <el-select v-model="kind" style="width: 100%">
           <el-option :label="t('dataDir.default')" value="default" />
@@ -88,7 +88,5 @@ function onCancel() {
 </script>
 
 <style scoped>
-.datadir-form { display: flex; flex-direction: column; gap: 0.25rem; }
 .datadir-custom { display: flex; gap: 0.5rem; }
-.form-error { color: var(--el-color-danger); font-size: 0.8125rem; margin-top: 0.5rem; }
 </style>

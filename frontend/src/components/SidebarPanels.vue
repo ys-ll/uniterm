@@ -343,9 +343,9 @@
       </template>
     </el-dialog>
 
-    <NewGroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="confirmNewGroup" />
+    <GroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" />
 
-    <NewGroupDialog v-if="changeNewGroupDialogMounted" v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @confirm="confirmChangeNewGroup" />
+    <GroupDialog v-if="changeNewGroupDialogMounted" v-model:visible="showChangeNewGroupDialog" :parent-id="changeNewGroupParentId" @saved="confirmChangeNewGroup" />
 
   </div>
 </template>
@@ -400,7 +400,7 @@ import { isWorkspaceHostType } from '../composables/createWorkspace'
 import { createEmptyWorkspaceRecord } from '../composables/savedWorkspace'
 import { openWorkspaceNameDialog } from '../composables/workspaceNameDialog'
 import TypeFilterMenu from './TypeFilterMenu.vue'
-const NewGroupDialog = defineAsyncComponent(() => import('./NewGroupDialog.vue'))
+const GroupDialog = defineAsyncComponent(() => import('./GroupDialog.vue'))
 const DeleteGroupDialog = defineAsyncComponent(() => import('./DeleteGroupDialog.vue'))
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
@@ -1454,11 +1454,6 @@ function selectedGroupParentId(): string | undefined {
   return (selectedGroup.value && selectedGroup.value.id !== '__ungrouped__') ? selectedGroup.value.id : undefined
 }
 
-async function confirmNewGroup(name: string, parentId: string | undefined) {
-  // save in background, don't block dialog close
-  await connectionStore.addGroup(name, parentId)
-}
-
 // ── Move to (unified dialog for connections and groups) ──
 const changeDialogMode = ref<'connections' | 'group'>('connections')
 
@@ -1531,8 +1526,7 @@ async function confirmChangeGroup() {
   externalChangeGroupIds.value = []
 }
 
-async function confirmChangeNewGroup(name: string, parentId: string | undefined) {
-  const group = await connectionStore.addGroup(name, parentId)
+async function confirmChangeNewGroup(group: ConnectionGroup) {
   const ids = getChangeGroupIds()
   if (ids.length > 0) {
     connectionStore.setConnectionsGroup(ids, group.id)
@@ -1951,10 +1945,6 @@ defineExpose({
   width: 0.875rem;
   color: var(--text-disabled);
 }
-.group-arrow-icon {
-  display: block;
-}
-
 .group-name {
   font-weight: 600;
   /* Tight line box so the text optical center matches the folder icon (see

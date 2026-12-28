@@ -6,7 +6,7 @@
     :close-on-click-modal="false"
     @close="resetForm"
   >
-    <el-form label-width="3.75rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('quickCommands.name')">
         <el-input
           v-model="formName"
@@ -67,7 +67,7 @@
 
   <!-- New group dialog -->
   <el-dialog append-to-body v-model="showNewGroupDialog" :title="t('conn.newGroupTitle')" width="22.5rem" :close-on-click-modal="false">
-    <el-form @submit.prevent="confirmNewGroup">
+    <el-form require-asterisk-position="right" label-position="top" @submit.prevent="confirmNewGroup">
       <el-form-item :label="t('conn.groupName')">
         <el-input v-model="newGroupName" :placeholder="t('conn.groupNamePlaceholder')" @keyup.enter="confirmNewGroup" />
       </el-form-item>
@@ -225,7 +225,6 @@ function resetForm() {
   line-height: 1.4;
 }
 .form-error {
-  color: var(--error);
   font-size: 0.75rem;
   margin-top: -0.5rem;
   margin-bottom: 0.5rem;

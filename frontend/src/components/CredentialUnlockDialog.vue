@@ -62,6 +62,5 @@ function onCancel() { emit('update:visible', false) }
 </script>
 
 <style scoped>
-.form-error { color: var(--el-color-danger); font-size: 0.8125rem; margin-top: 0.5rem; }
 .form-hint { color: var(--el-text-color-secondary); font-size: 0.8125rem; margin: 0 0 0.5rem; }
 </style>

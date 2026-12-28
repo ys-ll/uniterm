@@ -24,7 +24,7 @@
       <div class="mode-desc">{{ t(`tunnels.hint.${form.mode}`) }}</div>
     </div>
 
-    <el-form :model="form" label-width="5.625rem">
+    <el-form require-asterisk-position="right" label-position="top" :model="form">
       <el-form-item :label="t('tunnels.name')" required>
         <el-input v-model="form.name" :placeholder="t('tunnels.namePlaceholder')" maxlength="50" />
       </el-form-item>
@@ -87,15 +87,17 @@
         </el-form-item>
       </template>
 
-      <el-form-item :label="t('tunnels.autoStartLabel')">
-        <el-switch v-model="form.autoStart" />
-        <span class="inline-hint">{{ t('tunnels.autoStart') }}</span>
-      </el-form-item>
+      <div class="field-row">
+        <el-form-item :label="t('tunnels.autoStartLabel')">
+          <el-switch v-model="form.autoStart" />
+          <span class="inline-hint">{{ t('tunnels.autoStart') }}</span>
+        </el-form-item>
 
-      <el-form-item :label="t('tunnels.autoReconnectLabel')">
-        <el-switch v-model="form.autoReconnect" />
-        <span class="inline-hint">{{ t('tunnels.autoReconnect') }}</span>
-      </el-form-item>
+        <el-form-item :label="t('tunnels.autoReconnectLabel')">
+          <el-switch v-model="form.autoReconnect" />
+          <span class="inline-hint">{{ t('tunnels.autoReconnect') }}</span>
+        </el-form-item>
+      </div>
       <el-form-item v-if="form.autoReconnect" :label="t('tunnels.reconnectInterval')">
         <el-input-number v-model="form.reconnectInterval" :min="1" :max="86400" :precision="0" :step="1" />
         <span class="inline-hint">{{ t('tunnels.seconds') }}</span>
@@ -322,7 +324,7 @@ const needsGatewayHint = computed(() => {
 .hostport { display: grid; grid-template-columns: 1fr auto 7.5rem; gap: 0.5rem; align-items: center; width: 100%; }
 .hostport .colon { color: var(--text-muted); text-align: center; }
 .hostport :deep(.el-input-number) { width: 100%; }
-.form-error { color: var(--error); font-size: 0.75rem; margin-top: 0.125rem; }
+.form-error { font-size: 0.75rem; margin-top: 0.125rem; }
 
 /* Equivalent ssh command row (a form item like the fields above) */
 .se-cmd {
@@ -384,8 +386,4 @@ const needsGatewayHint = computed(() => {
   text-align: center;
 }
 
-/* ── Dialog overrides ── */
-:deep(.el-dialog__body) {
-  padding: 1rem 1.25rem;
-}
 </style>

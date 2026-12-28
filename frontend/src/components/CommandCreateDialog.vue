@@ -5,7 +5,7 @@
     width="33.75rem"
     @close="$emit('close')"
   >
-    <el-form label-position="right" label-width="4.5rem" size="small">
+    <el-form require-asterisk-position="right" label-position="top" size="small">
       <el-form-item :label="t('settings.commandsName')" required>
         <el-input v-model="form.name" :placeholder="t('settings.commandsNamePlaceholder')" />
       </el-form-item>

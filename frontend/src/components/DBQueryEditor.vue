@@ -2,7 +2,7 @@
   <div ref="rootRef" class="db-query-editor">
     <div v-if="loading" class="loading-overlay">
       <div class="loading-box">
-        <div class="spinner" />
+        <div class="loading-spinner" />
         <span class="loading-text">{{ t('db.loading') }}</span>
         <button class="btn btn-default" @click="onCancelQuery">{{ t('common.cancel') }}</button>
       </div>
@@ -1375,37 +1375,7 @@ function onEditRowCancel() {
   overflow: hidden;
   position: relative;
 }
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-.loading-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-}
-.spinner {
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 0.1875rem solid var(--border-subtle);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.loading-text {
-  font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-}
+
 .editor-top {
   flex-shrink: 0;
   display: flex;
@@ -1690,15 +1660,6 @@ span.browse-value { border: 0; background: none; }
   color: var(--text-secondary);
   font-size: 0.75rem;
   margin-right: auto;
-}
-.insert-row-form {
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  padding: 0.5rem;
-  margin-top: 0.25rem;
-  flex-shrink: 0;
-  overflow: auto;
-  max-height: 40%;
 }
 .row-form {
   /* One shared grid so every row's column tracks resolve together: the

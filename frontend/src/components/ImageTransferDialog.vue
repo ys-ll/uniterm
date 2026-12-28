@@ -6,7 +6,7 @@
     width="30rem"
     :close-on-click-modal="false"
   >
-    <el-form label-width="5.625rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('container.colImage')" required :error="imageError">
         <el-input v-model="form.image" :placeholder="mode === 'pull' ? 'nginx:latest' : 'repo/name:tag'" @input="imageError = ''" />
       </el-form-item>
