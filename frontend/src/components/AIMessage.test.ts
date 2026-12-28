@@ -7,7 +7,8 @@ const { setText, writeText, showError } = vi.hoisted(() => ({
 }))
 vi.mock('@wailsio/runtime', () => ({ Clipboard: { SetText: setText } }))
 vi.mock('element-plus', () => ({ ElMessage: { error: showError } }))
-vi.mock('../stores/aiStore', () => ({ useAIStore: () => ({ isRunning: false }) }))
+vi.mock('../stores/aiStore', () => ({ useAIStore: () => ({ isRunning: false, currentSessionId: null, getBoundPanelIds: () => [] }) }))
+vi.mock('../stores/panelStore', () => ({ usePanelStore: () => ({ getPanel: () => undefined }) }))
 vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ settings: { ai: {} } }) }))
 vi.mock('../i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
@@ -23,6 +24,7 @@ type Handlers = {
   onReplyCopy(): Promise<void>
   copyToolText(text: string, key: string): Promise<void>
   onTextClick(event: MouseEvent): Promise<void>
+  toolPanelLabel(tc: { function: { name: string; arguments: string } }): string | undefined
   replyCopied: boolean
   copiedTool: string
 }
@@ -60,6 +62,14 @@ function codeClick(code: string) {
   const event = { target: { closest: () => button } } as unknown as MouseEvent
   return { button, event }
 }
+
+describe('tool target panel badge', () => {
+  it('shows the panel requested by terminal tool calls and hides it elsewhere', () => {
+    const args = JSON.stringify({ command: 'ls', risk: 'read', panel: ' 10.0.0.102 ' })
+    expect(handlers.toolPanelLabel({ function: { name: 'execute_command', arguments: args } })).toBe('10.0.0.102')
+    expect(handlers.toolPanelLabel({ function: { name: 'ask_user', arguments: '{}' } })).toBeUndefined()
+  })
+})
 
 for (const platform of ['Macintosh', 'Windows NT 10.0']) {
   describe(platform, () => {
