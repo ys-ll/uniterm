@@ -401,6 +401,8 @@ Dank an die folgenden Personen für Code-Beiträge und Verbesserungen sowie an a
   <tr>
     <td align="center"><a href="https://github.com/sufferpriest">@sufferpriest</a></td>
     <td align="center"><a href="https://github.com/xfurqan0">@xfurqan0</a></td>
+    <td align="center"><a href="https://github.com/Anshieee">@Anshieee</a></td>
+    <td align="center"><a href="https://github.com/viftode4">@viftode4</a></td>
   </tr>
 </table>
 
