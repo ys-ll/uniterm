@@ -353,6 +353,11 @@ const (
 // with "fatal error: too many callback functions" (issue #1426). Callers
 // should prefer ensureMainWindowHwnd, which also caches the lookup result.
 func (a *App) findMainWindow() uintptr {
+	if w := a.win(); w != nil {
+		if hwnd := uintptr(w.NativeWindow()); hwnd != 0 {
+			return hwnd
+		}
+	}
 	a.enumMu.Lock()
 	defer a.enumMu.Unlock()
 
