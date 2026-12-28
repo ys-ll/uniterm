@@ -400,23 +400,31 @@ function buildDynamicContext(sessionId: string): string {
 
   if (panelIds.length === 0) return ''
 
+  // List every existing bound panel so the model sees the same associated set
+  // as the sidebar. Panels without an active session stay visible but marked
+  // unavailable instead of disappearing or being silently replaced.
+  const panels: NonNullable<ReturnType<typeof panelStore.getPanel>>[] = []
+  for (const id of panelIds) {
+    const p = panelStore.getPanel(id)
+    if (p) panels.push(p)
+  }
+  if (panels.length === 0) return ''
+
   const parts: string[] = []
   parts.push('AVAILABLE PANELS:')
 
   // Collect panels, dedupe titles with id suffix
   const titleCounts = new Map<string, number>()
-  const panels = panelIds.map(id => panelStore.getPanel(id)).filter(Boolean)
 
   // First pass: count titles to detect duplicates
   for (const p of panels) {
-    titleCounts.set(p!.title, (titleCounts.get(p!.title) || 0) + 1)
+    titleCounts.set(p.title, (titleCounts.get(p.title) || 0) + 1)
   }
 
   // Second pass: build display names
   const multiple = panels.length > 1
   let idx = 1
   for (const p of panels) {
-    if (!p) continue
     const shellPath = p.config?.shellPath
     const shellName = shellPath
       ? getShellName(shellPath)
@@ -432,21 +440,19 @@ function buildDynamicContext(sessionId: string): string {
     if (p.type === 'ssh' && p.config) {
       lineParts.push(` [SSH: ${p.config.user}@${p.config.host}:${p.config.port}]`)
     }
-    // Commands without an explicit panel run on the first live panel, so say
-    // which one that is instead of leaving the default implicit.
-    if (multiple && idx === 1) lineParts.push(' (default)')
+    if (!p.sessionId) lineParts.push(' (no active session)')
 
     parts.push(lineParts.join(''))
     idx++
   }
 
-  // Every attached panel is a live terminal the model can drive directly via
-  // the `panel` tool argument. Without this, models treat only the default
-  // panel as usable and try to reach the other machines over SSH from it
-  // (asking the user for passwords) instead of using their attached panels.
+  // Every attached panel is a terminal the model can drive directly via the
+  // `panel` tool argument. Require an explicit target instead of relying on an
+  // implicit default panel, so the model never assumes a target that differs
+  // from what runtime resolution would pick.
   if (multiple) {
-    parts.push('\nMultiple terminals are attached. Each panel above is a separate, live terminal on its own machine: pass its exact title as "panel" to any terminal tool to run there directly. Omitting "panel" runs on the default panel (marked above).')
-    parts.push('When a task spans several attached machines (for example, passwordless SSH between them), work on each machine through its own panel instead of connecting to it from another panel. Ask the user (via ask_user) only when it is unclear which single panel a command should target.')
+    parts.push('\nMultiple terminals are attached. Each panel above is an attached terminal; panels marked "(no active session)" are currently disconnected and cannot be targeted. Pass the exact title of a live panel as "panel" to every terminal tool to run there directly, and always choose the target panel explicitly instead of omitting "panel".')
+    parts.push('When a task spans several attached machines (for example, passwordless SSH between them), work on each machine through its own panel instead of connecting to it from another panel. If the user asks to operate a panel marked "(no active session)", tell them it has no active session and ask them to reconnect it or choose another panel; never substitute another panel silently. Ask the user (via ask_user) only when it is unclear which single panel a command should target.')
   }
 
   parts.push('\n' + '='.repeat(40))

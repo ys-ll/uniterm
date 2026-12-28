@@ -117,18 +117,22 @@ function resolveActiveSession(panelTitle?: string, panelScope?: string[]): { ses
       throw new Error(`Panel "${panelTitle}" is not associated with this AI session`)
     }
   } else {
-    // Session-scoped resolution: pick the first live terminal among the
-    // session's associated panels, falling back to the active tab when no
-    // scope was supplied (legacy callers/tests).
+    // Session-scoped resolution. When multiple attached panels are live, never
+    // pick one implicitly: an omitted `panel` must not silently run on a
+    // different terminal than the model intended. Only a single live panel
+    // may be targeted without an explicit title. Without a scope, fall back
+    // to the active tab (legacy callers/tests).
     if (panelScope && panelScope.length > 0) {
+      const live: NonNullable<ReturnType<typeof panelStore.getPanel>>[] = []
       for (const panelId of panelScope) {
         const candidate = panelStore.getPanel(panelId)
-        if (candidate?.sessionId) {
-          panel = candidate
-          break
-        }
+        if (candidate?.sessionId) live.push(candidate)
       }
-      if (!panel) throw new Error('No active terminal session')
+      if (live.length > 1) {
+        throw new Error('Multiple panels are associated with this AI session; pass "panel" to choose the target terminal')
+      }
+      if (live.length === 0) throw new Error('No active terminal session')
+      panel = live[0]
     } else {
       const activeTab = tabStore.activeTab
       if (activeTab?.type === 'terminal' || activeTab?.type === 'settings') {
