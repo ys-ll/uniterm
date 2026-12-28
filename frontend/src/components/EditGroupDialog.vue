@@ -19,22 +19,18 @@
           @keyup.enter="onConfirm"
         />
       </el-form-item>
-      <el-form-item :label="t('conn.groupColor')">
-        <div class="group-color-grid" role="radiogroup" :aria-label="t('conn.groupColor')">
-          <label v-for="preset in THEME_COLOR_PRESETS" :key="preset.id" class="group-color-option" :title="t(preset.labelKey)">
-            <input
-              v-model="color"
-              type="radio"
-              :name="colorName"
-              :value="preset.id"
-              :disabled="saving"
-              :aria-label="t(preset.labelKey)"
-            />
-            <span class="group-color-swatch">
-              <Folder :size="18" :style="{ color: connectionGroupColor(preset.id, settingsStore.resolvedAppTheme) }" aria-hidden="true" />
-            </span>
-          </label>
-        </div>
+      <el-form-item :label="t('conn.groupIcon')">
+        <button
+          type="button"
+          class="group-icon-preview"
+          :disabled="saving"
+          :title="t('conn.iconAppearance')"
+          :aria-label="t('conn.iconAppearance')"
+          :style="{ color: previewColor }"
+          @click="pickerVisible = true"
+        >
+          <component :is="previewIcon" :size="'1.125rem'" aria-hidden="true" />
+        </button>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -42,18 +38,17 @@
       <el-button type="primary" :loading="saving" :disabled="!name.trim()" @click="onConfirm">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
+  <IconPickerDialog v-model="pickerVisible" v-model:color="color" :selected="icon || undefined" :default-icon="defaultIcon" @pick="onPickIcon" />
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
-import { Folder } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useConnectionStore } from '../stores/connectionStore'
-import { useSettingsStore } from '../stores/settingsStore'
 import type { ConnectionGroup } from '../types/session'
-import type { ThemeColorPreset } from '../types/settings'
-import { connectionGroupColor } from '../utils/connectionTypes'
-import { THEME_COLOR_PRESETS } from '../utils/themePresets'
+import { connectionGroupColor, resolveGroupIcon } from '../utils/connectionTypes'
+import { isIconColorKey, type IconColorKey } from '../utils/iconPalette'
+import IconPickerDialog from './IconPickerDialog.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -67,28 +62,37 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const connectionStore = useConnectionStore()
-const settingsStore = useSettingsStore()
 
 const name = ref('')
-const color = ref<ThemeColorPreset>('default')
+const color = ref<IconColorKey | undefined>(undefined)
+const icon = ref('')
+const pickerVisible = ref(false)
 const saving = ref(false)
 const nameInputRef = ref()
-const colorName = computed(() => `group-edit-color-${props.group.id}`)
+
+const previewIcon = computed(() => resolveGroupIcon({ icon: icon.value }, false))
+const defaultIcon = resolveGroupIcon({}, false)
+const previewColor = computed(() => connectionGroupColor(color.value))
 
 watch(() => props.visible, (open) => {
   if (!open) return
   name.value = props.group.name
-  const savedColor = THEME_COLOR_PRESETS.find(preset => preset.id === props.group.color)
-  color.value = savedColor?.id ?? 'default'
+  color.value = isIconColorKey(props.group.color) ? props.group.color : undefined
+  icon.value = props.group.icon || ''
+  pickerVisible.value = false
   nextTick(() => nameInputRef.value?.focus())
 }, { immediate: true })
+
+function onPickIcon(key: string | undefined) {
+  icon.value = key || ''
+}
 
 async function onConfirm() {
   const trimmed = name.value.trim()
   if (!trimmed || saving.value) return
   saving.value = true
   try {
-    const saved = await connectionStore.editGroup(props.group.id, trimmed, color.value === 'default' ? undefined : color.value)
+    const saved = await connectionStore.editGroup(props.group.id, trimmed, color.value, icon.value || undefined)
     if (saved) emit('update:visible', false)
   } finally {
     saving.value = false
@@ -97,50 +101,28 @@ async function onConfirm() {
 </script>
 
 <style scoped>
-.group-color-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.5rem;
-  width: 100%;
-}
-
-.group-color-option {
-  position: relative;
-  cursor: pointer;
-}
-
-.group-color-option input {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  opacity: 0;
-}
-
-.group-color-swatch {
+.group-icon-preview {
   display: grid;
   place-items: center;
-  min-height: 2.25rem;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  flex-shrink: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
-.group-color-option:hover .group-color-swatch {
+.group-icon-preview:hover:not(:disabled) {
   background: var(--bg-hover);
+  border-color: var(--border-hover);
 }
 
-.group-color-option input:checked + .group-color-swatch {
-  border-color: var(--accent);
-  background: var(--accent-subtle);
-}
-
-.group-color-option input:focus-visible + .group-color-swatch {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.group-color-option input:disabled + .group-color-swatch {
+.group-icon-preview:disabled {
   cursor: default;
   opacity: 0.55;
 }
+
 </style>

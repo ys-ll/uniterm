@@ -123,7 +123,7 @@
             @contextmenu.prevent="onContextMenu($event, config, 'fav:')"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
+              <div class="start-card-icon" :style="{ '--card-color': connectionDisplayColor(config) }">
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
@@ -156,7 +156,7 @@
             @contextmenu.prevent="onContextMenu($event, config, 'recent:')"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
+              <div class="start-card-icon" :style="{ '--card-color': connectionDisplayColor(config) }">
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
@@ -188,7 +188,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color, settingsStore.resolvedAppTheme) }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color) }"><el-icon size="1.375rem"><component :is="resolveGroupIcon(group, false)" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -228,7 +228,7 @@
             @contextmenu.prevent="onContextMenu($event, config)"
           >
             <div class="start-card-top">
-              <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
+              <div class="start-card-icon" :style="{ '--card-color': connectionDisplayColor(config) }">
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
@@ -261,7 +261,7 @@
           @contextmenu.prevent="onGroupContextMenu($event, group.id, group.name)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color, settingsStore.resolvedAppTheme) }"><el-icon size="1.375rem"><component :is="groupIcon(false)" /></el-icon></div>
+            <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color) }"><el-icon size="1.375rem"><component :is="resolveGroupIcon(group, false)" /></el-icon></div>
             <div>
               <div class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
@@ -283,7 +283,7 @@
 	          @contextmenu.prevent="onContextMenu($event, config)"
         >
           <div class="start-card-top">
-            <div class="start-card-icon" :style="{ '--card-color': sshDistroBrandColor(config) ?? connectionTypeColor(config) }">
+            <div class="start-card-icon" :style="{ '--card-color': connectionDisplayColor(config) }">
               <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
             </div>
             <div>
@@ -406,7 +406,7 @@ import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
 import { matchesSearchText } from '../utils/pinyinSearch'
-import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColor, connectionTypeColorOfKind, connectionGroupColor, connectionGroupIcon as groupIcon, connectionDisplayIcon as connDisplayIcon, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS, sshDistroBrandColor } from '../utils/connectionTypes'
+import { connectionTypeIcon as connTypeIcon, connectionTypeLabel as connTypeLabel, connectionTypeColorOfKind, connectionGroupColor, connectionGroupIcon as groupIcon, resolveGroupIcon, connectionDisplayIcon as connDisplayIcon, connectionDisplayColor, localShellMarkId, SHELL_BRAND_ICONS, OS_BRAND_ICONS } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { START_PAGE_BLOCK_LABEL_KEYS, type StartPageBlock } from '../types/settings'
 import MenuItem from './MenuItem.vue'

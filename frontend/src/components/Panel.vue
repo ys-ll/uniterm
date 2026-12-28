@@ -15,13 +15,14 @@
     >
       <div class="panel-header-left">
         <span class="panel-icon-wrapper">
-          <component :is="panelIcon" class="panel-type-icon" :class="{ 'ai-locked-icon': isAILocked }" :title="isAILocked ? t('terminal.aiOccupied') : undefined" />
+          <component :is="panelIcon" class="panel-type-icon" :title="isAILocked ? t('terminal.aiOccupied') : undefined" />
           <span
             v-if="isOutputLogOn"
             class="panel-log-dot"
             :title="t('session.recording', { path: outputLogPath })"
           />
         </span>
+        <Bot v-if="isAILocked" class="panel-ai-lock-icon" :size="'0.875rem'" :title="t('terminal.aiOccupied')" />
         <span v-if="!editing" class="panel-title" @dblclick.stop="startEdit">{{ panel.title }}</span>
         <input
           v-else
@@ -154,7 +155,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onMounted, onUnmounted, inject } from 'vue'
-import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2, Copy, CopyPlus, RefreshCw, PanelTop, Pencil, LocateFixed, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, CirclePlay, CircleStop, ListVideo, ArrowLeftRight, Upload, Activity, MonitorCog } from '@lucide/vue'
+import { Radio, MoreHorizontal, X, SquareTerminal, Laptop, LaptopMinimal, Cable, Terminal, Zap, Maximize2, Minimize2, Copy, CopyPlus, RefreshCw, PanelTop, Pencil, LocateFixed, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, CirclePlay, CircleStop, ListVideo, ArrowLeftRight, Upload, Activity, MonitorCog, Bot } from '@lucide/vue'
 import BaseTerminal from './BaseTerminal.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
@@ -772,12 +773,11 @@ watch(() => props.panel.outputLog, (val) => {
 .panel-active .panel-type-icon {
   color: var(--accent);
 }
-/* Locked wins over the active accent: the AI state must stay visible when the
-   panel is focused (mirrors the tab icon treatment). */
-.panel-type-icon.ai-locked-icon {
-  color: var(--warning);
-}
-.panel-active .panel-type-icon.ai-locked-icon {
+/* AI-locked panels keep their own icon color and show an amber Bot icon
+   inline next to the title (mirrors the tab treatment). */
+.panel-ai-lock-icon {
+  flex-shrink: 0;
+  margin-right: 0.25rem;
   color: var(--warning);
 }
 .panel-log-dot {

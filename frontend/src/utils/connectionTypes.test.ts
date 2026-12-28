@@ -3,7 +3,9 @@
 // closed/open folder pair, and the string-based lookup used by TabItem stays
 // type-correct (a bare string must not be treated as a {type} object).
 import { describe, it, expect } from 'vitest'
-import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionDisplayIcon, localShellMarkId, setJDBCPluginLabels, brandIcon, sshDistroBrandColor } from './connectionTypes'
+import { CONNECTION_TYPES, connectionTypeInfo, connectionTypeIcon, connectionTypeIconOfKind, connectionTypeLabel, connectionTypeColorOfKind, connectionGroupIcon, connectionGroupColor, resolveGroupIcon, connectionDisplayIcon, connectionDisplayColor, connectionBrandColor, localShellMarkId, setJDBCPluginLabels, brandIcon } from './connectionTypes'
+import { iconColorValue } from './iconPalette'
+import { customIconComponent } from './iconCatalog'
 
 import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
 import BrandApachedoris from '../components/icons/brand/BrandApachedoris.vue'
@@ -218,13 +220,47 @@ describe('connectionTypes registry', () => {
     expect(connectionDisplayIcon({ type: 'telnet', detectedOS: 'ubuntu' })).toBe(connectionTypeInfo('telnet')!.icon)
   })
 
-  it('uses the detected SSH distro brand color with live detection taking precedence', () => {
+  it('resolves auto brand colors from the standard palette with live detection taking precedence', () => {
     const ubuntu = { type: 'ssh', detectedOS: 'ubuntu' }
-    expect(sshDistroBrandColor(ubuntu)).toBe('#E95420')
-    expect(sshDistroBrandColor(ubuntu, 'rocky')).toBe('#10B981')
-    expect(sshDistroBrandColor(ubuntu, 'unknown')).toBeUndefined()
-    expect(sshDistroBrandColor({ type: 'ssh' })).toBeUndefined()
-    expect(sshDistroBrandColor({ type: 'telnet', detectedOS: 'ubuntu' })).toBeUndefined()
+    expect(connectionBrandColor(ubuntu)).toBe(iconColorValue('orange'))
+    expect(connectionBrandColor(ubuntu, 'rocky')).toBe(iconColorValue('green'))
+    expect(connectionBrandColor(ubuntu, 'unknown')).toBeUndefined()
+    expect(connectionBrandColor({ type: 'ssh' })).toBeUndefined()
+    expect(connectionBrandColor({ type: 'telnet', detectedOS: 'ubuntu' })).toBeUndefined()
+    // databases, containers, local shells and WSL distros use their brand color
+    expect(connectionDisplayColor({ type: 'database', dbType: 'mysql' })).toBe(iconColorValue('cyan'))
+    expect(connectionDisplayColor({ type: 'database', dbType: 'mariadb' })).toBe(iconColorValue('brown'))
+    expect(connectionDisplayColor({ type: 'container', containerRuntime: 'docker' })).toBe(iconColorValue('blue'))
+    expect(connectionDisplayColor({ type: 'local', shellPath: 'C:/Program Files/PowerShell/7/pwsh.exe' })).toBe(iconColorValue('blue'))
+    expect(connectionDisplayColor({ type: 'wsl', shellPath: 'wsl://Ubuntu' })).toBe(iconColorValue('orange'))
+    // no brand match falls back to the category color
+    expect(connectionDisplayColor({ type: 'ssh' })).toBe('var(--cat-terminal)')
+    // custom color overrides auto detection; unknown keys fall back to auto
+    expect(connectionDisplayColor({ ...ubuntu, customIconColor: 'purple' })).toBe(iconColorValue('purple'))
+    expect(connectionDisplayColor({ ...ubuntu, customIconColor: 'not-a-color' })).toBe(iconColorValue('orange'))
+  })
+
+  it('applies custom icon overrides before automatic resolution', () => {
+    const ubuntu = { type: 'ssh', detectedOS: 'ubuntu' }
+    expect(connectionDisplayIcon({ ...ubuntu, customIcon: 'lucide:database' })).toBe(customIconComponent('lucide:database'))
+    expect(connectionDisplayIcon({ ...ubuntu, customIcon: 'brand:mysql' })).toBe(BrandMysql)
+    // unknown custom key falls back to the automatic icon
+    expect(connectionDisplayIcon({ ...ubuntu, customIcon: 'brand:missing' })).toBe(BrandUbuntu)
+    // custom icon also works for local shells and group types
+    expect(connectionDisplayIcon({ type: 'local', shellPath: 'C:/Program Files/PowerShell/7/pwsh.exe', customIcon: 'brand:ubuntu' })).toBe(BrandUbuntu)
+  })
+
+  it('resolves group custom icon and color with folder fallback', () => {
+    expect(resolveGroupIcon({}, false)).toBe(connectionTypeInfo('group')!.icon)
+    expect(resolveGroupIcon({}, true)).toBe(connectionTypeInfo('group')!.iconOpen)
+    const custom = customIconComponent('lucide:server')
+    expect(custom).toBeTruthy()
+    expect(resolveGroupIcon({ icon: 'lucide:server' }, false)).toBe(custom)
+    // custom icon stays the same while expanded
+    expect(resolveGroupIcon({ icon: 'lucide:server' }, true)).toBe(custom)
+    expect(connectionGroupColor('brown')).toBe(iconColorValue('brown'))
+    expect(connectionGroupColor('nope')).toBe('var(--cat-group)')
+    expect(connectionGroupColor(undefined)).toBe('var(--cat-group)')
   })
 
   it('resolves the local-shell mark from the launched shell, no detection', () => {

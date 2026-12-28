@@ -10,8 +10,9 @@
 // new-connection form card. Pure UI tab kinds (workspace, settings, start)
 // are not connection types and stay local to their consumers.
 import type { Component } from 'vue'
-import type { ThemeColorPreset } from '../types/settings'
-import { getPresetSwatchColor } from './themePresets'
+import type { IconColorKey } from './iconPalette'
+import { iconColorValue } from './iconPalette'
+import { customIconComponent } from './iconCatalog'
 import {
   Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
@@ -213,8 +214,14 @@ export function connectionGroupIcon(expanded: boolean): Component {
   return expanded ? FolderOpen : Folder
 }
 
-export function connectionGroupColor(color: ThemeColorPreset | undefined, mode: 'dark' | 'light'): string {
-  return (color && getPresetSwatchColor(color, mode)) || CATEGORY_META.group.color
+// Group icon: a custom catalog icon overrides the folder pair and is shown
+// in both states; otherwise the folder switches between closed/open.
+export function resolveGroupIcon(group: { icon?: string } | null | undefined, expanded: boolean): Component {
+  return customIconComponent(group?.icon) ?? connectionGroupIcon(expanded)
+}
+
+export function connectionGroupColor(color: string | undefined): string {
+  return iconColorValue(color) || CATEGORY_META.group.color
 }
 
 // ── JDBC plugin display names + icons ───────────────────────────────────────
@@ -249,6 +256,11 @@ export function jdbcPluginLabel(dbType: string): string | undefined {
 export function jdbcPluginIcon(dbType: string): Component | undefined {
   const key = jdbcPluginDisplays.get(dbType)?.icon
   return key ? BRAND_ICON_BY_KEY[key] : undefined
+}
+
+// Brand icon key configured on the JDBC plugin (undefined when unset).
+export function jdbcPluginIconKey(dbType: string): string | undefined {
+  return jdbcPluginDisplays.get(dbType)?.icon
 }
 
 // Resolve a brand icon key to its component; undefined for empty/unknown keys
@@ -292,7 +304,7 @@ export function defaultPortFor(type: string, dbType?: string): number | undefine
 // component contract — optional `size` prop, currentColor fill, 1em default —
 // so the registry's `icon` field holds them directly and every consumer
 // renders <component :is="icon"> with no brand-specific plumbing.
-import BrandAlinux from '../components/icons/brand/BrandAlinux.vue'
+import BrandAlibabacloud from '../components/icons/brand/BrandAlibabacloud.vue'
 import BrandAlmalinux from '../components/icons/brand/BrandAlmalinux.vue'
 import BrandAlpinelinux from '../components/icons/brand/BrandAlpinelinux.vue'
 import BrandAnolis from '../components/icons/brand/BrandAnolis.vue'
@@ -536,7 +548,7 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   openeuler: BrandOpeneuler,
   euleros: BrandOpeneuler, // EulerOS — shares the openEuler mark
   hce: BrandOpeneuler,     // Huawei Cloud EulerOS (ID=hce)
-  alinux: BrandAlinux,
+  alinux: BrandAlibabacloud,
   amazon: BrandLinux, // Amazon Linux — no square brand mark, generic Linux
   // Kylin families. The two vendor marks (traced from their published brand
   // imagery) are distinct logos — KylinOS is the low-poly qilin, NeoKylin the
@@ -578,18 +590,202 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   ruijie: BrandRuijie,
 }
 
-const SSH_DISTRO_BRAND_COLORS = new Map([
-  ['rocky', '#10B981'],
-  ['ubuntu', '#E95420'],
-])
+// ── Automatic icon colors ──────────────────────────────────────────────────
+// Brand colors are expressed as palette keys (see iconPalette) so every icon
+// tint resolves to one of the standard 10 colors; unknown/neutral brands fall
+// through to their category color.
+export const OS_BRAND_COLORS: Record<string, IconColorKey> = {
+  // OS-level
+  windows: 'blue',
+  macos: 'gray',
+  linux: 'yellow',
+  freebsd: 'red',
+  openbsd: 'yellow',
+  netbsd: 'orange',
+  dragonflybsd: 'orange',
+  solaris: 'orange',
+  // Linux distributions
+  ubuntu: 'orange',
+  debian: 'red',
+  centos: 'purple',
+  rocky: 'green',
+  fedora: 'blue',
+  arch: 'blue',
+  alpine: 'blue',
+  opensuse: 'green',
+  redhat: 'red',
+  almalinux: 'orange',
+  oracle: 'red',
+  kali: 'blue',
+  deepin: 'blue',
+  openeuler: 'blue',
+  euleros: 'blue',
+  hce: 'blue',
+  alinux: 'orange',
+  amazon: 'orange',
+  kylin: 'blue',
+  neokylin: 'blue',
+  kylinsec: 'blue',
+  opencloudos: 'blue',
+  tencentos: 'blue',
+  ctyunos: 'blue',
+  clearlinux: 'cyan',
+  anolis: 'green',
+  uos: 'blue',
+  nfsdesktop: 'blue',
+  redflag: 'red',
+  newstart: 'red',
+  linxos: 'blue',
+  linuxmint: 'green',
+  popos: 'cyan',
+  elementary: 'blue',
+  manjaro: 'green',
+  gentoo: 'purple',
+  nixos: 'blue',
+  voidlinux: 'green',
+  slackware: 'blue',
+  photon: 'pink',
+  // Network-device vendors
+  cisco: 'cyan',
+  juniper: 'green',
+  huawei: 'red',
+  h3c: 'red',
+  hpe: 'green',
+  mikrotik: 'gray',
+  fortinet: 'red',
+  paloalto: 'orange',
+  zyxel: 'blue',
+  ruijie: 'red',
+}
 
-export function sshDistroBrandColor(
-  config: { type?: string; detectedOS?: string } | null | undefined,
+// Database brand colors keyed by registry dbType and by JDBC plugin brand
+// icon key (the two share the same names for the types covered here).
+export const DB_BRAND_COLORS: Record<string, IconColorKey> = {
+  mysql: 'cyan',
+  postgres: 'blue',
+  oracle: 'red',
+  sqlserver: 'red',
+  sqlite: 'blue',
+  rqlite: 'cyan',
+  dm: 'red',
+  mariadb: 'brown',
+  tidb: 'red',
+  oceanbase: 'blue',
+  doris: 'cyan',
+  starrocks: 'blue',
+  gbase: 'blue',
+  gbase8a: 'blue',
+  gbase8c: 'blue',
+  gbase8s: 'blue',
+  greenplum: 'green',
+  kingbase: 'red',
+  opengauss: 'orange',
+  cockroachdb: 'purple',
+  yugabytedb: 'orange',
+  greatsql: 'green',
+  goldendb: 'yellow',
+  highgo: 'blue',
+  vastbase: 'blue',
+  cloudberry: 'orange',
+  clickhouse: 'yellow',
+  redshift: 'blue',
+  hive: 'yellow',
+  impala: 'cyan',
+  derby: 'blue',
+  firebird: 'red',
+  h2: 'blue',
+  hsqldb: 'cyan',
+  db2: 'blue',
+  informix: 'blue',
+  presto: 'pink',
+  questdb: 'orange',
+  sap: 'blue',
+  singlestore: 'purple',
+  snowflake: 'cyan',
+  spark: 'orange',
+  teradata: 'orange',
+  timescaledb: 'orange',
+  trino: 'purple',
+  vertica: 'purple',
+  yashandb: 'blue',
+}
+
+export const CONTAINER_BRAND_COLORS: Record<string, IconColorKey> = {
+  docker: 'blue',
+  podman: 'purple',
+  nerdctl: 'gray',
+}
+
+// Standalone non-SQL connection types that carry a brand mark.
+export const TYPE_BRAND_COLORS: Record<string, IconColorKey> = {
+  redis: 'red',
+  valkey: 'blue',
+  mongodb: 'green',
+  elasticsearch: 'yellow',
+  opensearch: 'blue',
+  k8s: 'blue',
+}
+
+export const SHELL_BRAND_COLORS: Record<string, IconColorKey> = {
+  powershell: 'blue',
+  gitbash: 'orange',
+  bash: 'green',
+  zsh: 'blue',
+  fish: 'cyan',
+}
+
+export interface ConnectionAppearanceConfig {
+  type?: string
+  dbType?: string
+  containerRuntime?: string
+  detectedOS?: string
+  shellPath?: string
+  customIcon?: string
+  customIconColor?: string
+}
+
+// Custom or auto-detected brand color for a connection, resolved to a concrete
+// CSS color. Undefined when neither applies so callers can fall back to the
+// type/category color. Custom color wins over detection.
+export function connectionBrandColor(
+  config: ConnectionAppearanceConfig | null | undefined,
   liveDistro?: string,
 ): string | undefined {
-  if (config?.type !== 'ssh') return undefined
-  const distro = liveDistro || config.detectedOS
-  return distro ? SSH_DISTRO_BRAND_COLORS.get(distro) : undefined
+  if (!config) return undefined
+  const custom = iconColorValue(config.customIconColor)
+  if (custom) return custom
+  const type = config.type ?? ''
+  if (type === 'ssh') {
+    const os = liveDistro || config.detectedOS
+    return iconColorValue(os ? OS_BRAND_COLORS[os] : undefined)
+  }
+  if (type === 'local' || type === 'wsl') {
+    const mark = localShellMarkId(config.shellPath, undefined, type)
+    const key = mark ? OS_BRAND_COLORS[mark] ?? SHELL_BRAND_COLORS[mark] : undefined
+    return iconColorValue(key)
+  }
+  if (type === 'database') {
+    let key = config.dbType ? DB_BRAND_COLORS[config.dbType] : undefined
+    if (!key && config.dbType?.startsWith('jdbc_')) {
+      const iconKey = jdbcPluginIconKey(config.dbType)
+      key = iconKey ? DB_BRAND_COLORS[iconKey] : undefined
+    }
+    return iconColorValue(key)
+  }
+  if (type === 'container') {
+    const key = config.containerRuntime ? CONTAINER_BRAND_COLORS[config.containerRuntime] : undefined
+    return iconColorValue(key)
+  }
+  return iconColorValue(TYPE_BRAND_COLORS[type])
+}
+
+// Icon color for a connection: custom/brand color when available, else the
+// category color (a --cat-* CSS variable that follows the active theme).
+export function connectionDisplayColor(
+  config: ConnectionAppearanceConfig | null | undefined,
+  liveDistro?: string,
+): string | undefined {
+  return connectionBrandColor(config, liveDistro) ?? connectionTypeColor(config)
 }
 
 // Dedicated per-shell marks for local terminals (monochrome, currentColor).
@@ -654,10 +850,12 @@ export function localShellMarkId(
 // `detectedOS`); local/WSL shells resolve from the launched shell itself
 // (shell mark, WSL distro mark). Unrecognized shells keep the registry icon.
 export function connectionDisplayIcon(
-  config: { type?: string; dbType?: string; containerRuntime?: string; detectedOS?: string; shellPath?: string } | null | undefined,
+  config: ConnectionAppearanceConfig | null | undefined,
   liveDistro?: string
 ): Component | undefined {
   if (!config) return undefined
+  const custom = customIconComponent(config.customIcon)
+  if (custom) return custom
   if (config.type === 'ssh') {
     const os = liveDistro || config.detectedOS
     const mark = os ? OS_BRAND_ICONS[os] : undefined

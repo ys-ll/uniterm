@@ -26,8 +26,7 @@
       <component
         :is="tab.locked ? Lock : tabIcon"
         class="tab-type-icon"
-        :class="{ 'ai-locked-icon': isAILocked }"
-        :style="tab.locked || isAILocked ? undefined : { color: tabIconColor }"
+        :style="tab.locked ? undefined : { color: tabIconColor }"
         :title="isAILocked ? t('terminal.aiOccupied') : undefined"
       />
       <span
@@ -35,10 +34,11 @@
         class="tab-log-dot"
         :title="t('session.recording', { path: outputLogPath })"
       />
-      <span v-else-if="!isActive && hasNotification && !tab.locked" class="tab-notification-dot" />
+      <span v-else-if="!isActive && hasNotification && !tab.locked && !isAILocked" class="tab-notification-dot" />
     </span>
     <span v-if="!editing" class="tab-name" :class="{ 'tab-disconnected': isDisconnected }" :title="tab.name + (tabShortcut ? ` (${tabShortcut})` : '')" @dblclick.stop="startEdit">
       <ArrowDownUp v-if="hasActiveTransfers" class="transfer-indicator" :size="'1rem'" title="Transferring..." />
+      <Bot v-if="isAILocked" class="tab-ai-lock-icon" :size="'0.875rem'" :title="t('terminal.aiOccupied')" />
       <span class="tab-name-text">{{ tab.name }}</span>
     </span>
     <input
@@ -201,7 +201,7 @@ import { ElMessageBox } from 'element-plus'
 import { saveWorkspaceToConnections } from '../composables/savedWorkspace'
 import type { TerminalTab, SettingsTab, NetscanTab, SFTPTab, RDPTab, VNCTab, SPICETab, DBTab, MonitorTab, WorkspaceTab } from '../types/workspace'
 import { connectFileMenuKey, fileTransferProto, canOpenSshTerminal, asSshTerminalConfig } from '../utils/fileTransferUtils'
-import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon, connectionTypeColor, connectionTypeColorOfKind, sshDistroBrandColor } from '../utils/connectionTypes'
+import { connectionTypeIcon, connectionTypeIconOfKind, connectionDisplayIcon, connectionDisplayColor, connectionTypeColorOfKind, connectionBrandColor } from '../utils/connectionTypes'
 import { tabColorRgb, TAB_COLOR_OPTIONS } from '../utils/tabColors'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDuplicateSession } from '../composables/useDuplicateSession'
@@ -214,7 +214,7 @@ import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalReco
 import { getManagedTerminal } from '../services/terminalManager'
 import { Clipboard } from '@wailsio/runtime'
 import { isMobilePlatform } from '../utils/platform'
-import { SquareTerminal, FolderUp, X, ArrowDownUp, Lock, Radio, Save, Unlink, Copy, CopyPlus, SplitSquareHorizontal, Columns2, Rows2, RefreshCw, PanelTop, Pencil, LocateFixed, Palette, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, Terminal, ListX, PanelRightClose, CirclePlay, CircleStop, ListVideo, Maximize, Unlock } from '@lucide/vue'
+import { SquareTerminal, FolderUp, X, ArrowDownUp, Lock, Radio, Save, Unlink, Copy, CopyPlus, SplitSquareHorizontal, Columns2, Rows2, RefreshCw, PanelTop, Pencil, LocateFixed, Palette, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, Terminal, ListX, PanelRightClose, CirclePlay, CircleStop, ListVideo, Maximize, Unlock, Bot } from '@lucide/vue'
 
 const props = defineProps<{
   tab: TerminalTab | SettingsTab | NetscanTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | WorkspaceTab
@@ -362,14 +362,14 @@ const tabIconColor = computed(() => {
   if (t.type === 'terminal' || t.type === 'sftp') {
     const panel = panelStore.getPanel(t.panelId)
     const live = panel?.sessionId ? sessionStore.getRemoteDistro(panel.sessionId) : undefined
-    const brandColor = sshDistroBrandColor(panel?.config, live)
+    const brandColor = connectionBrandColor(panel?.config, live)
     if (brandColor) return brandColor
     if (t.type === 'sftp') return connectionTypeColorOfKind(fileTransferProto(panel?.config)) || connectionTypeColorOfKind('filetransfer')
     return connectionTypeColorOfKind(panel?.type) || connectionTypeColorOfKind('terminal')
   }
   if (t.panelId) {
     const panel = panelStore.getPanel(t.panelId)
-    const color = panel?.config ? connectionTypeColor(panel.config) : undefined
+    const color = panel?.config ? connectionDisplayColor(panel.config) : undefined
     if (color) return color
   }
   return connectionTypeColorOfKind(t.type)
@@ -924,11 +924,11 @@ onMounted(async () => {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--text-disabled);
 }
-/* AI-locked tabs are signalled by the tab icon alone: a solid warning-coloured
-   icon with a soft glow. No surface tint — low-alpha warning colour over the
-   dark background turns muddy (issue #928), and at higher alpha it reads as a
-   flat orange block. */
-.tab-type-icon.ai-locked-icon {
+/* AI-locked tabs keep the tab's own icon color and show an amber Bot icon
+   inline next to the title instead — tinting the tab icon itself collided
+   with orange/yellow brand colors and hid the lock state. */
+.tab-ai-lock-icon {
+  flex-shrink: 0;
   color: var(--warning);
 }
 .tab-name {
@@ -1041,11 +1041,6 @@ onMounted(async () => {
    9rem min-width + ellipsis keep any width shift contained. */
 .tab-item.active .tab-name {
   font-weight: 600;
-}
-/* Locked wins over the active accent: the AI state must stay visible when the
-   tab is selected. */
-.tab-item.active .tab-type-icon.ai-locked-icon {
-  color: var(--warning);
 }
 .transfer-indicator {
   color: var(--accent);
