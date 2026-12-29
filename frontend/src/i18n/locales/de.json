@@ -618,6 +618,8 @@
   "settings.showTabShortcutHintsDesc": "Zeigt den Zahlen-Shortcut (z. B. Strg+1) auf jedem Tab",
   "settings.newTabAction": "Neuer-Tab-Button",
   "settings.newTabActionDesc": "Was die Schaltfläche „+\" in der Tab-Leiste und der Neue-Tab-Shortcut öffnen",
+  "settings.panelToggleLayout": "Layout der Panel-Schaltflächen",
+  "settings.panelToggleLayoutDesc": "Alle Panel-Schaltflächen rechts anordnen oder aufteilen, sodass die Seitenleisten-Schaltfläche links steht",
   "settings.newTabActionStartPage": "Startseite",
   "settings.newTabActionLocalTerminal": "Lokales Terminal",
   "settings.language": "Sprache",

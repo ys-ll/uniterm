@@ -636,6 +636,8 @@
   "settings.showTabShortcutHintsDesc": "在分頁上顯示數字快捷鍵（如 Ctrl+1）",
   "settings.newTabAction": "新建標籤頁按鈕",
   "settings.newTabActionDesc": "點擊標籤列「+」按鈕及新建標籤快速鍵時開啟的內容",
+  "settings.panelToggleLayout": "面板切換按鈕佈局",
+  "settings.panelToggleLayoutDesc": "選擇面板切換按鈕全部在右側，或左右分離（側邊欄按鈕在左側）",
   "settings.newTabActionStartPage": "開始頁",
   "settings.newTabActionLocalTerminal": "本地終端",
   "settings.language": "語言",

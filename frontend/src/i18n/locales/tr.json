@@ -636,6 +636,8 @@
   "settings.showTabShortcutHintsDesc": "Her sekmede sayısal kısayolu (örn. Ctrl+1) göster",
   "settings.newTabAction": "Yeni sekme düğmesi",
   "settings.newTabActionDesc": "Sekme çubuğundaki \"+\" düğmesinin ve yeni sekme kısayolunun ne açacağı",
+  "settings.panelToggleLayout": "Panel düğmesi düzeni",
+  "settings.panelToggleLayoutDesc": "Tüm panel düğmelerini sağda tutun veya kenar çubuğu düğmesini solda olacak şekilde ayırın",
   "settings.newTabActionStartPage": "Başlangıç sayfası",
   "settings.newTabActionLocalTerminal": "Yerel terminal",
   "settings.language": "Dil",

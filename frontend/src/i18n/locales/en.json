@@ -636,6 +636,8 @@
   "settings.showTabShortcutHintsDesc": "Display the numeric shortcut (e.g. Ctrl+1) on each tab",
   "settings.newTabAction": "New tab button",
   "settings.newTabActionDesc": "What the tab bar \"+\" button and the new-tab shortcut open",
+  "settings.panelToggleLayout": "Panel toggle layout",
+  "settings.panelToggleLayoutDesc": "Place all panel toggle buttons on the right, or split them so the sidebar toggle sits on the left",
   "settings.newTabActionStartPage": "Start page",
   "settings.newTabActionLocalTerminal": "Local terminal",
   "settings.language": "Language",

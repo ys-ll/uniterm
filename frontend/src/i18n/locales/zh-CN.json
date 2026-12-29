@@ -636,6 +636,8 @@
   "settings.showTabShortcutHintsDesc": "在标签上显示数字快捷键（如 Ctrl+1）",
   "settings.newTabAction": "新建标签页按钮",
   "settings.newTabActionDesc": "点击标签栏“+”按钮及新建标签快捷键时打开的内容",
+  "settings.panelToggleLayout": "面板切换按钮布局",
+  "settings.panelToggleLayoutDesc": "选择面板切换按钮全部在右侧，或左右分离（侧边栏按钮在左侧）",
   "settings.newTabActionStartPage": "开始页",
   "settings.newTabActionLocalTerminal": "本地终端",
   "settings.language": "语言",

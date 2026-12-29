@@ -273,6 +273,16 @@
             </el-select>
           </SettingCard>
 
+          <SettingCard :title="t('settings.panelToggleLayout')" :description="t('settings.panelToggleLayoutDesc')">
+            <el-select
+              :model-value="localStateStore.state.panelToggleLayout"
+              @update:model-value="(v: string) => localStateStore.update({ panelToggleLayout: v })"
+            >
+              <el-option :label="t('sidebar.togglesAllRight')" value="right" />
+              <el-option :label="t('sidebar.togglesSplit')" value="split" />
+            </el-select>
+          </SettingCard>
+
           <!-- Reopen last session's tabs at startup (issue #937) -->
           <SettingCard :title="t('settings.restoreTabsPrompt')" :description="t('settings.restoreTabsPromptDesc')">
             <el-switch v-model="settingsStore.settings.restoreTabsPrompt" @change="settingsStore.save()" />

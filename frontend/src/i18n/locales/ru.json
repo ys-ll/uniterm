@@ -618,6 +618,8 @@
   "settings.showTabShortcutHintsDesc": "Показывать цифровой ярлык (напр. Ctrl+1) на каждой вкладке",
   "settings.newTabAction": "Кнопка новой вкладки",
   "settings.newTabActionDesc": "Что открывает кнопка «+» на панели вкладок и сочетание клавиш для новой вкладки",
+  "settings.panelToggleLayout": "Расположение кнопок панелей",
+  "settings.panelToggleLayoutDesc": "Разместить все кнопки панелей справа или разделить их, оставив кнопку боковой панели слева",
   "settings.newTabActionStartPage": "Стартовая страница",
   "settings.newTabActionLocalTerminal": "Локальный терминал",
   "settings.language": "Язык",

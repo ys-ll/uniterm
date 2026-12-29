@@ -618,6 +618,8 @@
   "settings.showTabShortcutHintsDesc": "タブに数字ショートカット（例：Ctrl+1）を表示します",
   "settings.newTabAction": "新規タブボタン",
   "settings.newTabActionDesc": "タブバーの「+」ボタンと新規タブショートカットで開くコンテンツ",
+  "settings.panelToggleLayout": "パネル切替ボタンの配置",
+  "settings.panelToggleLayoutDesc": "パネル切替ボタンをすべて右側に置くか、左右に分けてサイドバーボタンを左側に置くかを選択します",
   "settings.newTabActionStartPage": "スタートページ",
   "settings.newTabActionLocalTerminal": "ローカル端末",
   "settings.language": "言語",

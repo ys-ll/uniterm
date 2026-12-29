@@ -618,6 +618,8 @@
   "settings.showTabShortcutHintsDesc": "Exibir o atalho numérico (ex.: Ctrl+1) em cada aba",
   "settings.newTabAction": "Botão de nova aba",
   "settings.newTabActionDesc": "O que o botão \"+\" da barra de abas e o atalho de nova aba abrem",
+  "settings.panelToggleLayout": "Layout dos botões de painel",
+  "settings.panelToggleLayoutDesc": "Coloque todos os botões de painel à direita ou separe-os com o botão da barra lateral à esquerda",
   "settings.newTabActionStartPage": "Página inicial",
   "settings.newTabActionLocalTerminal": "Terminal local",
   "settings.language": "Idioma",
