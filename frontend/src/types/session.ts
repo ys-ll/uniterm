@@ -216,7 +216,7 @@ export interface ConnectionConfig {
   winrmAuthType?: 'ntlm' | 'basic'
   // Shared terminal options
   localEcho?: boolean
-  newlineMode?: 'cr' | 'crlf'
+  newlineMode?: 'cr' | 'crlf' | 'lf'
   // Enable SSH X11 forwarding (ssh -X semantics). Bridges remote X11
   // clients to the local X server at $DISPLAY. Requires a local X server
   // (XQuartz on macOS, VcXsrv on Windows). Silent degradation on

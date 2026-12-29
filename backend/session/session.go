@@ -345,6 +345,7 @@ type ConnectionConfig struct {
 	// "line" — buffer until Enter, send the whole line.
 	TelnetSendMode string `json:"telnetSendMode,omitempty"`
 	// NewlineMode: "cr" (default) — Enter sends \r. "crlf" — Enter sends \r\n.
+	// "lf" — Enter sends \n and bare \n in device output is rendered as \r\n.
 	NewlineMode string `json:"newlineMode,omitempty"`
 	// WinRM-specific fields
 	// WinRMUseHTTPS selects HTTPS transport. The default port follows the
