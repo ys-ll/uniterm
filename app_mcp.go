@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
 	"github.com/ys-ll/uniterm/backend/log"
@@ -65,7 +66,10 @@ func (a *App) ensureMCPServer() *mcp.Server {
 			Commands:         a.mcpCommandOwner,
 			ListSessions:     a.mcpListSessions,
 			ListConnections:  a.mcpListConnections,
+			ListIdentities:   a.mcpListIdentities,
+			CreateConnection: a.mcpCreateConnection,
 			Connect:          a.mcpConnect,
+			ConnectTemporary: a.mcpConnectTemporary,
 			OpenTerminal:     a.mcpOpenTerminal,
 			Approve:          a.mcpApprove,
 			ApprovalScope:    a.mcpApprovalScope,
@@ -710,15 +714,211 @@ func (a *App) mcpListConnections() []mcp.ConnectionSummary {
 			continue
 		}
 		out = append(out, mcp.ConnectionSummary{
-			ID:   c.ID,
-			Name: c.Name,
-			Type: c.Type,
-			Host: c.Host,
-			Port: c.Port,
-			User: c.User,
+			ID:         c.ID,
+			Name:       c.Name,
+			Type:       c.Type,
+			Host:       c.Host,
+			Port:       c.Port,
+			User:       c.User,
+			IdentityID: c.IdentityId,
 		})
 	}
 	return out
+}
+
+func (a *App) mcpListIdentities() []mcp.IdentitySummary {
+	if a.identityStore == nil {
+		return []mcp.IdentitySummary{}
+	}
+	data, err := a.identityStore.Load()
+	if err != nil {
+		return []mcp.IdentitySummary{}
+	}
+	out := make([]mcp.IdentitySummary, 0, len(data.Identities))
+	for _, id := range data.Identities {
+		out = append(out, mcp.IdentitySummary{
+			ID:       id.ID,
+			Name:     id.Name,
+			Username: id.Username,
+			AuthType: id.AuthType,
+		})
+	}
+	return out
+}
+
+// resolveMCPIdentity matches an identity reference by exact ID, exact name, or
+// case-insensitive name without ever leaking secret fields in error messages.
+func (a *App) resolveMCPIdentity(ref string) (session.Identity, error) {
+	key := strings.TrimSpace(ref)
+	if key == "" {
+		return session.Identity{}, fmt.Errorf("empty identity reference")
+	}
+	if a.identityStore == nil {
+		return session.Identity{}, fmt.Errorf("identity store not initialized")
+	}
+	data, err := a.identityStore.Load()
+	if err != nil {
+		return session.Identity{}, fmt.Errorf("load identity store: %w", err)
+	}
+	for _, id := range data.Identities {
+		if id.ID == key {
+			return id, nil
+		}
+	}
+	for _, id := range data.Identities {
+		if id.Name == key {
+			return id, nil
+		}
+	}
+	for _, id := range data.Identities {
+		if strings.EqualFold(id.Name, key) {
+			return id, nil
+		}
+	}
+	return session.Identity{}, fmt.Errorf("identity %q not found (use list_identities)", key)
+}
+
+func (a *App) mcpCreateConnection(params mcp.CreateConnectionParams) (mcp.ConnectionSummary, error) {
+	if a.connectionStore == nil {
+		return mcp.ConnectionSummary{}, fmt.Errorf("connection store not initialized")
+	}
+	proto := strings.ToLower(strings.TrimSpace(params.Type))
+	if proto != "local" && proto != "wsl" && !isSupportedDeepLinkConnType(proto) {
+		return mcp.ConnectionSummary{}, fmt.Errorf("unsupported connection type %q", params.Type)
+	}
+	host := strings.TrimSpace(params.Host)
+	port := params.Port
+	if proto != "local" && proto != "wsl" {
+		if !validConsoleHost(host) {
+			return mcp.ConnectionSummary{}, fmt.Errorf("invalid host %q", host)
+		}
+		if port == 0 {
+			port = defaultPortForProtocol(proto)
+		}
+		if port < 1 || port > 65535 {
+			return mcp.ConnectionSummary{}, fmt.Errorf("invalid port %d", port)
+		}
+	}
+	user := sanitizeDeepLinkField(params.User, 64)
+	authType := "password"
+	identityID := ""
+	if ref := strings.TrimSpace(params.IdentityID); ref != "" {
+		id, err := a.resolveMCPIdentity(ref)
+		if err != nil {
+			return mcp.ConnectionSummary{}, err
+		}
+		authType = "identity"
+		identityID = id.ID
+		if user == "" {
+			user = id.Username
+		}
+	}
+	data, err := a.connectionStore.Load()
+	if err != nil {
+		return mcp.ConnectionSummary{}, err
+	}
+	var groupIDPtr *string
+	if gRef := strings.TrimSpace(params.GroupID); gRef != "" {
+		for _, g := range data.Groups {
+			if g.ID == gRef || g.Name == gRef || strings.EqualFold(g.Name, gRef) {
+				id := g.ID
+				groupIDPtr = &id
+				break
+			}
+		}
+		if groupIDPtr == nil {
+			return mcp.ConnectionSummary{}, fmt.Errorf("group %q not found", gRef)
+		}
+	}
+	name := sanitizeConsoleName(params.Name)
+	if name == "" {
+		if host != "" {
+			name = host
+		} else {
+			name = proto
+		}
+	}
+	cfg := session.ConnectionConfig{
+		ID:         uuid.NewString(),
+		Name:       name,
+		Type:       proto,
+		Host:       host,
+		Port:       port,
+		User:       user,
+		AuthType:   authType,
+		IdentityId: identityID,
+		GroupId:    groupIDPtr,
+		ShellPath:  strings.TrimSpace(params.ShellPath),
+	}
+	data.Connections = append(data.Connections, cfg)
+	if err := a.connectionStore.Save(data); err != nil {
+		return mcp.ConnectionSummary{}, err
+	}
+	a.emit("store:connections:changed", data)
+	return mcp.ConnectionSummary{
+		ID:         cfg.ID,
+		Name:       cfg.Name,
+		Type:       cfg.Type,
+		Host:       cfg.Host,
+		Port:       cfg.Port,
+		User:       cfg.User,
+		IdentityID: cfg.IdentityId,
+	}, nil
+}
+
+func (a *App) mcpConnectTemporary(params mcp.TempConnectParams) (string, error) {
+	proto := strings.ToLower(strings.TrimSpace(params.Type))
+	if proto == "" {
+		proto = "ssh"
+	}
+	mode := a.mcpExecMode()
+	if !mcpTerminalAllowed(mode, proto) {
+		return "", fmt.Errorf("terminal type %s is unavailable in this execution mode", proto)
+	}
+	host := strings.TrimSpace(params.Host)
+	if !validConsoleHost(host) {
+		return "", fmt.Errorf("invalid host %q", host)
+	}
+	port := params.Port
+	if port == 0 {
+		port = defaultPortForProtocol(proto)
+	}
+	if port < 1 || port > 65535 {
+		return "", fmt.Errorf("invalid port %d", port)
+	}
+	user := sanitizeDeepLinkField(params.User, 64)
+	authType := "password"
+	identityID := ""
+	if ref := strings.TrimSpace(params.IdentityID); ref != "" {
+		id, err := a.resolveMCPIdentity(ref)
+		if err != nil {
+			return "", err
+		}
+		authType = "identity"
+		identityID = id.ID
+		if user == "" {
+			user = id.Username
+		}
+	}
+	name := sanitizeConsoleName(params.Name)
+	if name == "" {
+		if strings.Contains(host, ":") {
+			name = fmt.Sprintf("[%s]:%d", host, port)
+		} else {
+			name = fmt.Sprintf("%s:%d", host, port)
+		}
+	}
+	config := session.ConnectionConfig{
+		ID:         "mcp-temp-" + uuid.NewString(),
+		Name:       name,
+		Type:       proto,
+		Host:       host,
+		Port:       port,
+		User:       user,
+		AuthType:   authType,
+		IdentityId: identityID,
+	}
+	return a.mcpStartTerminalSession(proto, config)
 }
 
 func mcpTerminalAllowed(mode, kind string) bool {
@@ -776,6 +976,11 @@ func (a *App) mcpOpenTerminal(connectionID, terminalType, shellPath string) (str
 	if !mcpTerminalAllowed(mode, terminalType) {
 		return "", fmt.Errorf("terminal type %s is unavailable in this execution mode", terminalType)
 	}
+	return a.mcpStartTerminalSession(terminalType, config)
+}
+
+func (a *App) mcpStartTerminalSession(terminalType string, config session.ConnectionConfig) (string, error) {
+	mode := a.mcpExecMode()
 	// Background SSH sessions and silent foreground tabs have no mounted xterm
 	// yet, so start them in the backend at an explicit default PTY size.
 	// Opening/focusing the tab later resizes the same session to fit the window.

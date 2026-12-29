@@ -288,6 +288,7 @@ const CredentialPrompt = defineAsyncComponent(() => import('./components/Credent
 const MCPApprovalDialog = defineAsyncComponent(() => import('./components/MCPApprovalDialog.vue'))
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useConnectionStore } from './stores/connectionStore'
+import { useIdentityStore } from './stores/identityStore'
 import { useTabStore } from './stores/tabStore'
 import { usePanelStore } from './stores/panelStore'
 import { useSessionStore } from './stores/sessionStore'
@@ -378,6 +379,7 @@ const bgStyle = computed(() => {
 })
 
 const connectionStore = useConnectionStore()
+const identityStore = useIdentityStore()
 const tabStore = useTabStore()
 const activeTab = computed(() => tabStore.activeTab)
 // Open embedded-browser tabs, kept permanently mounted in the tab area
@@ -1217,7 +1219,13 @@ onMounted(async () => {
   unsubTrayOpenNetscan = Events.On('app:open-netscan', () => openNetscan())
   unsubTrayOpenPacketcap = Events.On('app:open-packetcap', () => openPacketcap())
   unsubDeepLink = Events.On('app:deeplink', (ev) => {
-    const p = ev?.data as { action?: string; connectionId?: string; section?: string; telnet?: { host?: unknown; port?: unknown; name?: unknown } } | undefined
+    const p = ev?.data as {
+      action?: string
+      connectionId?: string
+      section?: string
+      telnet?: { host?: unknown; port?: unknown; name?: unknown }
+      connection?: { type?: string; host?: string; port?: number; user?: string; name?: string; identity?: string; group?: string }
+    } | undefined
     if (!p?.action) return
     if (p.action === 'settings') {
       openSettings(p.section || undefined)
@@ -1231,6 +1239,10 @@ onMounted(async () => {
       })()
     } else if (p.action === 'telnet-open') {
       enqueueTelnetConsole(p.telnet)
+    } else if (p.action === 'quick-connect' && p.connection) {
+      void openDeepLinkQuickConnect(p.connection)
+    } else if (p.action === 'new-connection' && p.connection) {
+      void openDeepLinkNewConnection(p.connection)
     }
   })
   try {
@@ -2069,6 +2081,72 @@ function enqueueTelnetConsole(target: unknown) {
       new Promise(r => setTimeout(r, 3000)),
     ]))
     .catch((e) => console.error('Failed to open telnet link:', e))
+}
+
+async function resolveDeepLinkIdentity(ref?: string) {
+  const key = (ref || '').trim()
+  if (!key) return null
+  if (identityStore.identities.length === 0) {
+    await identityStore.load()
+  }
+  const exactId = identityStore.identities.find(i => i.id === key)
+  if (exactId) return exactId
+  const exactName = identityStore.identities.find(i => i.name === key)
+  if (exactName) return exactName
+  const lower = key.toLowerCase()
+  return identityStore.identities.find(i => i.name.toLowerCase() === lower) || null
+}
+
+async function openDeepLinkQuickConnect(c: {
+  type?: string; host?: string; port?: number; user?: string; name?: string; identity?: string
+}) {
+  const host = (c.host || '').trim()
+  if (!host) return
+  const type = (c.type || 'ssh') as ConnectionConfig['type']
+  const port = Number(c.port) || 22
+  const identity = await resolveDeepLinkIdentity(c.identity)
+  const label = (c.name || '').trim() || (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
+  const config: ConnectionConfig = {
+    id: `deeplink-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name: label,
+    type,
+    host,
+    port,
+    user: (c.user || '').trim() || identity?.username || '',
+    authType: identity ? 'identity' : 'password',
+    ...(identity ? { identityId: identity.id } : {}),
+  }
+  onConnectOnly(config)
+}
+
+async function openDeepLinkNewConnection(c: {
+  type?: string; host?: string; port?: number; user?: string; name?: string; identity?: string; group?: string
+}) {
+  const identity = await resolveDeepLinkIdentity(c.identity)
+  let groupId: string | undefined
+  if (c.group) {
+    if (connectionStore.groups.length === 0) {
+      await connectionStore.load()
+    }
+    const gKey = c.group.trim()
+    const matched = connectionStore.groups.find(g => g.id === gKey)
+      || connectionStore.groups.find(g => g.name === gKey)
+      || connectionStore.groups.find(g => g.name.toLowerCase() === gKey.toLowerCase())
+    groupId = matched?.id
+  }
+  pendingGroupId.value = groupId
+  editConfig.value = {
+    id: '',
+    name: (c.name || '').trim() || (c.host || '').trim(),
+    type: (c.type || 'ssh') as ConnectionConfig['type'],
+    host: (c.host || '').trim(),
+    port: Number(c.port) || 22,
+    user: (c.user || '').trim() || identity?.username || '',
+    authType: identity ? 'identity' : 'password',
+    ...(identity ? { identityId: identity.id } : {}),
+    ...(groupId ? { groupId } : {}),
+  } as ConnectionConfig
+  showConnectionForm.value = true
 }
 
 async function openTelnetConsole(target: unknown) {
