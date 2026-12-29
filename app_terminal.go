@@ -122,6 +122,12 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	if local, ok := s.(*session.LocalSession); ok {
 		local.SetEncoding(config.Encoding)
 	}
+	// Eagerly attach the lightweight screen capture emulator for interactive
+	// text terminals so MCP uniterm_capture sees full screen and scrollback
+	// history from byte 0 rather than only output arriving after the first call.
+	if mcpTerminalAllowed(mcp.ModeForeground, sessionType) {
+		a.sessionCaptureFor(s)
+	}
 
 	// Apply serial config; connection itself is handled by the async goroutine
 	// below (same pattern as SSH/Local). Calling serialSess.Connect here as
@@ -596,6 +602,9 @@ func (a *App) CloseSession(sessionID string) error {
 	}
 	if a.tunnelService != nil {
 		a.tunnelService.Stop(sessionID)
+	}
+	if a.mcpServer != nil {
+		a.mcpServer.RemoveSessionControl(sessionID)
 	}
 	a.removeCapture(sessionID)
 	return a.sessionManager.Close(sessionID)

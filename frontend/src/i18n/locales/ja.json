@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "圧縮しきい値に近づいています — /compact または新規セッションを検討してください",
   "terminal.manualPasteTitle": "ターミナルに貼り付け",
   "terminal.manualPasteHint": "ブラウザがクリップボードの直接読み取りを制限しています（HTTP環境など）。下で Ctrl+V / Cmd+V を押して貼り付けてください。",
-  "terminal.manualPastePlaceholder": "Ctrl+V / Cmd+V で貼り付け..."
+  "terminal.manualPastePlaceholder": "Ctrl+V / Cmd+V で貼り付け...",
+  "mcp.agentBannerTitle": "外部エージェント接続中: {client}",
+  "mcp.agentModeRead": "読み取り専用",
+  "mcp.agentModeWrite": "操作可能",
+  "mcp.agentSwitchRead": "読み取り専用に切替",
+  "mcp.agentSwitchWrite": "入力を許可",
+  "mcp.agentTakeover": "引き継ぐ",
+  "mcp.agentTakenOver": "このターミナルを引き継ぎました。保留中の外部エージェント承認はキャンセルされました。"
 }

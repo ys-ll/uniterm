@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "Cerca del umbral de compactación — considera /compact o una nueva sesión",
   "terminal.manualPasteTitle": "Pegar en la terminal",
   "terminal.manualPasteHint": "El navegador bloqueó el acceso directo al portapapeles (p. ej., sobre HTTP). Pulsa Ctrl+V / Cmd+V abajo para pegar.",
-  "terminal.manualPastePlaceholder": "Pulsa Ctrl+V / Cmd+V para pegar..."
+  "terminal.manualPastePlaceholder": "Pulsa Ctrl+V / Cmd+V para pegar...",
+  "mcp.agentBannerTitle": "Agente externo conectado: {client}",
+  "mcp.agentModeRead": "Solo lectura",
+  "mcp.agentModeWrite": "Interactivo",
+  "mcp.agentSwitchRead": "Cambiar a solo lectura",
+  "mcp.agentSwitchWrite": "Permitir entrada",
+  "mcp.agentTakeover": "Tomar control",
+  "mcp.agentTakenOver": "Has tomado el control de esta terminal. Se cancelaron las aprobaciones pendientes del agente."
 }

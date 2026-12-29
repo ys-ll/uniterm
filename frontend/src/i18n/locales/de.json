@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "Komprimierungsschwelle fast erreicht — /compact oder neue Sitzung erwägen",
   "terminal.manualPasteTitle": "In Terminal einfügen",
   "terminal.manualPasteHint": "Der Browser blockiert den direkten Zugriff auf die Zwischenablage (z. B. über HTTP). Drücken Sie unten Strg+V / Cmd+V zum Einfügen.",
-  "terminal.manualPastePlaceholder": "Strg+V / Cmd+V zum Einfügen drücken..."
+  "terminal.manualPastePlaceholder": "Strg+V / Cmd+V zum Einfügen drücken...",
+  "mcp.agentBannerTitle": "Externer Agent verbunden: {client}",
+  "mcp.agentModeRead": "Nur lesen",
+  "mcp.agentModeWrite": "Interaktiv",
+  "mcp.agentSwitchRead": "Auf Nur-Lesen wechseln",
+  "mcp.agentSwitchWrite": "Eingabe erlauben",
+  "mcp.agentTakeover": "Übernehmen",
+  "mcp.agentTakenOver": "Sie haben dieses Terminal übernommen. Ausstehende Agent-Freigaben wurden abgebrochen."
 }

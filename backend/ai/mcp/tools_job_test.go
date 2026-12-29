@@ -46,6 +46,8 @@ func TestForegroundToolSchemaUsesUnifiedParameters(t *testing.T) {
 		"uniterm_exec":           {"session_id", "command", "purpose", "timeout_ms", "head_lines", "tail_lines"},
 		"uniterm_collect_output": {"session_id", "timeout_ms", "head_lines", "tail_lines"},
 		"uniterm_capture":        {"session_id", "tail_lines"},
+		"uniterm_attach_session": {"session_id", "access", "purpose"},
+		"uniterm_detach_session": {"session_id"},
 		"uniterm_send_key":       {"session_id", "input", "control", "send_enter"},
 		"uniterm_exec_result":    {"job_id", "offset", "max_bytes", "head_lines", "tail_lines"},
 		"uniterm_interrupt":      {"job_id", "signal"},

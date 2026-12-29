@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "Gần ngưỡng nén — cân nhắc dùng /compact hoặc mở phiên mới",
   "terminal.manualPasteTitle": "Dán vào terminal",
   "terminal.manualPasteHint": "Trình duyệt đã chặn truy cập trực tiếp vào bảng nhớ tạm (ví dụ: qua HTTP). Nhấn Ctrl+V / Cmd+V bên dưới để dán.",
-  "terminal.manualPastePlaceholder": "Nhấn Ctrl+V / Cmd+V để dán..."
+  "terminal.manualPastePlaceholder": "Nhấn Ctrl+V / Cmd+V để dán...",
+  "mcp.agentBannerTitle": "Tác nhân bên ngoài đang kết nối: {client}",
+  "mcp.agentModeRead": "Chỉ đọc",
+  "mcp.agentModeWrite": "Tương tác",
+  "mcp.agentSwitchRead": "Chuyển sang chỉ đọc",
+  "mcp.agentSwitchWrite": "Cho phép nhập",
+  "mcp.agentTakeover": "Tiếp quản",
+  "mcp.agentTakenOver": "Bạn đã tiếp quản terminal này. Các yêu cầu phê duyệt đang chờ của tác nhân đã bị hủy."
 }

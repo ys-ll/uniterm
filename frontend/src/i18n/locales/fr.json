@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "Proche du seuil de compaction — envisagez /compact ou une nouvelle session",
   "terminal.manualPasteTitle": "Coller dans le terminal",
   "terminal.manualPasteHint": "Le navigateur bloque l'accès direct au presse-papiers (ex. en HTTP). Appuyez sur Ctrl+V / Cmd+V ci-dessous pour coller.",
-  "terminal.manualPastePlaceholder": "Appuyez sur Ctrl+V / Cmd+V pour coller..."
+  "terminal.manualPastePlaceholder": "Appuyez sur Ctrl+V / Cmd+V pour coller...",
+  "mcp.agentBannerTitle": "Agent externe connecté : {client}",
+  "mcp.agentModeRead": "Lecture seule",
+  "mcp.agentModeWrite": "Interactif",
+  "mcp.agentSwitchRead": "Passer en lecture seule",
+  "mcp.agentSwitchWrite": "Autoriser la saisie",
+  "mcp.agentTakeover": "Reprendre la main",
+  "mcp.agentTakenOver": "Vous avez repris le contrôle de ce terminal. Les approbations en attente ont été annulées."
 }

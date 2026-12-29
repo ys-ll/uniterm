@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "接近壓縮閾值，建議使用 /compact 或新開工作階段",
   "terminal.manualPasteTitle": "貼上到終端機",
   "terminal.manualPasteHint": "瀏覽器限制了直接讀取剪貼簿（如非 HTTPS 環境），請在下方按 Ctrl+V / Cmd+V 貼上。",
-  "terminal.manualPastePlaceholder": "按 Ctrl+V / Cmd+V 貼上文字..."
+  "terminal.manualPastePlaceholder": "按 Ctrl+V / Cmd+V 貼上文字...",
+  "mcp.agentBannerTitle": "外部 Agent 正在操作：{client}",
+  "mcp.agentModeRead": "唯讀",
+  "mcp.agentModeWrite": "可輸入",
+  "mcp.agentSwitchRead": "切為唯讀",
+  "mcp.agentSwitchWrite": "允許輸入",
+  "mcp.agentTakeover": "接管",
+  "mcp.agentTakenOver": "已接管目前終端，該工作階段所有待確認的外部 Agent 審批已作廢。"
 }

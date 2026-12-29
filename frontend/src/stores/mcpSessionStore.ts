@@ -18,12 +18,23 @@ export interface McpSessionInfo {
   seq: number
 }
 
+export interface McpSessionControl {
+  sessionId: string
+  mode: 'none' | 'read' | 'write'
+  client?: string
+  epoch: number
+  explicit: boolean
+  updatedAt: number
+}
+
 // Module-level state, following sessionStore's pattern: Wails events can fire
 // before Pinia is installed, so the reactive container lives outside the store.
 const mcpSessionState = reactive<{
   sessions: Map<string, McpSessionInfo>
+  controls: Map<string, McpSessionControl>
 }>({
-  sessions: new Map()
+  sessions: new Map(),
+  controls: new Map()
 })
 let sequence = 0
 
@@ -51,6 +62,9 @@ export const useMcpSessionStore = defineStore('mcpSession', () => {
   }
 
   function onStatus(sessionId: string, status: SessionStatus) {
+    if (isTerminal(status)) {
+      mcpSessionState.controls.delete(sessionId)
+    }
     const s = mcpSessionState.sessions.get(sessionId)
     if (!s) return
     if (isTerminal(status)) {
@@ -60,13 +74,33 @@ export const useMcpSessionStore = defineStore('mcpSession', () => {
     s.status = status
   }
 
+  function onControl(state: McpSessionControl) {
+    if (!state?.sessionId) return
+    if (state.mode === 'none') {
+      mcpSessionState.controls.delete(state.sessionId)
+      return
+    }
+    mcpSessionState.controls.set(state.sessionId, state)
+  }
+
+  function getControl(sessionId: string): McpSessionControl | null {
+    if (!sessionId) return null
+    return mcpSessionState.controls.get(sessionId) ?? null
+  }
+
+  function clearControl(sessionId: string) {
+    mcpSessionState.controls.delete(sessionId)
+  }
+
   function remove(sessionId: string) {
     mcpSessionState.sessions.delete(sessionId)
+    mcpSessionState.controls.delete(sessionId)
   }
 
   function clear() {
     mcpSessionState.sessions.clear()
+    mcpSessionState.controls.clear()
   }
 
-  return { sessions, onCreated, onStatus, remove, clear }
+  return { sessions, onCreated, onStatus, onControl, getControl, clearControl, remove, clear }
 })

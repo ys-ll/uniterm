@@ -3205,5 +3205,12 @@
   "ai.contextUsageCompactHint": "압축 임계값에 근접했습니다 — /compact 또는 새 세션을 고려하세요",
   "terminal.manualPasteTitle": "터미널에 붙여넣기",
   "terminal.manualPasteHint": "브라우저에서 클립보드 직접 읽기가 차단되었습니다(예: HTTP 환경). 아래에서 Ctrl+V / Cmd+V를 눌러 붙여넣으세요.",
-  "terminal.manualPastePlaceholder": "Ctrl+V / Cmd+V로 붙여넣기..."
+  "terminal.manualPastePlaceholder": "Ctrl+V / Cmd+V로 붙여넣기...",
+  "mcp.agentBannerTitle": "외부 에이전트 연결됨: {client}",
+  "mcp.agentModeRead": "읽기 전용",
+  "mcp.agentModeWrite": "입력 허용",
+  "mcp.agentSwitchRead": "읽기 전용으로 전환",
+  "mcp.agentSwitchWrite": "입력 허용",
+  "mcp.agentTakeover": "제어권 회수",
+  "mcp.agentTakenOver": "이 터미널의 제어권을 회수했습니다. 대기 중인 외부 에이전트 승인이 취소되었습니다."
 }
