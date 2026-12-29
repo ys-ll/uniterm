@@ -78,9 +78,11 @@ func (a *App) ensureMCPServer() *mcp.Server {
 			FileSession:      a.mcpFileSession,
 			Foreground:       a,
 			ExecMode:         a.mcpExecMode,
-			Capture:          a.CaptureScreen,
-			SendKey:          a.SendKey,
-			Collect:          a.StartForegroundCapture,
+			Capture:                a.CaptureScreen,
+			SendKey:                a.SendKey,
+			Collect:                a.StartForegroundCapture,
+			OnSessionControl:       a.mcpOnSessionControl,
+			CancelSessionApprovals: a.mcpCancelSessionApprovals,
 		}
 		a.mcpServer = mcp.NewServer(env)
 	})
@@ -882,6 +884,12 @@ func (a *App) mcpApprove(req mcp.ApprovalRequest) (bool, error) {
 	ch := make(chan mcpApprovalVerdict, 1)
 	a.mcpApprovalsMu.Lock()
 	a.mcpApprovals[req.ID] = ch
+	if a.mcpApprovalSessions == nil {
+		a.mcpApprovalSessions = make(map[string]string)
+	}
+	if req.Connection != "" {
+		a.mcpApprovalSessions[req.ID] = req.Connection
+	}
 	a.mcpApprovalsMu.Unlock()
 	defer a.releaseApprovalTopmost(req.ID)
 
@@ -1164,12 +1172,80 @@ func (a *App) raiseWindowForApproval(topmost bool) {
 func (a *App) releaseApprovalTopmost(id string) {
 	a.mcpApprovalsMu.Lock()
 	defer a.mcpApprovalsMu.Unlock()
+	delete(a.mcpApprovalSessions, id)
 	if releaseMCPApproval(a.mcpApprovals, id, a.mcpTopmostHeld) {
 		a.mcpTopmostHeld = false
 		if w := a.win(); w != nil {
 			w.SetAlwaysOnTop(false)
 		}
 	}
+}
+
+// mcpOnSessionControl forwards session-level agent attachment / takeover
+// changes to the frontend so the terminal tab can render the live banner.
+func (a *App) mcpOnSessionControl(state mcp.SessionControlState) {
+	a.emit("mcp:session-control", state)
+}
+
+// mcpCancelSessionApprovals immediately denies any open approval dialogs for
+// sessionID (e.g. when the user clicks Takeover) and tells the frontend to
+// dismiss the dialog.
+func (a *App) mcpCancelSessionApprovals(sessionID, reason string) {
+	if sessionID == "" {
+		return
+	}
+	type pending struct {
+		id string
+		ch chan mcpApprovalVerdict
+	}
+	var toCancel []pending
+	a.mcpApprovalsMu.Lock()
+	for id, sid := range a.mcpApprovalSessions {
+		if sid == sessionID {
+			if ch, ok := a.mcpApprovals[id]; ok {
+				toCancel = append(toCancel, pending{id: id, ch: ch})
+			}
+		}
+	}
+	a.mcpApprovalsMu.Unlock()
+
+	for _, p := range toCancel {
+		select {
+		case p.ch <- mcpApprovalVerdict{Approved: false, Reason: reason}:
+		default:
+		}
+		a.emit("mcp:approval-cancelled", map[string]interface{}{
+			"id":        p.id,
+			"sessionId": sessionID,
+			"reason":    reason,
+		})
+	}
+}
+
+// GetMCPSessionControls returns the current external MCP agent attachment
+// states across all live sessions.
+func (a *App) GetMCPSessionControls() []mcp.SessionControlState {
+	if a.mcpServer == nil {
+		return []mcp.SessionControlState{}
+	}
+	return a.mcpServer.ListSessionControls()
+}
+
+// SetMCPSessionAccess lets the user switch a session's MCP access level
+// between "none" (user-only), "read" (read-only view), and "write" (read+write).
+func (a *App) SetMCPSessionAccess(sessionID, mode string) (mcp.SessionControlState, error) {
+	srv := a.ensureMCPServer()
+	return srv.SetSessionAccess(sessionID, mode, "")
+}
+
+// TakeoverMCPSession immediately returns exclusive control of sessionID to the
+// user: revokes external agent access, bumps the control epoch, cancels any
+// pending approval dialogs for that session, and detaches any running
+// foreground job watcher.
+func (a *App) TakeoverMCPSession(sessionID string) mcp.SessionControlState {
+	srv := a.ensureMCPServer()
+	a.jobRegistry().UserInput(sessionID)
+	return srv.TakeoverSession(sessionID)
 }
 
 // Unified async-job bridge: implements mcp.ForegroundJobs over the app's live

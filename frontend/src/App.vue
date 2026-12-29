@@ -704,6 +704,8 @@ function onCredentialResolve(result: CredentialResult | null) {
 const mcpApprovalVisible = ref(false)
 const mcpApprovalRequest = ref<MCPApprovalRequest | null>(null)
 let unsubMcpApproval: (() => void) | null = null
+let unsubMcpApprovalCancelled: (() => void) | null = null
+let unsubMcpSessionControl: (() => void) | null = null
 let unsubMcpSessionCreated: (() => void) | null = null
 let unsubMcpSessionStatus: (() => void) | null = null
 
@@ -712,6 +714,9 @@ let unsubMcpSessionStatus: (() => void) | null = null
 // and a late subscriber silently loses the header MCP sessions entry.
 unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
   void onMcpSessionCreated(ev.data)
+})
+unsubMcpSessionControl = Events.On('mcp:session-control', (ev) => {
+  if (ev?.data) mcpSessionStore.onControl(ev.data)
 })
 // Status can arrive before mcp:session-created; onCreated reconciles that
 // case, so an unknown id here is simply not a tracked MCP session.
@@ -1286,6 +1291,13 @@ onMounted(async () => {
     mcpApprovalRequest.value = ev.data as MCPApprovalRequest
     mcpApprovalVisible.value = true
   })
+  unsubMcpApprovalCancelled = Events.On('mcp:approval-cancelled', (ev) => {
+    const id = ev?.data?.id
+    if (id && mcpApprovalRequest.value?.id === id) {
+      mcpApprovalVisible.value = false
+      mcpApprovalRequest.value = null
+    }
+  })
   // Remember every terminal session's last reported cwd (OSC 7) regardless of
   // the file sidebar's follow toggle — enabling follow or opening an SFTP view
   // jumps straight to this directory.
@@ -1613,6 +1625,8 @@ onUnmounted(() => {
   unsubTrayOpenPacketcap?.()
   unsubDeepLink?.()
   unsubMcpApproval?.()
+  unsubMcpApprovalCancelled?.()
+  unsubMcpSessionControl?.()
   unsubMcpSessionCreated?.()
   unsubWinRMVersion()
   unsubMcpSessionStatus?.()

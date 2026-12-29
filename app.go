@@ -176,8 +176,9 @@ type App struct {
 	mcpServer *mcp.Server
 	mcpOnce   stdsync.Once
 	// mcpApprovals maps pending approval request ids to their answer channels.
-	mcpApprovals   map[string]chan mcpApprovalVerdict
-	mcpApprovalsMu stdsync.Mutex
+	mcpApprovals        map[string]chan mcpApprovalVerdict
+	mcpApprovalSessions map[string]string
+	mcpApprovalsMu      stdsync.Mutex
 	// mcpTopmostHeld is true while approval handling holds temporary window
 	// topmost; guarded by mcpApprovalsMu.
 	mcpTopmostHeld bool
@@ -622,6 +623,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	// External-agent MCP server: auto-start when enabled in settings, or when
 	// explicitly requested via CLI (--start-mcp) / deep link (uniterm://mcp/start).
 	a.mcpApprovals = make(map[string]chan mcpApprovalVerdict)
+	a.mcpApprovalSessions = make(map[string]string)
 	var mcpErr error
 	if a.forceStartMCP {
 		mcpErr = a.EnsureMCPRunning()

@@ -3210,5 +3210,12 @@
   "ai.contextUsageCompactHint": "Approaching compaction threshold — consider /compact or a new session",
   "terminal.manualPasteTitle": "Paste into Terminal",
   "terminal.manualPasteHint": "The browser blocked direct clipboard access (e.g. over plain HTTP). Press Ctrl+V / Cmd+V below to paste.",
-  "terminal.manualPastePlaceholder": "Press Ctrl+V / Cmd+V to paste..."
+  "terminal.manualPastePlaceholder": "Press Ctrl+V / Cmd+V to paste...",
+  "mcp.agentBannerTitle": "External agent attached: {client}",
+  "mcp.agentModeRead": "Read-only",
+  "mcp.agentModeWrite": "Interactive",
+  "mcp.agentSwitchRead": "Switch to read-only",
+  "mcp.agentSwitchWrite": "Allow input",
+  "mcp.agentTakeover": "Take over",
+  "mcp.agentTakenOver": "You have taken over this terminal. Pending external agent approvals were cancelled."
 }

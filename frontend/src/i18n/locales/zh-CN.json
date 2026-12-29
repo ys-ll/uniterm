@@ -3210,5 +3210,12 @@
   "ai.contextUsageCompactHint": "接近压缩阈值，建议使用 /compact 或新开会话",
   "terminal.manualPasteTitle": "粘贴到终端",
   "terminal.manualPasteHint": "浏览器限制了直接读取剪贴板（如非 HTTPS 环境），请在下方按 Ctrl+V / Cmd+V 粘贴。",
-  "terminal.manualPastePlaceholder": "按 Ctrl+V / Cmd+V 粘贴文本..."
+  "terminal.manualPastePlaceholder": "按 Ctrl+V / Cmd+V 粘贴文本...",
+  "mcp.agentBannerTitle": "外部 Agent 正在操作：{client}",
+  "mcp.agentModeRead": "只读",
+  "mcp.agentModeWrite": "可输入",
+  "mcp.agentSwitchRead": "切为只读",
+  "mcp.agentSwitchWrite": "允许输入",
+  "mcp.agentTakeover": "接管",
+  "mcp.agentTakenOver": "已接管当前终端，该会话所有在途的外部 Agent 审批已作废。"
 }

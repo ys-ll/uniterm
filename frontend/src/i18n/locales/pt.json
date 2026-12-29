@@ -3210,5 +3210,12 @@
   "ai.contextUsageCompactHint": "Próximo ao limite de compactação — considere /compact ou uma nova sessão",
   "terminal.manualPasteTitle": "Colar no terminal",
   "terminal.manualPasteHint": "O navegador bloqueou o acesso direto à área de transferência (ex.: em HTTP). Pressione Ctrl+V / Cmd+V abaixo para colar.",
-  "terminal.manualPastePlaceholder": "Pressione Ctrl+V / Cmd+V para colar..."
+  "terminal.manualPastePlaceholder": "Pressione Ctrl+V / Cmd+V para colar...",
+  "mcp.agentBannerTitle": "Agente externo conectado: {client}",
+  "mcp.agentModeRead": "Somente leitura",
+  "mcp.agentModeWrite": "Interativo",
+  "mcp.agentSwitchRead": "Mudar para somente leitura",
+  "mcp.agentSwitchWrite": "Permitir entrada",
+  "mcp.agentTakeover": "Assumir controle",
+  "mcp.agentTakenOver": "Você assumiu o controle deste terminal. Aprovações pendentes do agente foram canceladas."
 }

@@ -3210,5 +3210,12 @@
   "ai.contextUsageCompactHint": "Приближение к порогу сжатия — используйте /compact или новую сессию",
   "terminal.manualPasteTitle": "Вставить в терминал",
   "terminal.manualPasteHint": "Браузер заблокировал прямой доступ к буферу обмена (например, по HTTP). Нажмите Ctrl+V / Cmd+V ниже для вставки.",
-  "terminal.manualPastePlaceholder": "Нажмите Ctrl+V / Cmd+V для вставки..."
+  "terminal.manualPastePlaceholder": "Нажмите Ctrl+V / Cmd+V для вставки...",
+  "mcp.agentBannerTitle": "Подключён внешний агент: {client}",
+  "mcp.agentModeRead": "Только чтение",
+  "mcp.agentModeWrite": "Интерактивный",
+  "mcp.agentSwitchRead": "Только чтение",
+  "mcp.agentSwitchWrite": "Разрешить ввод",
+  "mcp.agentTakeover": "Перехватить",
+  "mcp.agentTakenOver": "Управление терминалом возвращено вам. Ожидающие запросы агента отменены."
 }
