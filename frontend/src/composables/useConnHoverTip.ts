@@ -1,4 +1,4 @@
-import { ref, computed, type Ref } from 'vue'
+import { ref, computed, type ComponentPublicInstance, type Ref } from 'vue'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useI18n } from '../i18n'
@@ -16,11 +16,35 @@ const tipConn = ref<ConnectionConfig | null>(null)
 const tipVisible = ref(false)
 const tipX = ref(0)
 const tipY = ref(0)
+const tipEl = ref<HTMLElement | null>(null)
 let tipTimer: ReturnType<typeof setTimeout> | null = null
 let tipConnId: string | null = null
+let trackingMouse = false
+
+function onWindowMouseMove(e: MouseEvent) {
+  tipX.value = e.clientX + 14
+  tipY.value = e.clientY + 16
+}
+
+function startTrackingMouse() {
+  if (trackingMouse) return
+  window.addEventListener('mousemove', onWindowMouseMove)
+  trackingMouse = true
+}
+
+function stopTrackingMouse() {
+  if (!trackingMouse) return
+  window.removeEventListener('mousemove', onWindowMouseMove)
+  trackingMouse = false
+}
+
+export function setConnHoverTipEl(el: Element | ComponentPublicInstance | null) {
+  tipEl.value = el instanceof HTMLElement ? el : null
+}
 
 export function hideConnTip() {
   if (tipTimer) { clearTimeout(tipTimer); tipTimer = null }
+  stopTrackingMouse()
   tipVisible.value = false
   tipConn.value = null
   tipConnId = null
@@ -52,6 +76,7 @@ export function useConnHoverTip(options: { suppressedId?: Ref<string | null> } =
     tipConn.value = conn
     tipX.value = e.clientX + 14
     tipY.value = e.clientY + 16
+    startTrackingMouse()
     tipTimer = setTimeout(() => { tipVisible.value = true }, 450)
   }
 
@@ -104,12 +129,16 @@ export function useConnHoverTip(options: { suppressedId?: Ref<string | null> } =
     }
     return c.user
   })
-  // Keep the tooltip on-screen near the cursor; clamped against a rough max
-  // size (max-width 21rem, ~6 rows).
-  const tipStyle = computed(() => ({
-    left: Math.max(0, Math.min(tipX.value, window.innerWidth - 350)) + 'px',
-    top: Math.max(0, Math.min(tipY.value, window.innerHeight - 190)) + 'px',
-  }))
+  // Keep the tooltip next to the cursor and clamp against its measured size
+  // so it never jumps away from the pointer near the window edges.
+  const tipStyle = computed(() => {
+    const w = tipEl.value?.offsetWidth || 336
+    const h = tipEl.value?.offsetHeight || 190
+    return {
+      left: Math.max(0, Math.min(tipX.value, window.innerWidth - w)) + 'px',
+      top: Math.max(0, Math.min(tipY.value, window.innerHeight - h)) + 'px',
+    }
+  })
 
   return { tipConn, tipVisible, tipStyle, tipType, tipHost, tipPort, tipUser, onMouseOver, hideConnTip }
 }

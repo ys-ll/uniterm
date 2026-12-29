@@ -2,7 +2,7 @@
   <!-- Teleported to <body>: the hover tooltip can't be scoped to a view.
        pointer-events:none keeps it from stealing the hover it reports. -->
   <Teleport to="body">
-    <div v-if="tipVisible && tipConn" class="conn-hover-tip" :style="tipStyle">
+    <div v-if="tipVisible && tipConn" :ref="setConnHoverTipEl" class="conn-hover-tip" :style="tipStyle">
       <div class="tip-name">{{ tipConn.name }}</div>
       <div v-if="tipType" class="tip-line"><span class="tip-label">{{ t('conn.type') }}</span><span class="tip-value">{{ tipType }}</span></div>
       <div v-if="tipHost" class="tip-line"><span class="tip-label">{{ t('conn.host') }}</span><span class="tip-value">{{ tipHost }}</span></div>
@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import { useConnHoverTip } from '../composables/useConnHoverTip'
+import { useConnHoverTip, setConnHoverTipEl } from '../composables/useConnHoverTip'
 import { useI18n } from '../i18n'
 
 const { t } = useI18n()
@@ -32,6 +32,7 @@ const { tipConn, tipVisible, tipStyle, tipType, tipHost, tipPort, tipUser } = us
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-md);
+  backdrop-filter: blur(0.5rem);
   pointer-events: none;
   font-family: var(--font-ui);
   font-size: 0.6875rem;

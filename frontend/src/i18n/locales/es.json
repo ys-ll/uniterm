@@ -629,6 +629,8 @@
   "settings.showTabShortcutHintsDesc": "Muestra el atajo numérico (p. ej. Ctrl+1) en cada pestaña",
   "settings.newTabAction": "Botón de nueva pestaña",
   "settings.newTabActionDesc": "Qué abre el botón \"+\" de la barra de pestañas y el atajo de nueva pestaña",
+  "settings.panelToggleLayout": "Diseño de los botones de panel",
+  "settings.panelToggleLayoutDesc": "Coloca todos los botones de panel a la derecha o sepáralos con el botón de la barra lateral a la izquierda",
   "settings.newTabActionStartPage": "Página de inicio",
   "settings.newTabActionLocalTerminal": "Terminal local",
   "settings.language": "Idioma",

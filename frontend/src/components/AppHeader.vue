@@ -22,12 +22,11 @@
 
     <!-- Split toggle layout: the sidebar toggle sits at the header's left
          edge (the pre-v2 position); the bottom/right toggles stay on the
-         right. Selected by right-clicking any toggle button. -->
+         right. Configured in Settings → Tabs. -->
     <div v-if="togglesSplit" class="panel-toggles panel-toggles-left">
       <button
         class="header-btn"
         @click="emit('toggle-sidebar')"
-        @contextmenu.prevent.stop="openToggleMenu($event)"
         :title="t('sidebar.locSidebar')"
         :aria-label="t('sidebar.locSidebar')"
         :aria-pressed="!!sidebarVisible"
@@ -90,14 +89,10 @@
     </Menu>
 
     <div class="panel-toggles">
-      <!-- Right-click any toggle to pick the button placement (all right vs
-           split). In split mode the sidebar toggle moves to the header's
-           left edge, above. -->
       <button
         v-if="!togglesSplit"
         class="header-btn"
         @click="emit('toggle-sidebar')"
-        @contextmenu.prevent.stop="openToggleMenu($event)"
         :title="t('sidebar.locSidebar')"
         :aria-label="t('sidebar.locSidebar')"
         :aria-pressed="!!sidebarVisible"
@@ -110,7 +105,6 @@
         v-if="!uiLayout.narrowLayout"
         class="header-btn"
         @click="emit('toggle-bottom-panel')"
-        @contextmenu.prevent.stop="openToggleMenu($event)"
         :title="t('sidebar.locBottom')"
         :aria-label="t('sidebar.locBottom')"
         :aria-pressed="bottomPanelShown"
@@ -124,7 +118,6 @@
         v-if="!uiLayout.narrowLayout"
         class="header-btn"
         @click="emit('toggle-right-panel')"
-        @contextmenu.prevent.stop="openToggleMenu($event)"
         :title="t('sidebar.locRight')"
         :aria-label="t('sidebar.locRight')"
         :aria-pressed="rightPanelShown"
@@ -132,20 +125,6 @@
         <PanelToggleIcon side="right" :active="rightPanelShown" />
       </button>
     </div>
-
-    <!-- Panel toggle placement menu (right-click on any toggle button). -->
-    <Menu ref="toggleMenuRef" v-model:visible="showToggleMenu">
-      <MenuItem
-        iconic
-        :icon="!togglesSplit ? Check : undefined"
-        @click="setToggleLayout('right')"
-      >{{ t('sidebar.togglesAllRight') }}</MenuItem>
-      <MenuItem
-        iconic
-        :icon="togglesSplit ? Check : undefined"
-        @click="setToggleLayout('split')"
-      >{{ t('sidebar.togglesSplit') }}</MenuItem>
-    </Menu>
 
     <!-- Settings button opens a dropdown menu with common settings items -->
     <div class="settings-wrap">
@@ -329,7 +308,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
-import { Menu as MenuIcon, Check, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
@@ -431,18 +410,9 @@ watch(mcpSessionsVisible, (visible) => {
 
 // Panel toggle button placement: "right" (default) keeps all toggle buttons
 // on the header's right edge, "split" moves the sidebar toggle to the left
-// edge (the pre-v2 position). Device-local preference, picked via the
-// toggles' context menu.
+// edge (the pre-v2 position). Device-local preference, configured in
+// Settings → Tabs.
 const togglesSplit = computed(() => localStateStore.state.panelToggleLayout === 'split')
-const toggleMenuRef = ref<InstanceType<typeof Menu> | null>(null)
-const showToggleMenu = ref(false)
-function openToggleMenu(e: MouseEvent) {
-  showToggleMenu.value = false
-  toggleMenuRef.value?.openAt(e.clientX, e.clientY)
-}
-function setToggleLayout(v: 'right' | 'split') {
-  localStateStore.update({ panelToggleLayout: v })
-}
 // Window frame is fixed at startup (Wails limitation): the OS title bar only
 // appears after a relaunch. Snapshot the choice once the persisted local
 // state has loaded (reads before that would only see the default, since

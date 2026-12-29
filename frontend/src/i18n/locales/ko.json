@@ -618,6 +618,8 @@
   "settings.showTabShortcutHintsDesc": "탭에 숫자 단축키(예: Ctrl+1)를 표시합니다",
   "settings.newTabAction": "새 탭 버튼",
   "settings.newTabActionDesc": "탭 표시줄의 \"+\" 버튼과 새 탭 단축키로 열 내용",
+  "settings.panelToggleLayout": "패널 전환 버튼 배치",
+  "settings.panelToggleLayoutDesc": "패널 전환 버튼을 모두 오른쪽에 두거나, 좌우로 분리해 사이드바 버튼을 왼쪽에 배치합니다",
   "settings.newTabActionStartPage": "시작 페이지",
   "settings.newTabActionLocalTerminal": "로컬 터미널",
   "settings.language": "언어",

@@ -618,6 +618,8 @@
   "settings.showTabShortcutHintsDesc": "Hiển thị phím tắt số (vd. Ctrl+1) trên mỗi thẻ",
   "settings.newTabAction": "Nút tab mới",
   "settings.newTabActionDesc": "Nội dung mở khi bấm nút \"+\" trên thanh tab và phím tắt tab mới",
+  "settings.panelToggleLayout": "Bố cục nút bảng điều khiển",
+  "settings.panelToggleLayoutDesc": "Đặt tất cả nút bảng điều khiển ở bên phải hoặc tách riêng để nút thanh bên ở bên trái",
   "settings.newTabActionStartPage": "Trang bắt đầu",
   "settings.newTabActionLocalTerminal": "Terminal cục bộ",
   "settings.language": "Ngôn ngữ",

@@ -2001,6 +2001,7 @@ button:disabled,
 
 /* Background-image mode: teleported menus (children of body) switch to a
    frosted-glass skin instead of the opaque surface. */
+html body.has-bg > .conn-hover-tip,
 html body.has-bg > .conn-context-menu,
 html body.has-bg > .menu-submenu {
   background-color: color-mix(in srgb, var(--bg-surface) 55%, transparent) !important;

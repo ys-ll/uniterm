@@ -55,29 +55,6 @@
           ><Check v-if="draftColor === opt.key" :size="14" /></button>
         </div>
       </div>
-      <div v-if="showTabColor" class="icon-picker-color-section">
-        <div class="icon-picker-section-label">{{ t('conn.tabColor') }}</div>
-        <div class="icon-picker-color-row">
-          <el-button
-            class="icon-picker-color-auto"
-            :class="{ selected: !draftTabColor }"
-            :title="t('conn.colorNone')"
-            @click="draftTabColor = ''"
-          >{{ t('conn.colorNone') }}</el-button>
-          <button
-            v-for="opt in TAB_COLOR_OPTIONS"
-            :key="opt.key"
-            type="button"
-            class="icon-picker-color-swatch"
-            :class="{ selected: draftTabColor === opt.key }"
-            :style="{ background: `rgb(${opt.rgb})` }"
-            :title="t(opt.i18nKey)"
-            :aria-label="t(opt.i18nKey)"
-            :aria-pressed="draftTabColor === opt.key"
-            @click="draftTabColor = opt.key"
-          ><Check v-if="draftTabColor === opt.key" :size="14" /></button>
-        </div>
-      </div>
     </div>
     <template #footer>
       <el-button @click="onCancel">{{ t('common.cancel') }}</el-button>
@@ -92,14 +69,11 @@ import { Check, Folder, Search } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { BRAND_ICON_CATALOG, LUCIDE_ICON_CATALOG, type IconCatalogEntry } from '../utils/iconCatalog'
 import { ICON_COLOR_OPTIONS, isIconColorKey, type IconColorKey } from '../utils/iconPalette'
-import { TAB_COLOR_OPTIONS } from '../utils/tabColors'
 
 const props = defineProps<{
   modelValue: boolean
   selected?: string
   color?: IconColorKey
-  showTabColor?: boolean
-  tabColor?: string
   // Automatic icon shown in the "Default" tab; picking it clears the custom
   // icon override.
   defaultIcon?: Component
@@ -108,7 +82,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', v: boolean): void
   (e: 'update:color', color: IconColorKey | undefined): void
-  (e: 'update:tabColor', color: string): void
   (e: 'pick', key: string | undefined): void
 }>()
 
@@ -117,7 +90,6 @@ const query = ref('')
 const group = ref<'default' | 'lucide' | 'brand'>('default')
 const draftIcon = ref<string | undefined>(undefined)
 const draftColor = ref<IconColorKey | undefined>(undefined)
-const draftTabColor = ref('')
 
 const visible = computed(() => props.modelValue)
 
@@ -128,7 +100,6 @@ watch(visible, (open) => {
   query.value = ''
   draftIcon.value = props.selected
   draftColor.value = props.color
-  draftTabColor.value = props.tabColor || ''
   group.value = props.selected?.startsWith('brand:') ? 'brand'
     : props.selected?.startsWith('lucide:') ? 'lucide'
     : 'default'
@@ -169,7 +140,6 @@ function onCancel() {
 function onConfirm() {
   emit('pick', draftIcon.value)
   emit('update:color', draftColor.value)
-  if (props.showTabColor) emit('update:tabColor', draftTabColor.value)
   emit('update:modelValue', false)
 }
 </script>

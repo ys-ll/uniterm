@@ -165,6 +165,9 @@ describe('connectionTypes registry', () => {
     expect(connectionTypeIcon({ type: 'database', dbType: 'jdbc_x' })).toBe(Database)
     expect(connectionTypeIcon({ type: 'container', containerRuntime: 'podman' })).toBe(BrandPodman)
     expect(connectionTypeIcon({ type: 'container', containerRuntime: 'wslc' })).toBe(Boxes)
+    // an empty dbType (the form's default) must not mask containerRuntime
+    expect(connectionTypeIcon({ type: 'container', dbType: '', containerRuntime: 'podman' })).toBe(BrandPodman)
+    expect(connectionTypeIcon({ type: 'container', dbType: '', containerRuntime: 'nerdctl' })).toBe(BrandContainerd)
     // missing/unknown discriminator falls back to the base type's first entry
     expect(connectionTypeIcon({ type: 'database' })).toBe(BrandMysql)
     expect(connectionTypeIcon({ type: 'database', dbType: 'nosuchdb' })).toBe(BrandMysql)

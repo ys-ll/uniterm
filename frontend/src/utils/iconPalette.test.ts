@@ -1,6 +1,6 @@
-// Guards the shared 10-color icon/tab palette: unique keys, both theme
-// variants present, and hues that must stay visually distinct (brown vs
-// orange).
+// Guards the shared 10-color icon palette (nine of which are also the tab
+// tint palette): unique keys, both theme variants present, and hues that must
+// stay visually distinct (brown vs orange).
 import { describe, it, expect } from 'vitest'
 import { ICON_COLOR_OPTIONS, ICON_COLOR_KEYS, iconColorValue, isIconColorKey } from './iconPalette'
 import { TAB_COLOR_OPTIONS } from './tabColors'
@@ -24,9 +24,10 @@ describe('icon color palette', () => {
     expect(iconColorValue('brown')).not.toBe(iconColorValue('orange'))
   })
 
-  it('shares the same color keys and swatch colors with the tab tint palette', () => {
-    expect(TAB_COLOR_OPTIONS.map(o => o.key)).toEqual([...ICON_COLOR_KEYS])
-    for (const opt of ICON_COLOR_OPTIONS) {
+  it('shares its non-gray color keys and swatch colors with the tab tint palette', () => {
+    const shared = ICON_COLOR_OPTIONS.filter(o => o.key !== 'gray')
+    expect(TAB_COLOR_OPTIONS.map(o => o.key)).toEqual(shared.map(o => o.key))
+    for (const opt of shared) {
       const tab = TAB_COLOR_OPTIONS.find(o => o.key === opt.key)!
       const rgb = tab.rgb.split(',').map(n => parseInt(n.trim(), 10).toString(16).padStart(2, '0')).join('')
       expect(opt.color.toLowerCase()).toBe(`#${rgb}`)

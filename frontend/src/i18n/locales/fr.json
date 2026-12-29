@@ -629,6 +629,8 @@
   "settings.showTabShortcutHintsDesc": "Affiche le raccourci numérique (ex. Ctrl+1) sur chaque onglet",
   "settings.newTabAction": "Bouton nouvel onglet",
   "settings.newTabActionDesc": "Ce que le bouton « + » de la barre d'onglets et le raccourci nouvel onglet ouvrent",
+  "settings.panelToggleLayout": "Disposition des boutons de panneau",
+  "settings.panelToggleLayoutDesc": "Place tous les boutons de panneau à droite ou les sépare avec le bouton de barre latérale à gauche",
   "settings.newTabActionStartPage": "Page d'accueil",
   "settings.newTabActionLocalTerminal": "Terminal local",
   "settings.language": "Langue",

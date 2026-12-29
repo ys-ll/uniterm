@@ -179,7 +179,7 @@ export function connectionTypeIcon(
 ): Component | undefined {
   const type = config?.type
   if (!type) return undefined
-  const sub = config?.dbType ?? config?.containerRuntime
+  const sub = config?.dbType || config?.containerRuntime
   if (sub) {
     // JDBC plugin connections carry a dynamic "jdbc_<id>" dbType with no
     // registry entry — resolve the brand icon configured on the plugin, or

@@ -852,13 +852,13 @@ const startTabRef = ref<HTMLElement | null>(null)
 const contentWidth = ref(0)
 
 // Card geometry lives in CSS as rem values (.start-cards-grid 15rem cards,
-// 0.75rem gap, .start-tab 4rem side padding) so it scales with the platform
+// 0.75rem gap, .start-tab 1rem side padding) so it scales with the platform
 // root font size. Derive the px constants from the live root font-size to
 // keep this JS math in sync with the CSS on every platform.
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
 const CARD_WIDTH = () => 15 * remPx()
 const CARD_GAP = () => 0.75 * remPx()
-const PADDING = () => 4 * remPx() // .start-tab padding on each side
+const PADDING = () => 1 * remPx() // .start-tab padding on each side
 
 // Column count derived from the same math as the wrapper width; kept as
 // state so keyboard navigation and the CSS grid can never disagree.
@@ -1330,7 +1330,7 @@ function doEditConnection(config: ConnectionConfig | null) {
 
 <style scoped>
 .start-tab {
-  padding: 2rem 4rem 2rem 4rem;
+  padding: 2rem 1rem 2rem 1rem;
   height: 100%;
   overflow-y: auto;
   outline: none;
