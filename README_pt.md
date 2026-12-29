@@ -404,6 +404,10 @@ Agradecemos às seguintes pessoas por contribuírem com código e melhorias, e a
     <td align="center"><a href="https://github.com/Anshieee">@Anshieee</a></td>
     <td align="center"><a href="https://github.com/viftode4">@viftode4</a></td>
   </tr>
+  <tr>
+    <td align="center"><a href="https://github.com/urbigleaf">@urbigleaf</a></td>
+    <td align="center"><a href="https://github.com/rtrexmass">@rtrexmass</a></td>
+  </tr>
 </table>
 
 ## Licença
