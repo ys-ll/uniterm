@@ -93,6 +93,18 @@
         <div class="conn-fields">
           <el-form label-position="top" :model="form" require-asterisk-position="right" @submit.prevent="onSave">
             <div class="name-group-row">
+              <el-form-item :label="t('conn.icon')" class="icon-field">
+                <button
+                  type="button"
+                  class="icon-edit-btn"
+                  :style="{ color: iconPreviewColor }"
+                  :title="t('conn.iconAppearance')"
+                  :aria-label="t('conn.iconAppearance')"
+                  @click="iconPickerVisible = true"
+                >
+                  <el-icon size="1rem"><component :is="iconPreview" /></el-icon>
+                </button>
+              </el-form-item>
               <el-form-item :label="t('conn.name')" class="name-field">
                 <el-input v-model="form.name" :placeholder="t('conn.namePlaceholder')" class="name-input" />
               </el-form-item>
@@ -108,17 +120,49 @@
                   @change="onGroupSelect"
                 />
               </el-form-item>
-              <el-form-item :label="t('conn.icon')" class="icon-field">
-                <button
-                  type="button"
-                  class="icon-edit-btn"
-                  :style="{ color: iconPreviewColor }"
-                  :title="t('conn.iconAppearance')"
-                  :aria-label="t('conn.iconAppearance')"
-                  @click="iconPickerVisible = true"
+              <el-form-item :label="t('conn.tabColor')" class="tab-color-field">
+                <el-popover
+                  v-model:visible="tabColorPopoverVisible"
+                  trigger="click"
+                  placement="bottom-end"
+                  width="auto"
                 >
-                  <el-icon size="1rem"><component :is="iconPreview" /></el-icon>
-                </button>
+                  <template #reference>
+                    <button
+                      type="button"
+                      class="icon-edit-btn tab-color-btn"
+                      :class="{ 'has-color': !!tabColorPreviewRgb }"
+                      :title="t('conn.tabColor')"
+                      :aria-label="t('conn.tabColor')"
+                    >
+                      <span
+                        class="tab-color-preview"
+                        :style="tabColorPreviewRgb ? { background: `rgb(${tabColorPreviewRgb})` } : undefined"
+                      ></span>
+                    </button>
+                  </template>
+                  <div class="tab-color-row">
+                    <button
+                      type="button"
+                      class="tab-color-swatch tab-color-none"
+                      :class="{ selected: !form.color }"
+                      :title="t('conn.colorNone')"
+                      :aria-label="t('conn.colorNone')"
+                      @click="selectTabColor('')"
+                    ><Check v-if="!form.color" :size="14" /></button>
+                    <button
+                      v-for="opt in TAB_COLOR_OPTIONS"
+                      :key="opt.key"
+                      type="button"
+                      class="tab-color-swatch"
+                      :class="{ selected: form.color === opt.key }"
+                      :style="{ background: `rgb(${opt.rgb})` }"
+                      :title="t(opt.i18nKey)"
+                      :aria-label="t(opt.i18nKey)"
+                      @click="selectTabColor(opt.key)"
+                    ><Check v-if="form.color === opt.key" :size="14" /></button>
+                  </div>
+                </el-popover>
               </el-form-item>
             </div>
             <!-- ── Local/WSL file browser: distro ── -->
@@ -175,14 +219,14 @@
               </el-radio-group>
             </el-form-item>
             <div v-if="form.authType === 'identity' && supportsIdentityAuth" class="field-row">
-              <el-form-item v-if="showsIdentityUserField" :label="t('conn.identityUserOverride')">
-                <el-input v-model="form.user" :placeholder="t('conn.identityUserOverrideHint')" />
-              </el-form-item>
               <el-form-item :label="t('conn.identity')">
                 <el-select v-model="form.identityId" filterable style="width: 100%" @change="onIdentitySelect">
                   <el-option :label="`+ ${t('conn.newIdentity')}`" value="__new__" />
                   <el-option v-for="id in selectableIdentities" :key="id.id" :label="`${id.name} (${id.username})`" :value="id.id" />
                 </el-select>
+              </el-form-item>
+              <el-form-item v-if="showsIdentityUserField" :label="t('conn.identityUserOverride')">
+                <el-input v-model="form.user" :placeholder="t('conn.identityUserOverrideHint')" />
               </el-form-item>
             </div>
             <div class="field-row">
@@ -290,12 +334,23 @@
             </el-form-item>
             <el-form-item v-if="form.type === 'local' || form.type === 'wsl'" :label="t('conn.shell')">
               <el-select v-model="form.shellPath" filterable allow-create clearable>
+                <template #label="{ label, value }">
+                  <span class="select-option">
+                    <el-icon size="1rem"><component :is="shellOptionIcon(value || form.shellPath)" /></el-icon>
+                    {{ label }}
+                  </span>
+                </template>
                 <el-option
                   v-for="sh in shellOptionsForType"
                   :key="sh.value"
                   :label="sh.label"
                   :value="sh.value"
-                />
+                >
+                  <span class="select-option">
+                    <el-icon size="1rem"><component :is="shellOptionIcon(sh.value)" /></el-icon>
+                    {{ sh.label }}
+                  </span>
+                </el-option>
               </el-select>
             </el-form-item>
             <template v-if="form.type === 'serial'">
@@ -924,7 +979,7 @@
   <ProxyEditDialog v-model:visible="proxyDialogVisible" :proxy="null" @saved="onProxySaved" />
   <!-- SSH algorithm editor for custom mode -->
   <SSHAlgorithmsDialog v-model:visible="sshAlgoDialogVisible" :config="form.sshAlgorithms" @save="onSSHAlgoSaved" />
-  <IconPickerDialog v-model="iconPickerVisible" v-model:color="form.customIconColor" v-model:tab-color="form.color" :selected="form.customIcon || undefined" :default-icon="iconDefault" show-tab-color @pick="form.customIcon = $event || ''" />
+  <IconPickerDialog v-model="iconPickerVisible" v-model:color="form.customIconColor" :selected="form.customIcon || undefined" :default-icon="iconDefault" @pick="form.customIcon = $event || ''" />
 </template>
 
 <script setup lang="ts">
@@ -940,7 +995,7 @@ import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoCon
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Database } from '@lucide/vue'
+import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, SquareTerminal } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -959,7 +1014,8 @@ import {
 } from '../services/webSftpBridge'
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
 import { isIconColorKey } from '../utils/iconPalette'
-import { brandIcon, CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionDisplayColor, connectionDisplayIcon, connectionTypeFormLabel, connectionTypeIcon, connectionTypeInfo, defaultPortFor, setJDBCPluginLabels } from '../utils/connectionTypes'
+import { TAB_COLOR_OPTIONS, tabColorRgb } from '../utils/tabColors'
+import { brandIcon, CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionDisplayColor, connectionDisplayIcon, connectionTypeFormLabel, connectionTypeIcon, connectionTypeInfo, defaultPortFor, localShellMarkId, OS_BRAND_ICONS, setJDBCPluginLabels, SHELL_BRAND_ICONS } from '../utils/connectionTypes'
 import { JdbcGetPlugins } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
@@ -1263,6 +1319,13 @@ const shellOptionsForType = computed(() =>
   form.type === 'wsl' ? wslShellOptions.value : localShellOptions.value
 )
 
+// Per-shell brand mark for the dropdown row, falling back to the generic
+// terminal glyph for shells without a dedicated mark (cmd, nushell...).
+function shellOptionIcon(path: string) {
+  const id = localShellMarkId(path)
+  return id ? SHELL_BRAND_ICONS[id] ?? OS_BRAND_ICONS[id] ?? SquareTerminal : SquareTerminal
+}
+
 const x11HintKey = computed(() => {
   if (platform.value === 'darwin') return 'conn.x11ForwardingDescMac'
   return ''
@@ -1547,6 +1610,14 @@ const form = reactive<ConnectionConfig>({
 })
 
 const iconPickerVisible = ref(false)
+const tabColorPopoverVisible = ref(false)
+// Current tab tint, shown as the square swatch on the tab-color button.
+const tabColorPreviewRgb = computed(() => tabColorRgb(form.color))
+
+function selectTabColor(key: string) {
+  form.color = key
+  tabColorPopoverVisible.value = false
+}
 // Live preview of the icon/color the connection will show in the sidebar.
 const iconPreview = computed(() =>
   connectionDisplayIcon(form, undefined) ?? connectionTypeIcon(form) ?? Database)
@@ -2027,6 +2098,7 @@ function resetForm() {
   form.customIcon = ''
   form.customIconColor = undefined
   iconPickerVisible.value = false
+  tabColorPopoverVisible.value = false
   form.type = 'ssh'
   form.host = ''
   form.port = 22
@@ -2855,6 +2927,35 @@ function onConnect() {
   flex-shrink: 0;
 }
 
+/* Keep only the button's width in the row; the label is pulled out of flow,
+   right-aligned with the button, so long labels overflow left over the
+   preceding group field instead of squeezing the row. */
+.tab-color-field {
+  position: relative;
+  flex-shrink: 0;
+  padding-top: calc(0.75rem * 1.3 + 0.375rem);
+}
+.tab-color-field :deep(.el-form-item__label) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  margin-bottom: 0 !important;
+  white-space: nowrap !important;
+  pointer-events: none;
+}
+
+.tab-color-preview {
+  display: block;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: calc(var(--radius-sm) - 2px);
+}
+
+.tab-color-btn:not(.has-color) .tab-color-preview {
+  border: 1px dashed var(--border-subtle);
+}
+
 /* ── Custom icon button (end of the name row) ── */
 .icon-edit-btn {
   display: grid;
@@ -2874,6 +2975,45 @@ function onConnect() {
   border-color: var(--border-hover);
 }
 
+/* ── Tab colour swatches ── */
+.tab-color-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+.tab-color-swatch {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.tab-color-swatch:hover {
+  transform: scale(1.1);
+}
+.tab-color-swatch.selected {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 1px var(--bg-base);
+}
+/* Dashed empty swatch for the "no tint" option. */
+.tab-color-swatch.tab-color-none {
+  margin-right: 0.125rem;
+  border: 1px dashed var(--border-hover);
+  background: transparent;
+  color: var(--text-secondary);
+}
+.tab-color-swatch.tab-color-none.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* ── Host + port row ── */
 .host-port-row {
   display: flex;
@@ -2891,8 +3031,10 @@ function onConnect() {
   width: 100% !important;
 }
 
+/* Match the group select + tab-colour button spans in the name row above so
+   the port field's left edge lines up with the group select. */
 .port-field {
-  width: 8.125rem;
+  width: calc(10rem + 0.75rem + var(--el-input-height));
   flex-shrink: 0;
 }
 
