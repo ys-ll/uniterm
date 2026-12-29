@@ -37,15 +37,22 @@
       ref="viewportEl"
       class="rdp-viewport"
       :class="{ 'is-unscaled': !scaleCanvas }"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="onPointerCancel"
+      @lostpointercapture="onLostPointerCapture"
       @mousedown="onMouseDown"
       @mousemove="onMouseMove"
       @wheel="onWheel"
+      @dragstart.prevent
       @contextmenu.prevent
     >
       <canvas
         v-show="status === 'connected'"
         ref="canvasEl"
         class="rdp-area"
+        draggable="false"
         :class="{ 'is-adaptive': isAdaptive(), 'is-unscaled': !scaleCanvas }"
         :style="canvasStyle"
       />
@@ -1069,6 +1076,7 @@ function onFocusIn() {
       if (!enabled || keyboardCaptureId !== captureID) return
       let pending = false
       keyboardHeartbeat = setInterval(() => {
+        if (pressedMouseButtons.size > 0) return
         if (!ownsRemoteKeyboard()) { onFocusOut(); return }
         if (pending) return
         pending = true
@@ -1118,6 +1126,7 @@ function onFocusOut() {
       .catch(error => rdpLog(`keyboard release failed: ${describeError(error)}`))
   }
   inputQueue.clear()
+  releaseActivePointerCapture()
   pressedMouseButtons.clear()
   // Prevent stuck keys when focus leaves the canvas mid-press.
   if (session) {
@@ -1126,6 +1135,23 @@ function onFocusOut() {
 }
 
 const pressedMouseButtons = new Set<number>()
+let activePointerId: number | null = null
+let lastPointerMouseTime = 0
+
+function releaseActivePointerCapture() {
+  if (activePointerId === null) return
+  const pid = activePointerId
+  activePointerId = null
+  try {
+    if (viewportEl.value?.hasPointerCapture?.(pid)) {
+      viewportEl.value.releasePointerCapture(pid)
+    }
+  } catch (_) {}
+}
+
+function isDuplicateMouseEvent(): boolean {
+  return activePointerId !== null || (performance.now() - lastPointerMouseTime) < 50
+}
 
 function canvasCoordsAt(clientX: number, clientY: number, clampOutside = false): { x: number; y: number } | null {
   const canvas = canvasEl.value
@@ -1161,7 +1187,9 @@ function sendMouseButton(e: MouseEvent, down: boolean) {
   if (!pos) return
   e.preventDefault()
   try {
-    container.value?.focus()
+    if (down && document.activeElement !== container.value) {
+      container.value?.focus({ preventScroll: true })
+    }
     const tx = new wasmModule.InputTransaction()
     tx.addEvent(wasmModule.DeviceEvent.mouseMove(pos.x, pos.y))
     tx.addEvent(down ? wasmModule.DeviceEvent.mouseButtonPressed(e.button) : wasmModule.DeviceEvent.mouseButtonReleased(e.button))
@@ -1173,20 +1201,102 @@ function sendMouseButton(e: MouseEvent, down: boolean) {
   }
 }
 
-function onMouseDown(e: MouseEvent) {
+function onPointerDown(e: PointerEvent) {
+  // Touch input is owned by MobileTouchOverlay.
+  if (e.pointerType === 'touch') return
   // Leave native scrollbars available when the desktop is larger than its pane.
   if (!scaleCanvas.value && e.target === viewportEl.value) return
+  lastPointerMouseTime = performance.now()
+  activePointerId = e.pointerId
+  // Capture the pointer on macOS WKWebView so mousemove events keep flowing
+  // continuously during window drags instead of being swallowed by native
+  // drag/gesture recognizers or lost outside the canvas bounds.
+  try { viewportEl.value?.setPointerCapture?.(e.pointerId) } catch (_) {}
   syncLockKeys(e)
   flushPendingCommandActions()
   sendMouseButton(e, true)
 }
-function onWindowMouseUp(e: MouseEvent) { sendMouseButton(e, false) }
+
+function onPointerMove(e: PointerEvent) {
+  if (e.pointerType === 'touch') return
+  lastPointerMouseTime = performance.now()
+  // If the OS released the mouse button outside the webview without firing
+  // pointerup, reconcile pressedMouseButtons instead of leaving a button stuck.
+  if (pressedMouseButtons.size > 0 && e.buttons === 0) {
+    releaseActivePointerCapture()
+    const pos = canvasCoords(e, true)
+    if (pos && session && wasmModule) {
+      try {
+        const tx = new wasmModule.InputTransaction()
+        tx.addEvent(wasmModule.DeviceEvent.mouseMove(pos.x, pos.y))
+        for (const btn of pressedMouseButtons) {
+          tx.addEvent(wasmModule.DeviceEvent.mouseButtonReleased(btn))
+        }
+        session.applyInputs(tx)
+      } catch (_) {}
+    }
+    pressedMouseButtons.clear()
+    return
+  }
+  onMouseMoveCore(e)
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (e.pointerType === 'touch') return
+  lastPointerMouseTime = performance.now()
+  if (activePointerId === e.pointerId) releaseActivePointerCapture()
+  sendMouseButton(e, false)
+}
+
+function onPointerCancel(e: PointerEvent) {
+  if (e.pointerType === 'touch') return
+  lastPointerMouseTime = performance.now()
+  if (activePointerId === e.pointerId) releaseActivePointerCapture()
+  if (pressedMouseButtons.size > 0 && session && wasmModule) {
+    const pos = canvasCoords(e, true)
+    try {
+      const tx = new wasmModule.InputTransaction()
+      if (pos) tx.addEvent(wasmModule.DeviceEvent.mouseMove(pos.x, pos.y))
+      for (const btn of pressedMouseButtons) {
+        tx.addEvent(wasmModule.DeviceEvent.mouseButtonReleased(btn))
+      }
+      session.applyInputs(tx)
+    } catch (_) {}
+    pressedMouseButtons.clear()
+  }
+}
+
+function onLostPointerCapture(e: PointerEvent) {
+  if (activePointerId === e.pointerId) activePointerId = null
+}
+
+function onMouseDown(e: MouseEvent) {
+  // Leave native scrollbars available when the desktop is larger than its pane.
+  if (!scaleCanvas.value && e.target === viewportEl.value) return
+  if (isDuplicateMouseEvent()) {
+    e.preventDefault()
+    return
+  }
+  syncLockKeys(e)
+  flushPendingCommandActions()
+  sendMouseButton(e, true)
+}
+function onWindowMouseUp(e: MouseEvent) {
+  if (isDuplicateMouseEvent()) return
+  sendMouseButton(e, false)
+}
 
 function onWindowMouseMove(e: MouseEvent) {
-  if (pressedMouseButtons.size && e.target instanceof Node && !viewportEl.value?.contains(e.target)) onMouseMove(e)
+  if (isDuplicateMouseEvent()) return
+  if (pressedMouseButtons.size && e.target instanceof Node && !viewportEl.value?.contains(e.target)) onMouseMoveCore(e)
 }
 
 function onMouseMove(e: MouseEvent) {
+  if (isDuplicateMouseEvent()) return
+  onMouseMoveCore(e)
+}
+
+function onMouseMoveCore(e: MouseEvent) {
   if (!session || !wasmModule) return
   syncLockKeys(e)
   const pos = canvasCoords(e, pressedMouseButtons.size > 0)
@@ -1896,6 +2006,10 @@ watch(activeResolution, (mode) => {
   background: var(--bg-primary);
   position: relative;
   outline: none;
+  --wails-draggable: no-drag;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 .rdp-viewport {
   flex: 1;
@@ -1904,8 +2018,12 @@ watch(activeResolution, (mode) => {
   position: relative;
   overflow: hidden;
   background: #000;
-  /* Drop the double-tap-zoom / tap-delay behavior on touch devices. */
-  touch-action: manipulation;
+  /* Prevent WKWebView/touch browsers from claiming drags for scrolling or native drag. */
+  touch-action: none;
+  --wails-draggable: no-drag;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 .rdp-viewport.is-unscaled {
   display: flex;
@@ -1919,6 +2037,10 @@ watch(activeResolution, (mode) => {
   height: 100%;
   object-fit: contain;
   object-position: center;
+  --wails-draggable: no-drag;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 .rdp-area.is-adaptive {
   object-fit: fill;
