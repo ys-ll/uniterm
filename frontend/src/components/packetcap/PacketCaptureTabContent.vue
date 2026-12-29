@@ -236,7 +236,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, shallowRef, markRaw, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { ListCaptureInterfaces, StartCapture, StartRemoteCapture, StopCapture, ListRemoteInterfaces, SaveFileDialogFiltered, WriteFileBase64 } from '../../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../../services/message'
@@ -407,7 +407,7 @@ const filter = ref('')
 const capturing = ref(false)
 const busy = ref(false)
 const captureId = ref('')
-const packets = ref<Packet[]>([])
+const packets = shallowRef<Packet[]>([])
 const selectedPacket = ref<Packet | null>(null)
 const stopReason = ref('')
 const MAX_BUFFER = 5000
@@ -544,27 +544,35 @@ function flushPendingPackets() {
   if (pendingPackets.length === 0) return
   const batch = pendingPackets.splice(0, pendingPackets.length)
   // 维护“需要显示的总顺序”，先追加再统一截断，保证 MAX_BUFFER 语义不变。
-  packets.value.push(...batch)
-  if (packets.value.length > MAX_BUFFER) {
-    packets.value.splice(0, packets.value.length - MAX_BUFFER)
-  }
+  // 使用 shallowRef + 新数组替换，避免对每包的嵌套 fields 树做深响应式代理。
+  const next = packets.value.concat(batch)
+  packets.value = next.length > MAX_BUFFER ? next.slice(next.length - MAX_BUFFER) : next
   autoScrollToBottom()
+}
+
+function enqueuePackets(list: Packet[]) {
+  for (const p of list) {
+    if (p) pendingPackets.push(markRaw(p))
+  }
+  if (pendingPackets.length > MAX_BUFFER) {
+    pendingPackets.splice(0, pendingPackets.length - MAX_BUFFER)
+  }
 }
 
 function onPacketEvent(ev: any) {
   const d = ev?.data
   if (!d || !owned.has(d.captureId)) return
-  const p: Packet = d.packet
-  if (!p) return
   // Drop packets that arrive after we stopped / for a capture that is no longer
   // active. On stop, captureId is cleared, so the many packet events that were
   // already queued in the event channel while the capture ran get discarded
   // here instead of continuing to fill the table after the UI shows "stopped".
   if (d.captureId !== captureId.value) return
-  pendingPackets.push(p)
-  // 仅当蜂拥时批量 flush；单个事件不立刻触发 DOM 更新，交由定时器汇总。
-  if (pendingPackets.length >= 200) {
-    flushPendingPackets()
+  if (Array.isArray(d.packets)) {
+    enqueuePackets(d.packets)
+    return
+  }
+  if (d.packet) {
+    enqueuePackets([d.packet])
   }
 }
 
@@ -932,10 +940,11 @@ onMounted(() => {
   loadInterfaces()
   window.addEventListener('resize', checkMetaOverflow)
   unsubs = [
+    Events.On('packetcap:packets', (ev: any) => onPacketEvent(ev)),
     Events.On('packetcap:packet', (ev: any) => onPacketEvent(ev)),
     Events.On('packetcap:stopped', (ev: any) => onStoppedEvent(ev)),
     Events.On('packetcap:error', (ev: any) => onErrorEvent(ev)),
-    Events.On('packetcap:interface-error', (ev: any) => onInterfaceErrorEvent(ev))
+    Events.On('packetcap:iface-error', (ev: any) => onInterfaceErrorEvent(ev))
   ]
   // 批量渲染定时器：每 60ms 把积压的包一次性写入表格。始终运行，但无包时
   // flushPendingPackets 立即返回，开销可忽略；不被“是否在抓包”直接耦合，
