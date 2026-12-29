@@ -752,34 +752,6 @@ body {
      dialog and the category rail scrolls away with the form. */
   overflow: hidden;
 }
-/* Flat fixed-height tool dialogs: square body with a full-bleed toolbar
-   header instead of the island chrome. Callers set their own height inline. */
-.el-dialog.dialog-flat {
-  background: var(--bg-base) !important;
-  border: 1px solid var(--border-subtle) !important;
-  border-radius: var(--radius-sm) !important;
-}
-.el-dialog.dialog-flat .el-dialog__header {
-  height: auto;
-  margin: 0;
-  padding: 0.625rem 1rem !important;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border-subtle);
-}
-.el-dialog.dialog-flat .el-dialog__header::before {
-  display: none;
-}
-.el-dialog.dialog-flat .el-dialog__title {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.el-dialog.dialog-flat .el-dialog__body {
-  padding: 0.75rem;
-  margin: 0;
-  border: none;
-  background: var(--bg-base);
-  overflow: hidden;
-}
 /* Short fields sharing one row: auto-fit yields one/two/three equal columns
    depending on how many items are present and how wide the form is. */
 .field-row {
@@ -789,6 +761,31 @@ body {
 }
 .field-row > .el-form-item {
   min-width: 0;
+}
+
+/* ── Network toolbox shared helpers ──
+   Shared across the firewall / netscan / packet capture dialogs so their
+   control rows and empty-table hints stay identical. Everything else uses the
+   standard Element Plus / global control and table styles. */
+.ctl-label {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Centered hint overlaid on an empty table well. */
+.table-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  pointer-events: none;
 }
 
 /* Dialog forms use top-aligned labels. The global .el-form-item rule forces

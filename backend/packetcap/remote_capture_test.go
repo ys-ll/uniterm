@@ -31,9 +31,9 @@ func TestRemoteTcpdumpCommand_ShellExpansion(t *testing.T) {
 		t.Fatalf("write fake tcpdump: %v", err)
 	}
 
-	runCmd := func(iface string, port int, sshConn string) []string {
+	runCmd := func(iface string, port int, sshConn string, filterBPF ...string) []string {
 		t.Helper()
-		script := remoteTcpdumpCommand(iface, port)
+		script := remoteTcpdumpCommand(iface, port, filterBPF...)
 		cmd := exec.Command("/bin/sh", "-c", script)
 		env := []string{"PATH=" + tmpDir + ":" + os.Getenv("PATH")}
 		if sshConn != "" {
@@ -74,6 +74,22 @@ func TestRemoteTcpdumpCommand_ShellExpansion(t *testing.T) {
 	t.Run("fallback default port 22", func(t *testing.T) {
 		args := runCmd("", 0, "")
 		want := []string{"-i", "any", "-s", "0", "-U", "-w", "-", "not port 22"}
+		if strings.Join(args, "|") != strings.Join(want, "|") {
+			t.Fatalf("got args %v, want %v", args, want)
+		}
+	})
+
+	t.Run("with UI filter", func(t *testing.T) {
+		args := runCmd("eth0", 2222, "10.0.0.5 51234 10.0.0.10 2222", "(tcp and port 80)")
+		want := []string{"-i", "eth0", "-s", "0", "-U", "-w", "-", "(tcp and port 80) and not (host 10.0.0.5 and port 51234 and host 10.0.0.10 and port 2222)"}
+		if strings.Join(args, "|") != strings.Join(want, "|") {
+			t.Fatalf("got args %v, want %v", args, want)
+		}
+	})
+
+	t.Run("with UI filter fallback port", func(t *testing.T) {
+		args := runCmd("", 0, "", "(udp and port 53)")
+		want := []string{"-i", "any", "-s", "0", "-U", "-w", "-", "(udp and port 53) and not port 22"}
 		if strings.Join(args, "|") != strings.Join(want, "|") {
 			t.Fatalf("got args %v, want %v", args, want)
 		}

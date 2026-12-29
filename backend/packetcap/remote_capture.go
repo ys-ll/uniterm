@@ -38,17 +38,26 @@ var remoteStopGrace = 500 * time.Millisecond
 // loop where every captured packet sent over SSH generates another SSH packet
 // that tcpdump immediately captures again. Using `exec` replaces the shell
 // process with tcpdump so SIGINT / channel closure terminates tcpdump directly.
-func remoteTcpdumpCommand(iface string, sshPort int) string {
+//
+// An optional filter expression (already rendered from the parsed UI filter)
+// is pushed down to tcpdump so non-matching traffic never crosses SSH. It is
+// combined with the self-exclusion through a shell variable so the user
+// expression stays a single pre-quoted prefix next to the dynamic exclusion.
+func remoteTcpdumpCommand(iface string, sshPort int, filterBPF ...string) string {
 	if iface == "" {
 		iface = "any"
 	}
 	if sshPort <= 0 {
 		sshPort = 22
 	}
+	prefix := ""
+	if len(filterBPF) > 0 && filterBPF[0] != "" {
+		prefix = "(" + filterBPF[0] + ") and "
+	}
 	quotedIface := shellQuote(iface)
 	return fmt.Sprintf(
-		`set -- $SSH_CONNECTION; if [ $# -ge 4 ]; then c=${1%%%%%%*}; s=${3%%%%%%*}; exec tcpdump -i %s -s 0 -U -w - "not (host $c and port $2 and host $s and port $4)"; else exec tcpdump -i %s -s 0 -U -w - "not port %d"; fi`,
-		quotedIface, quotedIface, sshPort,
+		`set -- $SSH_CONNECTION; if [ $# -ge 4 ]; then c=${1%%%%%%*}; s=${3%%%%%%*}; self="not (host $c and port $2 and host $s and port $4)"; else self="not port %d"; fi; exec tcpdump -i %s -s 0 -U -w - %s"$self"`,
+		sshPort, quotedIface, shellQuote(prefix),
 	)
 }
 
@@ -87,7 +96,7 @@ func remoteCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*Packet
 	// tcpdump writes the raw pcap stream to stdout with -U (unbuffered: each
 	// captured packet is flushed immediately, keeping the stream near-real-time
 	// instead of buffering many packets in kernel/stdio).
-	command := remoteTcpdumpCommand(cfg.RemoteIface, cfg.SSHConfig.Port)
+	command := remoteTcpdumpCommand(cfg.RemoteIface, cfg.SSHConfig.Port, ParseFilter(cfg.Filter).BPF())
 	stdout, err := sess.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("remote stdout pipe: %w", err)
