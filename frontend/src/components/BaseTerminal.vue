@@ -447,7 +447,20 @@ let writtenChunks = 0
 // timed out leaks its tail into the shell (the "0R" artifact).
 // Timestamp cap in case a parse callback never fires; cleared early
 // once the last replayed chunk reports parsed.
+let replaySuppressDepth = 0
 let replySuppressUntil = 0
+
+function beginReplaySuppress(): () => void {
+  replaySuppressDepth++
+  replySuppressUntil = Date.now() + 10000
+  let ended = false
+  return () => {
+    if (ended) return
+    ended = true
+    if (replaySuppressDepth > 0) replaySuppressDepth--
+    if (replaySuppressDepth === 0) replySuppressUntil = 0
+  }
+}
 // Viewport position (top line in the buffer) captured on KeepAlive
 // deactivation so reactivation can restore the user's scroll position
 // instead of jumping to the bottom. baseY at deactivation is also kept so
@@ -1284,12 +1297,44 @@ function writeTerminalInput(data: string, inAlternateScreen: boolean) {
   // Don't send empty input - avoids extra blank line when pressing Enter with no command
   if (!sid || !filtered) return
 
+  // Drop input typed into a disconnected/failed terminal (retry-on-Enter is
+  // handled earlier in processTerminalData) so dead sessions never queue writes
+  // or leak keystrokes into a broadcast group.
+  const ownStatus = sessionStore.getStatus(sid)
+  if (ownStatus === 'disconnected' || ownStatus === 'error') return
+
   if (props.broadcastActive) {
     const targets = tabStore.getAllBroadcastPanelIds()
     if (targets.length > 0) {
+      // xterm auto-generated device replies (DA1/DA2/CPR/DSR) belong strictly
+      // to the session whose parser emitted them — never broadcast them to
+      // sibling panes, or they leak as literal "62;4;9;22c;80R" into idle shells.
+      const broadcastPayload = stripDeviceReplies(filtered)
+      if (broadcastPayload !== filtered) {
+        const selfPanel = props.panelId ? panelStore.getPanel(props.panelId) : undefined
+        queuedSessionWrite(
+          sid,
+          applyBackspaceKey(filtered, selfPanel?.config?.backspaceKey, selfPanel?.config?.type),
+        )
+        if (!broadcastPayload) return
+        for (const pid of targets) {
+          const p = panelStore.getPanel(pid)
+          if (p?.sessionId && p.sessionId !== sid && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl')) {
+            const st = sessionStore.getStatus(p.sessionId)
+            if (st === 'disconnected' || st === 'error') continue
+            queuedSessionWrite(
+              p.sessionId,
+              applyBackspaceKey(broadcastPayload, p.config?.backspaceKey, p.config?.type),
+            )
+          }
+        }
+        return
+      }
       for (const pid of targets) {
         const p = panelStore.getPanel(pid)
         if (p?.sessionId && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl')) {
+          const st = sessionStore.getStatus(p.sessionId)
+          if (st === 'disconnected' || st === 'error') continue
           const translated = applyBackspaceKey(
             filtered,
             p.config?.backspaceKey,
@@ -1702,8 +1747,10 @@ onMounted(() => {
       if (history) {
         // Highlighting is applied by the overlay renderer scanning the
         // buffer, so restored history is decorated the same way as
-        // newly arriving lines after a tab switch.
-        writeStamped(history)
+        // newly arriving lines after a tab switch. Suppress auto-generated
+        // DA/CPR/DSR replies while historical escape queries are re-parsed.
+        const endSuppress = beginReplaySuppress()
+        writeStamped(history, endSuppress)
       }
     }
     // Always sync writtenChunks to prevent onActivated from replaying
@@ -1760,7 +1807,7 @@ onMounted(() => {
       // terminalManager); a second reply reaches the remote after its read
       // timed out and leaks into the shell. Keystrokes can never match these
       // escape shapes, so real input is untouched.
-      if (Date.now() < replySuppressUntil) {
+      if (replaySuppressDepth > 0 || Date.now() < replySuppressUntil) {
         const cleaned = stripDeviceReplies(data)
         if (!cleaned) return
         data = cleaned
@@ -2377,12 +2424,13 @@ onActivated(() => {
       // Suppress auto device replies for the whole replay (see
       // replySuppressUntil): the replayed gap contains the same queries the
       // mirror answered while this panel was frozen.
-      replySuppressUntil = Date.now() + 10000
       const segs = dcsReassembler.feed(tail)
-      for (let i = 0; i < segs.length; i++) {
-        writeStamped(segs[i].text, i === segs.length - 1 ? () => { replySuppressUntil = 0 } : undefined)
+      if (segs.length > 0) {
+        const endSuppress = beginReplaySuppress()
+        for (let i = 0; i < segs.length; i++) {
+          writeStamped(segs[i].text, i === segs.length - 1 ? endSuppress : undefined)
+        }
       }
-      if (segs.length === 0) replySuppressUntil = 0
       writtenChunks = total
     }
   }
