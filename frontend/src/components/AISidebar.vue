@@ -430,6 +430,7 @@ import { useCommandStore } from '../stores/commandStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useI18n } from '../i18n'
+import { winRMShellLabel } from '../services/panelShell'
 import { runAgent, compactConversation, approveTool, rejectTool, continueAgent, answerQuestion, dismissQuestion, checkRunLocks } from '../services/agent'
 import type { RunAgentResult } from '../services/agent'
 import type { AISession } from '../types/ai'
@@ -1553,23 +1554,15 @@ const currentTerminalLabel = computed(() => {
 const availableTerminalPanels = computed(() => {
   const result: Array<{ id: string; title: string; type: string; shellPath?: string; config?: any }> = []
   const seen = new Set<string>()
+  function addPanel(id: string) {
+    const p = panelStore.getPanel(id)
+    if (!p || seen.has(p.id) || !['ssh', 'local', 'wsl', 'winrm'].includes(p.type)) return
+    seen.add(p.id)
+    result.push({ id: p.id, title: p.title, type: p.type, shellPath: p.config?.shellPath, config: p.config })
+  }
   for (const tab of tabStore.tabs) {
-    if (tab.type === 'terminal' && (tab as any).panelId) {
-      const p = panelStore.getPanel((tab as any).panelId)
-      if (p && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl') && !seen.has(p.id)) {
-        seen.add(p.id)
-        result.push({ id: p.id, title: p.title, type: p.type, shellPath: p.config?.shellPath, config: p.config })
-      }
-    }
-    if (tab.type === 'workspace' && (tab as any).panelIds) {
-      for (const pid of (tab as any).panelIds) {
-        const p = panelStore.getPanel(pid)
-        if (p && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl') && !seen.has(p.id)) {
-          seen.add(p.id)
-          result.push({ id: p.id, title: p.title, type: p.type, shellPath: p.config?.shellPath, config: p.config })
-        }
-      }
-    }
+    if (tab.type === 'terminal' && tab.panelId) addPanel(tab.panelId)
+    if (tab.type === 'workspace') tab.panelIds?.forEach(addPanel)
   }
   return result
 })
@@ -1584,6 +1577,7 @@ function getPanelDisplayName(panelId: string): string {
 function getPanelShellHint(panelId: string): string {
   const p = panelStore.getPanel(panelId)
   if (!p) return ''
+  if (p.type === 'winrm') return winRMShellLabel(p)
   const shellPath = p.config?.shellPath
   if (shellPath) {
     const lower = shellPath.toLowerCase()

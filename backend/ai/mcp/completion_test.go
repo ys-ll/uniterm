@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
@@ -314,5 +315,30 @@ func TestEchoFallbackToleratesControlSequencesAtLineStart(t *testing.T) {
 		if !done {
 			t.Fatalf("malformed control sequence blocked completion: %q", wire)
 		}
+	}
+}
+
+func TestWinRMCompletionFrame(t *testing.T) {
+	cmd := strings.Repeat("# 中文\n", 25000) + "Write-Output 'ok'"
+	wire, sc, ok := CompletionCommand(cmd, "winrm-powershell", "", "fg-test", "\n")
+	if !ok || strings.ContainsAny(wire, "\r\n") {
+		t.Fatal("not a single line")
+	}
+	parts := strings.SplitN(wire, ":", 4)
+	if len(parts) != 4 || parts[0] != "__UE_JOB__" || parts[1] != "fg-test" || parts[2] != fmt.Sprint(len(parts[3])) {
+		t.Fatal("invalid header")
+	}
+	encoded := parts[3]
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || string(data) != cmd {
+		t.Fatal("script changed")
+	}
+	a, _, done := sc.feed([]byte("ok\r\n__UT_fg-"))
+	if done {
+		t.Fatal("early completion")
+	}
+	b, code, done := sc.feed([]byte("test;0__\r\n"))
+	if !done || code != 0 || string(a)+string(b) != "ok\r\n" {
+		t.Fatal("lost output")
 	}
 }
