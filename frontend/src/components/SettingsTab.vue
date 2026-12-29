@@ -183,6 +183,16 @@
               @update:model-value="(v: boolean) => onToggleSystemTitleBar(v)"
             />
           </SettingCard>
+
+          <SettingCard :title="t('settings.panelToggleLayout')" :description="t('settings.panelToggleLayoutDesc')">
+            <el-select
+              :model-value="localStateStore.state.panelToggleLayout"
+              @update:model-value="(v: string) => localStateStore.update({ panelToggleLayout: v })"
+            >
+              <el-option :label="t('sidebar.togglesAllRight')" value="right" />
+              <el-option :label="t('sidebar.togglesSplit')" value="split" />
+            </el-select>
+          </SettingCard>
         </SettingGroup>
 
         <h2 class="section-title">{{ t('settings.backgroundSection') }}</h2>
@@ -270,16 +280,6 @@
             <el-select v-model="settingsStore.settings.newTabAction" @change="settingsStore.save()">
               <el-option :label="t('settings.newTabActionStartPage')" value="startPage" />
               <el-option :label="t('settings.newTabActionLocalTerminal')" value="localTerminal" />
-            </el-select>
-          </SettingCard>
-
-          <SettingCard :title="t('settings.panelToggleLayout')" :description="t('settings.panelToggleLayoutDesc')">
-            <el-select
-              :model-value="localStateStore.state.panelToggleLayout"
-              @update:model-value="(v: string) => localStateStore.update({ panelToggleLayout: v })"
-            >
-              <el-option :label="t('sidebar.togglesAllRight')" value="right" />
-              <el-option :label="t('sidebar.togglesSplit')" value="split" />
             </el-select>
           </SettingCard>
 
