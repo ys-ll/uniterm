@@ -37,6 +37,7 @@
       ref="viewportEl"
       class="rdp-viewport"
       :class="{ 'is-unscaled': !scaleCanvas }"
+      @mouseenter="onViewportMouseEnter"
       @mousedown="onMouseDown"
       @mousemove="onMouseMove"
       @wheel="onWheel"
@@ -1066,23 +1067,40 @@ function onFocusIn() {
   queueRemoteKeyboardChange(() => SetRDPKeyboardCapture(sessionID, captureID, true))
     .then(enabled => {
       rdpLog(`keyboard capture result: enabled=${enabled} current=${keyboardCaptureId === captureID}`)
-      if (!enabled || keyboardCaptureId !== captureID) return
+      if (keyboardCaptureId !== captureID) return
+      if (!enabled) {
+        // Clear captureID so a later focus/hover retries instead of staying
+        // permanently wedged on the failed attempt.
+        keyboardCaptureId = ''
+        return
+      }
       let pending = false
       keyboardHeartbeat = setInterval(() => {
         if (!ownsRemoteKeyboard()) { onFocusOut(); return }
         if (pending) return
         pending = true
         queueRemoteKeyboardChange(() => SetRDPKeyboardCapture(sessionID, captureID, true))
+          .then(renewed => {
+            if (!renewed && keyboardCaptureId === captureID) {
+              if (keyboardHeartbeat !== null) clearInterval(keyboardHeartbeat)
+              keyboardHeartbeat = null
+              keyboardCaptureId = ''
+            }
+          })
           .catch(error => {
             if (keyboardCaptureId !== captureID) return
             if (keyboardHeartbeat !== null) clearInterval(keyboardHeartbeat)
             keyboardHeartbeat = null
+            keyboardCaptureId = ''
             rdpLog(`keyboard capture failed: ${describeError(error)}`)
           })
           .finally(() => { pending = false })
       }, 1000)
     })
-    .catch(error => rdpLog(`keyboard capture failed: ${describeError(error)}`))
+    .catch(error => {
+      if (keyboardCaptureId === captureID) keyboardCaptureId = ''
+      rdpLog(`keyboard capture failed: ${describeError(error)}`)
+    })
 }
 
 function onNativeKey(data: NativeRdpKey) {
@@ -1170,6 +1188,26 @@ function sendMouseButton(e: MouseEvent, down: boolean) {
     else pressedMouseButtons.delete(e.button)
   } catch (err) {
     rdpLog(`mouse send failed: ${String(err)}`)
+  }
+}
+
+function canAutoFocusDesktop(): boolean {
+  if (status.value !== 'connected' || !document.hasFocus()) return false
+  const active = document.activeElement as HTMLElement | null
+  if (!active || active === document.body || active === document.documentElement) return true
+  if (active === container.value) return false
+  // Do not steal focus from inputs, dialogs, or open dropdown poppers.
+  if (active.closest('input, textarea, select, [contenteditable="true"], .el-dialog, .el-overlay-dialog, .el-popper, .el-select__wrapper')) {
+    return false
+  }
+  return true
+}
+
+function onViewportMouseEnter() {
+  if (canAutoFocusDesktop()) {
+    focusDesktop()
+  } else if (ownsRemoteKeyboard() && !keyboardCaptureId) {
+    onFocusIn()
   }
 }
 
@@ -1845,7 +1883,14 @@ watch(() => props.sessionId, (newId) => {
   if (newId && !currentSessionId.value) currentSessionId.value = newId
 })
 
-watch(status, value => value === 'connected' ? onFocusIn() : onFocusOut(), { flush: 'post' })
+watch(status, value => {
+  if (value === 'connected') {
+    if (canAutoFocusDesktop()) focusDesktop()
+    onFocusIn()
+  } else {
+    onFocusOut()
+  }
+}, { flush: 'post' })
 watch(zoom, () => nextTick(() => {
   viewportEl.value?.scrollTo(0, 0)
   onContainerResize()

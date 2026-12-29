@@ -1130,3 +1130,50 @@ describe('RDPTabContent keyboard capture opt-out', () => {
     expect(captureCalls().filter(call => call[2] === true)).toEqual([])
   })
 })
+
+describe('RDPTabContent Windows hotkey capture recovery (#2023)', () => {
+  const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+  it('auto-focuses and arms native keyboard capture on mouseenter over the viewport', async () => {
+    const { container, sessionId } = await connectRdp('panel-hk-1', 'sess-hk-1', WIN_UA)
+    const viewport = container.querySelector('.rdp-viewport') as HTMLElement
+
+    // Simulate focus moving to a non-input element (e.g. tab strip / toolbar button).
+    const other = document.createElement('button')
+    document.body.appendChild(other)
+    other.focus()
+    await flush()
+    expect(document.activeElement).toBe(other)
+
+    SetRDPKeyboardCapture.mockClear()
+    viewport.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    await flush()
+
+    expect(document.activeElement).toBe(container)
+    await vi.waitFor(() => {
+      expect(SetRDPKeyboardCapture).toHaveBeenCalledWith(sessionId, expect.any(String), true)
+    })
+    other.remove()
+  })
+
+  it('retries native keyboard capture after an initial SetRDPKeyboardCapture failure', async () => {
+    let attempts = 0
+    SetRDPKeyboardCapture.mockImplementation(async (_sid: string, _cid: string, enabled: boolean) => {
+      if (!enabled) return false
+      attempts += 1
+      if (attempts === 1) return false
+      return true
+    })
+
+    const { container } = await connectRdp('panel-hk-2', 'sess-hk-2', WIN_UA, { expectCapture: false })
+    await flush()
+    const viewport = container.querySelector('.rdp-viewport') as HTMLElement
+
+    // First attempt returned false; moving mouse over the viewport must retry and succeed.
+    viewport.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    await flush()
+
+    await vi.waitFor(() => {
+      expect(attempts).toBeGreaterThanOrEqual(2)
+    })
+  })
+})
