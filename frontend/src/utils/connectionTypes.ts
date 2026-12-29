@@ -14,7 +14,7 @@ import type { IconColorKey } from './iconPalette'
 import { iconColorValue } from './iconPalette'
 import { customIconComponent } from './iconCatalog'
 import {
-  Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database,
+  Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, CloudUpload, Database,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
   LaptopMinimal, LayoutDashboard, Monitor, MonitorCloud, MonitorSmartphone,
   MonitorCog, MoreHorizontal, Settings, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
@@ -71,7 +71,7 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'ftp', label: 'FTP', icon: FolderUp, category: 'filetransfer', defaultPort: 21, connectMenuKey: 'sidebar.connectFtp' },
   { type: 'smb', label: 'SMB', icon: HardDrive, category: 'filetransfer', defaultPort: 445, connectMenuKey: 'sidebar.connectSmb' },
   { type: 's3', label: 'S3', icon: Cloud, category: 'filetransfer', connectMenuKey: 'sidebar.connectS3' },
-  { type: 'webdav', label: 'WebDAV', icon: Globe, category: 'filetransfer', connectMenuKey: 'sidebar.connectWebdav' },
+  { type: 'webdav', label: 'WebDAV', icon: CloudUpload, category: 'filetransfer', connectMenuKey: 'sidebar.connectWebdav' },
   // Local file browser — a dual-pane view over the local filesystem
   { type: 'local-file', label: 'Local Files', labelKey: 'conn.localFiles', icon: Folder, category: 'filetransfer', connectMenuKey: 'sidebar.connectLocalFile' },
   // WSL file browser — a dual-pane view over //wsl.localhost/<distro>
