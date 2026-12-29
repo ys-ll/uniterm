@@ -1,6 +1,7 @@
 package packetcap
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -99,6 +100,93 @@ func isHostLike(s string) bool {
 		return true
 	}
 	return false
+}
+
+// bpfProtoOrder fixes the token order in BPF() so its output is deterministic.
+var bpfProtoOrder = []struct{ token, expr string }{
+	{"ipv4", "ip"},
+	{"ipv6", "ip6"},
+	{"tcp", "tcp"},
+	{"udp", "udp"},
+	{"icmp", "icmp"},
+	{"arp", "arp"},
+}
+
+// BPF renders the parsed filter as an equivalent tcpdump/libpcap expression
+// (empty string when nothing is filtered). It is rebuilt from the parsed
+// fields, not from the raw input, and rejects host tokens containing anything
+// other than host/IP characters, so it is safe to pass as a single argument to
+// the remote tcpdump command.
+func (f *Filter) BPF() string {
+	if f == nil {
+		return ""
+	}
+	var groups []string
+	var protos []string
+	for _, p := range bpfProtoOrder {
+		if f.protos[p.token] {
+			protos = append(protos, p.expr)
+		}
+	}
+	if len(protos) == 1 {
+		groups = append(groups, protos[0])
+	} else if len(protos) > 1 {
+		groups = append(groups, "("+strings.Join(protos, " or ")+")")
+	}
+	if f.anyPort > 0 {
+		groups = append(groups, "port "+strconv.Itoa(f.anyPort))
+	}
+	if f.srcPort > 0 {
+		groups = append(groups, "src port "+strconv.Itoa(f.srcPort))
+	}
+	if f.dstPort > 0 {
+		groups = append(groups, "dst port "+strconv.Itoa(f.dstPort))
+	}
+	if g := hostGroup(f.anyHosts, "host "); g != "" {
+		groups = append(groups, g)
+	}
+	if g := hostGroup(f.srcHosts, "src host "); g != "" {
+		groups = append(groups, g)
+	}
+	if g := hostGroup(f.dstHosts, "dst host "); g != "" {
+		groups = append(groups, g)
+	}
+	return strings.Join(groups, " and ")
+}
+
+// hostGroup joins one host set with OR and wraps multiple entries in parens.
+// Invalid tokens (anything beyond letters, digits, '.', ':', '-', '_') are
+// skipped rather than forwarded to the remote tcpdump parser.
+func hostGroup(hosts map[string]bool, prefix string) string {
+	var parts []string
+	for h := range hosts {
+		if !isBPFHostToken(h) {
+			continue
+		}
+		parts = append(parts, prefix+h)
+	}
+	if len(parts) <= 1 {
+		if len(parts) == 1 {
+			return parts[0]
+		}
+		return ""
+	}
+	sort.Strings(parts)
+	return "(" + strings.Join(parts, " or ") + ")"
+}
+
+func isBPFHostToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') ||
+			r == '.' || r == ':' || r == '-' || r == '_' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // Active reports whether a packet passes every active filter.
