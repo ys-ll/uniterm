@@ -831,6 +831,7 @@
                       <el-select v-model="form.newlineMode">
                         <el-option label="CR" value="cr" />
                         <el-option label="CR+LF" value="crlf" />
+                        <el-option label="LF" value="lf" />
                       </el-select>
                     </el-form-item>
                   </div>
@@ -1584,7 +1585,7 @@ const form = reactive<ConnectionConfig>({
   winrmSkipVerify: false,
   winrmAuthType: 'ntlm' as 'ntlm' | 'basic',
   localEcho: false,
-  newlineMode: 'cr' as 'cr' | 'crlf',
+  newlineMode: 'cr' as 'cr' | 'crlf' | 'lf',
   shellPath: '',
   shellArgs: '',
   cwd: '',

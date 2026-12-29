@@ -62,7 +62,8 @@ type TelnetSession struct {
 	// local), e.g. "exit" renders as "exexiexit".
 	serverEchoes bool
 	telnetSendMode    string // "character" | "line"
-	newlineMode string // "cr" | "crlf"
+	newlineMode string // "cr" | "crlf" | "lf"
+	lfOut       lfOutputNormalizer
 	termType    string // terminal name replied to the server's TTYPE SEND
 	lineBuf           []byte
 
@@ -188,6 +189,9 @@ func (s *TelnetSession) handleRead(data []byte) {
 	filtered := s.filterIAC(data)
 	if len(filtered) > 0 {
 		decoded := s.decodeOutput(filtered)
+		if s.newlineMode == "lf" {
+			decoded = s.lfOut.Normalize(decoded)
+		}
 		if s.loginOutput != nil {
 			s.loginOutput.Append(decoded)
 		}
@@ -599,19 +603,7 @@ func (s *TelnetSession) Write(data []byte) error {
 		for _, b := range encoded {
 			s.lineBuf = append(s.lineBuf, b)
 			if b == '\r' || b == '\n' {
-				flush := s.lineBuf
-				// Apply CRLF translation on the flushed line
-				if s.newlineMode == "crlf" {
-					var translated []byte
-					for _, fb := range flush {
-						if fb == '\r' {
-							translated = append(translated, '\r', '\n')
-						} else {
-							translated = append(translated, fb)
-						}
-					}
-					flush = translated
-				}
+				flush := translateNewlineInput(s.newlineMode, s.lineBuf)
 				_, err := s.conn.Write(flush)
 				s.lineBuf = s.lineBuf[:0]
 				return err
@@ -621,23 +613,13 @@ func (s *TelnetSession) Write(data []byte) error {
 		// is NOT responsible for echoing (the server told us WILL ECHO, so it
 		// echoes and we must stay silent, or the keystroke shows up twice).
 		if !s.serverEchoes {
-			s.emitData(data)
+			s.emitData(translateLocalEcho(s.newlineMode, data))
 		}
 		return nil
 	}
 
-	// Character mode: apply CRLF translation, then send immediately
-	if s.newlineMode == "crlf" {
-		var translated []byte
-		for _, b := range encoded {
-			if b == '\r' {
-				translated = append(translated, '\r', '\n')
-			} else {
-				translated = append(translated, b)
-			}
-		}
-		encoded = translated
-	}
+	// Character mode: apply newline translation, then send immediately
+	encoded = translateNewlineInput(s.newlineMode, encoded)
 
 	_, err := s.conn.Write(encoded)
 
@@ -645,7 +627,7 @@ func (s *TelnetSession) Write(data []byte) error {
 	// Skip when the server owns echoing (received WILL ECHO) — otherwise each key
 	// is rendered twice (server/conpty echo + our local echo), e.g. "exit" → "exexiexit".
 	if err == nil && s.localEcho && !s.serverEchoes {
-		s.emitData(data)
+		s.emitData(translateLocalEcho(s.newlineMode, data))
 	}
 
 	return err
