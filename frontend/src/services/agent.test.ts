@@ -32,7 +32,7 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   // 'env | nc …' is deliberately classified as read so only output provenance
   // can catch it in the output provenance tests below.
   ClassifyCommandRisk: vi.fn(async (cmd: string) => GO_VERDICTS[cmd] ?? 'read'),
-  SaveAISessions: vi.fn().mockResolvedValue(undefined),
+  SaveAISessionChanges: vi.fn().mockResolvedValue(undefined),
   LoadAISessions: vi.fn().mockResolvedValue({ sessions: [], currentSessionId: '' }),
   ChatCompletion: vi.fn(), SummarizeAIContext: vi.fn(), GetSkillFile: vi.fn(), ListSkillFiles: vi.fn(),
   CancelAIRequest: vi.fn().mockResolvedValue(undefined),
@@ -54,7 +54,7 @@ vi.mock('./terminalAgent', () => ({
 }))
 vi.mock('./llm', async (original) => ({ ...await original<typeof import('./llm')>(), chat: vi.fn() }))
 
-import { CancelAIRequest, GetSkillFile, SaveAISessions } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { CancelAIRequest, GetSkillFile, SaveAISessionChanges } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useAIStore } from '../stores/aiStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
@@ -685,7 +685,7 @@ describe('failed AI turns remain in saved session history', () => {
     store.createSession()
     vi.mocked(chat).mockRejectedValueOnce(new Error('API Error: responses stream error: ModelResponseError request_id=trace-123'))
     await runAgent('Inspect current network usage')
-    const saved = vi.mocked(SaveAISessions).mock.calls.slice(-1)[0][0]
+    const saved = vi.mocked(SaveAISessionChanges).mock.calls.slice(-1)[0][0]
     const last = saved.sessions[0].messages.slice(-1)[0]
     expect(last.role).toBe('tool')
     expect(last.content).toContain('ModelResponseError')

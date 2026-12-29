@@ -248,6 +248,7 @@ var Methods = map[string]Group{
 	"RecorderList":               GroupTenantStore,
 	"RecorderStart":              GroupTenantStore,
 	"SaveAIModels":               GroupTenantStore,
+	"SaveAISessionChanges":       GroupTenantStore,
 	"SaveAISessions":             GroupTenantStore,
 	"SaveCommand":                GroupTenantStore,
 	"SaveConnections":            GroupTenantStore,

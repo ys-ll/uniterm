@@ -14,7 +14,7 @@ const { settings, loadSessions, saveSessions, runAgent, compactConversation, che
   checkRunLocks: vi.fn(() => []),
 }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
-  LoadAISessions: loadSessions, SaveAISessions: saveSessions,
+  LoadAISessions: loadSessions, SaveAISessionChanges: saveSessions,
   CancelAIRequest: vi.fn().mockResolvedValue(undefined), CancelAICompaction: vi.fn(), SaveFileDialogFiltered: vi.fn(),
   WriteFileBase64: vi.fn(), ReadLocalAttachmentFile: vi.fn(), ClipboardGetFiles: vi.fn(),
   ClipboardReadFileChunkByID: vi.fn(),

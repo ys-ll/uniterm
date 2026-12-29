@@ -318,6 +318,7 @@ import { useDuplicateSession } from './composables/useDuplicateSession'
 import { useTunnelCredentials } from './composables/useTunnelCredentials'
 import type { ShortcutAction } from './types/settings'
 import { useI18n } from './i18n'
+import { flushAIForExit } from './services/quitGuard'
 import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBackgroundImage, SessionStart, RelaunchApp, ResolveMCPApproval, SessionGetCwd } from '../bindings/github.com/ys-ll/uniterm/app'
 import { waitForTerminalSize, followRemoteTitle, disposeTerminal } from './services/terminalManager'
 import { msg } from './services/message'
@@ -497,6 +498,25 @@ const keyBarSessionId = computed(() => {
 })
 const { duplicateSession } = useDuplicateSession()
 const aiStore = useAIStore()
+watch(() => aiStore.saveFailed, failed => {
+  if (failed) ElMessage.error(t('ai.historySaveFailed'))
+})
+let flushingQuit = false
+async function flushAndQuit() {
+  if (flushingQuit) return
+  flushingQuit = true
+  try {
+    if (await flushAIForExit()) Application.Quit()
+  } finally {
+    flushingQuit = false
+  }
+}
+const unsubFlushQuit = Events.On('app:flush-quit', () => { void flushAndQuit() })
+window.addEventListener('uniterm:flush-quit', flushAndQuit)
+onUnmounted(() => {
+  unsubFlushQuit()
+  window.removeEventListener('uniterm:flush-quit', flushAndQuit)
+})
 const companionStore = useCompanionStore()
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
@@ -568,7 +588,7 @@ function onDataDirDone(restart: boolean) {
   if (restart) {
     ElMessageBox.confirm(t('dataDir.restartMsg'), t('dataDir.restartTitle'),
       { confirmButtonText: t('settings.restartNow'), cancelButtonText: t('common.cancel'), type: 'warning' })
-      .then(() => RelaunchApp()).catch(() => {})
+      .then(async () => { if (await flushAIForExit()) await RelaunchApp() }).catch(() => {})
     return
   }
   // Backend just initialized the stores for the newly selected data dir. Reload
@@ -1127,7 +1147,7 @@ function onPlatformSystemShortcut(e: KeyboardEvent) {
   const key = e.key.toLowerCase()
   if (key === 'q') {
     e.preventDefault()
-    Application.Quit()
+    void flushAndQuit()
   } else if (key === 'w') {
     e.preventDefault()
     const t = tabStore.activeTab
@@ -1258,6 +1278,7 @@ onMounted(async () => {
     }
   })
   try {
+    Events.Emit('app:ui-ready')
     Events.Emit('app:deeplink-ready')
   } catch { /* non-Wails test environment */ }
   // MCP (external AI agents): approval dialogs + session takeover.

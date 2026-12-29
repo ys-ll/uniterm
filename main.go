@@ -574,7 +574,7 @@ func main() {
 					window.Hide()
 					return
 				}
-				app.app.Quit()
+				app.requestFlushQuit()
 			}()
 		})
 	}
@@ -616,6 +616,9 @@ func main() {
 			app.handleDeepLinkURL(u)
 		}
 	})
+	w3app.Event.On("app:ui-ready", func(_ *application.CustomEvent) {
+		app.uiReady.Store(true)
+	})
 	w3app.Event.On("app:deeplink-ready", func(_ *application.CustomEvent) {
 		app.markDeepLinkReady()
 	})
@@ -627,7 +630,7 @@ func main() {
 	w3app.Event.On("app:cli-exit-when-done", func(_ *application.CustomEvent) {
 		if app.exitWhenDone && !app.quitting.Load() {
 			log.Writef("cli: -exitwhendone session finished, quitting instance")
-			go app.app.Quit()
+			app.requestFlushQuit()
 		}
 	})
 
@@ -932,7 +935,8 @@ func buildTrayMenu(app *App, lang string) *application.Menu {
 	})
 	menu.AddSeparator()
 	menu.Add(trayLabel(lang, trayQuit)).OnClick(func(*application.Context) {
-		app.app.Quit()
+		showMainWindow(app.window)
+		app.requestFlushQuit()
 	})
 	return menu
 }

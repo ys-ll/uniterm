@@ -1,5 +1,6 @@
 import { reactive, ref, watch } from 'vue'
 import { msg } from '../services/message'
+import { flushAIForExit } from '../services/quitGuard'
 import { CheckForUpdate, GetAppInfo, DownloadUpdate, ApplyUpdate } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useI18n, locale } from '../i18n'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -90,6 +91,10 @@ async function startUpdate() {
   try {
     await DownloadUpdate(info.assets as any)
     updatePhase.value = 'applying'
+    if (!(await flushAIForExit())) {
+      updatePhase.value = 'idle'
+      return
+    }
     await ApplyUpdate()
     updatePhase.value = 'restarting'
   } catch (e) {

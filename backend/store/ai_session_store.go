@@ -14,6 +14,8 @@ const (
 )
 
 type AISessionData struct {
+	Partial          bool             `json:"partial,omitempty"`
+	DeletedIDs       []string         `json:"deletedIds,omitempty"`
 	Sessions         []AISessionEntry `json:"sessions"`
 	CurrentSessionID string           `json:"currentSessionId"`
 }
@@ -90,6 +92,7 @@ type AIMessageEntry struct {
 
 type AISessionStore struct {
 	configDir string
+	writeMu   sync.Mutex
 
 	mu sync.Mutex
 	// shardHashes caches each shard's content hash (shard name → jsonHash)
@@ -124,6 +127,15 @@ func (s *AISessionStore) shardPath(id string) string {
 // from F-103. Orphan shards (sessions no longer in data) are removed.
 // F-103.
 func (s *AISessionStore) Save(data AISessionData) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if data.Partial {
+		for _, id := range data.DeletedIDs {
+			if !filepath.IsLocal(id) || filepath.Base(id) != id || id == "." {
+				return errors.New("invalid deleted session ID")
+			}
+		}
+	}
 	if err := os.MkdirAll(s.shardDir(), 0755); err != nil {
 		return err
 	}
@@ -146,6 +158,29 @@ func (s *AISessionStore) Save(data AISessionData) error {
 		s.mu.Lock()
 		last := s.shardHashes[name]
 		s.mu.Unlock()
+		if data.Partial {
+			// Keep one previous on-disk generation outside the shard scan. Copy
+			// the stored bytes, never a decoded session. Skip unchanged snapshots.
+			hash, err := jsonHash(sess)
+			if err != nil {
+				return err
+			}
+			if last == hash {
+				continue
+			}
+			old, err := os.ReadFile(s.shardPath(name))
+			if err == nil {
+				dir := filepath.Join(s.configDir, "ai-sessions-previous")
+				if err = os.MkdirAll(dir, 0700); err != nil {
+					return err
+				}
+				if err = atomicWriteFile(filepath.Join(dir, name+".bak"), old, 0600); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
 		h, err := saveEncryptedFile(aiSessionFileName, filepath.Join(s.shardDir(), name+".json"), &sess, nil, last)
 		s.mu.Lock()
 		if s.shardHashes == nil {
@@ -158,6 +193,23 @@ func (s *AISessionStore) Save(data AISessionData) error {
 		}
 	}
 
+	// Partial bridge calls never infer deletions from missing sessions.
+	if data.Partial {
+		for _, id := range data.DeletedIDs {
+			if _, ok := wanted[id]; ok {
+				continue
+			}
+			for _, path := range []string{filepath.Join(s.configDir, "ai-sessions-previous", id+".bak"), s.shardPath(id)} {
+				if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
+			s.mu.Lock()
+			delete(s.shardHashes, id)
+			s.mu.Unlock()
+		}
+		return nil
+	}
 	entries, err := os.ReadDir(s.shardDir())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -178,6 +230,7 @@ func (s *AISessionStore) Save(data AISessionData) error {
 			continue
 		}
 		_ = os.Remove(filepath.Join(s.shardDir(), name))
+		_ = os.Remove(filepath.Join(s.configDir, "ai-sessions-previous", id+".bak"))
 		s.mu.Lock()
 		delete(s.shardHashes, id)
 		s.mu.Unlock()

@@ -856,7 +856,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       // Stamp duration if the turn ended without visible output tokens
       finalizeThinkingDuration(assistantMsg)
       // Save immediately so the complete assistant content and raw API message are persisted
-      store.doSave()
+      store.doSave(sessionId ?? undefined)
     } catch (e: any) {
       if (!isCurrent()) {
         cleanupStreamListeners()
@@ -892,7 +892,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       store.setDebugInfo(store.conversationFor(sessionId), errMsg, sessionId)
       // The placeholder was saved before the request. Persist the failure
       // immediately too, otherwise the last failed turn stays blank on disk.
-      store.doSave()
+      store.doSave(sessionId ?? undefined)
       rt.isRunning = false
       cleanupStreamListeners()
       return
@@ -1429,7 +1429,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
   cleanupStreamListeners()
   rt.isRunning = false
   if (!rt.stopRequested) store.markSessionCompleted(sessionId)
-  store.doSave()
+  store.doSave(sessionId ?? undefined)
   } finally {
     cleanupStreamListeners()
     // Waiting for confirmation/question keeps the session running and its

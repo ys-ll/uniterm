@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -399,5 +400,81 @@ func TestAISessionStore_ShardPathUsesBase(t *testing.T) {
 	sort.Strings(names)
 	if len(names) != 1 || names[0] != "escape-attempt.json" {
 		t.Errorf("expected shard name [escape-attempt.json], got %v", names)
+	}
+}
+
+func TestAISessionPartial(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewAISessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(d AISessionData) {
+		t.Helper()
+		if err := s.Save(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(AISessionData{Sessions: []AISessionEntry{{ID: "a", Name: "first"}, {ID: "b", Name: "untouched"}}})
+	before, err := os.ReadFile(s.shardPath("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch := AISessionData{Partial: true, Sessions: []AISessionEntry{{ID: "a", Name: "second"}}}
+	save(patch)
+	save(patch)
+	backup := filepath.Join(dir, "ai-sessions-previous", "a.bak")
+	prev, err := os.ReadFile(backup)
+	if err != nil || !bytes.Equal(prev, before) {
+		t.Fatal("backup mismatch", err)
+	}
+	reopened, err := NewAISessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := reopened.Load()
+	if err != nil || len(data.Sessions) != 2 {
+		t.Fatal("missing history", err)
+	}
+	if s.Save(AISessionData{Partial: true, DeletedIDs: []string{"../a"}}) == nil {
+		t.Fatal("invalid ID accepted")
+	}
+	save(AISessionData{Partial: true, DeletedIDs: []string{"a"}})
+	for _, p := range []string{backup, s.shardPath("a")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatal("not removed", err)
+		}
+	}
+	if _, err := os.Stat(s.shardPath("b")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAISessionFullSaveRemovesOrphanBackups(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewAISessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(d AISessionData) {
+		t.Helper()
+		if err := s.Save(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(AISessionData{Sessions: []AISessionEntry{{ID: "a", Name: "first"}, {ID: "b", Name: "keep"}}})
+	save(AISessionData{Partial: true, Sessions: []AISessionEntry{{ID: "a", Name: "second"}}})
+	backup := filepath.Join(dir, "ai-sessions-previous", "a.bak")
+	if _, err := os.Stat(backup); err != nil {
+		t.Fatal(err)
+	}
+	save(AISessionData{Sessions: []AISessionEntry{{ID: "b", Name: "keep"}}})
+	for _, p := range []string{backup, s.shardPath("a")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatal("orphan not removed", err)
+		}
+	}
+	if _, err := os.Stat(s.shardPath("b")); err != nil {
+		t.Fatal(err)
 	}
 }

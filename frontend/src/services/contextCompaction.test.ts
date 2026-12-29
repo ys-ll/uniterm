@@ -5,7 +5,7 @@ vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn(() => () => {}), Off: v
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   SummarizeAIContext: vi.fn(), ChatCompletion: vi.fn(),
   LoadAISessions: vi.fn().mockResolvedValue({ sessions: [] }),
-  SaveAISessions: vi.fn().mockResolvedValue(undefined),
+  SaveAISessionChanges: vi.fn().mockResolvedValue(undefined),
 }))
 const preferences = vi.hoisted(() => ({
   autoCompact: true, contextTokenBudget: 32000, summaryModelId: '',
@@ -15,7 +15,7 @@ vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ ai: prefe
   apiKey: 'test', baseURL: 'https://example.invalid/v1', model: 'test', protocol: 'openai',
 } }) }))
 
-import { LoadAISessions, SaveAISessions, SummarizeAIContext } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { LoadAISessions, SaveAISessionChanges, SummarizeAIContext } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useAIStore } from '../stores/aiStore'
 import { prepareAgentContext } from './contextCompaction'
 import { estimateRequestTokens } from './aiContext'
@@ -180,7 +180,7 @@ describe('incremental context compaction', () => {
     expect(summaryRequest.system).toBe('rules')
     expect(summaryRequest.messages[summaryRequest.messages.length - 1].content).toContain('handoff')
     expect(summaryRequest.messages[summaryRequest.messages.length - 1].role).toBe('user')
-    expect(JSON.stringify(vi.mocked(SaveAISessions).mock.calls)).toContain('contextSummary')
+    expect(JSON.stringify(vi.mocked(SaveAISessionChanges).mock.calls)).toContain('contextSummary')
     await prepareAgentContext('rules', [])
     expect(SummarizeAIContext).toHaveBeenCalledTimes(1)
   })
@@ -276,7 +276,7 @@ describe('incremental context compaction', () => {
     const store = longSession()
     await prepareAgentContext('rules', [])
     await store.doSave()
-    const saved = vi.mocked(SaveAISessions).mock.calls.slice(-1)[0][0]
+    const saved = vi.mocked(SaveAISessionChanges).mock.calls.slice(-1)[0][0]
     vi.mocked(LoadAISessions).mockResolvedValueOnce(saved as any)
     setActivePinia(createPinia())
     const restored = useAIStore()
