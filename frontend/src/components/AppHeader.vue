@@ -3,6 +3,7 @@
     class="app-header"
     :class="`platform-${platform}`"
     @dblclick="onDblClick"
+    @contextmenu="onHeaderContextMenu"
   >
     <!-- macOS: custom traffic lights (Wails frameless hides the native ones) -->
     <WindowControls
@@ -22,7 +23,7 @@
 
     <!-- Split toggle layout: the sidebar toggle sits at the header's left
          edge (the pre-v2 position); the bottom/right toggles stay on the
-         right. Configured in Settings → Tabs. -->
+         right. Selected via the header's right-click menu. -->
     <div v-if="togglesSplit" class="panel-toggles panel-toggles-left">
       <button
         class="header-btn"
@@ -125,6 +126,56 @@
         <PanelToggleIcon side="right" :active="rightPanelShown" />
       </button>
     </div>
+
+    <!-- Header right-click menu: quick access to the Tabs settings; also the
+         context menu for the panel toggle buttons and the tab strip's empty
+         area. Tab items show their own tab menu instead. -->
+    <Menu ref="headerMenuRef" v-model:visible="showHeaderMenu">
+      <MenuSubmenu :label="t('settings.panelToggleLayout')" :icon="LayoutPanelLeft">
+        <MenuItem
+          iconic
+          :icon="!togglesSplit ? Check : undefined"
+          @click="setToggleLayout('right')"
+        >{{ t('sidebar.togglesAllRight') }}</MenuItem>
+        <MenuItem
+          iconic
+          :icon="togglesSplit ? Check : undefined"
+          @click="setToggleLayout('split')"
+        >{{ t('sidebar.togglesSplit') }}</MenuItem>
+      </MenuSubmenu>
+      <MenuSubmenu :label="t('settings.tabCloseButton')" :icon="CircleX">
+        <MenuItem
+          iconic
+          :icon="settingsStore.settings.tabCloseButton === 'left' ? Check : undefined"
+          @click="setTabCloseButton('left')"
+        >{{ t('settings.tabCloseButtonLeft') }}</MenuItem>
+        <MenuItem
+          iconic
+          :icon="settingsStore.settings.tabCloseButton === 'right' ? Check : undefined"
+          @click="setTabCloseButton('right')"
+        >{{ t('settings.tabCloseButtonRight') }}</MenuItem>
+      </MenuSubmenu>
+      <MenuSubmenu :label="t('settings.newTabAction')" :icon="SquarePlus">
+        <MenuItem
+          iconic
+          :icon="settingsStore.settings.newTabAction === 'startPage' ? Check : undefined"
+          @click="setNewTabAction('startPage')"
+        >{{ t('settings.newTabActionStartPage') }}</MenuItem>
+        <MenuItem
+          iconic
+          :icon="settingsStore.settings.newTabAction === 'localTerminal' ? Check : undefined"
+          @click="setNewTabAction('localTerminal')"
+        >{{ t('settings.newTabActionLocalTerminal') }}</MenuItem>
+      </MenuSubmenu>
+      <!-- Shortcut hints are hidden on mobile (no hardware keyboard), same as
+           the settings card. -->
+      <MenuItem
+        v-if="!isMobilePlatform(platform)"
+        iconic
+        :icon="settingsStore.settings.showTabShortcutHints ? Check : undefined"
+        @click="setShowTabShortcutHints(!settingsStore.settings.showTabShortcutHints)"
+      >{{ t('settings.showTabShortcutHints') }}</MenuItem>
+    </Menu>
 
     <!-- Settings button opens a dropdown menu with common settings items -->
     <div class="settings-wrap">
@@ -308,7 +359,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
-import { Menu as MenuIcon, Monitor, Moon, Sun, Palette, Terminal, Languages, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Check, CircleX, Monitor, Moon, Sun, Palette, Terminal, Languages, LayoutPanelLeft, SquarePlus, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
@@ -408,11 +459,42 @@ watch(mcpSessionsVisible, (visible) => {
   mcpStatusTimer = setInterval(() => { void loadMcpStatus() }, 5000)
 })
 
+// Right-click anywhere on the header opens the quick-settings menu; tab
+// items stop propagation to show their own tab menu instead. Device-local
+// toggle layout and the Tabs settings share this menu.
+const headerMenuRef = ref<InstanceType<typeof Menu> | null>(null)
+const showHeaderMenu = ref(false)
+function onHeaderContextMenu(e: MouseEvent) {
+  e.preventDefault()
+  openHeaderMenu(e)
+}
+function openHeaderMenu(e: MouseEvent) {
+  showHeaderMenu.value = false
+  headerMenuRef.value?.openAt(e.clientX, e.clientY)
+}
 // Panel toggle button placement: "right" (default) keeps all toggle buttons
 // on the header's right edge, "split" moves the sidebar toggle to the left
-// edge (the pre-v2 position). Device-local preference, configured in
-// Settings → Tabs.
+// edge (the pre-v2 position). Device-local preference, configured here or in
+// Settings → Appearance.
 const togglesSplit = computed(() => localStateStore.state.panelToggleLayout === 'split')
+function setToggleLayout(v: 'right' | 'split') {
+  localStateStore.update({ panelToggleLayout: v })
+}
+function setTabCloseButton(v: 'left' | 'right') {
+  if (settingsStore.settings.tabCloseButton === v) return
+  settingsStore.settings.tabCloseButton = v
+  settingsStore.save()
+}
+function setNewTabAction(v: 'startPage' | 'localTerminal') {
+  if (settingsStore.settings.newTabAction === v) return
+  settingsStore.settings.newTabAction = v
+  settingsStore.save()
+}
+function setShowTabShortcutHints(v: boolean) {
+  if (settingsStore.settings.showTabShortcutHints === v) return
+  settingsStore.settings.showTabShortcutHints = v
+  settingsStore.save()
+}
 // Window frame is fixed at startup (Wails limitation): the OS title bar only
 // appears after a relaunch. Snapshot the choice once the persisted local
 // state has loaded (reads before that would only see the default, since
