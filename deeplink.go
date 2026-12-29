@@ -71,13 +71,27 @@ type TelnetConsole struct {
 	Name string `json:"name,omitempty"`
 }
 
+// DeepLinkConnection carries validated connection parameters decoded from
+// uniterm://quick (transient session) or uniterm://new (pre-filled form).
+// Plaintext secrets (password/key/userinfo) are never accepted from external
+// URLs; authentication uses an existing Identity Vault entry or interactive/agent auth.
+type DeepLinkConnection struct {
+	Type     string `json:"type"`
+	Host     string `json:"host,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	User     string `json:"user,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Identity string `json:"identity,omitempty"`
+	Group    string `json:"group,omitempty"`
+}
+
 // DeepLinkAction is a validated, safe action decoded from a launch URL or
 // local CLI arguments. External URLs (uniterm://) are deliberately limited to
 // non-destructive UI / lifecycle operations: they never execute shell commands
 // or bypass MCP approval gates. CLI-only actions ("cli-ssh", "cli-local",
 // "bookmark") are only produced from local argv (-newtab / -exec / -bookmark).
 type DeepLinkAction struct {
-	Action       string `json:"action"` // "start" | "mcp-start" | "open" | "settings" | "telnet-open" | "cli-ssh" | "cli-local" | "bookmark"
+	Action       string `json:"action"` // "start" | "mcp-start" | "open" | "settings" | "telnet-open" | "quick-connect" | "new-connection" | "cli-ssh" | "cli-local" | "bookmark"
 	ConnectionID string `json:"connectionId,omitempty"`
 	BookmarkName string `json:"bookmarkName,omitempty"`
 	Section      string `json:"section,omitempty"`
@@ -85,6 +99,8 @@ type DeepLinkAction struct {
 	ExitWhenDone bool   `json:"exitWhenDone,omitempty"`
 	// Telnet carries the endpoint for "telnet-open" and is empty otherwise.
 	Telnet *TelnetConsole `json:"telnet,omitempty"`
+	// Connection carries validated parameters for "quick-connect" and "new-connection".
+	Connection *DeepLinkConnection `json:"connection,omitempty"`
 	// SSH carries the parsed native SSH target for "cli-ssh".
 	SSH *CLISSHConfig `json:"ssh,omitempty"`
 	// Local carries the fallback local-terminal command for "cli-local".
@@ -295,6 +311,107 @@ func validConsoleHost(h string) bool {
 	return true
 }
 
+// defaultPortForProtocol returns the standard TCP/UDP port for supported
+// remote connection types, or 0 when no default applies (e.g. raw tcp).
+func defaultPortForProtocol(proto string) int {
+	switch proto {
+	case "ssh", "sftp", "mosh":
+		return 22
+	case "telnet":
+		return 23
+	case "rdp":
+		return 3389
+	case "vnc", "spice":
+		return 5900
+	case "winrm":
+		return 5985
+	default:
+		return 0
+	}
+}
+
+func isSupportedDeepLinkConnType(proto string) bool {
+	switch proto {
+	case "ssh", "telnet", "mosh", "tcp", "rdp", "vnc", "spice", "sftp", "winrm":
+		return true
+	default:
+		return false
+	}
+}
+
+// sanitizeDeepLinkField trims, strips control characters, and caps length for
+// non-title deep link fields (username, identity reference, group reference).
+func sanitizeDeepLinkField(s string, maxRunes int) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range strings.TrimSpace(s) {
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			continue
+		}
+		if n >= maxRunes {
+			break
+		}
+		b.WriteRune(r)
+		n++
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func parseDeepLinkConnection(q url.Values, requireHost bool) (*DeepLinkConnection, error) {
+	proto := strings.ToLower(strings.TrimSpace(q.Get("type")))
+	if proto == "" {
+		proto = "ssh"
+	}
+	if !isSupportedDeepLinkConnType(proto) {
+		return nil, fmt.Errorf("unsupported connection type %q", proto)
+	}
+	host := strings.TrimSpace(q.Get("host"))
+	if host != "" {
+		if !validConsoleHost(host) {
+			return nil, fmt.Errorf("invalid host %q", host)
+		}
+	} else if requireHost {
+		return nil, fmt.Errorf("missing host")
+	}
+	port := defaultPortForProtocol(proto)
+	if rawPort := strings.TrimSpace(q.Get("port")); rawPort != "" {
+		n, err := strconv.Atoi(rawPort)
+		if err != nil || n < 1 || n > 65535 {
+			return nil, fmt.Errorf("invalid port %q", rawPort)
+		}
+		port = n
+	} else if requireHost && port == 0 {
+		return nil, fmt.Errorf("port is required for %s connections", proto)
+	}
+	name := q.Get("name")
+	if name == "" {
+		name = q.Get("title")
+	}
+	identity := q.Get("identity")
+	if identity == "" {
+		identity = q.Get("identityId")
+	}
+	if identity == "" {
+		identity = q.Get("identity_id")
+	}
+	group := q.Get("group")
+	if group == "" {
+		group = q.Get("groupId")
+	}
+	if group == "" {
+		group = q.Get("group_id")
+	}
+	return &DeepLinkConnection{
+		Type:     proto,
+		Host:     host,
+		Port:     port,
+		User:     sanitizeDeepLinkField(q.Get("user"), 64),
+		Name:     sanitizeConsoleName(name),
+		Identity: sanitizeDeepLinkField(identity, 128),
+		Group:    sanitizeDeepLinkField(group, 128),
+	}, nil
+}
+
 // parseDeepLink validates and normalizes a uniterm:// URL into a safe action.
 //
 // Supported forms:
@@ -303,11 +420,16 @@ func validConsoleHost(h string) bool {
 //   - uniterm://mcp/settings
 //   - uniterm://open?id=<connId> or uniterm://open/<connId>
 //   - uniterm://connect?id=<connId> or uniterm://connect/<connId>
+//   - uniterm://quick?type=ssh&host=<h>[&port=22&user=<u>&identity=<id|name>&name=<n>] (alias: temp)
+//   - uniterm://new?type=ssh&host=<h>[&port=22&user=<u>&identity=<id|name>&group=<g>&name=<n>]
 //   - uniterm://settings[?section=<name>] or uniterm://settings/<name>
 func parseDeepLink(raw string) (DeepLinkAction, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return DeepLinkAction{}, fmt.Errorf("empty deep link URL")
+	}
+	if len(trimmed) > maxConsoleURLLen {
+		return DeepLinkAction{}, fmt.Errorf("deep link URL exceeds %d bytes", maxConsoleURLLen)
 	}
 	u, err := url.Parse(trimmed)
 	if err != nil {
@@ -346,6 +468,20 @@ func parseDeepLink(raw string) (DeepLinkAction, error) {
 			return DeepLinkAction{}, fmt.Errorf("missing connection id in %q", raw)
 		}
 		return DeepLinkAction{Action: "open", ConnectionID: id}, nil
+
+	case "quick", "temp":
+		conn, err := parseDeepLinkConnection(q, true)
+		if err != nil {
+			return DeepLinkAction{}, fmt.Errorf("invalid quick-connect deep link: %w", err)
+		}
+		return DeepLinkAction{Action: "quick-connect", Connection: conn}, nil
+
+	case "new":
+		conn, err := parseDeepLinkConnection(q, false)
+		if err != nil {
+			return DeepLinkAction{}, fmt.Errorf("invalid new-connection deep link: %w", err)
+		}
+		return DeepLinkAction{Action: "new-connection", Connection: conn}, nil
 
 	case "settings":
 		section := strings.TrimSpace(q.Get("section"))

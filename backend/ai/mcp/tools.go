@@ -29,20 +29,30 @@ func (s *Server) registerTools(srv *mcp.Server) {
 	}, s.toolListConnections)
 
 	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "list_identities",
+		Description: "List saved Identity Vault entries with safe metadata only (id, name, username, authType — never passwords or private keys). Use identity_id with create_connection or connect.",
+	}, s.toolListIdentities)
+
+	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "list_sessions",
 		Description: sessionsDesc,
 	}, s.toolListSessions)
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "create_connection",
+		Description: "Create and save a new connection profile in uniTerm (optionally referencing an Identity Vault entry from list_identities via identity_id). Plaintext passwords/keys are never accepted. Returns the saved connection metadata.",
+	}, s.toolCreateConnection)
 
 	// ── Exec group ──────────────────────────────────────────────────
 	if s.execMode() == ModeForeground {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "connect",
-			Description: "Open a visible terminal from connection_id in list_connections (SSH, local, WSL, telnet, mosh, serial or TCP). Without a saved profile, set type=local or wsl and optionally shell_path. Returns session_id; wait for connected status in list_sessions before executing.",
+			Description: "Open a visible terminal from connection_id in list_connections (SSH, local, WSL, telnet, mosh, serial or TCP), an unsaved local/WSL terminal (type=local|wsl), or a temporary remote terminal by providing host (with optional type=ssh|telnet|mosh|tcp|winrm, port, user, identity_id from list_identities, name). Returns session_id; wait for connected status in list_sessions before executing.",
 		}, s.toolConnectTerminal)
 	} else {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "connect",
-			Description: "Open a background SSH session from a saved connectionId in list_connections. The user can view the terminal in the MCP sessions menu. Wait for connected status in list_sessions before executing.",
+			Description: "Open a background SSH session from a saved connectionId in list_connections, or open a temporary unsaved SSH session by providing host (with optional port, user, identityId from list_identities, name). Wait for connected status in list_sessions before executing.",
 		}, s.toolConnect)
 	}
 
@@ -84,8 +94,33 @@ type listSessionsOut struct {
 	Sessions []SessionSummary `json:"sessions"`
 }
 
+type listIdentitiesIn struct{}
+type listIdentitiesOut struct {
+	Identities []IdentitySummary `json:"identities"`
+}
+
+type createConnectionIn struct {
+	Name       string `json:"name,omitempty" jsonschema:"display name for the new connection (defaults to host or type)"`
+	Type       string `json:"type" jsonschema:"connection type: ssh, telnet, mosh, tcp, rdp, vnc, spice, sftp, winrm, local, or wsl"`
+	Host       string `json:"host,omitempty" jsonschema:"target hostname or IP address (required for remote types)"`
+	Port       int    `json:"port,omitempty" jsonschema:"target port (optional; defaults by protocol)"`
+	User       string `json:"user,omitempty" jsonschema:"username (optional; overrides identity username if both are set)"`
+	IdentityID string `json:"identity_id,omitempty" jsonschema:"Identity Vault id or exact name from list_identities"`
+	GroupID    string `json:"group_id,omitempty" jsonschema:"optional connection group id or name"`
+	ShellPath  string `json:"shell_path,omitempty" jsonschema:"shell executable or wsl://distribution for local/wsl types"`
+}
+
+type createConnectionOut struct {
+	Connection ConnectionSummary `json:"connection"`
+}
+
 type connectIn struct {
-	ConnectionID string `json:"connectionId" jsonschema:"the connection id from list_connections"`
+	ConnectionID string `json:"connectionId,omitempty" jsonschema:"saved connection id from list_connections"`
+	Host         string `json:"host,omitempty" jsonschema:"target hostname or IP for a temporary unsaved SSH connection (when connectionId is omitted)"`
+	Port         int    `json:"port,omitempty" jsonschema:"SSH port for temporary connection (default 22)"`
+	User         string `json:"user,omitempty" jsonschema:"SSH username for temporary connection"`
+	IdentityID   string `json:"identityId,omitempty" jsonschema:"Identity Vault id or exact name from list_identities for temporary connection"`
+	Name         string `json:"name,omitempty" jsonschema:"optional display label for temporary connection"`
 }
 type connectOut struct {
 	SessionID string `json:"sessionId"`
@@ -102,8 +137,13 @@ func IsTerminalType(kind string) bool {
 
 type connectTerminalIn struct {
 	ConnectionID string `json:"connection_id,omitempty" jsonschema:"saved terminal connection id from list_connections"`
-	Type         string `json:"type,omitempty" jsonschema:"local or wsl when connection_id is omitted; saved profiles select their own type"`
-	ShellPath    string `json:"shell_path,omitempty" jsonschema:"local shell executable or wsl://distribution; only for terminals without a saved profile"`
+	Type         string `json:"type,omitempty" jsonschema:"local or wsl, or remote terminal type (ssh, telnet, mosh, tcp, winrm) when host is provided"`
+	ShellPath    string `json:"shell_path,omitempty" jsonschema:"local shell executable or wsl://distribution; only for local/wsl terminals without a saved profile"`
+	Host         string `json:"host,omitempty" jsonschema:"target hostname or IP for a temporary unsaved remote terminal"`
+	Port         int    `json:"port,omitempty" jsonschema:"target port for temporary remote terminal (optional; defaults by protocol)"`
+	User         string `json:"user,omitempty" jsonschema:"username for temporary remote terminal"`
+	IdentityID   string `json:"identity_id,omitempty" jsonschema:"Identity Vault id or exact name from list_identities for temporary remote terminal"`
+	Name         string `json:"name,omitempty" jsonschema:"optional tab title for temporary remote terminal"`
 }
 
 type connectTerminalOut struct {
@@ -114,11 +154,45 @@ func (s *Server) toolConnectTerminal(ctx context.Context, req *mcp.CallToolReque
 	if err := s.requireScope(ctx, "write"); err != nil {
 		return nil, connectTerminalOut{}, err
 	}
-	if in.ConnectionID != "" && (in.Type != "" || in.ShellPath != "") {
-		return nil, connectTerminalOut{}, fmt.Errorf("connection_id cannot be combined with type or shell_path")
+	if in.ConnectionID != "" && (in.Type != "" || in.ShellPath != "" || in.Host != "" || in.Port != 0 || in.User != "" || in.IdentityID != "") {
+		return nil, connectTerminalOut{}, fmt.Errorf("connection_id cannot be combined with ad hoc connection fields")
+	}
+	// Temporary remote terminal path (issue #1794)
+	if in.ConnectionID == "" && strings.TrimSpace(in.Host) != "" {
+		proto := strings.ToLower(strings.TrimSpace(in.Type))
+		if proto == "" {
+			proto = "ssh"
+		}
+		if proto == "local" || proto == "wsl" || !IsTerminalType(proto) {
+			return nil, connectTerminalOut{}, fmt.Errorf("unsupported temporary remote terminal type %q", proto)
+		}
+		if s.env.ConnectTemporary == nil {
+			return nil, connectTerminalOut{}, fmt.Errorf("temporary connection creation unavailable")
+		}
+		params := TempConnectParams{
+			Type:       proto,
+			Host:       strings.TrimSpace(in.Host),
+			Port:       in.Port,
+			User:       strings.TrimSpace(in.User),
+			IdentityID: strings.TrimSpace(in.IdentityID),
+			Name:       strings.TrimSpace(in.Name),
+		}
+		target := fmt.Sprintf("temp:%s://%s", proto, params.Host)
+		if params.Port > 0 {
+			target = fmt.Sprintf("%s:%d", target, params.Port)
+		}
+		if err := s.gateConnect(ctx, req, target); err != nil {
+			return nil, connectTerminalOut{}, err
+		}
+		id, err := s.env.ConnectTemporary(params)
+		s.audit(ctx, req, "connect", target, id, nil, err)
+		if err != nil {
+			return nil, connectTerminalOut{}, err
+		}
+		return nil, connectTerminalOut{SessionID: id}, nil
 	}
 	if in.ConnectionID == "" && in.Type != "local" && in.Type != "wsl" {
-		return nil, connectTerminalOut{}, fmt.Errorf("provide connection_id, or type=local|wsl")
+		return nil, connectTerminalOut{}, fmt.Errorf("provide connection_id, host, or type=local|wsl")
 	}
 	if in.Type == "wsl" && (!strings.HasPrefix(strings.ToLower(in.ShellPath), "wsl://") || len(in.ShellPath) <= len("wsl://")) {
 		return nil, connectTerminalOut{}, fmt.Errorf("WSL requires shell_path=wsl://distribution")
@@ -203,22 +277,104 @@ func (s *Server) toolListSessions(ctx context.Context, req *mcp.CallToolRequest,
 	return nil, listSessionsOut{Sessions: sessions}, nil
 }
 
+func (s *Server) toolListIdentities(ctx context.Context, req *mcp.CallToolRequest, _ listIdentitiesIn) (*mcp.CallToolResult, listIdentitiesOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, listIdentitiesOut{}, err
+	}
+	var ids []IdentitySummary
+	if s.env.ListIdentities != nil {
+		ids = s.env.ListIdentities()
+	}
+	if ids == nil {
+		ids = []IdentitySummary{}
+	}
+	s.audit(ctx, req, "list_identities", "", "", nil, nil)
+	return nil, listIdentitiesOut{Identities: ids}, nil
+}
+
+func (s *Server) toolCreateConnection(ctx context.Context, req *mcp.CallToolRequest, in createConnectionIn) (*mcp.CallToolResult, createConnectionOut, error) {
+	if err := s.requireScope(ctx, "write"); err != nil {
+		return nil, createConnectionOut{}, err
+	}
+	if s.env.CreateConnection == nil {
+		return nil, createConnectionOut{}, fmt.Errorf("connection creation unavailable")
+	}
+	proto := strings.ToLower(strings.TrimSpace(in.Type))
+	if proto == "" {
+		return nil, createConnectionOut{}, fmt.Errorf("type is required")
+	}
+	params := CreateConnectionParams{
+		Name:       strings.TrimSpace(in.Name),
+		Type:       proto,
+		Host:       strings.TrimSpace(in.Host),
+		Port:       in.Port,
+		User:       strings.TrimSpace(in.User),
+		IdentityID: strings.TrimSpace(in.IdentityID),
+		GroupID:    strings.TrimSpace(in.GroupID),
+		ShellPath:  strings.TrimSpace(in.ShellPath),
+	}
+	target := fmt.Sprintf("create:%s:%s", params.Type, params.Host)
+	if params.Host == "" {
+		target = fmt.Sprintf("create:%s:%s", params.Type, params.Name)
+	}
+	if err := s.gateConnect(ctx, req, target); err != nil {
+		return nil, createConnectionOut{}, err
+	}
+	created, err := s.env.CreateConnection(params)
+	s.audit(ctx, req, "create_connection", target, created.ID, nil, err)
+	if err != nil {
+		return nil, createConnectionOut{}, err
+	}
+	return nil, createConnectionOut{Connection: created}, nil
+}
+
 func (s *Server) toolConnect(ctx context.Context, req *mcp.CallToolRequest, in connectIn) (*mcp.CallToolResult, connectOut, error) {
 	if err := s.requireScope(ctx, "write"); err != nil {
 		return nil, connectOut{}, err
 	}
-	if strings.TrimSpace(in.ConnectionID) == "" {
-		return nil, connectOut{}, fmt.Errorf("connectionId is required")
+	connID := strings.TrimSpace(in.ConnectionID)
+	host := strings.TrimSpace(in.Host)
+	if connID != "" && host != "" {
+		return nil, connectOut{}, fmt.Errorf("connectionId cannot be combined with host")
 	}
-	if err := s.gateConnect(ctx, req, in.ConnectionID); err != nil {
+	if connID == "" && host != "" {
+		if s.env.ConnectTemporary == nil {
+			return nil, connectOut{}, fmt.Errorf("temporary connection creation unavailable")
+		}
+		params := TempConnectParams{
+			Type:       "ssh",
+			Host:       host,
+			Port:       in.Port,
+			User:       strings.TrimSpace(in.User),
+			IdentityID: strings.TrimSpace(in.IdentityID),
+			Name:       strings.TrimSpace(in.Name),
+		}
+		target := fmt.Sprintf("temp:ssh://%s", host)
+		if params.Port > 0 {
+			target = fmt.Sprintf("%s:%d", target, params.Port)
+		}
+		if err := s.gateConnect(ctx, req, target); err != nil {
+			return nil, connectOut{}, err
+		}
+		sid, err := s.env.ConnectTemporary(params)
+		s.audit(ctx, req, "connect", target, sid, nil, err)
+		if err != nil {
+			return nil, connectOut{}, err
+		}
+		return nil, connectOut{SessionID: sid}, nil
+	}
+	if connID == "" {
+		return nil, connectOut{}, fmt.Errorf("connectionId or host is required")
+	}
+	if err := s.gateConnect(ctx, req, connID); err != nil {
 		return nil, connectOut{}, err
 	}
-	sid, err := s.env.Connect(in.ConnectionID)
+	sid, err := s.env.Connect(connID)
 	if err != nil {
-		s.audit(ctx, req, "connect", in.ConnectionID, "", nil, err)
+		s.audit(ctx, req, "connect", connID, "", nil, err)
 		return nil, connectOut{}, err
 	}
-	s.audit(ctx, req, "connect", in.ConnectionID, sid, nil, nil)
+	s.audit(ctx, req, "connect", connID, sid, nil, nil)
 	return nil, connectOut{SessionID: sid}, nil
 }
 

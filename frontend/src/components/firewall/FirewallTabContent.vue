@@ -7,7 +7,6 @@
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     destroy-on-close
-    class="dialog-flat"
     style="height:88vh;"
     @update:model-value="(v: boolean) => {
       if (!v) handleDialogClose()
@@ -33,13 +32,13 @@
               :label="`${conn.name}  (${conn.user}@${conn.host})`"
             />
           </el-select>
-          <el-button class="flat-btn" :disabled="!selectedRemoteConn || loading || busy" @click="refreshConfig">
+          <el-button :disabled="!selectedRemoteConn || loading || busy" @click="refreshConfig">
             {{ t('common.refresh') }}
           </el-button>
         </div>
         <div class="fw-host-switches">
           <div class="fw-switch-cell">
-            <span class="fw-switch-label">{{ t('firewall.status') }}</span>
+            <span class="ctl-label">{{ t('firewall.status') }}</span>
             <el-switch
               v-if="status"
               size="small"
@@ -50,12 +49,12 @@
             />
             <span
               v-if="status && status.backend"
-              class="fw-backend cap"
-              :class="status.active ? 'fw-backend-on' : ''"
+              class="form-hint"
+              :class="{ 'fw-backend-on': status.active }"
             >{{ displayBackend(status.backend) }}</span>
           </div>
           <div class="fw-switch-cell">
-            <span class="fw-switch-label">{{ t('firewall.autoStart') }}</span>
+            <span class="ctl-label">{{ t('firewall.autoStart') }}</span>
             <el-switch
               v-if="status"
               size="small"
@@ -74,14 +73,12 @@
           :title="t('firewall.notInstalled')"
           type="warning"
           show-icon
-          class="fw-alert"
         />
         <SimpleAlert
           v-else-if="noPermission"
           :title="t('firewall.noPermission')"
           type="error"
           show-icon
-          class="fw-alert"
         />
 
         <template v-if="canManage">
@@ -103,19 +100,19 @@
                 {{ formPort.action === 'allow' ? t('firewall.allow') : t('firewall.deny') }}
               </el-button>
             </div>
-            <div class="cap form-hint">{{ t('firewall.portHint') }} · {{ t('firewall.editHint') }}</div>
+            <div class="form-hint fw-form-hint">{{ t('firewall.portHint') }} · {{ t('firewall.editHint') }}</div>
           </div>
 
           <!-- ── Rules list ── -->
           <div class="fw-rules srf">
             <div class="fw-rules-head">
               <span class="t">{{ t('firewall.rulesTitle') }}</span>
-              <span v-if="hasUnsavedChanges" class="pill p-pending">{{ t('firewall.unsaved') }}</span>
-              <span v-else-if="needsApply" class="pill p-pending">{{ t('firewall.savedNotApplied') }}</span>
+              <el-tag v-if="hasUnsavedChanges" type="warning" size="small">{{ t('firewall.unsaved') }}</el-tag>
+              <el-tag v-else-if="needsApply" type="warning" size="small">{{ t('firewall.savedNotApplied') }}</el-tag>
             </div>
             <el-table :data="rules" v-loading="loading" size="small" empty-text="" class="fw-table" height="100%">
               <template #empty>
-                <span class="dim-txt">{{ notInstalled ? t('firewall.notInstalled') : t('firewall.rulesEmpty') }}</span>
+                <span class="form-hint">{{ notInstalled ? t('firewall.notInstalled') : t('firewall.rulesEmpty') }}</span>
               </template>
               <el-table-column :label="t('firewall.colPort')" prop="port" min-width="110" />
               <el-table-column :label="t('firewall.colProto')" prop="protocol" width="80" />
@@ -134,12 +131,12 @@
           </div>
 
           <div class="fw-actions srf">
-            <div class="cap ssh-hint">
+            <div class="form-hint">
               <template v-if="isFirewalld">{{ t('firewall.sshCheckHint', { port: selectedSshPort }) }}</template>
               <template v-else>{{ t('firewall.ufwApplyHint', { port: selectedSshPort }) }}</template>
             </div>
             <div class="fw-action-buttons">
-              <el-button class="flat-btn" :loading="saving" :disabled="!hasUnsavedChanges || busy" @click="saveConfig">
+              <el-button :loading="saving" :disabled="!hasUnsavedChanges || busy" @click="saveConfig">
                 {{ t('firewall.saveConfig') }}
               </el-button>
               <el-button v-if="isFirewalld" type="primary" :loading="applying" :disabled="busy" @click="applyConfig">
@@ -150,7 +147,7 @@
         </template>
       </template>
       <template v-else>
-        <div class="fw-empty dim-txt">{{ t('firewall.selectHostFirst') }}</div>
+        <div class="fw-empty form-hint">{{ t('firewall.selectHostFirst') }}</div>
       </template>
     </div>
   </el-dialog>
@@ -490,7 +487,7 @@ onUnmounted(() => {
 
 <style scoped>
 .fw-content { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; color: var(--text-primary); }
-.fw-hostbar, .fw-form, .fw-actions, .fw-alert { flex-shrink: 0; }
+.fw-hostbar, .fw-form, .fw-actions { flex-shrink: 0; }
 .fw-hostbar {
   display: flex;
   align-items: center;
@@ -504,10 +501,7 @@ onUnmounted(() => {
 .fw-host-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .fw-host-select { flex: 1; }
 .fw-host-switches { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
-.ctl-label { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
-.cap { font-size: 12px; color: var(--text-muted); }
-.t { color: var(--text-primary); font-weight: 600; font-size: 14px; }
-.dim-txt { color: var(--text-muted); font-size: 13px; }
+.t { font-weight: 600; }
 
 .srf {
   border: 1px solid var(--border-subtle);
@@ -516,74 +510,26 @@ onUnmounted(() => {
   background: var(--bg-elevated);
 }
 
-.fw-content :deep(.el-input),
-.fw-content :deep(.el-select) {
-  --el-input-bg-color: var(--bg-base);
-  --el-input-border-color: var(--border-subtle);
-  --el-input-hover-border-color: var(--accent);
-  --el-input-focus-border-color: var(--accent);
-  --el-input-text-color: var(--text-primary);
-  --el-input-placeholder-color: var(--text-muted);
-  --el-select-input-color: var(--text-primary);
-}
-.fw-content :deep(.el-input__wrapper),
-.fw-content :deep(.el-select__wrapper) {
-  background: var(--bg-base);
-  box-shadow: 0 0 0 1px var(--border-subtle) inset;
-}
-.fw-content :deep(.el-input__inner),
-.fw-content :deep(.el-select__selected-item) { color: var(--text-primary); }
-
-.flat-btn.el-button {
-  --el-button-bg-color: transparent;
-  --el-button-border-color: var(--border-subtle);
-  --el-button-text-color: var(--text-secondary);
-  --el-button-hover-bg-color: var(--bg-hover);
-  --el-button-hover-border-color: var(--border-subtle);
-  --el-button-hover-text-color: var(--text-primary);
-}
-.fw-content :deep(.el-button--primary) {
-  --el-button-bg-color: var(--accent);
-  --el-button-border-color: var(--accent);
-  --el-button-hover-bg-color: var(--accent);
-  --el-button-hover-border-color: var(--accent);
-}
-
-.fw-form .fw-form-head { margin-bottom: 8px; }
+.fw-form-head { margin-bottom: 8px; }
+.fw-form-hint { margin-top: 8px; }
 .fw-switch-cell { display: flex; align-items: center; gap: 6px; }
-.fw-switch-label { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
-.fw-backend { margin-left: 2px; color: var(--text-secondary); }
 .fw-backend-on { color: var(--success); }
-.pill { padding: 1px 8px; border-radius: 999px; font-size: 12px; }
-.p-pending { background: var(--warning-subtle); color: var(--warning); }
 
-.fw-alert { margin: 0; --el-alert-bg-color: var(--bg-base); }
 .fw-form-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .fw-act { width: 90px; }
 .fw-proto { width: 90px; }
 .fw-port { width: 140px; }
 .fw-source { width: 180px; }
-.form-hint { margin-top: 8px; line-height: 1.5; }
 
 .fw-rules { display: flex; flex: 1; flex-direction: column; min-height: 120px; overflow: hidden; }
-.fw-rules .fw-rules-head { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.fw-rules-head { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .fw-table {
   flex: 1;
   width: 100%;
   min-height: 0;
-  --el-table-text-color: var(--text-primary);
-  --el-table-header-text-color: var(--text-secondary);
-  --el-table-header-bg-color: var(--bg-base);
-  --el-table-tr-bg-color: var(--bg-base);
-  --el-table-bg-color: var(--bg-base);
-  --el-table-border-color: var(--border-subtle);
-  --el-table-row-hover-bg-color: var(--bg-hover);
 }
-.fw-table :deep(.el-table__empty-block) { background: var(--bg-base); }
-.fw-table :deep(.el-table__cell) { border-bottom-color: var(--border-subtle); }
 
 .fw-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.ssh-hint { line-height: 1.5; }
 .fw-action-buttons { display: flex; gap: 8px; flex-shrink: 0; }
 .fw-empty { padding: 40px 0; text-align: center; }
 

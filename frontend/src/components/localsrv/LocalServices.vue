@@ -6,7 +6,6 @@
     width="80%"
     :close-on-click-modal="false"
     destroy-on-close
-    class="dialog-flat"
     style="height:80vh; max-height:80vh;"
     @update:model-value="(v: boolean) => emit('update:visible', v)"
   >
@@ -46,172 +45,151 @@
       <div class="server-detail">
         <div class="detail-header">
           <span class="detail-title">{{ t(`localsrv.${selected}.name`) }} {{ t('localsrv.settings') }}</span>
+          <div class="form-hint">
+            {{ t(`localsrv.${selected}.hint`) }}
+          </div>
         </div>
 
-        <div class="detail-form">
-          <!-- Root directory (file-sharing services only) -->
-          <div v-if="['http','tftp','ssh','ftp','s3','webdav'].includes(selected)" class="form-row">
-            <label class="form-label">{{ t('localsrv.rootDir') }}</label>
-            <el-input
-              v-model="config[selected].rootDir"
-              :placeholder="t('localsrv.rootDir')"
-              :disabled="isRunning(selected)"
-              class="path-input"
-            />
-            <button class="browse-btn" :disabled="isRunning(selected)" @click="browseDir(selected)">
-              <el-icon><FolderOpen /></el-icon>
-            </button>
+        <el-form
+          class="detail-form"
+          label-position="top"
+          require-asterisk-position="right"
+          :disabled="isRunning(selected)"
+        >
+          <!-- Root directory (file-sharing services only) + listen port -->
+          <div v-if="['http','tftp','ssh','ftp','s3','webdav'].includes(selected)" class="dir-row">
+            <el-form-item class="dir-item" :label="t('localsrv.rootDir')">
+              <div class="path-row">
+                <el-input
+                  v-model="config[selected].rootDir"
+                  :placeholder="t('localsrv.rootDir')"
+                />
+                <el-button :disabled="isRunning(selected)" @click="browseDir(selected)">
+                  <el-icon><FolderOpen /></el-icon>
+                </el-button>
+              </div>
+            </el-form-item>
+            <el-form-item class="port-item" :label="t('localsrv.port')">
+              <el-input-number v-model="config[selected].port" :min="1" :max="65535" controls-position="right" />
+            </el-form-item>
           </div>
 
           <!-- HTTP settings -->
           <template v-if="selected === 'http'">
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.http.listDir') }}</label>
-              <el-checkbox v-model="config.http.listDir" :disabled="isRunning('http')" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.http.port" :min="1" :max="65535" :disabled="isRunning('http')" controls-position="right" />
-            </div>
+            <el-form-item :label="t('localsrv.http.listDir')">
+              <el-checkbox v-model="config.http.listDir" />
+            </el-form-item>
           </template>
 
           <!-- TFTP settings -->
           <template v-if="selected === 'tftp'">
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.tftp.port" :min="1" :max="65535" :disabled="isRunning('tftp')" controls-position="right" />
-              <span class="form-hint">{{ t('localsrv.tftp.blockSize') }}</span>
-              <el-input-number v-model="config.tftp.blockSize" :min="512" :max="65464" :disabled="isRunning('tftp')" controls-position="right" />
-            </div>
+            <el-form-item :label="t('localsrv.tftp.blockSize')">
+              <el-input-number v-model="config.tftp.blockSize" :min="512" :max="65464" controls-position="right" />
+            </el-form-item>
           </template>
 
           <!-- SSH/SFTP settings -->
           <template v-if="selected === 'ssh'">
-            <div class="ssh-hint">{{ t('localsrv.ssh.hint') }}</div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.ssh.port" :min="1" :max="65535" :disabled="isRunning('ssh')" controls-position="right" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.ssh.username') }}</label>
-              <el-input v-model="config.ssh.username" :disabled="isRunning('ssh')" class="cred-input" :placeholder="t('localsrv.ssh.userPlaceholder')" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.ssh.password') }}</label>
-              <el-input v-model="config.ssh.password" type="password" show-password :disabled="isRunning('ssh')" class="cred-input" :placeholder="t('localsrv.ssh.passPlaceholder')" />
+            <div class="field-row">
+              <el-form-item :label="t('localsrv.ssh.username')">
+                <el-input v-model="config.ssh.username" :placeholder="t('localsrv.ssh.userPlaceholder')" />
+              </el-form-item>
+              <el-form-item :label="t('localsrv.ssh.password')">
+                <el-input v-model="config.ssh.password" type="password" show-password :placeholder="t('localsrv.ssh.passPlaceholder')" />
+              </el-form-item>
             </div>
           </template>
 
           <!-- FTP settings -->
           <template v-if="selected === 'ftp'">
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.ftp.username') }}</label>
-              <el-input v-model="config.ftp.username" :disabled="isRunning('ftp')" class="cred-input" />
+            <div class="field-row">
+              <el-form-item :label="t('localsrv.ftp.username')">
+                <el-input v-model="config.ftp.username" />
+              </el-form-item>
+              <el-form-item :label="t('localsrv.ftp.password')">
+                <el-input v-model="config.ftp.password" type="password" show-password />
+              </el-form-item>
             </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.ftp.password') }}</label>
-              <el-input v-model="config.ftp.password" type="password" show-password :disabled="isRunning('ftp')" class="cred-input" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.ftp.port" :min="1" :max="65535" :disabled="isRunning('ftp')" controls-position="right" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.ftp.anonymous') }}</label>
-              <el-checkbox v-model="config.ftp.anonymous" :disabled="isRunning('ftp')" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.ftp.utf8') }}</label>
-              <el-checkbox v-model="config.ftp.utf8" :disabled="isRunning('ftp')" />
+            <div class="field-row">
+              <el-form-item :label="t('localsrv.ftp.anonymous')">
+                <el-checkbox v-model="config.ftp.anonymous" />
+              </el-form-item>
+              <el-form-item :label="t('localsrv.ftp.utf8')">
+                <el-checkbox v-model="config.ftp.utf8" />
+              </el-form-item>
             </div>
           </template>
 
           <!-- Telnet settings -->
           <template v-if="selected === 'telnet'">
-            <div class="ssh-hint">{{ t('localsrv.telnet.hint') }}</div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.telnet.port" :min="1" :max="65535" :disabled="isRunning('telnet')" controls-position="right" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.telnet.password') }}</label>
-              <el-input v-model="config.telnet.password" type="password" show-password :disabled="isRunning('telnet')" class="cred-input" :placeholder="t('localsrv.telnet.passPlaceholder')" />
+            <div class="field-row">
+              <el-form-item :label="t('localsrv.port')">
+                <el-input-number v-model="config.telnet.port" :min="1" :max="65535" controls-position="right" />
+              </el-form-item>
+              <el-form-item :label="t('localsrv.telnet.password')">
+                <el-input v-model="config.telnet.password" type="password" show-password :placeholder="t('localsrv.telnet.passPlaceholder')" />
+              </el-form-item>
             </div>
           </template>
 
           <!-- NFS settings -->
           <template v-if="selected === 'nfs'">
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.nfs.port" :min="1" :max="65535" :disabled="isRunning('nfs')" controls-position="right" />
-            </div>
-            <div class="form-row">
-              <span class="form-hint">{{ t('localsrv.nfs.hint') }}</span>
-            </div>
+            <el-form-item :label="t('localsrv.port')">
+              <el-input-number v-model="config.nfs.port" :min="1" :max="65535" controls-position="right" />
+            </el-form-item>
           </template>
 
           <!-- S3 settings -->
           <template v-if="selected === 's3'">
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.s3.port" :min="1" :max="65535" :disabled="isRunning('s3')" controls-position="right" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.s3.accessKey') }}</label>
-              <el-input v-model="config.s3.accessKey" :disabled="isRunning('s3')" class="cred-input" :placeholder="t('localsrv.s3.keyPlaceholder')" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.s3.secretKey') }}</label>
-              <el-input v-model="config.s3.secretKey" type="password" show-password :disabled="isRunning('s3')" class="cred-input" :placeholder="t('localsrv.s3.keyPlaceholder')" />
-            </div>
-            <div class="form-row">
-              <span class="form-hint">{{ t('localsrv.s3.hint') }}</span>
+            <div class="field-row">
+              <el-form-item :label="t('localsrv.s3.accessKey')">
+                <el-input v-model="config.s3.accessKey" :placeholder="t('localsrv.s3.keyPlaceholder')" />
+              </el-form-item>
+              <el-form-item :label="t('localsrv.s3.secretKey')">
+                <el-input v-model="config.s3.secretKey" type="password" show-password :placeholder="t('localsrv.s3.keyPlaceholder')" />
+              </el-form-item>
             </div>
           </template>
 
           <!-- WebDAV settings -->
           <template v-if="selected === 'webdav'">
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.port') }}</label>
-              <el-input-number v-model="config.webdav.port" :min="1" :max="65535" :disabled="isRunning('webdav')" controls-position="right" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.webdav.username') }}</label>
-              <el-input v-model="config.webdav.username" :disabled="isRunning('webdav')" class="cred-input" :placeholder="t('localsrv.webdav.userPlaceholder')" />
-            </div>
-            <div class="form-row">
-              <label class="form-label">{{ t('localsrv.webdav.password') }}</label>
-              <el-input v-model="config.webdav.password" type="password" show-password :disabled="isRunning('webdav')" class="cred-input" :placeholder="t('localsrv.webdav.passPlaceholder')" />
-            </div>
-            <div class="form-row">
-              <span class="form-hint">{{ t('localsrv.webdav.hint') }}</span>
+            <div class="field-row">
+              <el-form-item :label="t('localsrv.webdav.username')">
+                <el-input v-model="config.webdav.username" :placeholder="t('localsrv.webdav.userPlaceholder')" />
+              </el-form-item>
+              <el-form-item :label="t('localsrv.webdav.password')">
+                <el-input v-model="config.webdav.password" type="password" show-password :placeholder="t('localsrv.webdav.passPlaceholder')" />
+              </el-form-item>
             </div>
           </template>
 
-          <!-- Timeout auto-stop (all services, shared) -->
-          <div class="form-row timeout-row">
-            <el-checkbox
-              :model-value="config[selected].timeoutSeconds > 0"
-              :disabled="isRunning(selected)"
-              @update:model-value="(v: boolean) => config[selected].timeoutSeconds = v ? 3600 : 0"
-            >{{ t('localsrv.timeout.label') }}</el-checkbox>
-            <el-input-number
-              v-if="config[selected].timeoutSeconds > 0"
-              :model-value="config[selected].timeoutSeconds"
-              :min="10"
-              :step="60"
-              :controls="false"
-              class="timeout-input"
-              :disabled="isRunning(selected)"
-              @update:model-value="(v: number) => config[selected].timeoutSeconds = v || 0"
-            />
-            <span v-if="config[selected].timeoutSeconds > 0" class="form-hint">{{ t('localsrv.timeout.seconds') }}</span>
-          </div>
-        </div>
+        </el-form>
 
         <!-- Server output log -->
         <div class="log-section">
-          <div class="log-header">{{ t('localsrv.output') }}</div>
+          <div class="log-header">
+            <span>{{ t('localsrv.output') }}</span>
+            <!-- Auto-stop timeout (shared by all services), kept on the log header row to save vertical space -->
+            <div class="timeout-controls">
+              <el-checkbox
+                :model-value="config[selected].timeoutSeconds > 0"
+                :disabled="isRunning(selected)"
+                @update:model-value="(v: boolean) => config[selected].timeoutSeconds = v ? 3600 : 0"
+              >{{ t('localsrv.timeout.label') }}</el-checkbox>
+              <template v-if="config[selected].timeoutSeconds > 0">
+                <el-input-number
+                  :model-value="config[selected].timeoutSeconds"
+                  :min="10"
+                  :step="60"
+                  :controls="false"
+                  class="timeout-input"
+                  :disabled="isRunning(selected)"
+                  @update:model-value="(v: number) => config[selected].timeoutSeconds = v || 0"
+                />
+                <span class="form-hint">{{ t('localsrv.timeout.seconds') }}</span>
+              </template>
+            </div>
+          </div>
           <div class="log-viewport" ref="logViewportRef">
             <div
               v-for="(line, i) in logs[selected]"
@@ -468,7 +446,6 @@ onUnmounted(() => {
   width: 13rem;
   flex-shrink: 0;
   border-right: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
   padding: 0.5rem;
   display: flex;
   flex-direction: column;
@@ -498,8 +475,6 @@ onUnmounted(() => {
 }
 .server-name {
   font-size: 0.8125rem;
-  font-family: var(--font-ui);
-  color: var(--text-primary);
 }
 .server-actions {
   display: flex;
@@ -549,76 +524,48 @@ onUnmounted(() => {
 }
 .detail-header {
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 .detail-title {
-  font-size: 0.875rem;
   font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
 }
 
 .detail-form {
   flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
 }
-.form-row {
+.dir-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.dir-item {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.port-item {
+  flex: 0 0 9rem;
+}
+.port-item :deep(.el-input-number) {
+  width: 100%;
+}
+.path-row {
+  display: flex;
+  gap: 0.5rem;
+  width: 100%;
+}
+.path-row .el-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.timeout-controls {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
-}
-.form-label {
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
-  font-family: var(--font-ui);
-  min-width: 7rem;
-  flex-shrink: 0;
-}
-.path-input {
-  flex: 1;
-  min-width: 10rem;
-}
-.cred-input {
-  width: 12rem;
-}
-.browse-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: all 0.12s ease;
-}
-.browse-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.browse-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.ssh-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  font-family: var(--font-ui);
-  line-height: 1.5;
-  padding: 0.5rem 0.75rem;
-  background: var(--bg-elevated);
-  border-radius: var(--radius-sm);
-}
-
-.timeout-row {
-  padding-top: 0.25rem;
-  border-top: 1px dashed var(--border-subtle);
-  margin-top: 0.25rem;
 }
 .timeout-input {
   width: 6rem;
@@ -632,19 +579,20 @@ onUnmounted(() => {
   flex-direction: column;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
   overflow: hidden;
 }
 .log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   padding: 0.375rem 0.625rem;
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text-secondary);
-  font-family: var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  flex-shrink: 0;
 }
 .log-viewport {
   flex: 1;
