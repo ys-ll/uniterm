@@ -188,7 +188,7 @@
 
     <!-- Tab-strip context menu — identical actions on every dock (visibility
          toggles + 面板位置). -->
-    <PanelStripMenu ref="tabStripMenuRef" />
+    <PanelStripMenu ref="tabStripMenuRef" @show="onPanelShown" />
 
     <!-- Hidden label-text probe: one span per tab rendered with the real
          .dock-tab-label styles, so useStripOverflow can check rule ① (do the
@@ -241,6 +241,8 @@ const emit = defineEmits<{
   (e: 'collapse'): void
   /** A view was activated from this strip (tab click / overflow menu). */
   (e: 'select', view: string): void
+  /** Ask the host to reveal the left dock (App-owned sidebarVisible). */
+  (e: 'reveal'): void
 }>()
 
 const { t, locale } = useI18n()
@@ -336,6 +338,15 @@ function openView(view: string) {
 
 function onTabClick(key: string) {
   openView(key)
+}
+
+// A hidden view was re-shown from the strip context menu: it is already
+// visible and active in its dock (see PanelStripMenu), so only surface the
+// left dock if it lives there and run the normal open path (companion setup +
+// select). Bottom/right docks were opened by uiLayout.showView().
+function onPanelShown(view: string) {
+  if (uiLayout.effectiveLocation(view) === 'sidebar') emit('reveal')
+  openView(view)
 }
 
 // Keep this dock's active view valid: when the active view leaves the dock
