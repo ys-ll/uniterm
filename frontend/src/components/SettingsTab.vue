@@ -1899,6 +1899,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
+import { flushAIForExit } from '../services/quitGuard'
 import { useI18n, locale } from '../i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS, effectiveModelNames } from '../types/settings'
@@ -2057,9 +2058,9 @@ const dataDirTypeLabel = computed(() => {
 function openDataDirChange() {
   dataDirVisible.value = true   // reuse DataDirDialog (change mode: migrate checkbox visible)
 }
-function onDataDirChange(restart: boolean) {
-  if (restart) {
-    RelaunchApp()
+async function onDataDirChange(restart: boolean) {
+  if (restart && await flushAIForExit()) {
+    await RelaunchApp()
   }
 }
 async function openChangePassword() { showChangePassword.value = true }
@@ -4197,7 +4198,7 @@ async function onToggleSystemTitleBar(v: boolean) {
   } catch {
     return
   }
-  await RelaunchApp()
+  if (await flushAIForExit()) await RelaunchApp()
 }
 </script>
 

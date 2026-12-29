@@ -10,6 +10,7 @@ vi.mock('../utils/platform', () => ({ isMobilePlatform: () => false }))
 // Server mode offers only master-password setup, so the password fields show
 // without driving the mode picker.
 vi.mock('../services/webSftpBridge', () => ({ isWebServerMode: () => Promise.resolve(true) }))
+vi.mock('../services/quitGuard', () => ({ flushAIForExit: vi.fn(async () => true) }))
 
 import EncryptionModeDialog from './EncryptionModeDialog.vue'
 

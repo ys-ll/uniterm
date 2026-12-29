@@ -230,6 +230,7 @@ func (s *AISessionStore) Save(data AISessionData) error {
 			continue
 		}
 		_ = os.Remove(filepath.Join(s.shardDir(), name))
+		_ = os.Remove(filepath.Join(s.configDir, "ai-sessions-previous", id+".bak"))
 		s.mu.Lock()
 		delete(s.shardHashes, id)
 		s.mu.Unlock()

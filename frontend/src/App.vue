@@ -317,6 +317,7 @@ import { useDuplicateSession } from './composables/useDuplicateSession'
 import { useTunnelCredentials } from './composables/useTunnelCredentials'
 import type { ShortcutAction } from './types/settings'
 import { useI18n } from './i18n'
+import { flushAIForExit } from './services/quitGuard'
 import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBackgroundImage, SessionStart, RelaunchApp, ResolveMCPApproval, SessionGetCwd } from '../bindings/github.com/ys-ll/uniterm/app'
 import { waitForTerminalSize, followRemoteTitle, disposeTerminal } from './services/terminalManager'
 import { msg } from './services/message'
@@ -504,10 +505,7 @@ async function flushAndQuit() {
   if (flushingQuit) return
   flushingQuit = true
   try {
-    const status = await aiStore.flushForQuit()
-    if (status === 'busy') return ElMessage.warning(t('ai.quitBusy'))
-    if (status !== 'ok') return ElMessage.error(t('ai.quitUnsaved'))
-    Application.Quit()
+    if (await flushAIForExit()) Application.Quit()
   } finally {
     flushingQuit = false
   }
@@ -589,7 +587,7 @@ function onDataDirDone(restart: boolean) {
   if (restart) {
     ElMessageBox.confirm(t('dataDir.restartMsg'), t('dataDir.restartTitle'),
       { confirmButtonText: t('settings.restartNow'), cancelButtonText: t('common.cancel'), type: 'warning' })
-      .then(() => RelaunchApp()).catch(() => {})
+      .then(async () => { if (await flushAIForExit()) await RelaunchApp() }).catch(() => {})
     return
   }
   // Backend just initialized the stores for the newly selected data dir. Reload
@@ -1274,6 +1272,7 @@ onMounted(async () => {
     }
   })
   try {
+    Events.Emit('app:ui-ready')
     Events.Emit('app:deeplink-ready')
   } catch { /* non-Wails test environment */ }
   // MCP (external AI agents): approval dialogs + session takeover.

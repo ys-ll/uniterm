@@ -48,6 +48,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { QuitApp } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { flushAIForExit } from '../services/quitGuard'
 import { useCredentialStore } from '../stores/credentialStore'
 import { isMobilePlatform } from '../utils/platform'
 import { isWebServerMode } from '../services/webSftpBridge'
@@ -122,6 +123,7 @@ function onCancel() { emit('update:visible', false) }
 async function onQuit() {
   submitting.value = true
   try {
+    if (!(await flushAIForExit())) return
     await QuitApp()
   } finally {
     submitting.value = false

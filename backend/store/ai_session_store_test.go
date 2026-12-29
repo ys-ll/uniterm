@@ -449,3 +449,32 @@ func TestAISessionPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAISessionFullSaveRemovesOrphanBackups(t *testing.T) {
+	dir := t.TempDir()
+	s, err := NewAISessionStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(d AISessionData) {
+		t.Helper()
+		if err := s.Save(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(AISessionData{Sessions: []AISessionEntry{{ID: "a", Name: "first"}, {ID: "b", Name: "keep"}}})
+	save(AISessionData{Partial: true, Sessions: []AISessionEntry{{ID: "a", Name: "second"}}})
+	backup := filepath.Join(dir, "ai-sessions-previous", "a.bak")
+	if _, err := os.Stat(backup); err != nil {
+		t.Fatal(err)
+	}
+	save(AISessionData{Sessions: []AISessionEntry{{ID: "b", Name: "keep"}}})
+	for _, p := range []string{backup, s.shardPath("a")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatal("orphan not removed", err)
+		}
+	}
+	if _, err := os.Stat(s.shardPath("b")); err != nil {
+		t.Fatal(err)
+	}
+}
