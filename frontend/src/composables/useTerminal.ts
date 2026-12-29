@@ -341,6 +341,26 @@ export function getXtermTheme(name: string, customThemes?: CustomTerminalTheme[]
       return { background: '#2d353b', foreground: '#d3c6aa', cursor: '#d3c6aa', selectionBackground: 'rgba(211,198,170,0.2)', black: '#475258', red: '#e67e80', green: '#a7c080', yellow: '#dbbc7f', blue: '#7fbbb3', magenta: '#d699b6', cyan: '#83c092', white: '#d3c6aa', brightBlack: '#475258', brightRed: '#e67e80', brightGreen: '#a7c080', brightYellow: '#dbbc7f', brightBlue: '#7fbbb3', brightMagenta: '#d699b6', brightCyan: '#83c092', brightWhite: '#d3c6aa' }
     case 'everforest-light':
       return { background: '#fdf6e3', foreground: '#5c6a72', cursor: '#5c6a72', selectionBackground: 'rgba(92,106,114,0.2)', black: '#fdf6e3', red: '#f85552', green: '#8da101', yellow: '#dfa000', blue: '#3a94c5', magenta: '#df69ba', cyan: '#35a77c', white: '#5c6a72', brightBlack: '#a6b0a0', brightRed: '#f85552', brightGreen: '#8da101', brightYellow: '#dfa000', brightBlue: '#3a94c5', brightMagenta: '#df69ba', brightCyan: '#35a77c', brightWhite: '#5c6a72' }
+    case 'ibm-carbon-dark':
+      return {
+        background: '#161616', foreground: '#f2f4f8', cursor: '#0f62fe',
+        selectionBackground: 'rgba(242,244,248,0.2)',
+        black: '#282828', red: '#ee5396', green: '#25be6a', yellow: '#08bdba',
+        blue: '#78a9ff', magenta: '#be95ff', cyan: '#33b1ff', white: '#dfdfe0',
+        brightBlack: '#525252', brightRed: '#ff7eb6', brightGreen: '#42be65',
+        brightYellow: '#3ddbd9', brightBlue: '#a6c8ff', brightMagenta: '#d4bbff',
+        brightCyan: '#82cfff', brightWhite: '#ffffff'
+      }
+    case 'ibm-carbon-light':
+      return {
+        background: '#ffffff', foreground: '#161616', cursor: '#0f62fe',
+        selectionBackground: 'rgba(22,22,22,0.16)',
+        black: '#161616', red: '#da1e28', green: '#198038', yellow: '#b28600',
+        blue: '#0f62fe', magenta: '#8a3ffc', cyan: '#0072c3', white: '#f4f4f4',
+        brightBlack: '#525252', brightRed: '#fa4d56', brightGreen: '#24a148',
+        brightYellow: '#f1c21b', brightBlue: '#4589ff', brightMagenta: '#a56eff',
+        brightCyan: '#1192e8', brightWhite: '#ffffff'
+      }
     // Xshell built-in schemes (from ColorScheme Files *.scs)
     case 'xshell-xterm':
       return {

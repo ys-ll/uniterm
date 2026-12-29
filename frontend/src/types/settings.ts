@@ -28,7 +28,7 @@ export function normalizeThemeCustomColor(value?: string | null): string {
   const raw = (value || '').trim()
   return /^#[0-9a-fA-F]{6}$/.test(raw) ? raw.toLowerCase() : DEFAULT_THEME_CUSTOM_COLOR
 }
-export type TerminalTheme = 'uniterm-dark' | 'uniterm-darkblue' | 'uniterm-light' | 'solarized-dark' | 'solarized-light' | 'monokai' | 'dracula' | 'molokai' | 'tomorrow-night' | 'tomorrow-night-bright' | 'tomorrow' | 'one-dark' | 'one-light' | 'github-dark' | 'github-light' | 'gotham' | 'hybrid' | 'nord' | 'gruvbox-dark' | 'gruvbox-light' | 'catppuccin-mocha' | 'catppuccin-latte' | 'tokyo-night' | 'tokyo-day' | 'rose-pine' | 'rose-pine-dawn' | 'everforest-dark' | 'everforest-light' | 'xshell-xterm' | 'xshell-ansi-black' | 'xshell-new-black' | 'mobaxterm-default' | 'mobaxterm-ubuntu' | 'finalshell-dark' | 'finalshell-light'
+export type TerminalTheme = 'uniterm-dark' | 'uniterm-darkblue' | 'uniterm-light' | 'solarized-dark' | 'solarized-light' | 'monokai' | 'dracula' | 'molokai' | 'tomorrow-night' | 'tomorrow-night-bright' | 'tomorrow' | 'one-dark' | 'one-light' | 'github-dark' | 'github-light' | 'gotham' | 'hybrid' | 'nord' | 'gruvbox-dark' | 'gruvbox-light' | 'catppuccin-mocha' | 'catppuccin-latte' | 'tokyo-night' | 'tokyo-day' | 'rose-pine' | 'rose-pine-dawn' | 'everforest-dark' | 'everforest-light' | 'ibm-carbon-dark' | 'ibm-carbon-light' | 'xshell-xterm' | 'xshell-ansi-black' | 'xshell-new-black' | 'mobaxterm-default' | 'mobaxterm-ubuntu' | 'finalshell-dark' | 'finalshell-light'
 
 // Magic value for `AppSettings.terminal.theme`: the effective built-in theme
 // is derived from the current app theme (dark -> uniterm-dark,
@@ -774,6 +774,8 @@ export const TERMINAL_THEMES: TerminalThemeEntry[] = [
   { label: 'Rosé Pine Dawn', value: 'rose-pine-dawn', type: 'light' },
   { label: 'Everforest Dark', value: 'everforest-dark', type: 'dark' },
   { label: 'Everforest Light', value: 'everforest-light', type: 'light' },
+  { label: 'IBM Carbon Dark', value: 'ibm-carbon-dark', type: 'dark' },
+  { label: 'IBM Carbon Light', value: 'ibm-carbon-light', type: 'light' },
   // Popular SSH client defaults
   { label: 'Xshell XTerm', value: 'xshell-xterm', type: 'dark' },
   { label: 'Xshell ANSI on Black', value: 'xshell-ansi-black', type: 'dark' },
