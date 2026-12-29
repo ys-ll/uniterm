@@ -40,10 +40,15 @@ describe('stripDeviceReplies()', () => {
     expect(stripDeviceReplies('\x1b[1;1R')).toBe('')
   })
 
-  it('drops DSR and DA reports too', () => {
+  it('drops DSR, DA, DECRPM ($y), window-ops, and DCS replies too', () => {
     expect(stripDeviceReplies('\x1b[0n')).toBe('')
     expect(stripDeviceReplies('\x1b[?1;2c')).toBe('')
     expect(stripDeviceReplies('\x1b[>0;276;0c')).toBe('')
+    expect(stripDeviceReplies('\x1b[?12;2$y')).toBe('')
+    expect(stripDeviceReplies('\x1b[8;24;80t')).toBe('')
+    expect(stripDeviceReplies('\x1bP>|xterm.js(6.0.0)\x1b\\')).toBe('')
+    // Combined Windows ConPTY/TUI startup probe reply bundle
+    expect(stripDeviceReplies('\x1b[1;2R\x1b[>0;276;0c\x1b[?12;2$y')).toBe('')
   })
 
   it('keeps ordinary keystrokes untouched', () => {
