@@ -1,3 +1,4 @@
+import { panelShellPath, winRMShellLabel } from './panelShell'
 import { chat, AVAILABLE_TOOLS, ChatCancelledError, ChatTimeoutError, captureChatConfiguration } from './llm'
 import { prepareAgentContext } from './contextCompaction'
 import { executeCommand, startCommand, captureTerminal, collectOutput, sendTerminalKey, interruptJob } from './terminalAgent'
@@ -312,9 +313,12 @@ export function capToolResult(text: string): string {
   return `${head}\n\n─────── [已截断: 工具结果共 ${text.length} 字节, 已省略 ${omitted} 字节] ────────\n调整工具参数（如 head_lines / tail_lines）或分段调用以查看被截断部分。\n\n${tail}`
 }
 
-function formatExecuteResult(result: ExecuteResult): string {
+export function formatExecuteResult(result: ExecuteResult): string {
   if (result.completed ?? (!result.cancelled && !result.timedOut && result.exitCode >= 0)) {
-    return `${result.output}\n\n[COMMAND COMPLETED]`
+    const code = result.exitCode
+    if (code == null || code === -1) return `${result.output}\n\n[COMMAND COMPLETED]\nExit Code: unknown`
+    const status = code === 0 ? '[COMMAND COMPLETED]' : '[COMMAND FAILED]'
+    return `${result.output}\n\n${status}\nExit Code: ${code}`
   }
   if (!result.timedOut) return `${result.output}\n\n[COMMAND COMPLETION UNCONFIRMED]`
   // Put the timeout guidance right after the status line so the AI sees the
@@ -425,7 +429,7 @@ function buildDynamicContext(sessionId: string): string {
   const multiple = panels.length > 1
   let idx = 1
   for (const p of panels) {
-    const shellPath = p.config?.shellPath
+    const shellPath = panelShellPath(p)
     const shellName = shellPath
       ? getShellName(shellPath)
       : (p.type === 'ssh' ? (isWindowsOpenSSHPanel(p) ? 'SSH (Windows OpenSSH)' : 'SSH (Unix-like)') : 'Unknown')
@@ -435,7 +439,7 @@ function buildDynamicContext(sessionId: string): string {
       : p.title
 
     const lineParts: string[] = []
-    lineParts.push(`  ${idx}. "${displayName}" [${shellName}]`)
+    lineParts.push(`  ${idx}. "${displayName}" [${winRMShellLabel(p) || shellName}]`)
 
     if (p.type === 'ssh' && p.config) {
       lineParts.push(` [SSH: ${p.config.user}@${p.config.host}:${p.config.port}]`)
@@ -444,6 +448,10 @@ function buildDynamicContext(sessionId: string): string {
 
     parts.push(lineParts.join(''))
     idx++
+  }
+
+  if (panels.some(p => p && winRMShellLabel(p))) {
+    parts.push('For WinRM, use syntax and cmdlets supported by the selected panel’s Windows PowerShell version. Do not assume versions match across panels. On 2.0 avoid newer cmdlets such as Get-CimInstance and ConvertFrom-Json.')
   }
 
   // Every attached panel is a terminal the model can drive directly via the
@@ -475,7 +483,7 @@ function buildDynamicContext(sessionId: string): string {
 function buildSystemPrompt(sessionId?: string): string {
   const store = useAIStore()
   const activePanel = getSessionActivePanel(sessionId)
-  const shellPath = activePanel?.config?.shellPath
+  const shellPath = panelShellPath(activePanel)
   const isWindowsShell = !!shellPath && (
     shellPath.toLowerCase().includes('powershell') ||
     shellPath.toLowerCase().includes('pwsh') ||
@@ -630,7 +638,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
   const trackPanelId = panelScope[0] ?? getActivePanel()?.id
   if (trackPanelId) {
     const tp = panelStore.getPanel(trackPanelId)
-    store.setLastPanelContext(trackPanelId, tp?.config?.shellPath || '', sessionId)
+    store.setLastPanelContext(trackPanelId, panelShellPath(tp) || '', sessionId)
   }
 
   // An attachment-only turn (paste a screenshot, hit send) is a valid user
@@ -848,7 +856,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       // Stamp duration if the turn ended without visible output tokens
       finalizeThinkingDuration(assistantMsg)
       // Save immediately so the complete assistant content and raw API message are persisted
-      store.doSave()
+      store.doSave(sessionId ?? undefined)
     } catch (e: any) {
       if (!isCurrent()) {
         cleanupStreamListeners()
@@ -884,7 +892,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       store.setDebugInfo(store.conversationFor(sessionId), errMsg, sessionId)
       // The placeholder was saved before the request. Persist the failure
       // immediately too, otherwise the last failed turn stays blank on disk.
-      store.doSave()
+      store.doSave(sessionId ?? undefined)
       rt.isRunning = false
       cleanupStreamListeners()
       return
@@ -1169,11 +1177,10 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
           return
         }
         noteObservedOutput(result.output, undefined, sessionId)
-        const status = result.completed ? '[COMMAND COMPLETED]' : '[COMMAND COMPLETION UNCONFIRMED]'
         addSessionMessage({
           id: `msg-${Date.now()}`,
           role: 'tool',
-          content: capToolResult(`${result.output}\n\n${status}`),
+          content: capToolResult(formatExecuteResult(result)),
           tool_call_id: tu.id
         })
       } catch (e: any) {
@@ -1422,7 +1429,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
   cleanupStreamListeners()
   rt.isRunning = false
   if (!rt.stopRequested) store.markSessionCompleted(sessionId)
-  store.doSave()
+  store.doSave(sessionId ?? undefined)
   } finally {
     cleanupStreamListeners()
     // Waiting for confirmation/question keeps the session running and its

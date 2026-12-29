@@ -153,7 +153,7 @@
 
     <!-- New Database dialog -->
     <el-dialog append-to-body v-model="newDbVisible" :title="t('db.newDatabase')" width="23.75rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.dbName')">
           <el-input v-model="newDbName" />
         </el-form-item>
@@ -171,7 +171,7 @@
 
     <!-- New Schema dialog (two-level tree) -->
     <el-dialog append-to-body v-model="newSchemaVisible" :title="t('db.newSchema')" width="23.75rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.schemaName')">
           <el-input v-model="newSchemaName" :placeholder="defaultSchema" />
         </el-form-item>
@@ -191,7 +191,7 @@
 
     <!-- New Table dialog -->
     <el-dialog append-to-body v-model="newTableVisible" :title="t('db.newTable')" width="23.75rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.tableName')">
           <el-input v-model="newTableName" />
         </el-form-item>
@@ -211,7 +211,7 @@
 
     <!-- Copy Table dialog -->
     <el-dialog append-to-body v-model="copyTableVisible" :title="t('db.copyTable')" width="23.75rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.sourceTable')">
           <el-input :model-value="copySourceTable" disabled />
         </el-form-item>
@@ -1481,15 +1481,6 @@ async function onCreateTable() {
   flex-direction: column;
   overflow: hidden;
 }
-.panel-header {
-  padding: 0.5rem 0.75rem 0.25rem;
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  flex-shrink: 0;
-}
 .search-wrap {
   display: flex;
   align-items: center;
@@ -1633,19 +1624,6 @@ async function onCreateTable() {
 }
 .tree-more-info {
   margin-right: 0.25rem;
-}
-.tree-more-btn {
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  color: var(--accent, #409eff);
-  background: transparent;
-  border: 1px solid var(--border, #e0e0e0);
-  border-radius: 4px;
-  padding: 0.125rem 0.375rem;
-  cursor: pointer;
-}
-.tree-more-btn:hover {
-  background: var(--bg-hover);
 }
 
 /* Virtual-scroll spacers. They reserve the scrollbar length for rows that are

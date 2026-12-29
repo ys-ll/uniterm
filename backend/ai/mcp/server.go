@@ -149,6 +149,15 @@ type Env struct {
 	SendKey func(sessionID, text, control string, sendEnter bool) error
 	// Collect starts read-only output observation using the foreground job engine.
 	Collect func(sessionID string, hardLimitMs int) (string, error)
+	// RequireAttach, when returning true, requires external agents to call
+	// uniterm_attach_session before reading or writing an interactive session.
+	RequireAttach func() bool
+	// OnSessionControl notifies the UI whenever a session's external agent
+	// attachment or read/write access changes (including user takeover).
+	OnSessionControl func(state SessionControlState)
+	// CancelSessionApprovals immediately cancels any pending approval dialogs
+	// belonging to sessionID (e.g. when the user clicks Takeover).
+	CancelSessionApprovals func(sessionID, reason string)
 }
 
 // ForegroundJobs is the unified async-job surface for the live-PTY (foreground)
@@ -350,6 +359,7 @@ type Server struct {
 	// uniterm_exec_result poll path (keyed by bg- jobId).
 	finishedBg       map[string]finishedBackground
 	foregroundOutput map[string]terminalOutputOptions
+	sessionControls  map[string]SessionControlState
 	// lastErr holds the most recent listener start failure so the settings UI
 	// can show why the endpoint is down (port in use, permission, ...).
 	lastErr string

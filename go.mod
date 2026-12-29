@@ -42,7 +42,7 @@ require (
 	github.com/smallfz/libnfs-go v0.0.7
 	github.com/studio-b12/gowebdav v0.12.0
 	github.com/unixshells/mosh-go v0.5.2
-	github.com/wailsapp/wails/v3 v3.1.0
+	github.com/wailsapp/wails/v3 v3.2.0
 	github.com/xanzy/ssh-agent v0.3.3
 	github.com/ys-ll/dm v1.8.11192-fork.2
 	github.com/zalando/go-keyring v0.2.8
@@ -157,7 +157,7 @@ replace github.com/rhnvrm/simples3 => github.com/ys-ll/simples3 v0.0.0-202609300
 
 replace golang.org/x/crypto => github.com/ys-ll/crypto v0.59.0-uniterm.1
 
-replace github.com/wailsapp/wails/v3 => github.com/ys-ll/wails/v3 v3.0.0-20261218143250-b2105dd2a739
+replace github.com/wailsapp/wails/v3 => github.com/ys-ll/wails/v3 v3.2.0-fork.1
 
 replace github.com/refraction-networking/utls => github.com/ys-ll/utls v1.8.3-0.20261118030304-dc4119e680f1
 

@@ -102,9 +102,9 @@
     </div>
 
     <template #footer>
-      <div class="theme-editor-footer">
+      <div class="dialog-footer-row">
         <el-button v-if="isEdit" class="theme-editor-delete-btn" @click="onDelete">{{ t('common.delete') }}</el-button>
-        <div class="theme-editor-footer-spacer" />
+        <div class="dialog-footer-spacer" />
         <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" @click="onSave">{{ t('common.save') }}</el-button>
       </div>
@@ -430,16 +430,7 @@ async function onExport() {
   flex-shrink: 0;
 }
 
-.theme-editor-footer {
-  display: flex;
-  align-items: center;
-}
-
 .theme-editor-delete-btn {
   color: var(--error);
-}
-
-.theme-editor-footer-spacer {
-  flex: 1;
 }
 </style>

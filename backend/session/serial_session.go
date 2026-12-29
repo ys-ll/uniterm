@@ -35,7 +35,8 @@ type SerialSession struct {
 	encScratch     []byte
 
 	localEcho   bool
-	newlineMode string // "cr" | "crlf"
+	newlineMode string // "cr" | "crlf" | "lf"
+	lfOut       lfOutputNormalizer
 }
 
 func NewSerialSession(id string) *SerialSession {
@@ -205,7 +206,12 @@ func (s *SerialSession) readLoop() {
 				s.SetZmodemMode(true)
 				s.emitBinary(data)
 			} else {
-				normalized := normalizeNewlines(data)
+				var normalized []byte
+				if s.newlineMode == "lf" {
+					normalized = s.lfOut.Normalize(data)
+				} else {
+					normalized = normalizeNewlines(data)
+				}
 				decoded := s.decodeOutput(normalized)
 				s.emitData(decoded)
 			}
@@ -227,26 +233,13 @@ func (s *SerialSession) Write(data []byte) error {
 		return fmt.Errorf("serial port not connected")
 	}
 
-	encoded := s.encodeInput(data)
-
-	// Translate \r to \r\n when newline mode is CRLF
-	if s.newlineMode == "crlf" {
-		var translated []byte
-		for _, b := range encoded {
-			if b == '\r' {
-				translated = append(translated, '\r', '\n')
-			} else {
-				translated = append(translated, b)
-			}
-		}
-		encoded = translated
-	}
+	encoded := translateNewlineInput(s.newlineMode, s.encodeInput(data))
 
 	_, err := s.port.Write(encoded)
 
 	// Local echo: show typed characters in terminal when device doesn't echo
 	if err == nil && s.localEcho {
-		s.emitData(data)
+		s.emitData(translateLocalEcho(s.newlineMode, data))
 	}
 
 	return err

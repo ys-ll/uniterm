@@ -6,7 +6,7 @@
     :close-on-click-modal="false"
     @close="handleClose"
   >
-    <el-form label-width="7.5rem" class="edit-repo-form">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('addRepo.backend')">
         <div class="locked-field">
           <span class="locked-value">{{ backendLabel }}</span>
@@ -267,19 +267,6 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
-.edit-repo-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.edit-repo-form :deep(.el-form-item) {
-  /* The flex gap above already spaces the rows; Element Plus's
-     default 18px form-item margin stacked on top of it made the
-     rows feel double-spaced. */
-  margin-bottom: 0;
-}
-
 .locked-field {
   display: flex;
   align-items: center;
@@ -307,15 +294,6 @@ async function handleSubmit() {
 }
 
 .form-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
   margin-top: 0.25rem;
-  line-height: 1.4;
-}
-
-.form-error {
-  color: var(--el-color-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.5rem;
 }
 </style>

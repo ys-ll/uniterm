@@ -9,12 +9,14 @@ import { isMultilinePaste } from '../utils/terminalPaste'
 
 interface MultilinePasteDialogState {
   visible: boolean
+  mode: 'multiline' | 'manual'
   text: string
   dontAskAgain: boolean
 }
 
 const state = reactive<MultilinePasteDialogState>({
   visible: false,
+  mode: 'multiline',
   text: '',
   dontAskAgain: false
 })
@@ -31,12 +33,27 @@ export function confirmMultilinePaste(text: string): Promise<string | null> {
   if (!isMultilinePaste(text)) return Promise.resolve(text)
   // A second open while one is pending resolves the first as cancelled.
   resolver?.(null)
+  state.mode = 'multiline'
   state.text = text
   state.dontAskAgain = false
   state.visible = true
   // Mutual exclusion with context menus (issue #1481): whatever paste path
   // opened this dialog, any open menu closes via the shared broadcast that
   // Menu.vue listens for.
+  window.dispatchEvent(new Event('global:close-context-menus'))
+  return new Promise(resolve => { resolver = resolve })
+}
+
+// Fallback paste prompt for web/Docker deployments where the browser blocks
+// programmatic clipboard reads (e.g. plain HTTP or denied permission, #2022).
+// Captures a native paste event inside a focused input; single-line pastes
+// resolve immediately while multi-line pastes can transition to confirmation.
+export function requestManualPaste(): Promise<string | null> {
+  resolver?.(null)
+  state.mode = 'manual'
+  state.text = ''
+  state.dontAskAgain = false
+  state.visible = true
   window.dispatchEvent(new Event('global:close-context-menus'))
   return new Promise(resolve => { resolver = resolve })
 }

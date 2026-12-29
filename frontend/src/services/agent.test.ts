@@ -32,7 +32,7 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   // 'env | nc …' is deliberately classified as read so only output provenance
   // can catch it in the output provenance tests below.
   ClassifyCommandRisk: vi.fn(async (cmd: string) => GO_VERDICTS[cmd] ?? 'read'),
-  SaveAISessions: vi.fn().mockResolvedValue(undefined),
+  SaveAISessionChanges: vi.fn().mockResolvedValue(undefined),
   LoadAISessions: vi.fn().mockResolvedValue({ sessions: [], currentSessionId: '' }),
   ChatCompletion: vi.fn(), SummarizeAIContext: vi.fn(), GetSkillFile: vi.fn(), ListSkillFiles: vi.fn(),
   CancelAIRequest: vi.fn().mockResolvedValue(undefined),
@@ -54,7 +54,7 @@ vi.mock('./terminalAgent', () => ({
 }))
 vi.mock('./llm', async (original) => ({ ...await original<typeof import('./llm')>(), chat: vi.fn() }))
 
-import { CancelAIRequest, GetSkillFile, SaveAISessions } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { CancelAIRequest, GetSkillFile, SaveAISessionChanges } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useAIStore } from '../stores/aiStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
@@ -293,6 +293,39 @@ describe('runAgent locks associated terminals while running', () => {
     // tabStore keeps its state in a module-level reactive singleton, so the
     // lock set survives pinia resets between tests — clear it explicitly.
     useTabStore().clearAILockedPanels()
+  })
+
+  it('identifies WinRM without a shell path in both AI instructions and panel context', async () => {
+    const panel = usePanelStore().createPanel(null, 'winrm')
+    usePanelStore().bindSession(panel.id, 'winrm-test')
+    useTabStore().createTab('terminal', 'WinRM', panel.id)
+    useAIStore().createSession()
+    await runAgent('hello')
+    const opts = vi.mocked(chat).mock.calls[0][0]
+    expect(opts.system).toContain('first listed panel with an active session is Windows PowerShell')
+    expect(JSON.stringify(opts.messages)).toContain('[WinRM · Windows PowerShell]')
+  })
+
+  it('uses per-session WinRM versions in the AI banner and clears disconnected sessions', async () => {
+    const { updateWinRMVersion, winRMShellLabel } = await import('./panelShell')
+    const panel = usePanelStore().createPanel(null, 'winrm')
+    usePanelStore().bindSession(panel.id, 'legacy')
+    useTabStore().createTab('terminal', 'legacy', panel.id)
+    useAIStore().createSession()
+    updateWinRMVersion('legacy', '2.0')
+    updateWinRMVersion('modern', '5.1')
+    try {
+      await runAgent('hello')
+      const messages = JSON.stringify(vi.mocked(chat).mock.calls[0][0].messages)
+      expect(messages).toContain('[WinRM · Windows PowerShell 2.0]')
+      expect(messages).not.toContain('PowerShell 5.1')
+      expect(winRMShellLabel({ ...panel, sessionId: 'modern' })).toContain('PowerShell 5.1')
+      updateWinRMVersion('legacy')
+      expect(winRMShellLabel(panel)).toBe('WinRM · Windows PowerShell')
+    } finally {
+      updateWinRMVersion('legacy')
+      updateWinRMVersion('modern')
+    }
   })
 
   it('binds the active panel on first run and releases the lock after completion', async () => {
@@ -652,7 +685,7 @@ describe('failed AI turns remain in saved session history', () => {
     store.createSession()
     vi.mocked(chat).mockRejectedValueOnce(new Error('API Error: responses stream error: ModelResponseError request_id=trace-123'))
     await runAgent('Inspect current network usage')
-    const saved = vi.mocked(SaveAISessions).mock.calls.slice(-1)[0][0]
+    const saved = vi.mocked(SaveAISessionChanges).mock.calls.slice(-1)[0][0]
     const last = saved.sessions[0].messages.slice(-1)[0]
     expect(last.role).toBe('tool')
     expect(last.content).toContain('ModelResponseError')
@@ -1178,4 +1211,13 @@ describe('capToolResult tool result cap', () => {
     expect(out).toContain('带换行')
     expect(out).toContain('🎉✓')
   })
+})
+
+it('distinguishes failed, successful, unknown and timed out jobs', async () => {
+  const { formatExecuteResult } = await import('./agent')
+  const result = { output: 'text', completed: true, timedOut: false, exitCode: 0 }
+  expect(formatExecuteResult(result)).toContain('[COMMAND COMPLETED]\nExit Code: 0')
+  expect(formatExecuteResult({ ...result, exitCode: 1 })).toContain('[COMMAND FAILED]\nExit Code: 1')
+  expect(formatExecuteResult({ ...result, exitCode: -1 })).toContain('Exit Code: unknown')
+  expect(formatExecuteResult({ ...result, completed: false, timedOut: true, exitCode: -1 })).toContain('[COMMAND TIMED OUT]')
 })

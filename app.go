@@ -68,13 +68,16 @@ type App struct {
 	// Set by shutdown(); the native-close hook (main.go) reads it to let
 	// already-quitting closes pass through to the default close handler.
 	quitting    atomic.Bool
+	uiReady     atomic.Bool
 	closeToTray atomic.Bool
-	// Launch / deep-link state (issue #1571).
-	startHidden      bool
-	forceStartMCP    bool
-	deepLinkMu       stdsync.Mutex
-	deepLinkReady    bool
-	pendingDeepLinks []DeepLinkAction
+	// Launch / deep-link state (issue #1571, #1831).
+	startHidden        bool
+	forceStartMCP      bool
+	standaloneInstance bool
+	exitWhenDone       bool
+	deepLinkMu         stdsync.Mutex
+	deepLinkReady      bool
+	pendingDeepLinks   []DeepLinkAction
 	// launchEcho holds the launch URLs parsed from argv during cold start.
 	// Windows/Linux deliver a single URL argument both in os.Args and (via
 	// Wails) as an ApplicationLaunchedWithUrl event, so the event is matched
@@ -173,8 +176,9 @@ type App struct {
 	mcpServer *mcp.Server
 	mcpOnce   stdsync.Once
 	// mcpApprovals maps pending approval request ids to their answer channels.
-	mcpApprovals   map[string]chan mcpApprovalVerdict
-	mcpApprovalsMu stdsync.Mutex
+	mcpApprovals        map[string]chan mcpApprovalVerdict
+	mcpApprovalSessions map[string]string
+	mcpApprovalsMu      stdsync.Mutex
 	// mcpTopmostHeld is true while approval handling holds temporary window
 	// topmost; guarded by mcpApprovalsMu.
 	mcpTopmostHeld bool
@@ -308,6 +312,21 @@ func (a *App) emit(name string, data ...any) {
 		touchWebActivity()
 	}
 	a.app.Event.Emit(name, data...)
+}
+
+// requestFlushQuit asks the frontend to flush pending state (AI history)
+// before quitting. Before the frontend has mounted there is nothing to flush
+// and nobody listening, so quit directly instead of leaving the window
+// unclosable.
+func (a *App) requestFlushQuit() {
+	if a.app == nil {
+		return
+	}
+	if !a.uiReady.Load() {
+		go a.app.Quit()
+		return
+	}
+	a.emit("app:flush-quit")
 }
 
 // win returns the single application window, used to drive window operations
@@ -604,6 +623,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	// External-agent MCP server: auto-start when enabled in settings, or when
 	// explicitly requested via CLI (--start-mcp) / deep link (uniterm://mcp/start).
 	a.mcpApprovals = make(map[string]chan mcpApprovalVerdict)
+	a.mcpApprovalSessions = make(map[string]string)
 	var mcpErr error
 	if a.forceStartMCP {
 		mcpErr = a.EnsureMCPRunning()
@@ -848,7 +868,7 @@ func (a *App) StartupError() string {
 // saveWindowStateFromRuntime saves the current window geometry using runtime
 // API calls. Called from the WndProc event loop on Windows (WM_EXITSIZEMOVE).
 func (a *App) saveWindowStateFromRuntime() {
-	if a.localStateStore == nil {
+	if a.standaloneInstance || a.localStateStore == nil {
 		return
 	}
 	// Server mode (headless): no window to query.
@@ -2224,6 +2244,12 @@ func (a *App) SaveAISessions(data store.AISessionData) error {
 		return fmt.Errorf("AI session store not initialized")
 	}
 	return a.aiSessionStore.Save(data)
+}
+
+// SaveAISessionChanges is separate so an old backend cannot mistake a patch for a full snapshot.
+func (a *App) SaveAISessionChanges(data store.AISessionData) error {
+	data.Partial = true
+	return a.SaveAISessions(data)
 }
 
 func (a *App) LoadAISessions() (store.AISessionData, error) {

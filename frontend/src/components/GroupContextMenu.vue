@@ -23,7 +23,7 @@
       <MenuItem iconic :icon="Trash2" class="danger" @click="close(); emit('deleteGroup')">{{ t('conn.deleteGroup') }}</MenuItem>
     </template>
   </Menu>
-  <EditGroupDialog
+  <GroupDialog
     v-if="editingGroup"
     v-model:visible="editVisible"
     :group="editingGroup"
@@ -38,7 +38,7 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
-import EditGroupDialog from './EditGroupDialog.vue'
+import GroupDialog from './GroupDialog.vue'
 import { useI18n } from '../i18n'
 import { useConnectionStore } from '../stores/connectionStore'
 import type { ConnectionGroup } from '../types/session'

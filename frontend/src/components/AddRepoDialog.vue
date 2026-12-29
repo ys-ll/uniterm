@@ -6,7 +6,7 @@
     :close-on-click-modal="false"
     @close="handleClose"
   >
-    <el-form label-width="6.25rem" class="add-repo-form">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('addRepo.backend')">
         <el-radio-group v-model="backendType">
           <el-radio-button value="git">{{ t('addRepo.backendGit') }}</el-radio-button>
@@ -361,33 +361,7 @@ async function handleSubmit() {
 </script>
 
 <style scoped>
-.add-repo-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.add-repo-form :deep(.el-form-item) {
-  /* The flex gap above already spaces the rows; Element Plus's
-     default 18px form-item margin stacked on top of it made the
-     rows feel double-spaced. */
-  margin-bottom: 0;
-}
-
 .form-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
   margin-top: 0.25rem;
-  line-height: 1.4;
-}
-
-.form-hint.warning {
-  color: var(--el-color-warning-dark-2);
-}
-
-.form-error {
-  color: var(--el-color-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.5rem;
 }
 </style>

@@ -6,7 +6,7 @@
     width="30rem"
     @update:model-value="v => emit('update:visible', v)"
   >
-    <el-form label-width="5.625rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('conn.name')">
         <el-input v-model="form.name" :placeholder="t('conn.namePlaceholder')" />
       </el-form-item>

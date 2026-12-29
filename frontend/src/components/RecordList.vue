@@ -46,7 +46,7 @@
       </el-table-column>
       <el-table-column :label="t('common.actions')" width="140" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" type="primary" link @click="playRecording(row)">
+          <el-button size="small" type="primary" @click="playRecording(row)">
             {{ t('record.play') }}
           </el-button>
           <el-button size="small" type="danger" link @click="deleteRecording(row)">

@@ -6,7 +6,7 @@
     width="35rem"
     :close-on-click-modal="false"
   >
-    <el-form label-width="6.875rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('container.createDialog.image')" required :error="imageError">
         <el-input v-model="form.image" placeholder="nginx:latest" @input="imageError = ''" />
       </el-form-item>
@@ -70,7 +70,7 @@
         <div>
           <el-checkbox v-model="form.interactive">{{ t('container.createDialog.interactive') }}</el-checkbox>
           <el-checkbox v-model="form.tty">{{ t('container.createDialog.tty') }}</el-checkbox>
-          <div class="terminal-hint">{{ t('container.createDialog.terminalHint') }}</div>
+          <div class="field-hint">{{ t('container.createDialog.terminalHint') }}</div>
         </div>
       </el-form-item>
     </el-form>
@@ -196,11 +196,6 @@ async function onSubmit() {
 </script>
 
 <style scoped>
-.terminal-hint {
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
 .rows {
   display: flex;
   flex-direction: column;

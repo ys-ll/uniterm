@@ -229,7 +229,7 @@ export async function prepareAgentContext(system: string, tools: unknown[], skip
       // what future turns have to carry, and an oversized latest group is
       // dealt with by stubbing, not by discarding the summary.
       if (!store.applyContextSummary(summary, revision, sessionId ?? undefined)) throw new ChatCancelledError()
-      await store.doSave()
+      await store.doSave(sessionId ?? undefined)
       checkCurrent()
     } catch (error) {
       checkCurrent()

@@ -7,7 +7,7 @@
     :close-on-click-modal="false"
     @close="onDialogClose"
   >
-    <el-form label-width="4.5rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('macros.name')">
         <el-input
           v-model="formName"
@@ -411,15 +411,6 @@ onBeforeUnmount(() => {
   color: var(--text-secondary);
 }
 
-.macro-add-buttons {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.macro-add-label {
-  margin-left: 0.25rem;
-}
-
 .macro-steps-list {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -552,9 +543,4 @@ onBeforeUnmount(() => {
   color: var(--accent);
 }
 
-.form-error {
-  color: var(--error);
-  font-size: 0.75rem;
-  margin-top: 0.5rem;
-}
 </style>

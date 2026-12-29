@@ -290,7 +290,7 @@
 
     <!-- Create index dialog -->
     <el-dialog v-model="createIndexVisible" :title="t('es.newIndex')" width="32.5rem" destroy-on-close>
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('es.indexName')" required>
           <el-input v-model="newIndexName" />
         </el-form-item>
@@ -921,12 +921,7 @@ function onResizeStart(e: MouseEvent) {
   font-family: var(--font-ui);
   font-size: 0.8125rem;
 }
-.index-meta {
-  font-size: 0.6875rem;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.empty-hint, .select-hint {
+.empty-hint {
   padding: 1rem;
   color: var(--text-muted);
   font-size: 0.8125rem;
@@ -1101,7 +1096,6 @@ function onResizeStart(e: MouseEvent) {
   color: var(--text-primary);
   margin-bottom: 0.5rem;
 }
-.cluster-section-title .section-action { margin-left: auto; }
 .object-toolbar {
   display: flex;
   align-items: center;

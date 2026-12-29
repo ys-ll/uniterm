@@ -10,7 +10,7 @@
   >
     <p v-if="existingSecrets > 0" class="encrypt-hint">{{ t('encrypt.existing', { n: existingSecrets }) }}</p>
     <p v-if="webServerMode" class="encrypt-hint">{{ t('web.encryptHint') }}</p>
-    <el-form label-width="7.5rem" class="encrypt-form" @submit.prevent="onConfirm">
+    <el-form require-asterisk-position="right" label-position="top" @submit.prevent="onConfirm">
       <el-form-item v-if="!webServerMode" :label="t('config.encryption')">
         <el-select v-model="mode" popper-class="mode-select-popper" style="width: 100%">
           <el-option :label="t('encrypt.keychain')" value="keychain">
@@ -48,6 +48,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { QuitApp } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { flushAIForExit } from '../services/quitGuard'
 import { useCredentialStore } from '../stores/credentialStore'
 import { isMobilePlatform } from '../utils/platform'
 import { isWebServerMode } from '../services/webSftpBridge'
@@ -122,6 +123,7 @@ function onCancel() { emit('update:visible', false) }
 async function onQuit() {
   submitting.value = true
   try {
+    if (!(await flushAIForExit())) return
     await QuitApp()
   } finally {
     submitting.value = false
@@ -130,7 +132,5 @@ async function onQuit() {
 </script>
 
 <style scoped>
-.encrypt-form { display: flex; flex-direction: column; gap: 0.25rem; }
 .encrypt-hint { margin: 0 0 0.75rem; color: var(--text-secondary); font-size: 0.8125rem; }
-.form-error { color: var(--el-color-danger); font-size: 0.8125rem; margin-top: 0.5rem; }
 </style>

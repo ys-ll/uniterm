@@ -5,7 +5,7 @@
     :title="t('importExport.importTitle')"
     width="28.75rem"
   >
-    <el-form label-width="6.25rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('importExport.importType')">
         <el-select filterable v-model="format" style="width:100%">
           <el-option label="uniTerm (.utm)" value="uniterm" />

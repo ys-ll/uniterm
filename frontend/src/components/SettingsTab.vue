@@ -183,6 +183,16 @@
               @update:model-value="(v: boolean) => onToggleSystemTitleBar(v)"
             />
           </SettingCard>
+
+          <SettingCard :title="t('settings.panelToggleLayout')" :description="t('settings.panelToggleLayoutDesc')">
+            <el-select
+              :model-value="localStateStore.state.panelToggleLayout"
+              @update:model-value="(v: string) => localStateStore.update({ panelToggleLayout: v })"
+            >
+              <el-option :label="t('sidebar.togglesAllRight')" value="right" />
+              <el-option :label="t('sidebar.togglesSplit')" value="split" />
+            </el-select>
+          </SettingCard>
         </SettingGroup>
 
         <h2 class="section-title">{{ t('settings.backgroundSection') }}</h2>
@@ -1485,7 +1495,7 @@
       :close-on-press-escape="!mcpClientSaving && !mcpClientTesting"
       :show-close="!mcpClientSaving && !mcpClientTesting"
     >
-      <el-form label-position="right" label-width="5rem" :disabled="mcpClientSaving || mcpClientTesting" @submit.prevent="submitMcpClient">
+      <el-form require-asterisk-position="right" label-position="top" :disabled="mcpClientSaving || mcpClientTesting" @submit.prevent="submitMcpClient">
         <el-form-item :label="t('settings.mcpClientName')" required :error="mcpClientNameExists ? t('settings.mcpClientNameExists') : ''">
           <el-input v-model="mcpClientForm.name" :placeholder="t('settings.mcpClientNamePlaceholder')" />
         </el-form-item>
@@ -1526,8 +1536,8 @@
 
     <!-- Model Form Dialog -->
     <el-dialog append-to-body v-model="showModelForm" :title="editingModel ? t('settings.editModel') : t('settings.newModel')" width="42rem">
-      <el-form label-width="5rem">
-        <div class="model-form-row">
+      <el-form require-asterisk-position="right" label-position="top">
+        <div class="field-row">
         <el-form-item :label="t('settings.modelProvider')">
           <button type="button" class="provider-trigger" @click.stop="providerMenuRef?.toggle($event.currentTarget)">
             <span class="provider-trigger-main">
@@ -1589,7 +1599,7 @@
             </el-select>
           </el-form-item>
         </div>
-        <div class="model-form-row">
+        <div class="field-row">
           <el-form-item :label="t('settings.modelName')">
             <el-input v-model="modelForm.name" />
           </el-form-item>
@@ -1753,7 +1763,7 @@
             {{ t('settings.modelAdvanced') }}
           </button>
           <div v-show="modelAdvancedOpen" class="model-advanced-body">
-            <div class="model-form-row">
+            <div class="field-row">
               <el-form-item :label="t('settings.modelRequestTimeout')">
                 <el-input-number v-model="modelForm.requestTimeoutSeconds" :min="1" :max="MAX_AI_REQUEST_TIMEOUT_SECONDS" :step="60" :precision="0" controls-position="right" />
                 <span class="setting-desc" style="margin-left: 0.5rem">{{ t('tunnels.seconds') }}</span>
@@ -1769,7 +1779,7 @@
                 </el-select>
               </el-form-item>
             </div>
-            <div class="model-form-row">
+            <div class="field-row">
               <el-form-item :label="t('conn.proxy')">
                 <div class="inline-add-row">
                   <el-select v-model="modelForm.proxyId" clearable filterable style="flex: 1; min-width: 0" :placeholder="t('settings.modelProxyPlaceholder')">
@@ -1801,11 +1811,12 @@
         </div>
       </el-form>
       <template #footer>
-        <div class="model-dialog-footer">
+        <div class="dialog-footer-row">
           <el-button :loading="testingConnection" @click="testConnection">
             {{ t('settings.testConnection') }}
           </el-button>
-          <div class="model-dialog-footer-right">
+          <div class="dialog-footer-spacer" />
+          <div class="dialog-footer-group">
             <el-button @click="showModelForm = false">{{ t('common.cancel') }}</el-button>
             <el-button type="primary" @click="saveModel">{{ t('common.save') }}</el-button>
           </div>
@@ -1829,7 +1840,7 @@
     <DataDirDialog v-model:visible="dataDirVisible" :first-run="false" @done="onDataDirChange" />
 
     <el-dialog append-to-body v-model="showSetupMaster" :title="t('config.setupMasterTitle')" width="27.5rem">
-      <el-form label-width="6.25rem" class="settings-form" @submit.prevent="doSetupMaster">
+      <el-form require-asterisk-position="right" label-position="top" @submit.prevent="doSetupMaster">
         <el-form-item :label="t('encrypt.password')">
           <el-input v-model="setupPw" type="password" show-password />
         </el-form-item>
@@ -1845,7 +1856,7 @@
     </el-dialog>
 
     <el-dialog append-to-body v-model="showVerifyMaster" :title="t('config.verifyMasterTitle')" width="27.5rem">
-      <el-form label-width="6.25rem" class="settings-form" @submit.prevent="doVerifyMaster">
+      <el-form require-asterisk-position="right" label-position="top" @submit.prevent="doVerifyMaster">
         <el-form-item :label="t('config.verifyCurrentPassword')">
           <div class="verify-field">
             <el-input v-model="verifyPw" type="password" show-password />
@@ -1861,7 +1872,7 @@
     </el-dialog>
 
     <el-dialog append-to-body v-model="showChangePassword" :title="t('config.changePassword')" width="27.5rem">
-      <el-form label-width="6.25rem" class="settings-form" @submit.prevent="doChangePassword">
+      <el-form require-asterisk-position="right" label-position="top" @submit.prevent="doChangePassword">
         <el-form-item :label="t('config.oldPassword')">
           <el-input v-model="oldPw" type="password" show-password />
         </el-form-item>
@@ -1898,6 +1909,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
+import { flushAIForExit } from '../services/quitGuard'
 import { useI18n, locale } from '../i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { FONT_OPTIONS, FONT_WEIGHT_OPTIONS, LANGUAGE_OPTIONS, DEFAULT_KEYBOARD, DEFAULT_SETTINGS, SHORTCUT_LABELS, USER_AGENT_PRESETS, FOLLOW_APP_THEME, CURSOR_STYLES, TIMESTAMP_FORMATS, effectiveModelNames } from '../types/settings'
@@ -2056,9 +2068,9 @@ const dataDirTypeLabel = computed(() => {
 function openDataDirChange() {
   dataDirVisible.value = true   // reuse DataDirDialog (change mode: migrate checkbox visible)
 }
-function onDataDirChange(restart: boolean) {
-  if (restart) {
-    RelaunchApp()
+async function onDataDirChange(restart: boolean) {
+  if (restart && await flushAIForExit()) {
+    await RelaunchApp()
   }
 }
 async function openChangePassword() { showChangePassword.value = true }
@@ -4196,7 +4208,7 @@ async function onToggleSystemTitleBar(v: boolean) {
   } catch {
     return
   }
-  await RelaunchApp()
+  if (await flushAIForExit()) await RelaunchApp()
 }
 </script>
 
@@ -4499,11 +4511,9 @@ async function onToggleSystemTitleBar(v: boolean) {
   color: var(--text-secondary);
 }
 
-.settings-form { display: flex; flex-direction: column; gap: 0.25rem; }
 .switch-mode-hint { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
 .verify-field { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; }
 
-.form-error { color: var(--el-color-danger); font-size: 0.8125rem; margin-top: 0.5rem; }
 
 .settings-tab :deep(.setting-control .el-select),
 .settings-tab :deep(.setting-control .el-input-number) {
@@ -4589,12 +4599,10 @@ async function onToggleSystemTitleBar(v: boolean) {
 .settings-row-actions .el-button + .el-button,
 .kb-actions .el-button + .el-button,
 .repo-actions .el-button + .el-button,
-.repo-actions-left .el-button + .el-button,
 .bg-image-row .el-button + .el-button,
 .inline-add-row .el-button + .el-button,
 .theme-select-row .el-button + .el-button,
-.model-fetch-row .el-button + .el-button,
-.model-dialog-footer .el-button + .el-button {
+.model-fetch-row .el-button + .el-button {
   margin-left: 0;
 }
 
@@ -4770,30 +4778,10 @@ async function onToggleSystemTitleBar(v: boolean) {
   word-break: break-all;
 }
 
-.repo-warning {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.625rem 0.875rem;
-  background: var(--el-color-warning-light-9);
-  border: 1px solid var(--el-color-warning-light-5);
-  border-radius: var(--radius-sm);
-  margin-bottom: 0.875rem;
-  color: var(--el-color-warning-dark-2);
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
-
 .repo-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.375rem;
-}
-
-.repo-actions-left {
-  display: flex;
-  align-items: center;
   gap: 0.375rem;
 }
 
@@ -4899,25 +4887,11 @@ async function onToggleSystemTitleBar(v: boolean) {
   line-height: 1.4;
 }
 
-.model-dialog-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.375rem;
-}
-
-.model-dialog-footer-right {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  flex-shrink: 0;
-}
-
 .model-test-result {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  margin: -0.25rem 0 0.75rem 5rem;
+  margin: -0.25rem 0 0.75rem;
   font-size: 0.8125rem;
 }
 
@@ -4960,24 +4934,13 @@ async function onToggleSystemTitleBar(v: boolean) {
   margin-top: 0.75rem;
 }
 
-.model-form-row {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.model-form-row > .el-form-item {
-  flex: 1;
-  min-width: 0;
-}
-
 .model-fetch-row {
   display: flex;
   gap: 0.375rem;
   width: 100%;
 }
 
-.model-fetch-row .el-button,
-.model-dialog-footer .el-button {
+.model-fetch-row .el-button {
   margin-left: 0;
 }
 .model-autocomplete {
@@ -5236,15 +5199,6 @@ async function onToggleSystemTitleBar(v: boolean) {
 .provider-trigger-text {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Non-clickable section header inside the provider menu. */
-.menu-group-label {
-  padding: 0.375rem 0.875rem 0.125rem;
-  font-size: 0.6875rem;
-  color: var(--text-muted, var(--text-disabled));
-  user-select: none;
   white-space: nowrap;
 }
 </style>

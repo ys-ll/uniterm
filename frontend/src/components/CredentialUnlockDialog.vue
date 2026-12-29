@@ -25,6 +25,7 @@
 import { ref } from 'vue'
 import { useI18n } from '../i18n'
 import { QuitApp } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { flushAIForExit } from '../services/quitGuard'
 import { useCredentialStore } from '../stores/credentialStore'
 
 defineProps<{ visible: boolean }>()
@@ -53,6 +54,7 @@ function onReset() { emit('reset') }
 async function onQuit() {
   submitting.value = true
   try {
+    if (!(await flushAIForExit())) return
     await QuitApp()
   } finally {
     submitting.value = false
@@ -62,6 +64,5 @@ function onCancel() { emit('update:visible', false) }
 </script>
 
 <style scoped>
-.form-error { color: var(--el-color-danger); font-size: 0.8125rem; margin-top: 0.5rem; }
 .form-hint { color: var(--el-text-color-secondary); font-size: 0.8125rem; margin: 0 0 0.5rem; }
 </style>

@@ -14,7 +14,7 @@ const { settings, loadSessions, saveSessions, runAgent, compactConversation, che
   checkRunLocks: vi.fn(() => []),
 }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
-  LoadAISessions: loadSessions, SaveAISessions: saveSessions,
+  LoadAISessions: loadSessions, SaveAISessionChanges: saveSessions,
   CancelAIRequest: vi.fn().mockResolvedValue(undefined), CancelAICompaction: vi.fn(), SaveFileDialogFiltered: vi.fn(),
   WriteFileBase64: vi.fn(), ReadLocalAttachmentFile: vi.fn(), ClipboardGetFiles: vi.fn(),
   ClipboardReadFileChunkByID: vi.fn(),
@@ -29,13 +29,15 @@ vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ settings 
 vi.mock('../stores/uiLayoutStore', () => ({ useUiLayoutStore: () => ({ showView: vi.fn() }) }))
 vi.mock('../stores/tabStore', () => ({ useTabStore: () => ({
   activeTab: { type: 'terminal', panelId: 'p' },
-  tabs: [{ type: 'terminal', panelId: 'p' }], clearAILockedPanels: vi.fn(),
+  tabs: [{ type: 'terminal', panelId: 'p' }, { type: 'terminal', panelId: 'w1' },
+    { type: 'workspace', panelIds: ['w1', 'w2', 'files'] }], clearAILockedPanels: vi.fn(),
   getAILockedPanel: () => null, getActivePanelId: () => 'p',
   getAIPanelOwner: () => null, releaseAILocks: vi.fn(), releaseAIPanelLock: vi.fn(),
   acquireAILocks: () => ({ ok: true }), isPanelAILocked: () => false,
 }) }))
 vi.mock('../stores/panelStore', () => ({ usePanelStore: () => ({
-  getPanel: () => ({ id: 'p', title: 'Terminal', type: 'local' }),
+  getPanel: (id: string) => ({ id, title: id === 'p' ? 'Terminal' : id,
+    type: id === 'files' ? 'sftp' : id === 'p' ? 'local' : 'winrm', status: 'connected' }),
 }) }))
 vi.mock('../stores/skillStore', () => ({ useSkillStore: () => ({
   load: vi.fn(), enabledSkills: [{ name: 'review', description: 'Review' }],
@@ -383,4 +385,16 @@ describe('AI input history', () => {
     expect(loadSessions).toHaveBeenCalledOnce()
     expect(saveSessions).toHaveBeenCalledOnce()
   })
+})
+
+it('lists and binds WinRM from tabs and workspaces without duplicates or file panels', () => {
+  const ui = handlers as unknown as {
+    availableTerminalPanels: { id: string }[]
+    getPanelShellHint(id: string): string
+    onAddPanelTag(id: string): void
+  }
+  expect(ui.availableTerminalPanels.map(p => p.id)).toEqual(['p', 'w1', 'w2'])
+  expect(ui.getPanelShellHint('w1')).toContain('PowerShell')
+  ui.onAddPanelTag('w2')
+  expect(store.getBoundPanelIds()).toContain('w2')
 })

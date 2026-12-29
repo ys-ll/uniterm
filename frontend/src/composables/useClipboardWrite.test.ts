@@ -15,9 +15,10 @@ async function flushAsync() {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
-const { mockClipboardSetText, mockClipboardText } = vi.hoisted(() => ({
+const { mockClipboardSetText, mockClipboardText, mockIsWebServerMode } = vi.hoisted(() => ({
   mockClipboardSetText: vi.fn(),
   mockClipboardText: vi.fn(),
+  mockIsWebServerMode: vi.fn(async () => false),
 }))
 
 vi.mock('@wailsio/runtime', () => ({
@@ -27,7 +28,11 @@ vi.mock('@wailsio/runtime', () => ({
   },
 }))
 
-import { writeClipboard, readClipboardText } from './useClipboardWrite'
+vi.mock('../services/webSftpBridge', () => ({
+  isWebServerMode: () => mockIsWebServerMode(),
+}))
+
+import { writeClipboard, readClipboardText, readClipboardTextWithStatus, canReadBrowserClipboard } from './useClipboardWrite'
 
 describe('writeClipboard', () => {
   let writeText: ReturnType<typeof vi.fn>
@@ -178,5 +183,38 @@ describe('readClipboardText', () => {
     const text = await pending
     expect(text).toBe('')
     expect(mockClipboardText).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('readClipboardTextWithStatus (web-server / Docker mode)', () => {
+  beforeEach(() => {
+    mockIsWebServerMode.mockResolvedValue(true)
+    vi.useRealTimers()
+  })
+
+  afterEach(() => {
+    mockIsWebServerMode.mockResolvedValue(false)
+    vi.useRealTimers()
+  })
+
+  it('reports blocked=true immediately when navigator.clipboard is unavailable (plain HTTP)', async () => {
+    stubNavigatorMember('clipboard', undefined)
+    expect(canReadBrowserClipboard()).toBe(false)
+    const res = await readClipboardTextWithStatus()
+    expect(res).toEqual({ text: '', blocked: true })
+  })
+
+  it('reports blocked=true when navigator.clipboard.readText rejects with NotAllowedError', async () => {
+    const err = Object.assign(new Error('denied'), { name: 'NotAllowedError' })
+    stubNavigatorMember('clipboard', { readText: vi.fn().mockRejectedValue(err) })
+    expect(canReadBrowserClipboard()).toBe(true)
+    const res = await readClipboardTextWithStatus()
+    expect(res).toEqual({ text: '', blocked: true })
+  })
+
+  it('reads text directly on secure web origins when permission is granted', async () => {
+    stubNavigatorMember('clipboard', { readText: vi.fn().mockResolvedValue('echo hi') })
+    const res = await readClipboardTextWithStatus()
+    expect(res).toEqual({ text: 'echo hi', blocked: false })
   })
 })

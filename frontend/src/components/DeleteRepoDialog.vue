@@ -83,9 +83,4 @@ async function handleSubmit() {
   line-height: 1.8;
 }
 
-.form-error {
-  color: var(--el-color-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.75rem;
-}
 </style>

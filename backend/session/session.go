@@ -345,6 +345,7 @@ type ConnectionConfig struct {
 	// "line" — buffer until Enter, send the whole line.
 	TelnetSendMode string `json:"telnetSendMode,omitempty"`
 	// NewlineMode: "cr" (default) — Enter sends \r. "crlf" — Enter sends \r\n.
+	// "lf" — Enter sends \n and bare \n in device output is rendered as \r\n.
 	NewlineMode string `json:"newlineMode,omitempty"`
 	// WinRM-specific fields
 	// WinRMUseHTTPS selects HTTPS transport. The default port follows the
@@ -1185,10 +1186,10 @@ func (s *baseSession) SetOnBinaryCallback(cb func([]byte)) {
 // event per window instead of one per read: the zmodem byte stream is
 // order-preserving under concatenation, so joining chunks is lossless, and
 // the 10-100x lower event rate keeps the webview's script dispatch queue
-// shallow. Without this, a fast transfer outpaces the frontend's processing
-// rate and the wails event payload store (upstream wails#5930, wails#6619)
-// sweeps aged-out payloads, silently dropping whole events — one dropped
-// event is one broken zmodem CRC (issue #1582).
+// shallow instead of letting a fast transfer outpace the frontend. The
+// event payload store's age-based drop that originally surfaced this as
+// broken zmodem CRCs is fixed in wails v3.2.0, but the throttled event rate
+// remains useful.
 func (s *baseSession) emitBinary(data []byte) {
 	s.mu.Lock()
 	cb := s.onBinaryCallback

@@ -34,13 +34,31 @@ const (
 // LaunchOptions holds parsed CLI flags and deep-link arguments from either
 // initial startup (os.Args) or a second-instance handoff.
 type LaunchOptions struct {
-	StartInTray bool
-	StartMCP    bool
-	DeepLinkURL string
+	StartInTray         bool
+	StartMCP            bool
+	ExitWhenDone        bool
+	InstallProtoHandler bool
+	ForceNewInstance    bool
+	DeepLinkURL         string
 	// TelnetURLs keeps every telnet:// / gns3+telnet:// link in argv order: a
 	// GNS3 page can hand over several consoles at once, and unlike the single
 	// uniterm:// action they are not mutually exclusive.
 	TelnetURLs []string
+	// MobaXterm-compatible CLI launch targets (issue #1831):
+	//   -newtab "<command>"   open a new tab in an existing instance (or start one)
+	//   -exec "<command>"     always launch a new instance and execute command
+	//   -bookmark "<name>"    open a saved connection by ConnectionConfig.Name
+	NewTabCommands []string
+	ExecCommands   []string
+	Bookmarks      []string
+}
+
+// HasLaunchAction reports whether opts requests any GUI session, deep link, or
+// service action beyond one-shot CLI utilities like -installprotohandler.
+func (o LaunchOptions) HasLaunchAction() bool {
+	return o.StartInTray || o.StartMCP || o.DeepLinkURL != "" ||
+		len(o.TelnetURLs) > 0 || len(o.NewTabCommands) > 0 ||
+		len(o.ExecCommands) > 0 || len(o.Bookmarks) > 0
 }
 
 // TelnetConsole is a validated telnet:// console link. Only the endpoint and
@@ -67,36 +85,92 @@ type DeepLinkConnection struct {
 	Group    string `json:"group,omitempty"`
 }
 
-// DeepLinkAction is a validated, safe action decoded from a launch URL.
-// External URLs are deliberately limited to non-destructive UI / lifecycle
-// operations: they never execute shell commands or bypass MCP approval gates.
+// DeepLinkAction is a validated, safe action decoded from a launch URL or
+// local CLI arguments. External URLs (uniterm://) are deliberately limited to
+// non-destructive UI / lifecycle operations: they never execute shell commands
+// or bypass MCP approval gates. CLI-only actions ("cli-ssh", "cli-local",
+// "bookmark") are only produced from local argv (-newtab / -exec / -bookmark).
 type DeepLinkAction struct {
-	Action       string `json:"action"` // "start" | "mcp-start" | "open" | "settings" | "telnet-open" | "quick-connect" | "new-connection"
+	Action       string `json:"action"` // "start" | "mcp-start" | "open" | "settings" | "telnet-open" | "quick-connect" | "new-connection" | "cli-ssh" | "cli-local" | "bookmark"
 	ConnectionID string `json:"connectionId,omitempty"`
+	BookmarkName string `json:"bookmarkName,omitempty"`
 	Section      string `json:"section,omitempty"`
 	Tray         bool   `json:"tray,omitempty"`
+	ExitWhenDone bool   `json:"exitWhenDone,omitempty"`
 	// Telnet carries the endpoint for "telnet-open" and is empty otherwise.
 	Telnet *TelnetConsole `json:"telnet,omitempty"`
 	// Connection carries validated parameters for "quick-connect" and "new-connection".
 	Connection *DeepLinkConnection `json:"connection,omitempty"`
+	// SSH carries the parsed native SSH target for "cli-ssh".
+	SSH *CLISSHConfig `json:"ssh,omitempty"`
+	// Local carries the fallback local-terminal command for "cli-local".
+	Local *CLILocalCommand `json:"local,omitempty"`
 }
 
-// parseLaunchArgs extracts supported CLI flags, the first uniterm:// URL and
-// every console URL from a raw argument slice (os.Args[1:] or
-// SecondInstanceData.Args).
+// parseLaunchArgs extracts supported CLI flags, MobaXterm-compatible launch
+// parameters, the first uniterm:// URL and every console URL from a raw
+// argument slice (os.Args[1:] or SecondInstanceData.Args).
 func parseLaunchArgs(args []string) LaunchOptions {
 	var opts LaunchOptions
-	for _, raw := range args {
-		arg := strings.TrimSpace(raw)
+	for i := 0; i < len(args); i++ {
+		arg := strings.TrimSpace(args[i])
 		if arg == "" {
 			continue
 		}
 		lower := strings.ToLower(arg)
+
+		// Support both "-flag value" and "-flag=value" (single or double dash)
+		// for value-taking MobaXterm-compatible flags.
+		if name, val, ok := splitCLIValueFlag(arg); ok {
+			switch name {
+			case "newtab":
+				if val != "" && len(opts.NewTabCommands) < maxPendingDeepLinks {
+					opts.NewTabCommands = append(opts.NewTabCommands, val)
+				}
+				continue
+			case "exec":
+				if val != "" && len(opts.ExecCommands) < maxPendingDeepLinks {
+					opts.ExecCommands = append(opts.ExecCommands, val)
+				}
+				continue
+			case "bookmark":
+				if val != "" && len(opts.Bookmarks) < maxPendingDeepLinks {
+					opts.Bookmarks = append(opts.Bookmarks, val)
+				}
+				continue
+			}
+		}
+
 		switch lower {
-		case "--minimized", "--tray":
+		case "--minimized", "--tray", "-hideterm", "--hideterm":
 			opts.StartInTray = true
 		case "--start-mcp", "--mcp":
 			opts.StartMCP = true
+		case "-exitwhendone", "--exitwhendone":
+			opts.ExitWhenDone = true
+		case "-installprotohandler", "--installprotohandler":
+			opts.InstallProtoHandler = true
+		case "-newtab", "--newtab":
+			if i+1 < len(args) {
+				i++
+				if val := strings.TrimSpace(args[i]); val != "" && len(opts.NewTabCommands) < maxPendingDeepLinks {
+					opts.NewTabCommands = append(opts.NewTabCommands, val)
+				}
+			}
+		case "-exec", "--exec":
+			if i+1 < len(args) {
+				i++
+				if val := strings.TrimSpace(args[i]); val != "" && len(opts.ExecCommands) < maxPendingDeepLinks {
+					opts.ExecCommands = append(opts.ExecCommands, val)
+				}
+			}
+		case "-bookmark", "--bookmark":
+			if i+1 < len(args) {
+				i++
+				if val := strings.TrimSpace(args[i]); val != "" && len(opts.Bookmarks) < maxPendingDeepLinks {
+					opts.Bookmarks = append(opts.Bookmarks, val)
+				}
+			}
 		default:
 			if isConsoleScheme(arg) {
 				if len(opts.TelnetURLs) < maxPendingDeepLinks {
@@ -109,7 +183,24 @@ func parseLaunchArgs(args []string) LaunchOptions {
 			}
 		}
 	}
+	// -exec always launches a new instance. -bookmark combined with
+	// -exitwhendone also uses a dedicated instance so finishing the session
+	// never closes an already-running main uniTerm window.
+	opts.ForceNewInstance = len(opts.ExecCommands) > 0 || (opts.ExitWhenDone && len(opts.Bookmarks) > 0)
 	return opts
+}
+
+// splitCLIValueFlag parses "-name=value" or "--name=value" for known CLI flags.
+func splitCLIValueFlag(arg string) (name, val string, ok bool) {
+	if !strings.HasPrefix(arg, "-") {
+		return "", "", false
+	}
+	trimmed := strings.TrimLeft(arg, "-")
+	eq := strings.IndexByte(trimmed, '=')
+	if eq <= 0 {
+		return "", "", false
+	}
+	return strings.ToLower(trimmed[:eq]), strings.TrimSpace(trimmed[eq+1:]), true
 }
 
 // isConsoleScheme reports whether raw starts with one of the console-link
@@ -458,7 +549,7 @@ func (a *App) applyLaunchOptions(opts LaunchOptions) {
 	for _, raw := range opts.TelnetURLs {
 		action, err := parseTelnetConsole(raw)
 		if err != nil {
-			log.Writef("deeplink: ignoring console URL %q: %v", raw, err)
+			log.Writef("deeplink: ignoring console URL: %v", err)
 			continue
 		}
 		log.Writef("deeplink: cold-start console %s:%d name=%q",
@@ -466,6 +557,15 @@ func (a *App) applyLaunchOptions(opts LaunchOptions) {
 		a.startHidden = false
 		queued = append(queued, action)
 	}
+
+	// MobaXterm-compatible CLI actions (-newtab / -exec / -bookmark).
+	// Note: -hideterm (StartInTray) is intentionally respected if explicitly
+	// combined with CLI actions; only uniterm:// open and console clicks
+	// override tray.
+	exitWhenDone := opts.ExitWhenDone && opts.ForceNewInstance
+	cliActions := buildCLIActions(opts, exitWhenDone)
+	queued = append(queued, cliActions...)
+
 	argvURLs := make([]string, 0, len(opts.TelnetURLs)+1)
 	argvURLs = append(argvURLs, opts.DeepLinkURL)
 	argvURLs = append(argvURLs, opts.TelnetURLs...)
@@ -477,6 +577,62 @@ func (a *App) applyLaunchOptions(opts LaunchOptions) {
 	a.deepLinkMu.Lock()
 	a.pendingDeepLinks = appendDeepLink(a.pendingDeepLinks, queued...)
 	a.deepLinkMu.Unlock()
+}
+
+// buildCLIActions converts -newtab, -exec, and -bookmark arguments into
+// DeepLinkActions while keeping raw command strings out of logs.
+func buildCLIActions(opts LaunchOptions, exitWhenDone bool) []DeepLinkAction {
+	var actions []DeepLinkAction
+	commands := make([]string, 0, len(opts.NewTabCommands)+len(opts.ExecCommands))
+	commands = append(commands, opts.NewTabCommands...)
+	commands = append(commands, opts.ExecCommands...)
+
+	for _, cmd := range commands {
+		action, err := parseCLICommand(cmd)
+		if err != nil {
+			log.Writef("cli: ignoring command: %v", err)
+			continue
+		}
+		action.ExitWhenDone = exitWhenDone
+		logCLIAction(action)
+		actions = append(actions, action)
+	}
+	for _, name := range opts.Bookmarks {
+		trimmed := strings.TrimSpace(name)
+		if trimmed == "" {
+			continue
+		}
+		action := DeepLinkAction{
+			Action:       "bookmark",
+			BookmarkName: trimmed,
+			ExitWhenDone: exitWhenDone,
+		}
+		logCLIAction(action)
+		actions = append(actions, action)
+	}
+	return actions
+}
+
+// logCLIAction logs a sanitized summary of a CLI launch action without ever
+// writing raw command lines or potential secrets to the log file.
+func logCLIAction(action DeepLinkAction) {
+	switch action.Action {
+	case "cli-ssh":
+		if action.SSH != nil {
+			log.Writef("cli: action=cli-ssh host=%s port=%d user=%q hasKey=%v hasRemoteCmd=%v exitWhenDone=%v",
+				action.SSH.Host, action.SSH.Port, action.SSH.User,
+				action.SSH.KeyPath != "", action.SSH.RemoteCommand != "", action.ExitWhenDone)
+		}
+	case "telnet-open":
+		if action.Telnet != nil {
+			log.Writef("cli: action=telnet-open host=%s port=%d exitWhenDone=%v",
+				action.Telnet.Host, action.Telnet.Port, action.ExitWhenDone)
+		}
+	case "cli-local":
+		log.Writef("cli: action=cli-local exitWhenDone=%v", action.ExitWhenDone)
+	case "bookmark":
+		log.Writef("cli: action=bookmark name=%q exitWhenDone=%v", action.BookmarkName, action.ExitWhenDone)
+	}
 }
 
 // appendDeepLink appends actions to a queue, dropping the oldest entries once
@@ -533,14 +689,23 @@ func (a *App) handleSecondInstance(args []string) {
 	if opts.StartMCP {
 		go a.ensureMCPRunningAsync()
 	}
-	if opts.DeepLinkURL != "" || len(opts.TelnetURLs) > 0 {
-		// Each link is independent: a console link must not swallow the
-		// uniterm:// action that happened to share the same argv.
+	cliActions := buildCLIActions(opts, false)
+	if opts.DeepLinkURL != "" || len(opts.TelnetURLs) > 0 || len(cliActions) > 0 {
+		// Each link is independent: a console link or CLI command must not
+		// swallow the uniterm:// action that happened to share the same argv.
 		if opts.DeepLinkURL != "" {
 			a.handleDeepLinkURL(opts.DeepLinkURL)
 		}
 		for _, raw := range opts.TelnetURLs {
 			a.handleDeepLinkURL(raw)
+		}
+		if len(cliActions) > 0 {
+			if !opts.StartInTray {
+				showMainWindow(a.window)
+			}
+			for _, action := range cliActions {
+				a.dispatchDeepLinkToFrontend(action)
+			}
 		}
 		return
 	}

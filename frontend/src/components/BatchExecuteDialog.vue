@@ -6,7 +6,6 @@
     :close-on-click-modal="false"
     :before-close="onBeforeClose"
     append-to-body
-    class="batch-dialog"
   >
     <!-- 顶部：选中主机列表 -->
     <div class="section">
@@ -124,7 +123,7 @@
 
     <!-- 底部按钮 -->
     <template #footer>
-      <div class="dialog-footer">
+      <div class="dialog-footer-row">
         <el-button v-if="batchStore.isExecuting" type="warning" @click="onCancel">{{ t('common.cancel') }}</el-button>
         <el-button v-else @click="visible = false">{{ t('common.close') }}</el-button>
         <el-button
@@ -506,11 +505,6 @@ async function saveFile(content: string, defaultName: string) {
 </script>
 
 <style scoped>
-.batch-dialog :deep(.el-dialog__body) {
-  max-height: 70vh;
-  overflow-y: auto;
-}
-
 .section {
   margin-bottom: 16px;
 }
@@ -638,12 +632,6 @@ async function saveFile(content: string, defaultName: string) {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .truncated-hint {

@@ -1268,13 +1268,7 @@ function applyBandSelection(baseRect: DOMRect) {
 }
 /* Vertical separator between flat-toolbar button groups (nav / view /
    transfer / create). Compact (sidebar) layout has no groups and no dividers. */
-.toolbar-divider {
-  width: 1px;
-  height: 1rem;
-  margin: 0 0.1875rem;
-  flex-shrink: 0;
-  background: var(--border-subtle);
-}
+
 /* Match the sidebar's tab / close icon-button style (transparent, 1.625rem, muted) */
 .filter-icon-btn {
   font-size: 0.875rem;
@@ -1379,36 +1373,7 @@ function applyBandSelection(baseRect: DOMRect) {
   flex-direction: column;
   min-height: 0;
 }
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--scrim);
-}
-.loading-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-}
-.loading-spinner {
-  width: 2rem;
-  height: 2rem;
-  border: 0.1875rem solid rgba(255, 255, 255, 0.15);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.loading-text {
-  font-size: 0.75rem;
-  color: var(--text-primary);
-}
+
 
 /* Remove horizontal borders between data rows (keep header border).
    ::before is EP's bottom frame line; the --border inner-wrapper ::after is

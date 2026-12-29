@@ -6,7 +6,7 @@
     width="26rem"
     :close-on-click-modal="false"
   >
-    <el-form label-width="5.625rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('container.loginRegistry')">
         <el-input v-model="form.registry" placeholder="registry.example.com" />
       </el-form-item>

@@ -7,7 +7,7 @@
     width="30rem"
     :close-on-click-modal="false"
   >
-    <el-form label-width="7.5rem" @submit.prevent="submit">
+    <el-form require-asterisk-position="right" label-position="top" @submit.prevent="submit">
       <el-form-item :label="t('webPassword.current')">
         <el-input v-model="current" type="password" show-password autocomplete="current-password" />
       </el-form-item>
@@ -79,11 +79,3 @@ async function submit() {
   }
 }
 </script>
-
-<style scoped>
-.form-error {
-  color: var(--el-color-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.5rem;
-}
-</style>

@@ -6,7 +6,7 @@
     width="31.25rem"
     @update:model-value="(v: boolean) => emit('update:visible', v)"
   >
-    <el-form label-width="5.625rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('settings.jdbcTemplate')">
         <el-select
           v-model="selectedTemplate"
@@ -267,14 +267,6 @@ function backendError(e: any): string {
 </script>
 
 <style scoped>
-/* Same hint styling as ConnectionForm's .field-hint (the global stylesheet
-   has no .field-hint rule — it is scoped there), so hint text matches the
-   other dialogs' secondary text. */
-.field-hint {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
 .icon-option {
   display: inline-flex;
   align-items: center;

@@ -9,6 +9,33 @@
     @dragleave="onDragLeave"
     @drop="onDragDrop"
   >
+    <div v-if="mcpControl" class="mcp-agent-banner" :class="{ 'is-write': mcpControl.mode === 'write' }">
+      <div class="mcp-agent-banner-info">
+        <Bot :size="'0.875rem'" class="mcp-agent-icon" />
+        <span class="mcp-agent-label">
+          {{ t('mcp.agentBannerTitle', { client: mcpControl.client || 'MCP Agent' }) }}
+        </span>
+        <span class="mcp-agent-mode-badge">
+          {{ mcpControl.mode === 'write' ? t('mcp.agentModeWrite') : t('mcp.agentModeRead') }}
+        </span>
+      </div>
+      <div class="mcp-agent-banner-actions">
+        <button
+          class="mcp-agent-btn"
+          @click.stop="toggleMcpAccessMode"
+          :title="mcpControl.mode === 'write' ? t('mcp.agentSwitchRead') : t('mcp.agentSwitchWrite')"
+        >
+          {{ mcpControl.mode === 'write' ? t('mcp.agentSwitchRead') : t('mcp.agentSwitchWrite') }}
+        </button>
+        <button
+          class="mcp-agent-btn mcp-agent-takeover-btn"
+          @click.stop="onMcpTakeover"
+        >
+          {{ t('mcp.agentTakeover') }}
+        </button>
+      </div>
+    </div>
+
     <div class="terminal-area" @contextmenu="onTerminalContextMenu">
       <TerminalGutter
         ref="gutterRef"
@@ -180,7 +207,7 @@ import { ref, computed, onMounted, onBeforeUnmount, onUnmounted, onActivated, on
 import type { Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { SessionResize, SessionEndZmodem, PasteClipboardImage } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { SessionResize, SessionEndZmodem, PasteClipboardImage, TakeoverMCPSession, SetMCPSessionAccess } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionWriter'
 import { recordTerminalInput } from '../services/macroRuntime'
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
@@ -200,11 +227,12 @@ import { attachOverlayHighlighter, notifyOverlayHighlightThemeChanged } from '..
 import { onTerminalKey, formatKeyBinding } from '../composables/useKeyboardShortcuts'
 import type { ShortcutAction } from '../types/settings'
 import { useSessionStore } from '../stores/sessionStore'
+import { useMcpSessionStore } from '../stores/mcpSessionStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTerminalMenu } from '../composables/useTerminalMenu'
 import { useOutputLog } from '../composables/useOutputLog'
-import { writeClipboard, readClipboardText } from '../composables/useClipboardWrite'
+import { writeClipboard, readClipboardTextWithStatus, canReadBrowserClipboard } from '../composables/useClipboardWrite'
 import { filterTerminalInput, stripDeviceReplies } from '../utils/terminalInputFilter'
 import { isAuthFailureError } from '../utils/authError'
 import { DcsReassembler } from '../utils/dcsReassembler'
@@ -233,7 +261,7 @@ import { applyBackspaceKey } from '../utils/terminalOptions'
 import { handleTerminalWordDelete } from '../utils/terminalWordDelete'
 import { formatFontFamily } from '../utils/formatFontFamily'
 import { normalizePastedText, pasteWithScroll } from '../utils/terminalPaste'
-import { confirmMultilinePaste } from '../composables/multilinePasteDialog'
+import { confirmMultilinePaste, requestManualPaste } from '../composables/multilinePasteDialog'
 import {
   sanitizeTerminalOutput,
   sanitizeLiveTerminalOutput,
@@ -254,7 +282,7 @@ import { commandFromScreenLine } from '../services/passwordPrompt'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { Events } from '@wailsio/runtime'
 import type { ISearchOptions } from '@xterm/addon-search'
-import { CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
+import { Bot, CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
 
 const props = defineProps<{
   mode: 'ssh' | 'sftp' | 'local'
@@ -264,6 +292,39 @@ const props = defineProps<{
   workspaceId?: string
   panelId?: string
 }>()
+
+const mcpSessionStore = useMcpSessionStore()
+const mcpControl = computed(() => {
+  const sid = props.sessionId || ''
+  const c = mcpSessionStore.getControl(sid)
+  return c && c.mode !== 'none' ? c : null
+})
+
+async function onMcpTakeover() {
+  const sid = props.sessionId
+  if (!sid) return
+  try {
+    const st = await TakeoverMCPSession(sid)
+    if (st) mcpSessionStore.onControl(st as any)
+    else mcpSessionStore.clearControl(sid)
+    msg.info(t('mcp.agentTakenOver'))
+  } catch (e: any) {
+    msg.error(backendErrorText(e))
+  }
+}
+
+async function toggleMcpAccessMode() {
+  const sid = props.sessionId
+  const cur = mcpControl.value
+  if (!sid || !cur) return
+  const nextMode = cur.mode === 'write' ? 'read' : 'write'
+  try {
+    const st = await SetMCPSessionAccess(sid, nextMode)
+    if (st) mcpSessionStore.onControl(st as any)
+  } catch (e: any) {
+    msg.error(backendErrorText(e))
+  }
+}
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 
@@ -400,6 +461,7 @@ let unsubscribe: (() => void) | null = null
 let statusUnsubscribe: (() => void) | null = null
 let onDocumentMouseDown: ((e: MouseEvent) => void) | null = null
 let onTerminalAuxClick: ((e: MouseEvent) => void) | null = null
+let onNativeWebPaste: ((e: ClipboardEvent) => void) | null = null
 let onOpenSearch: ((e: Event) => void) | null = null
 let onExport: ((e: Event) => void) | null = null
 let onResetOutput: ((e: Event) => void) | null = null
@@ -1249,10 +1311,33 @@ function writeTerminalInput(data: string, inAlternateScreen: boolean) {
   queuedSessionWrite(sid, translated)
 }
 
+function isNativeBrowserPasteKey(e: KeyboardEvent): boolean {
+  if (e.key !== 'v' && e.key !== 'V') return false
+  if (isMac) {
+    return e.metaKey && !e.ctrlKey && !e.altKey
+  }
+  return e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey
+}
+
 function handleTerminalKey(e: KeyboardEvent): boolean {
   // Password offer first: its fill shortcut / Esc must not reach global
   // shortcuts or the remote while a password prompt is waiting.
   if (passwordOffer.handleKey(e) === false) return false
+
+  // Web/Docker deployment over plain HTTP (issue #2022): browsers forbid
+  // programmatic navigator.clipboard.readText(). Letting native browser paste
+  // shortcuts (Ctrl+Shift+V / Cmd+V / Cmd+Shift+V) bypass preventDefault()
+  // allows the browser to fire a native DOM `paste` event into xterm's
+  // textarea, which onNativeWebPaste intercepts and routes through
+  // pasteToSession(). Returning false still stops xterm from emitting raw input.
+  if (
+    webServerMode.value &&
+    !canReadBrowserClipboard() &&
+    e.type === 'keydown' &&
+    isNativeBrowserPasteKey(e)
+  ) {
+    return false
+  }
 
   // Check global shortcuts first (Ctrl+Shift+/Alt+ combos)
   if (e.type === 'keydown' && !onTerminalKey(e)) return false
@@ -1957,6 +2042,25 @@ onMounted(() => {
   }
   document.addEventListener('auxclick', onTerminalAuxClick)
 
+  // Web/Docker deployment native paste capture (issue #2022): intercepts
+  // browser-dispatched paste events targeting xterm's textarea (e.g.
+  // Ctrl+Shift+V or Ctrl+V on plain HTTP) so line-ending normalization,
+  // multi-line confirmation, bracketed paste, and broadcast mode all apply.
+  onNativeWebPaste = (event: ClipboardEvent) => {
+    if (!webServerMode.value || !isActive.value) return
+    if (!terminalRef.value?.contains(event.target as Node)) return
+    const text = event.clipboardData?.getData('text/plain')
+    if (!text) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (props.mode === 'ssh' || props.mode === 'local') {
+      void pasteToSession(text)
+    } else {
+      void pasteToTerminal(text)
+    }
+  }
+  document.addEventListener('paste', onNativeWebPaste, true)
+
   // Session data
   unsubscribe =Events.On('session:data', (ev) => { const payload: { id: string; data: string } = ev.data;
     if (!isActive.value) {
@@ -2659,6 +2763,10 @@ onUnmounted(() => {
     document.removeEventListener('auxclick', onTerminalAuxClick)
     onTerminalAuxClick = null
   }
+  if (onNativeWebPaste) {
+    document.removeEventListener('paste', onNativeWebPaste, true)
+    onNativeWebPaste = null
+  }
   window.removeEventListener('resize', onWindowResize)
   window.removeEventListener('split:resize-start', onSplitResizeStart)
   window.removeEventListener('split:resize-end', onSplitResizeEnd)
@@ -2703,9 +2811,16 @@ function writeSessionPastedText(text: string) {
 // is pasted.
 async function pasteClipboardToSession() {
   if (props.mode !== 'ssh' && props.mode !== 'local') return
-  const text = await readClipboardText()
+  const { text, blocked } = await readClipboardTextWithStatus()
   if (text) {
     await pasteToSession(text)
+    return
+  }
+  if (blocked) {
+    const manual = await requestManualPaste()
+    if (manual) {
+      await pasteToSession(manual, true)
+    }
     return
   }
   await uploadClipboardImageToTerminal(false)
@@ -2749,7 +2864,7 @@ async function pasteToTerminal(text: string) {
   }
 }
 
-async function pasteToSession(text: string) {
+async function pasteToSession(text: string, skipMultilineConfirm = false) {
   if (props.mode === 'ssh' || props.mode === 'local') {
     // Normalize line endings (CRLF -> LF, drop stray CR) so pasting into
     // editors like vim doesn't double newlines (Windows clipboard has \r\n).
@@ -2759,7 +2874,7 @@ async function pasteToSession(text: string) {
     // lines at once — each line becomes its own Enter press on the remote
     // side, and an unattended multi-line paste can run commands unseen.
     // The dialog shows an editable preview; what it returns is what pastes.
-    const confirmed = await confirmMultilinePaste(normalized)
+    const confirmed = skipMultilineConfirm ? normalized : await confirmMultilinePaste(normalized)
     if (confirmed === null) return
 
     // Broadcast mode: write to every target panel instead of only this
@@ -2939,8 +3054,9 @@ const menu = useTerminalMenu({
     if (props.mode === 'ssh' || props.mode === 'local') {
       await pasteClipboardToSession()
     } else {
-      const text = await readClipboardText()
-      if (text) await pasteToTerminal(text)
+      const { text, blocked } = await readClipboardTextWithStatus()
+      const finalText = text || (blocked ? await requestManualPaste() : null)
+      if (finalText) await pasteToTerminal(finalText)
     }
     focus()
   },
@@ -3124,6 +3240,74 @@ defineExpose({
   padding: 0.75rem 1.5rem;
   border: 0.125rem dashed var(--border-hover);
   border-radius: var(--radius-sm);
+}
+.mcp-agent-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  user-select: none;
+}
+.mcp-agent-banner.is-write {
+  border-bottom-color: var(--accent);
+}
+.mcp-agent-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.mcp-agent-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.mcp-agent-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-agent-mode-badge {
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  flex-shrink: 0;
+}
+.mcp-agent-banner.is-write .mcp-agent-mode-badge {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.mcp-agent-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+.mcp-agent-btn {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+.mcp-agent-btn:hover {
+  background: var(--bg-hover);
+}
+.mcp-agent-takeover-btn {
+  border-color: var(--danger, #e5484d);
+  color: var(--danger, #e5484d);
+}
+.mcp-agent-takeover-btn:hover {
+  background: color-mix(in srgb, var(--danger, #e5484d) 14%, transparent);
 }
 .rec-badge {
   position: absolute;

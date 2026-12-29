@@ -5,7 +5,7 @@
     :title="t('importExport.exportTitle')"
     width="27.5rem"
   >
-    <el-form label-width="6.25rem">
+    <el-form require-asterisk-position="right" label-position="top">
       <el-form-item :label="t('importExport.configPassword')">
         <el-input v-model="password" type="password" show-password />
       </el-form-item>

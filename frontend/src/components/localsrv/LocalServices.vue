@@ -6,8 +6,8 @@
     width="80%"
     :close-on-click-modal="false"
     destroy-on-close
-    class="localsrv-dialog"
-    style="display:flex; flex-direction:column; height:80vh; max-height:80vh; border-radius:var(--radius-sm);"
+    class="dialog-flat"
+    style="height:80vh; max-height:80vh;"
     @update:model-value="(v: boolean) => emit('update:visible', v)"
   >
     <div class="localsrv-body">
@@ -456,35 +456,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.localsrv-dialog {
-  display: flex;
-  flex-direction: column;
-  height: 80vh;
-  max-height: 80vh;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-}
-.localsrv-dialog :deep(.el-dialog__header) {
-  padding: 0.625rem 1rem;
-  border-bottom: 1px solid var(--border-subtle);
-  margin: 0;
-  background: var(--bg-elevated);
-  flex-shrink: 0;
-}
-.localsrv-dialog :deep(.el-dialog__title) {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-}
-.localsrv-dialog :deep(.el-dialog__body) {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
 /* ── Two-pane layout: server list (left) + detail (right) ── */
 .localsrv-body {
   display: flex;
@@ -604,11 +575,6 @@ onUnmounted(() => {
   font-family: var(--font-ui);
   min-width: 7rem;
   flex-shrink: 0;
-}
-.form-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  font-family: var(--font-ui);
 }
 .path-input {
   flex: 1;

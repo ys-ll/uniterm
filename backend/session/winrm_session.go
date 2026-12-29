@@ -58,11 +58,14 @@ type WinRMSession struct {
 	exiting   bool
 
 	// Output parser state; only touched by the stdout reader goroutine.
-	outMu   sync.Mutex
-	pending []byte
+	outMu                  sync.Mutex
+	pending                []byte
+	stdoutText, stderrText winRMText
 
-	promptMu sync.Mutex
-	prompt   string
+	onVersion       func(string)
+	firstPromptSeen bool
+	promptMu        sync.Mutex
+	prompt          string
 
 	// stderr mu: serializes CLIXML fragments across reads.
 	errMu sync.Mutex
@@ -98,22 +101,56 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } c
 try { $OutputEncoding = [Console]::OutputEncoding } catch {}
 $__ue_in = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding $false))
 $__ue_out = [Console]::Out
-$__ue_out.Write([char]10 + "__UE_DONE__:" + (Get-Location).Path + [char]10)
+$__ue_psver = ''
+try { $__ue_psver = $PSVersionTable.PSVersion.ToString(2) } catch {}
+$__ue_out.Write([char]10 + "__UE_DONE__:PSVER=" + $__ue_psver + [char]9 + (Get-Location).Path + [char]10)
 $__ue_out.Flush()
 while ($true) {
   $__ue_line = $__ue_in.ReadLine()
   if ($null -eq $__ue_line) { break }
   if ($__ue_line -eq '__UE_EXIT__') { break }
-  try {
-    Invoke-Expression $__ue_line 2>&1 | Out-Default
-  } catch {
-    $__ue_out.Write(($_ | Out-String) + [char]10)
-    $__ue_out.Flush()
+  if ($__ue_line -cmatch '^__UE_JOB__:(fg-[a-zA-Z0-9_-]+):([0-9]+)$') {
+    $__ue_id = $Matches[1]
+    $__ue_len = [int]$Matches[2]
+    $__ue_buf = New-Object System.Text.StringBuilder
+    while ($true) {
+      $__ue_part = $__ue_in.ReadLine()
+      if ($null -eq $__ue_part) { return }
+      if ($__ue_part -eq '.') { break }
+      [void]$__ue_buf.Append($__ue_part)
+    }
+    $__ue_rc = 1
+    try {
+      if ($__ue_buf.Length -ne $__ue_len) { throw 'WinRM: incomplete command; not executed' }
+      $__ue_src = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__ue_buf.ToString()))
+      $__ue_block = [scriptblock]::Create($__ue_src + [Environment]::NewLine + '; $__ue_result=@($?, $global:LASTEXITCODE)')
+      $global:LASTEXITCODE = 0
+      $__ue_result = @($false, 1)
+      . $__ue_block 2>&1 | Out-String -Stream | ForEach-Object { $__ue_out.WriteLine($_) }
+      if ($__ue_result[0]) { $__ue_rc = 0 } elseif ($__ue_result[1]) { $__ue_rc = $__ue_result[1] }
+    } catch {
+      $__ue_out.WriteLine(($_ | Out-String))
+    } finally {
+      $__ue_buf = $__ue_src = $__ue_block = $null
+      $__ue_out.Flush()
+      $__ue_out.WriteLine('__UT_' + $__ue_id + ';' + $__ue_rc + '__')
+      $__ue_out.Flush()
+    }
+  } else {
+    try {
+      Invoke-Expression $__ue_line 2>&1 | Out-Default
+    } catch {
+      $__ue_out.Write(($_ | Out-String) + [char]10)
+      $__ue_out.Flush()
+    }
   }
   $__ue_out.Write([char]10 + "__UE_DONE__:" + (Get-Location).Path + [char]10)
   $__ue_out.Flush()
 }
 `
+
+// ForegroundShell selects the single-line PowerShell completion wrapper.
+func (s *WinRMSession) ForegroundShell() string { return "powershell" }
 
 func NewWinRMSession(id string) *WinRMSession {
 	return &WinRMSession{
@@ -162,7 +199,7 @@ func (s *WinRMSession) Connect(config ConnectionConfig) error {
 	cmd, err := shell.ExecuteWithContext(
 		ctx,
 		"powershell.exe",
-		"-NoLogo", "-NoProfile",
+		"-NoLogo", "-NoProfile", "-OutputFormat", "Text",
 		"-EncodedCommand", encodePowerShellScript(winrmAgentScript),
 	)
 	if err != nil {
@@ -180,6 +217,7 @@ func (s *WinRMSession) Connect(config ConnectionConfig) error {
 	s.cancel = cancel
 	s.cleanup = cleanup
 	s.mu.Unlock()
+	s.firstPromptSeen = false
 	s.inputCh = make(chan string, 16)
 
 	s.startEmitLoop()
@@ -330,7 +368,7 @@ func (s *WinRMSession) inputLoop(ctx context.Context, cmd *winrm.Command) {
 		case <-ctx.Done():
 			return
 		case line := <-s.inputCh:
-			if _, err := cmd.Stdin.Write([]byte(line + "\r\n")); err != nil {
+			if err := writeWinRMLine(cmd.Stdin, line); err != nil {
 				select {
 				case <-s.quit:
 					return
@@ -342,6 +380,33 @@ func (s *WinRMSession) inputLoop(ctx context.Context, cmd *winrm.Command) {
 			}
 		}
 	}
+}
+
+// WS-Man wraps each stdin write in base64 and SOAP. Keep each send well
+// below the envelope limit; the agent's StreamReader joins the chunks.
+const winrmInputChunk = 32 * 1024
+
+func writeWinRMLine(w io.Writer, line string) error {
+	data := []byte(line + "\r\n")
+	for len(data) > 0 {
+		part := data[:min(len(data), winrmInputChunk)]
+		// A short logical line alone is not sufficient if the host truncates an
+		// individual WS-Man Send. Never combine job records in the same write.
+		if strings.HasPrefix(line, "__UE_JOB__:") {
+			if i := bytes.IndexByte(part, '\n'); i >= 0 {
+				part = part[:i+1]
+			}
+		}
+		n, err := w.Write(part)
+		if err != nil {
+			return err
+		}
+		if n != len(part) {
+			return io.ErrShortWrite
+		}
+		data = data[n:]
+	}
+	return nil
 }
 
 func (s *WinRMSession) readStdout(cmd *winrm.Command) {
@@ -364,7 +429,7 @@ func (s *WinRMSession) readStderr(cmd *winrm.Command) {
 	for {
 		n, err := cmd.Stderr.Read(buf)
 		if n > 0 {
-			text := s.decodeStderr(buf[:n])
+			text := s.stderrText.normalize(s.decodeStderr(buf[:n]))
 			if len(text) > 0 {
 				s.emitData(text)
 			}
@@ -411,6 +476,49 @@ func (s *WinRMSession) decodeStderr(data []byte) []byte {
 	return []byte(out.String())
 }
 
+// WinRM mixes host LF and console CRLF. Normalize after protocol parsing,
+// keeping per-stream state across reads (including split UTF-8 preambles).
+type winRMText struct {
+	midLine, lastCR bool
+	prefix          []byte
+}
+
+func (t *winRMText) normalize(data []byte) []byte {
+	const bom = "\xef\xbb\xbf"
+	if len(t.prefix) > 0 {
+		data = append(t.prefix, data...)
+		t.prefix = nil
+	}
+	out := make([]byte, 0, len(data))
+	for len(data) > 0 {
+		if !t.midLine && data[0] == bom[0] {
+			if len(data) < len(bom) && string(data) == bom[:len(data)] {
+				t.prefix = bytes.Clone(data)
+				break
+			}
+			if bytes.HasPrefix(data, []byte(bom)) {
+				data = data[len(bom):]
+				continue
+			}
+		}
+		c := data[0]
+		data = data[1:]
+		if c == '\n' && !t.lastCR {
+			out = append(out, '\r')
+		}
+		out = append(out, c)
+		t.lastCR = c == '\r'
+		t.midLine = c != '\n'
+	}
+	return out
+}
+
+func (s *WinRMSession) emitStdout(data []byte) {
+	if out := s.stdoutText.normalize(data); len(out) > 0 {
+		s.emitData(out)
+	}
+}
+
 func (s *WinRMSession) consumeOutput(chunk []byte) {
 	s.outMu.Lock()
 	defer s.outMu.Unlock()
@@ -422,7 +530,7 @@ func (s *WinRMSession) consumeOutput(chunk []byte) {
 		if idx < 0 {
 			hold := len(winrmSentinel) - 1
 			if len(buf) > hold {
-				s.emitData(append([]byte(nil), buf[:len(buf)-hold]...))
+				s.emitStdout(buf[:len(buf)-hold])
 				s.pending = append(s.pending[:0], buf[len(buf)-hold:]...)
 			}
 			return
@@ -434,7 +542,7 @@ func (s *WinRMSession) consumeOutput(chunk []byte) {
 			// The output before the marker is complete; hold the marker and
 			// prompt bytes until the terminating newline arrives.
 			if idx > 0 {
-				s.emitData(append([]byte(nil), buf[:idx]...))
+				s.emitStdout(buf[:idx])
 				s.pending = append(s.pending[:0], buf[idx:]...)
 			}
 			return
@@ -444,18 +552,32 @@ func (s *WinRMSession) consumeOutput(chunk []byte) {
 		path := strings.TrimRight(string(buf[promptStart:promptStart+nl]), "\r")
 		tail := buf[promptStart+nl+1:]
 
-		if len(head) > 0 {
-			s.emitData(append([]byte(nil), head...))
-			if head[len(head)-1] != '\n' {
-				s.emitData([]byte("\r\n"))
-			}
+		s.emitStdout(head)
+		if s.stdoutText.midLine {
+			s.emitStdout([]byte("\n"))
 		}
+		s.stdoutText = winRMText{}
 		s.pending = append([]byte(nil), tail...)
 		s.handlePrompt(path)
 	}
 }
 
+var winRMVersionPattern = regexp.MustCompile(`^[0-9]{1,3}\.[0-9]{1,3}$`)
+
+// SetVersionCallback is installed before Connect, before the stdout reader starts.
+func (s *WinRMSession) SetVersionCallback(cb func(string)) { s.onVersion = cb }
+
 func (s *WinRMSession) handlePrompt(cwd string) {
+	if !s.firstPromptSeen {
+		s.firstPromptSeen = true
+		if field, path, ok := strings.Cut(cwd, "\t"); ok && strings.HasPrefix(field, "PSVER=") {
+			cwd = path
+			v := strings.TrimPrefix(field, "PSVER=")
+			if s.onVersion != nil && winRMVersionPattern.MatchString(v) {
+				s.onVersion(v)
+			}
+		}
+	}
 	s.promptMu.Lock()
 	s.prompt = cwd
 	s.promptMu.Unlock()
@@ -478,6 +600,60 @@ func (s *WinRMSession) promptText() string {
 		return "\x1b[33mPS>\x1b[0m "
 	}
 	return "\x1b[33mPS " + cwd + ">\x1b[0m "
+}
+
+// Keep physical lines short even on legacy WinRM hosts. Queue the entire
+// frame at once so keystrokes cannot interleave with the payload.
+const winrmPayloadWidth = 640
+
+func frameWinRMJob(line string) (string, error) {
+	header, payload, ok := strings.Cut(line, "__UE_JOB__:")
+	if !ok || header != "" {
+		return "", errors.New("WinRM: missing job header")
+	}
+	id, rest, _ := strings.Cut(payload, ":")
+	length, body, ok := strings.Cut(rest, ":")
+	if !ok || !winrmJobID.MatchString(id) || length != strconv.Itoa(len(body)) || strings.ContainsAny(body, "\r\n.") {
+		return "", errors.New("WinRM: invalid job frame")
+	}
+	var buf strings.Builder
+	buf.WriteString("__UE_JOB__:" + id + ":" + length + "\r\n")
+	for len(body) > 0 {
+		n := min(len(body), winrmPayloadWidth)
+		buf.WriteString(body[:n])
+		buf.WriteString("\r\n")
+		body = body[n:]
+	}
+	buf.WriteByte('.')
+	return buf.String(), nil
+}
+
+var winrmJobID = regexp.MustCompile(`^fg-[a-zA-Z0-9_-]{1,80}$`)
+
+// WriteForegroundLine bypasses the interactive editor and its local echo.
+func (s *WinRMSession) WriteForegroundLine(line string) error {
+	s.inMu.Lock()
+	defer s.inMu.Unlock()
+	if s.exiting {
+		return io.ErrClosedPipe
+	}
+	if len(s.line) != 0 || s.escState != winrmEscNone {
+		return errors.New("WinRM: finish or clear pending terminal input first")
+	}
+	frame, err := frameWinRMJob(line)
+	if err != nil {
+		return err
+	}
+	select {
+	case <-s.quit:
+		return io.ErrClosedPipe
+	case s.inputCh <- frame:
+		s.executing = true
+		s.emitData([]byte("\r\n"))
+		return nil
+	default:
+		return errors.New("WinRM input queue full")
+	}
 }
 
 func (s *WinRMSession) Write(data []byte) error {

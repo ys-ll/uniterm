@@ -4,7 +4,7 @@
     <template v-else>
       <div v-if="loading" class="loading-overlay">
         <div class="loading-box">
-          <div class="spinner" />
+          <div class="loading-spinner" />
           <span class="loading-text">{{ t('db.loading') }}</span>
           <button class="btn btn-default" @click="onCancelLoad">{{ t('common.cancel') }}</button>
         </div>
@@ -81,7 +81,7 @@
       </div>
 
       <el-dialog append-to-body v-model="editDialogVisible" :title="t('db.editColumn')" width="28.125rem">
-        <el-form v-if="editingColumn" label-width="6.25rem">
+        <el-form require-asterisk-position="right" label-position="top" v-if="editingColumn">
           <el-form-item :label="t('db.colName')">
             <el-input v-model="editingColumn.name" disabled />
           </el-form-item>
@@ -129,7 +129,7 @@
       </el-dialog>
 
       <el-dialog append-to-body v-model="addColVisible" :title="t('db.addColumn')" width="28.125rem">
-        <el-form label-width="6.25rem">
+        <el-form require-asterisk-position="right" label-position="top">
           <el-form-item :label="t('db.colName')">
             <el-input v-model="addColName" />
           </el-form-item>
@@ -177,7 +177,7 @@
       </el-dialog>
 
       <el-dialog append-to-body v-model="addIdxVisible" :title="t('db.addIndex')" width="25rem">
-        <el-form label-width="6.25rem">
+        <el-form require-asterisk-position="right" label-position="top">
           <el-form-item :label="t('db.idxName')">
             <el-input v-model="addIdxName" />
           </el-form-item>
@@ -543,37 +543,7 @@ async function onAddIndex() {
   text-align: center;
   padding: 2.5rem 0;
 }
-.loading-overlay {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-.loading-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-}
-.spinner {
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 0.1875rem solid var(--border-subtle);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-.loading-text {
-  font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-}
+
 .section {
   margin-bottom: 1rem;
 }
@@ -625,7 +595,6 @@ async function onAddIndex() {
   opacity: 0.4;
   cursor: not-allowed;
 }
-.exec-btn { margin-top: 0.25rem; }
 .idx-type {
   font-size: 0.6875rem;
   font-weight: 600;

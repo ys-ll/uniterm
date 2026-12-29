@@ -85,3 +85,140 @@ func TestNormalizeScanStripsShiftE0Prefix(t *testing.T) {
 		}
 	}
 }
+
+func TestRDPKeyboardHookReinstallsAtHeadOnFocusAndUnhooksOnRelease(t *testing.T) {
+	var installs, unhooks int
+	var nextHook uintptr = 100
+	var fg uintptr = 42
+	ops := winKeyboardHookOps{
+		setHook: func(cb uintptr) (uintptr, error) {
+			installs++
+			nextHook++
+			return nextHook, nil
+		},
+		unhook:     func(h uintptr) { unhooks++ },
+		foreground: func() uintptr { return fg },
+		setTimer:   func(uint32) uintptr { return 1 },
+		killTimer:  func(uintptr) {},
+	}
+	var events []RDPKeyEvent
+	capture, err := newRDPKeyboardCaptureWithOps(func(ev RDPKeyEvent) {
+		events = append(events, ev)
+	}, ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer capture.Close()
+
+	// Hook must not sit installed while no remote desktop is focused.
+	if installs != 0 {
+		t.Fatalf("expected 0 hook installs before capture, got %d", installs)
+	}
+
+	// First activation installs hook.
+	if !capture.SetCapture("cap-1", fg) {
+		t.Fatal("first SetCapture failed")
+	}
+	if installs != 1 || unhooks != 0 {
+		t.Fatalf("after first capture: installs=%d unhooks=%d, want 1/0", installs, unhooks)
+	}
+
+	// Heartbeat renewal with same captureID keeps hook without churning.
+	if !capture.SetCapture("cap-1", fg) {
+		t.Fatal("renewal SetCapture failed")
+	}
+	if installs != 1 || unhooks != 0 {
+		t.Fatalf("renewal should not reinstall hook: installs=%d unhooks=%d", installs, unhooks)
+	}
+
+	// Alt+A (local/remote overlapping shortcut) must be swallowed while focused.
+	if !capture.handleKey(0xA4, 0x38, 0x20) {
+		t.Fatal("Alt down was not swallowed")
+	}
+	if !capture.handleKey(0x41, 0x1E, 0x20) {
+		t.Fatal("A down (with Alt held) was not swallowed")
+	}
+	if !capture.handleKey(0x41, 0x1E, 0x80|0x20) {
+		t.Fatal("A up was not swallowed")
+	}
+	if !capture.handleKey(0xA4, 0x38, 0x80) {
+		t.Fatal("Alt up was not swallowed")
+	}
+
+	// Release with no held keys unhooks immediately.
+	capture.Release("cap-1")
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		capture.mu.Lock()
+		active := capture.hookActive
+		capture.mu.Unlock()
+		if !active {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if unhooks != 1 {
+		t.Fatalf("expected unhook on Release, got unhooks=%d", unhooks)
+	}
+
+	// Focusing again with a new captureID reinstalls at the head of Windows' LIFO hook chain.
+	if !capture.SetCapture("cap-2", fg) {
+		t.Fatal("second SetCapture failed")
+	}
+	if installs != 2 {
+		t.Fatalf("expected fresh hook install on focus regain, got installs=%d", installs)
+	}
+}
+
+func TestRDPKeyboardHookDefersUnhookUntilHeldKeyReleased(t *testing.T) {
+	var installs, unhooks int
+	var fg uintptr = 99
+	ops := winKeyboardHookOps{
+		setHook: func(cb uintptr) (uintptr, error) {
+			installs++
+			return uintptr(installs), nil
+		},
+		unhook:     func(h uintptr) { unhooks++ },
+		foreground: func() uintptr { return fg },
+		setTimer:   func(uint32) uintptr { return 1 },
+		killTimer:  func(uintptr) {},
+	}
+	capture, err := newRDPKeyboardCaptureWithOps(func(RDPKeyEvent) {}, ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer capture.Close()
+
+	if !capture.SetCapture("cap-1", fg) {
+		t.Fatal("SetCapture failed")
+	}
+	// Hold Left Win while focused, then lose focus before releasing it.
+	if !capture.handleKey(0x5B, 0x5B, 0x01) {
+		t.Fatal("Left Win down not swallowed")
+	}
+	capture.Release("cap-1")
+	// Hook must stay alive while Win is still physically held.
+	capture.mu.Lock()
+	stillActive := capture.hookActive
+	capture.mu.Unlock()
+	if !stillActive || unhooks != 0 {
+		t.Fatalf("hook unhooked prematurely while key held: active=%v unhooks=%d", stillActive, unhooks)
+	}
+	// Win release is swallowed (does not open local Start menu), then hook unhooks.
+	if !capture.handleKey(0x5B, 0x5B, 0x80|0x01) {
+		t.Fatal("Left Win release after blur was not swallowed")
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		capture.mu.Lock()
+		active := capture.hookActive
+		capture.mu.Unlock()
+		if !active {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if unhooks != 1 {
+		t.Fatalf("expected deferred unhook after held key release, got unhooks=%d", unhooks)
+	}
+}

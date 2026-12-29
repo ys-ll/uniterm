@@ -18,7 +18,7 @@ vi.mock('@wailsio/runtime', () => ({
 
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   LoadAISessions: vi.fn().mockResolvedValue({ sessions: [], currentSessionId: '' }),
-  SaveAISessions: vi.fn().mockResolvedValue(undefined),
+  SaveAISessionChanges: vi.fn().mockResolvedValue(undefined),
   DisableSessionOutputLog: vi.fn().mockResolvedValue(undefined),
   RegisterSessionForPanel: vi.fn().mockResolvedValue(undefined),
   UnregisterSession: vi.fn().mockResolvedValue(undefined),
@@ -400,5 +400,53 @@ describe('AI system rules for multiple attached terminals', () => {
     expect(prompt).toContain('do NOT ask the user for that machine\'s password')
     expect(prompt).toContain('never silently use a different panel')
     expect(prompt).not.toContain('Omitting "panel" runs on the default panel')
+  })
+})
+
+describe('incremental persistence and exit', () => {
+  async function setup() {
+    setActivePinia(createPinia())
+    const store = useAIStore()
+    const save = vi.mocked((await import('../../bindings/github.com/ys-ll/uniterm/app')).SaveAISessionChanges)
+    save.mockClear()
+    store.createSession()
+    const id = store.currentSessionId!
+    store.createSession()
+    return { store, save, id }
+  }
+  it('waits for the last background change without serializing the foreground session', async () => {
+    const { store, save, id } = await setup()
+    let release!: () => void
+    save.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve }) as any)
+    store.renameSession(id, 'one')
+    store.renameSession(id, 'two')
+    const quit = store.flushForQuit()
+    expect(save).toHaveBeenCalledTimes(1)
+    release()
+    expect(await quit).toBe('ok')
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1][0].sessions.map((s: { id: string, name: string }) => [s.id, s.name])).toEqual([[id, 'two']])
+  })
+  it('retains a failed write and cancels exit until retry succeeds', async () => {
+    const { store, save, id } = await setup()
+    save.mockRejectedValue(new Error('disk full'))
+    await store.doSave(id)
+    expect(await store.flushForQuit()).toBe('failed')
+    save.mockResolvedValue(undefined)
+    expect(await store.flushForQuit()).toBe('ok')
+    expect(save.mock.calls.at(-1)![0].sessions[0].id).toBe(id)
+  })
+  it('defers session limit cleanup until the next normal save', async () => {
+    const { store, save, id } = await setup()
+    for (let i = 0; i < 14; i++) store.createSession()
+    expect(await store.flushForQuit()).toBe('ok')
+    expect(save).not.toHaveBeenCalled()
+    await store.doSave()
+    expect(save.mock.calls[0][0].deletedIds).toEqual([id])
+  })
+  it('does not quit while the agent is running', async () => {
+    const { store, id } = await setup()
+    store.getRuntime(id).isRunning = true
+    expect(await store.flushForQuit()).toBe('busy')
   })
 })

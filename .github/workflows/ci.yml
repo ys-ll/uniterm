@@ -47,7 +47,7 @@ jobs:
         working-directory: .
         run: |
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Install dependencies
         run: npm ci
@@ -84,7 +84,7 @@ jobs:
         shell: bash
         run: |
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Generate bindings
         shell: bash

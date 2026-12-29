@@ -125,7 +125,7 @@
       :close-on-click-modal="false"
       append-to-body
     >
-      <el-form label-width="auto" @submit.prevent="submitNew">
+      <el-form require-asterisk-position="right" label-position="top" @submit.prevent="submitNew">
         <el-form-item :label="t('tmux.newName')" required>
           <el-input v-model="newName" :placeholder="t('tmux.newNamePlaceholder')" autofocus />
         </el-form-item>

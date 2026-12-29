@@ -127,7 +127,8 @@
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
-                <div class="start-card-name">{{ config.name }}</div>
+                <RenameInput v-if="renamingConnKey === 'fav:' + config.id" class="start-card-name start-card-rename" :initial="config.name" @commit="applyConnRename(config, $event)" @cancel="renamingConnKey = null" />
+                <div v-else class="start-card-name">{{ config.name }}</div>
                 <div class="start-card-meta">{{ getCardSubtitle(config) }}</div>
               </div>
             </div>
@@ -160,7 +161,8 @@
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
-                <div class="start-card-name">{{ config.name }}</div>
+                <RenameInput v-if="renamingConnKey === 'recent:' + config.id" class="start-card-name start-card-rename" :initial="config.name" @commit="applyConnRename(config, $event)" @cancel="renamingConnKey = null" />
+                <div v-else class="start-card-name">{{ config.name }}</div>
                 <div class="start-card-meta">{{ getCardSubtitle(config) }}</div>
               </div>
             </div>
@@ -190,7 +192,8 @@
           <div class="start-card-top">
             <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color) }"><el-icon size="1.375rem"><component :is="resolveGroupIcon(group, false)" /></el-icon></div>
             <div>
-              <div class="start-card-name">{{ group.name }}</div>
+              <RenameInput v-if="renamingGroupId === group.id" class="start-card-name start-card-rename" :initial="group.name" @commit="applyGroupRename(group, $event)" @cancel="renamingGroupId = null" />
+              <div v-else class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
             </div>
           </div>
@@ -232,7 +235,8 @@
                 <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
               </div>
               <div>
-                <div class="start-card-name">{{ config.name }}</div>
+                <RenameInput v-if="renamingConnKey === 'conn:' + config.id" class="start-card-name start-card-rename" :initial="config.name" @commit="applyConnRename(config, $event)" @cancel="renamingConnKey = null" />
+                <div v-else class="start-card-name">{{ config.name }}</div>
                 <div class="start-card-meta">{{ getCardSubtitle(config) }}</div>
               </div>
             </div>
@@ -263,7 +267,8 @@
           <div class="start-card-top">
             <div class="start-card-icon group" :style="{ color: connectionGroupColor(group.color) }"><el-icon size="1.375rem"><component :is="resolveGroupIcon(group, false)" /></el-icon></div>
             <div>
-              <div class="start-card-name">{{ group.name }}</div>
+              <RenameInput v-if="renamingGroupId === group.id" class="start-card-name start-card-rename" :initial="group.name" @commit="applyGroupRename(group, $event)" @cancel="renamingGroupId = null" />
+              <div v-else class="start-card-name">{{ group.name }}</div>
               <div class="start-card-meta">{{ t('startTab.connectionsCount', { count: group.count }) }}</div>
             </div>
           </div>
@@ -287,7 +292,8 @@
               <el-icon size="1.75rem"><component :is="connDisplayIcon(config) || connTypeIcon(config) || Server" /></el-icon>
             </div>
             <div>
-              <div class="start-card-name">{{ config.name }}</div>
+              <RenameInput v-if="renamingConnKey === 'conn:' + config.id" class="start-card-name start-card-rename" :initial="config.name" @commit="applyConnRename(config, $event)" @cancel="renamingConnKey = null" />
+                <div v-else class="start-card-name">{{ config.name }}</div>
               <div class="start-card-meta">{{ getCardSubtitle(config) }}</div>
             </div>
           </div>
@@ -336,6 +342,7 @@
       @connect-to-workspace="onCtxConnectToWorkspace"
       @create-workspace="onCtxCreateWorkspace"
       @edit="doEditConnection"
+      @rename="onCtxRename"
       @change-group="onCtxChangeGroup"
       @new-group="openNewGroupDialog"
       @delete="onCtxDelete"
@@ -354,9 +361,7 @@
       @delete-group="doDeleteGroup"
     />
 
-    <RenameGroupDialog v-if="renameGroupDialogMounted" v-model:visible="showRenameGroupDialog" :name="groupContextTarget?.name || ''" @confirm="onRenameGroupConfirm" />
-
-    <NewGroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" @confirm="onAddGroupConfirm" />
+    <GroupDialog v-if="newGroupDialogMounted" v-model:visible="showNewGroupDialog" :parent-id="newGroupParentId" />
     <DeleteGroupDialog v-if="deleteGroupDialogMounted" v-model:visible="showDeleteGroupDialog" :group="deleteGroupTarget" @confirm="confirmDeleteGroup" />
 
     <!-- Start-page layout menu: visibility + order of the home sections -->
@@ -384,6 +389,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, onDeactivated, defineAsyncComponent } from 'vue'
 import Menu from './Menu.vue'
+import RenameInput from './RenameInput.vue'
 import { useConnHoverTip, hideConnTip } from '../composables/useConnHoverTip'
 import { useLazyMount } from '../composables/useLazyMount'
 import TypeFilterMenu from './TypeFilterMenu.vue'
@@ -392,8 +398,7 @@ import type GroupContextMenuComponent from './GroupContextMenu.vue'
 
 const ConnectionContextMenu = defineAsyncComponent(() => import('./ConnectionContextMenu.vue'))
 const GroupContextMenu = defineAsyncComponent(() => import('./GroupContextMenu.vue'))
-const RenameGroupDialog = defineAsyncComponent(() => import('./RenameGroupDialog.vue'))
-const NewGroupDialog = defineAsyncComponent(() => import('./NewGroupDialog.vue'))
+const GroupDialog = defineAsyncComponent(() => import('./GroupDialog.vue'))
 const DeleteGroupDialog = defineAsyncComponent(() => import('./DeleteGroupDialog.vue'))
 import type { StartTab } from '../types/workspace'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
@@ -433,7 +438,10 @@ const { t } = useI18n()
 // Connection-card hover tooltip: shared singleton with the connection
 // sidebar; favorites and recent cards carry data-conn-id and delegate
 // mouseover to it.
-const { onMouseOver: onStartMouseOver } = useConnHoverTip()
+const renamingConnId = ref<string | null>(null)
+const renamingConnKey = ref<string | null>(null)
+const renamingGroupId = ref<string | null>(null)
+const { onMouseOver: onStartMouseOver } = useConnHoverTip({ suppressedId: renamingConnId })
 // Directory cards read the folder color from the connectionTypes registry
 // ('group' category); the closed/open icon pair comes via groupIcon().
 const groupColor = connectionTypeColorOfKind('group')
@@ -844,13 +852,13 @@ const startTabRef = ref<HTMLElement | null>(null)
 const contentWidth = ref(0)
 
 // Card geometry lives in CSS as rem values (.start-cards-grid 15rem cards,
-// 0.75rem gap, .start-tab 4rem side padding) so it scales with the platform
+// 0.75rem gap, .start-tab 1rem side padding) so it scales with the platform
 // root font size. Derive the px constants from the live root font-size to
 // keep this JS math in sync with the CSS on every platform.
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize)
 const CARD_WIDTH = () => 15 * remPx()
 const CARD_GAP = () => 0.75 * remPx()
-const PADDING = () => 4 * remPx() // .start-tab padding on each side
+const PADDING = () => 1 * remPx() // .start-tab padding on each side
 
 // Column count derived from the same math as the wrapper width; kept as
 // state so keyboard navigation and the CSS grid can never disagree.
@@ -1070,6 +1078,7 @@ const contextMenuVisible = ref(false)
 const contextMenuRef = ref<InstanceType<typeof ConnectionContextMenuComponent> | null>(null)
 const contextMenuConfig = ref<ConnectionConfig | null>(null)
 const contextMenuMounted = ref(false)
+const contextMenuPrefix = ref('conn:')
 let pendingContextMenu: { x: number; y: number; config: ConnectionConfig } | null = null
 
 watch(contextMenuRef, (menu) => {
@@ -1100,6 +1109,7 @@ function onContextMenu(e: MouseEvent, config: ConnectionConfig, prefix = 'conn:'
     selectedIds.value = new Set([key])
   }
   contextMenuConfig.value = config
+  contextMenuPrefix.value = prefix
   openContextMenuAt(e.clientX, e.clientY, config)
 }
 
@@ -1113,6 +1123,7 @@ function onCardMoreClick(e: MouseEvent, config: ConnectionConfig, prefix = 'conn
     selectedIds.value = new Set([key])
   }
   contextMenuConfig.value = config
+  contextMenuPrefix.value = prefix
   openContextMenuAt(x, y, config)
 }
 
@@ -1146,16 +1157,41 @@ function onGroupContextMenu(e: MouseEvent, groupId: string, groupName: string) {
   groupMenuMounted.value = true
 }
 
-const showRenameGroupDialog = ref(false)
 const showNewGroupDialog = ref(false)
 const newGroupParentId = ref<string | undefined>(undefined)
-const renameGroupDialogMounted = useLazyMount(showRenameGroupDialog)
 const newGroupDialogMounted = useLazyMount(showNewGroupDialog)
 
 function doRenameGroup() {
   if (!groupContextTarget.value) return
   closeGroupContextMenu()
-  showRenameGroupDialog.value = true
+  renamingGroupId.value = groupContextTarget.value.id
+}
+
+// Inline rename commits (Enter/blur) and cancels (Esc), mirroring the
+// sidebar tree's file-explorer behavior.
+async function applyConnRename(conn: ConnectionConfig, rawName: string) {
+  renamingConnKey.value = null
+  renamingConnId.value = null
+  const name = rawName.trim()
+  if (!name || name === conn.name) return
+  await connectionStore.update(conn.id, { name })
+  for (const tb of tabStore.tabs) {
+    if (tb.type === 'workspace' && tb.savedWorkspaceId === conn.id) tabStore.renameTab(tb.id, name)
+  }
+}
+
+function applyGroupRename(group: { id: string; name: string }, rawName: string) {
+  renamingGroupId.value = null
+  const name = rawName.trim()
+  if (!name || name === group.name) return
+  connectionStore.renameGroup(group.id, name)
+}
+
+function onCtxRename(config: ConnectionConfig) {
+  const key = contextMenuPrefix.value + config.id
+  closeContextMenu()
+  renamingConnKey.value = key
+  renamingConnId.value = config.id
 }
 
 function openNewGroupDialog() {
@@ -1185,11 +1221,6 @@ function doChangeGroupParent() {
   if (!groupContextTarget.value) return
   closeGroupContextMenu()
   emit('change-group-parent', groupContextTarget.value.id)
-}
-
-function onRenameGroupConfirm(name: string) {
-  if (!groupContextTarget.value) return
-  connectionStore.renameGroup(groupContextTarget.value.id, name)
 }
 
 const showDeleteGroupDialog = ref(false)
@@ -1287,10 +1318,6 @@ function onCtxDelete(targets: ConnectionConfig[]) {
   selectedIds.value = new Set()
 }
 
-function onAddGroupConfirm(name: string, parentId: string | undefined) {
-  connectionStore.addGroup(name, parentId)
-}
-
 function doEditConnection(config: ConnectionConfig | null) {
   if (!config) return
   closeContextMenu()
@@ -1303,7 +1330,7 @@ function doEditConnection(config: ConnectionConfig | null) {
 
 <style scoped>
 .start-tab {
-  padding: 2rem 4rem 2rem 4rem;
+  padding: 2rem 1rem 2rem 1rem;
   height: 100%;
   overflow-y: auto;
   outline: none;
@@ -1739,6 +1766,14 @@ function doEditConnection(config: ConnectionConfig | null) {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 10.75rem;
+}
+.start-card-name.start-card-rename {
+  width: 10.75rem;
+  max-width: 100%;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 .start-card-meta {
   margin-top: 0.1875rem;

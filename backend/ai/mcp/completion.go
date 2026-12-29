@@ -61,6 +61,11 @@ func CompletionCommand(command, shell, filterEncoding, token, newline string) (s
 				"else [ -n \"$__utd\" ] && rm -rf \"$__utd\"; eval \"$__utc\"; __utr=$?; fi; " +
 				"printf '" + format + "' \"$__utr\"; unset __utc __utd __utp __utr",
 			&completionScanner{prefix: []byte("__UT_" + token + ";")}, true
+	case "winrm-powershell":
+		// Internal frame. WinRMSession splits the payload into short physical lines.
+		payload := base64.StdEncoding.EncodeToString([]byte(command))
+		return "__UE_JOB__:" + token + ":" + strconv.Itoa(len(payload)) + ":" + payload,
+			&completionScanner{prefix: []byte("__UT_" + token + ";")}, true
 	case "powershell", "pwsh":
 		// $LASTEXITCODE is sticky across PowerShell cases. Reset it before
 		// evaluation. Capture $? INSIDE the script block: Windows PowerShell

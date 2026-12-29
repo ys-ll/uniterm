@@ -92,7 +92,7 @@
 
     <!-- New Table dialog -->
     <el-dialog append-to-body v-model="newTableVisible" :title="t('db.newTable')" width="23.75rem">
-      <el-form label-width="5rem">
+      <el-form require-asterisk-position="right" label-position="top">
         <el-form-item :label="t('db.tableName')">
           <el-input v-model="newTableName" />
         </el-form-item>
