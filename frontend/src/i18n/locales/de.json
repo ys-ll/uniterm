@@ -2189,6 +2189,7 @@
   "sftp.edit.reopenConfirm": "Nicht gespeicherte Änderungen gehen beim Neuladen mit der gewählten Kodierung verloren. Fortfahren?",
   "sftp.openWithSystem": "Öffnen mit…",
   "sftp.openWithSystemStart": "{path} wird mit der zugeordneten Anwendung geöffnet…",
+  "sftp.revealInExplorer": "Im Dateimanager anzeigen",
   "settings.externalEditor": "Externer Editor",
   "settings.externalEditorDesc": "Externer-Editor-Befehl; der Pfad der temporären Datei wird angehängt. Pfade mit Leerzeichen in doppelte Anführungszeichen setzen.",
   "sftp.edit.saveClose": "Speichern und schließen",

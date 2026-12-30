@@ -2189,6 +2189,7 @@
   "sftp.edit.reopenConfirm": "未保存の変更がある状態で開き直すと破棄されます。続行しますか？",
   "sftp.openWithSystem": "アプリで開く…",
   "sftp.openWithSystemStart": "関連付けられたアプリで {path} を開いています…",
+  "sftp.revealInExplorer": "ファイルマネージャーで表示",
   "settings.externalEditor": "外部エディタ",
   "settings.externalEditorDesc": "外部エディタのコマンド。一時ファイルのパスは自動的に付加されます。空白を含むパスは二重引用符で囲んでください。",
   "sftp.edit.saveClose": "保存して閉じる",

@@ -40,6 +40,7 @@
           @edit="onLocalEditFile"
           @edit-external="onLocalEditExternal"
           @open-with-system="onLocalOpenWithSystem"
+          @open-in-explorer="onLocalOpenInExplorer"
           @new-file="onLocalNewFile"
           @copy-to-clipboard="onLocalCopyToClipboard"
           @cut-to-clipboard="onLocalCutToClipboard"
@@ -199,7 +200,7 @@ import {
   SftpListRemote, SftpListLocal, SftpListLocalDrives,
   SftpChangeRemoteDir, SftpChangeLocalDir,
   SftpOpenExternalEditor, OpenExternalEditorLocal, ListSessions,
-  SftpOpenWithSystem, OpenWithSystemLocal,
+  SftpOpenWithSystem, OpenWithSystemLocal, OpenPathInExplorer,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { isWebServerMode } from '../services/webSftpBridge'
 
@@ -481,6 +482,16 @@ const {
   onEditFile: onLocalEditFile, onEditExternal: onLocalEditExternal, onOpenWithSystem: onLocalOpenWithSystem,
   onSaveBookmark: onLocalSaveBookmark, onRemoveBookmark: onLocalRemoveBookmark,
 } = localPanel
+
+async function onLocalOpenInExplorer(item?: FileItem) {
+  const target = item ? joinPath(localCwd.value, item.name) : localCwd.value
+  if (!target) return
+  try {
+    await OpenPathInExplorer(target)
+  } catch (e: any) {
+    msg.error(String(e?.message ?? e))
+  }
+}
 
 let unsubscribe: (() => void) | null = null
 let unsubscribeStatus: (() => void) | null = null

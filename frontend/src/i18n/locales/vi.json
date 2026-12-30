@@ -2189,6 +2189,7 @@
   "sftp.edit.reopenConfirm": "Các thay đổi chưa lưu sẽ bị bỏ qua khi mở lại với bảng mã đã chọn. Tiếp tục?",
   "sftp.openWithSystem": "Mở bằng ứng dụng khác…",
   "sftp.openWithSystemStart": "Đang mở {path} bằng ứng dụng liên kết…",
+  "sftp.revealInExplorer": "Mở trong trình quản lý tệp",
   "settings.externalEditor": "Trình chỉnh sửa ngoài",
   "settings.externalEditorDesc": "Lệnh trình chỉnh sửa ngoài; đường dẫn tệp tạm sẽ được nối vào. Đặt đường dẫn có dấu cách trong dấu ngoặc kép.",
   "sftp.edit.saveClose": "Lưu và đóng",

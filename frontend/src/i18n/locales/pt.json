@@ -2189,6 +2189,7 @@
   "sftp.edit.reopenConfirm": "As alterações não salvas serão descartadas ao reabrir com a codificação selecionada. Continuar?",
   "sftp.openWithSystem": "Abrir com…",
   "sftp.openWithSystemStart": "Abrindo {path} com o aplicativo associado…",
+  "sftp.revealInExplorer": "Mostrar no gerenciador de arquivos",
   "settings.externalEditor": "Editor externo",
   "settings.externalEditorDesc": "Comando do editor externo; o caminho do arquivo temporário é anexado. Coloque caminhos com espaços entre aspas duplas.",
   "sftp.edit.saveClose": "Salvar e fechar",

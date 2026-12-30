@@ -1243,3 +1243,35 @@ func TestApp_TestConnection_RidesJumpHostTunnel(t *testing.T) {
 		t.Fatal("direct probe to unreachable target unexpectedly succeeded")
 	}
 }
+
+func TestResolveExplorerTarget(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "downloaded.txt")
+	if err := os.WriteFile(filePath, []byte("ok"), 0600); err != nil {
+		t.Fatalf("write temp file: %v", err)
+	}
+
+	got, isDir, err := resolveExplorerTarget(filePath)
+	if err != nil || isDir || got != filePath {
+		t.Fatalf("file target: got (%q, %v, %v), want (%q, false, nil)", got, isDir, err, filePath)
+	}
+
+	got, isDir, err = resolveExplorerTarget(dir)
+	if err != nil || !isDir || got != dir {
+		t.Fatalf("dir target: got (%q, %v, %v), want (%q, true, nil)", got, isDir, err, dir)
+	}
+
+	missingFile := filepath.Join(dir, "deleted-after-download.txt")
+	got, isDir, err = resolveExplorerTarget(missingFile)
+	if err != nil || !isDir || got != dir {
+		t.Fatalf("missing file fallback: got (%q, %v, %v), want (%q, true, nil)", got, isDir, err, dir)
+	}
+
+	if _, _, err := resolveExplorerTarget(filepath.Join(dir, "no-such-dir", "missing.txt")); err == nil {
+		t.Fatal("expected error when neither target nor parent directory exists")
+	}
+
+	if _, _, err := resolveExplorerTarget("   "); err == nil {
+		t.Fatal("expected error for empty path")
+	}
+}

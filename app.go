@@ -2887,21 +2887,39 @@ func (a *App) FrontendLog(tag string, message string) {
 	log.Writef("[%s] %s", tag, message)
 }
 
-// OpenPathInExplorer reveals the given file in the platform file
-// manager. On Windows uses `explorer /select,<path>`; macOS uses
-// `open -R`; Linux uses `xdg-open <dir>` (no selection semantic in
-// xdg-open, so the parent directory is opened).
-func (a *App) OpenPathInExplorer(path string) error {
-	if path == "" {
-		return fmt.Errorf("empty path")
+// resolveExplorerTarget normalizes `path` and determines whether to open a
+// directory directly or reveal a file. If the target no longer exists (for
+// example, a downloaded file moved or deleted after completion), it falls back
+// to the parent directory when that directory still exists.
+func resolveExplorerTarget(path string) (string, bool, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", false, fmt.Errorf("empty path")
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
 	}
-	isDir := false
-	if info, err := os.Stat(abs); err == nil {
-		isDir = info.IsDir()
+	info, err := os.Stat(abs)
+	if err == nil {
+		return abs, info.IsDir(), nil
+	}
+	parent := filepath.Dir(abs)
+	if parent != abs {
+		if pinfo, perr := os.Stat(parent); perr == nil && pinfo.IsDir() {
+			return parent, true, nil
+		}
+	}
+	return "", false, err
+}
+
+// OpenPathInExplorer reveals the given file in the platform file
+// manager. On Windows uses `explorer /select,<path>`; macOS uses
+// `open -R`; Linux uses `xdg-open <dir>` (no selection semantic in
+// xdg-open, so the parent directory is opened).
+func (a *App) OpenPathInExplorer(path string) error {
+	abs, isDir, err := resolveExplorerTarget(path)
+	if err != nil {
+		return err
 	}
 	switch goruntime.GOOS {
 	case "windows":
