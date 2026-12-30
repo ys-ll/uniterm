@@ -52,6 +52,7 @@ interface SetupOverrides {
   scheduleGhostText?: () => void
   replaySuppressDepth?: number
   replySuppressUntil?: number
+  sessionRetryable?: boolean
 }
 
 function setup(overrides: SetupOverrides = {}) {
@@ -60,6 +61,7 @@ function setup(overrides: SetupOverrides = {}) {
   const input = useTerminalInput(null, { mode: 'ssh', sessionId: 'test' })
   const writes: string[] = []
   const recorded: string[] = []
+  const retries: string[] = []
   // The real buffer, not a pass-through: a backspace with no rewrite in flight
   // takes its immediate path, so these assertions stay synchronous.
   let pipe: (data: string) => void = () => {}
@@ -68,9 +70,14 @@ function setup(overrides: SetupOverrides = {}) {
     sidNow: 'test', gen: 1,
     getManagedTerminal: () => ({ onDataGeneration: 1 }),
     replaySuppressDepth: overrides.replaySuppressDepth ?? 0,
-    replySuppressUntil: overrides.replySuppressUntil ?? 0, isMobileTouch: false, retryOnEnter: false,
+    replySuppressUntil: overrides.replySuppressUntil ?? 0, isMobileTouch: false,
     stripDeviceReplies,
-    props: { mode: 'ssh', sessionId: 'test' },
+    props: {
+      mode: 'ssh',
+      sessionId: 'test',
+      onSessionStatus: (status: string) => retries.push(status),
+    },
+    sessionStore: { isSessionRetryable: () => overrides.sessionRetryable ?? false },
     terminalInput: input,
     terminal: null,
     stampCommandLine: () => {},
@@ -94,7 +101,7 @@ function setup(overrides: SetupOverrides = {}) {
     },
   }) as { onData: (data: string) => void; processTerminalData: (data: string) => void }
   pipe = createKeystrokeReorder(data => extracted.processTerminalData(data)).push
-  return { input, writes, recorded, onData: extracted.onData }
+  return { input, writes, recorded, retries, onData: extracted.onData }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -202,6 +209,22 @@ describe('BaseTerminal history capture', () => {
     const { recorded, onData } = setup()
     onData('ls\n\npwd\n')
     expect(recorded).toEqual(['ls', 'pwd'])
+  })
+})
+
+describe('BaseTerminal Enter-to-retry', () => {
+  it('reconnects on Enter when the session store marks the session ended', () => {
+    const { writes, retries, onData } = setup({ sessionRetryable: true })
+    onData('\r')
+    expect(retries).toEqual(['retry'])
+    expect(writes).toEqual([])
+  })
+
+  it('forwards Enter normally while the session is live', () => {
+    const { writes, retries, onData } = setup()
+    onData('\r')
+    expect(retries).toEqual([])
+    expect(writes).toEqual(['\r'])
   })
 })
 

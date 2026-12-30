@@ -525,7 +525,20 @@ async function waitForReconnectedTerminalSize(sessionId: string) {
   return waitForTerminalSize(sessionId)
 }
 
+// Guards against a second Enter/menu retry racing an in-flight reconnect.
+let retryInFlight = false
+
 async function retryConnection() {
+  if (retryInFlight) return
+  retryInFlight = true
+  try {
+    await runRetryConnection()
+  } finally {
+    retryInFlight = false
+  }
+}
+
+async function runRetryConnection() {
   retryAttempt++
   if (props.panel.type === 'local') {
     baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + '\r\n\x1b[33mRestarting local shell...\x1b[0m\r\n')
@@ -548,12 +561,14 @@ async function retryConnection() {
       }
       await SessionStart(info.id, config).catch((e) => {
         baseTerminalRef.value?.write(`\r\n\x1b[31mFailed to start local shell: ${e}\x1b[0m\r\n`)
+        // Mark the new session ended so Enter-to-retry (derived from the
+        // session store) stays available after a failed start.
+        sessionStore.updateStatus(info.id, 'error')
         CloseSession(info.id).catch(() => {})
       })
       retryAttempt = 0
     } catch (e: any) {
       baseTerminalRef.value?.write(`\r\n\x1b[31mFailed to start local shell: ${e}\x1b[0m\r\n`)
-      baseTerminalRef.value?.setRetryOnEnter(true)
     }
     return
   }
@@ -583,14 +598,13 @@ async function retryConnection() {
       sessionStore.updateStatus(info.id, 'connected')
     } catch (e: any) {
       baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e?.message || e}\x1b[0m\r\n`)
-      baseTerminalRef.value?.setRetryOnEnter(true)
     }
     return
   }
 
   // On first retry, try with existing credentials; on subsequent retries, re-prompt
   const credTypes = ['ssh', 'mosh', 'sftp', 'scp', 'ftp', 'telnet', 'winrm']
-  if (credTypes.includes(props.panel.type) && !['key', 'keyText', 'kerberos'].includes(props.panel.config.authType) && retryAttempt > 1) {
+  if (credTypes.includes(props.panel.type) && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(props.panel.config.authType) && retryAttempt > 1) {
     const result = await showCredentialDialog(
       t('credential.title'),
       props.panel.config.user || props.panel.config.host ? `${props.panel.config.user}@${props.panel.config.host}` : '',
@@ -600,7 +614,6 @@ async function retryConnection() {
     )
     if (!result) {
       baseTerminalRef.value?.write('\r\n\x1b[33mRetry cancelled.\x1b[0m\r\n')
-      baseTerminalRef.value?.setRetryOnEnter(true)
       return
     }
     props.panel.config = await applyRetryCredentials(props.panel.config, result)
@@ -626,11 +639,12 @@ async function retryConnection() {
     }
     await SessionStart(info.id, config).catch((e) => {
       baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e}\x1b[0m\r\n`)
+      // Mark the new session ended so Enter-to-retry stays available.
+      sessionStore.updateStatus(info.id, 'error')
       CloseSession(info.id).catch(() => {})
     })
   } catch (e: any) {
     baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e}\x1b[0m\r\n`)
-    baseTerminalRef.value?.setRetryOnEnter(true)
   }
 }
 
@@ -640,7 +654,6 @@ async function retryConnection() {
 // "connecting" session can't linger in the backend.
 async function forceReconnect() {
   if (!props.panel.config) return
-  baseTerminalRef.value?.setRetryOnEnter(false)
   const oldId = props.panel.sessionId
   if (oldId) {
     try { await CloseSession(oldId) } catch (_) {}

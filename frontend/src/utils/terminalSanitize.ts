@@ -52,6 +52,21 @@ export function sanitizeTerminalOutput(text: string): string {
   return normalized.replace(SANITIZE_STRIP_RE, (m) => (m.charCodeAt(0) === 0x0a ? '\n\n' : ''))
 }
 
+// Device queries in historical output: primary/secondary DA, DSR/CPR, DECRQM,
+// window size reports, XTVERSION, DECRQSS and OSC color queries. They render
+// nothing, but when old session output is replayed through a fresh xterm its
+// parser answers them again and emits the replies through onData, injecting
+// stale report sequences into a live session. Dropping the queries on the
+// replay path removes the source instead of relying on stripping the replies
+// afterwards (which only covers the reply shapes known today).
+const DEVICE_QUERY_RE =
+  /\x1b\[(?:0*c|>\d*c|5n|\??6n|\??\d+\$p|(?:14|16|18)(?:;\d+)?t|>\d*q)|\x1bP\$q[^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\](?:10|11|12);\?(?:\x07|\x1b\\)/g
+
+export function stripDeviceQueries(text: string): string {
+  if (!text) return text
+  return text.replace(DEVICE_QUERY_RE, '')
+}
+
 // Live path: U+FFFD only. See FFFD_RE for why the control-character and
 // binary-garbage passes are deliberately absent here.
 export function sanitizeLiveTerminalOutput(text: string): string {

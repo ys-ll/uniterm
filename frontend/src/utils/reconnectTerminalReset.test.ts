@@ -15,4 +15,14 @@ describe('PREPARE_TERMINAL_FOR_RECONNECT', () => {
     expect(PREPARE_TERMINAL_FOR_RECONNECT).toContain('\x1b[?7h')
     expect(PREPARE_TERMINAL_FOR_RECONNECT.endsWith('\r')).toBe(true)
   })
+
+  it('leaves the alternate screen and runs a DECSTR soft reset', () => {
+    expect(PREPARE_TERMINAL_FOR_RECONNECT).toContain('\x1b[?1049l')
+    expect(PREPARE_TERMINAL_FOR_RECONNECT).toContain('\x1b[?2004l')
+    expect(PREPARE_TERMINAL_FOR_RECONNECT).toContain('\x1b[?1l')
+    expect(PREPARE_TERMINAL_FOR_RECONNECT).toContain('\x1b[!p')
+    // Leave the alternate buffer before the soft reset runs.
+    expect(PREPARE_TERMINAL_FOR_RECONNECT.indexOf('\x1b[?1049l'))
+      .toBeLessThan(PREPARE_TERMINAL_FOR_RECONNECT.indexOf('\x1b[!p'))
+  })
 })
