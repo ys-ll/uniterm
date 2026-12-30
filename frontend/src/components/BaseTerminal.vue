@@ -265,6 +265,7 @@ import { confirmMultilinePaste, requestManualPaste } from '../composables/multil
 import {
   sanitizeTerminalOutput,
   sanitizeLiveTerminalOutput,
+  stripDeviceQueries,
 } from '../utils/terminalSanitize'
 import { useTerminalInput } from '../composables/useTerminalInput'
 import { useSuggestions, type SuggestionItem } from '../composables/useSuggestions'
@@ -543,7 +544,6 @@ let unsubNativeResizeEnd: (() => void) | null = null
 let isResizing = false
 let splitResizing = false
 let suppressResizeUntil = 0
-let retryOnEnter = false
 let zmodemService: ReturnType<typeof startZmodemService> | null = null
 let isZmodemStarting = false
 let zmodemStartTimer: ReturnType<typeof setTimeout> | null = null
@@ -821,7 +821,9 @@ function sanitizeTerminalHistory(text: string): string {
     FrontendLog('sanitizeTerminalHistory', `raw last 400: ${JSON.stringify(text.slice(-400))}`)
     FrontendLog('sanitizeTerminalHistory', `cleaned last 400: ${JSON.stringify(cleaned.slice(-400))}`)
   }
-  return cleaned
+  // Historical device queries would be answered again by the fresh xterm's
+  // parser and emitted as input; drop them before replaying.
+  return stripDeviceQueries(cleaned)
 }
 
 // SFTP line buffer
@@ -1238,10 +1240,6 @@ function clearScrollback() {
   if (!terminal) return
   terminal.write('\x1b[3J')
   if (props.sessionId) clearRegistry(props.sessionId)
-}
-
-function setRetryOnEnter(value: boolean) {
-  retryOnEnter = value
 }
 
 function onWindowResize() {
@@ -1855,8 +1853,10 @@ onMounted(() => {
       if (isEnter && terminalInput && !terminalInput.isInAlternateScreen()) {
         submittedCommand = terminalInput.getSubmittedCommand()
       }
-      if (retryOnEnter && isEnter) {
-        retryOnEnter = false
+      // Enter on a dead/failed session reconnects. The session store is the
+      // single source of truth, so this stays correct when the tab was cached
+      // while the failure arrived or was remounted after a tab switch.
+      if (isEnter && props.sessionId && sessionStore.isSessionRetryable(props.sessionId)) {
         if (props.onSessionStatus) {
           props.onSessionStatus('retry')
         }
@@ -2213,17 +2213,11 @@ onMounted(() => {
 
   // SSH/Local: session status events
   if (props.mode === 'ssh' || props.mode === 'local') {
-    // A terminal can mount onto a session that already ended (e.g. the panel
-    // moved into a workspace): its status event is long gone, so seed the
-    // Enter-to-reconnect state from the store.
-    const initialStatus = props.sessionId ? sessionStore.getStatus(props.sessionId) : undefined
-    retryOnEnter = initialStatus === 'disconnected' || initialStatus === 'error'
     statusUnsubscribe = Events.On('session:status', (ev) => {
       const payload = ev.data as { id: string; status: string; errorMessage?: string }
       if (!isActive.value) return
       if (payload.id !== props.sessionId) return
       if (payload.status === 'connected') {
-        retryOnEnter = false
         if (props.onSessionStatus) {
           props.onSessionStatus(payload.status)
         }
@@ -2234,7 +2228,6 @@ onMounted(() => {
         }
         resize()
       } else if (payload.status === 'error') {
-        retryOnEnter = true
         if (props.onSessionStatus) {
           // 认证类失败（密码被拒）单独上报，让面板立即弹重新认证对话框，
           // 而不是让用户按回车再全量重连两次（issue #949）。
@@ -2242,7 +2235,6 @@ onMounted(() => {
         }
         terminal?.write('\r\n\x1b[31mConnection failed. Press Enter to retry.\x1b[0m\r\n')
       } else if (payload.status === 'disconnected') {
-        retryOnEnter = true
         // Session gone: finalize the recording so the cast file is closed
         // cleanly instead of dangling until the terminal is disposed.
         if (props.sessionId) {
@@ -2436,7 +2428,9 @@ onActivated(() => {
     const total = sessionStore.getChunkCount(props.sessionId)
     if (total > writtenChunks) {
       const gapTrimmed = sessionStore.isChunkTrimmed(props.sessionId, writtenChunks)
-      const tail = sessionStore.getDataFromChunk(props.sessionId, writtenChunks)
+      // Drop device queries from the replayed stream so the parser does not
+      // re-answer old queries through onData (see stripDeviceQueries).
+      const tail = stripDeviceQueries(sessionStore.getDataFromChunk(props.sessionId, writtenChunks))
       // Route the gap replay through the DCS reassembler like the live
       // path — a sixel sequence may span the deactivation boundary.
       // Suppress auto device replies for the whole replay (see
@@ -2458,18 +2452,6 @@ onActivated(() => {
         }
       }
       writtenChunks = total
-    }
-  }
-
-  // Sync retryOnEnter from stored session status. The session:status
-  // event is guarded by isActive (which was false during deactivation),
-  // so if the session disconnected while we were cached, retryOnEnter
-  // was never set and Enter would do nothing despite the reconnect
-  // message being replayed above.
-  if (props.sessionId) {
-    const st = sessionStore.getStatus(props.sessionId)
-    if (st === 'disconnected' || st === 'error') {
-      retryOnEnter = true
     }
   }
 
@@ -2575,6 +2557,12 @@ watch(() => props.sessionId, (newId, oldId) => {
   // Reset write tracking when session changes so onActivated replay
   // starts from the correct offset for the new session.
   writtenChunks = 0
+  // The new session's PTY has never received a size: clear the resize dedup
+  // cache so the first resize() after a reconnect actually pushes SessionResize.
+  lastResizeRectW = 0
+  lastResizeRectH = 0
+  lastResizeCols = 0
+  lastResizeRows = 0
   // Clear any in-flight replay suppression belonging to the previous session.
   replaySuppressDepth = 0
   replySuppressUntil = 0
@@ -3182,7 +3170,6 @@ defineExpose({
   resize,
   focus,
   write,
-  setRetryOnEnter,
 })
 </script>
 

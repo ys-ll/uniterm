@@ -113,6 +113,27 @@ describe('sessionStore replay tracking', () => {
     expect(store.getDataFromChunk(id, total)).toBe('')
   })
 
+  it('isSessionRetryable is true only for existing ended sessions', () => {
+    const store = useSessionStore()
+    expect(store.isSessionRetryable('missing')).toBe(false)
+
+    const id = 'retry-state'
+    store.initSession(id)
+    expect(store.isSessionRetryable(id)).toBe(false) // connecting
+
+    store.updateStatus(id, 'connected')
+    expect(store.isSessionRetryable(id)).toBe(false)
+
+    store.updateStatus(id, 'error')
+    expect(store.isSessionRetryable(id)).toBe(true)
+
+    store.updateStatus(id, 'disconnected')
+    expect(store.isSessionRetryable(id)).toBe(true)
+
+    store.updateStatus(id, 'connecting')
+    expect(store.isSessionRetryable(id)).toBe(false)
+  })
+
   // F-019 behavior-parity: the 256 KB byte cap must keep the most recent
   // output intact even after it has evicted earlier chunks. Regressing this
   // would re-introduce #288 (background-tab output truncation): when the

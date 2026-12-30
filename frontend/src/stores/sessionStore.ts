@@ -219,6 +219,16 @@ export const useSessionStore = defineStore('session', () => {
     return s ? s.status : 'disconnected'
   }
 
+  // True when a session exists and has ended (failed or disconnected), so
+  // Enter in its terminal should start a reconnect. This is the single source
+  // of truth for Enter-to-retry: deriving it from the store instead of a
+  // component-local flag keeps the state correct when the tab is cached
+  // (status events skipped while inactive) or remounted after a tab switch.
+  function isSessionRetryable(id: string): boolean {
+    const s = sessionState.sessions.get(id)
+    return !!s && (s.status === 'disconnected' || s.status === 'error')
+  }
+
   function getRemoteOS(id: string): string | undefined {
     const s = sessionState.sessions.get(id)
     return s ? s.remoteOS : undefined
@@ -325,6 +335,7 @@ export const useSessionStore = defineStore('session', () => {
     initSession,
     updateStatus,
     getStatus,
+    isSessionRetryable,
     getRemoteOS,
     getRemoteDistro,
     getModifyOtherKeysLevel,
