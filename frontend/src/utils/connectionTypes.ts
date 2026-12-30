@@ -741,6 +741,44 @@ export const SHELL_BRAND_COLORS: Record<string, IconColorKey> = {
   fish: 'cyan',
 }
 
+// Official-color supplements for custom brand icons that aren't repesented by
+// a connection type / OS id / dbType / shell id (so the maps above don't cover
+// them). Keyed by the `brand:` suffix (the customIcon key minus the `brand:`
+// prefix). Custom brand icons with a match here — or in OS_BRAND_COLORS /
+// DB_BRAND_COLORS / TYPE_BRAND_COLORS / CONTAINER_BRAND_COLORS /
+// SHELL_BRAND_COLORS — resolve to the brand's official color the moment the
+// connection's icon color is set to "auto", matching auto-detection behavior.
+export const CUSTOM_BRAND_COLORS: Record<string, IconColorKey> = {
+  qianxin: 'yellow', // Qianxin brand yellow
+  sangfor: 'blue',   // Sangfor
+  anthropic: 'orange',
+  openai: 'green',
+  deepseek: 'blue',
+  googlegemini: 'blue',
+  alibabacloud: 'orange',
+  baidu: 'blue',
+  bytedance: 'cyan',
+  tencent: 'blue',
+  volcengine: 'cyan',
+  xiaomimimo: 'orange',
+  zhipu: 'blue',
+  longcat: 'red',
+}
+
+// Official palette color for a custom brand icon key ('brand:xxx'), resolved
+// from any map that knows the brand; undefined when the brand has no official
+// tint so callers fall back to the category color.
+export function brandIconColorKey(customIcon: string | undefined | null): IconColorKey | undefined {
+  const brand = customIcon?.startsWith('brand:') ? customIcon.slice('brand:'.length) : undefined
+  if (!brand) return undefined
+  return CUSTOM_BRAND_COLORS[brand]
+    ?? OS_BRAND_COLORS[brand]
+    ?? DB_BRAND_COLORS[brand]
+    ?? TYPE_BRAND_COLORS[brand]
+    ?? CONTAINER_BRAND_COLORS[brand]
+    ?? SHELL_BRAND_COLORS[brand]
+}
+
 export interface ConnectionAppearanceConfig {
   type?: string
   dbType?: string
@@ -761,6 +799,10 @@ export function connectionBrandColor(
   if (!config) return undefined
   const custom = iconColorValue(config.customIconColor)
   if (custom) return custom
+  // A hand-picked brand icon uses the brand's official color when the icon
+  // color is "auto", matching auto-detection behavior (e.g. brand:huawei → red).
+  const customIconKey = brandIconColorKey(config.customIcon)
+  if (customIconKey) return iconColorValue(customIconKey)
   const type = config.type ?? ''
   if (type === 'ssh') {
     const os = liveDistro || config.detectedOS
