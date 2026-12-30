@@ -8,10 +8,7 @@
       </div>
     </div>
     <div class="hash-list">
-      <div v-for="(id, i) in uuids" :key="`${id}-${i}`" class="hash-row">
-        <span class="hash-value">{{ id }}</span>
-        <el-button size="small" @click="copy(id)">{{ t('common.copy') }}</el-button>
-      </div>
+      <ToolResultRow v-for="(id, i) in uuids" :key="`${id}-${i}`" :value="id" />
     </div>
     <div v-if="uuids.length > 1" class="toolbar-actions">
       <el-button size="small" @click="copy(uuids.join('\n'))">{{ t('tools.copyAll') }}</el-button>
@@ -32,10 +29,7 @@
       <el-checkbox v-model="csSymbols" size="small">{{ t('tools.charsetSymbols') }}</el-checkbox>
     </div>
     <div class="hash-list">
-      <div v-for="(s, i) in randomStrings" :key="`${s}-${i}`" class="hash-row">
-        <span class="hash-value">{{ s }}</span>
-        <el-button size="small" @click="copy(s)">{{ t('common.copy') }}</el-button>
-      </div>
+      <ToolResultRow v-for="(s, i) in randomStrings" :key="`${s}-${i}`" :value="s" />
     </div>
     <div v-if="randomStrings.length > 1" class="toolbar-actions">
       <el-button size="small" @click="copy(randomStrings.join('\n'))">{{ t('tools.copyAll') }}</el-button>
@@ -47,6 +41,7 @@
 import { ref } from 'vue'
 import { useI18n } from '../../i18n'
 import { useCopyText } from '../../composables/useCopyText'
+import ToolResultRow from './common/ToolResultRow.vue'
 
 const { t } = useI18n()
 const copy = useCopyText()

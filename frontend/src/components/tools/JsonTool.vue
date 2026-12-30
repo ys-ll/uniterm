@@ -2,15 +2,6 @@
   <div class="pane json-root">
     <div class="pane-toolbar json-toolbar">
       <div class="json-toolbar-left">
-        <el-radio-group v-model="mode" size="small">
-          <el-radio-button value="format">{{ t('tools.format') }}</el-radio-button>
-          <el-radio-button value="minify">{{ t('tools.minify') }}</el-radio-button>
-        </el-radio-group>
-        <el-radio-group v-model="indent" size="small" :disabled="mode === 'minify'">
-          <el-radio-button value="2">2 {{ t('tools.spaces') }}</el-radio-button>
-          <el-radio-button value="4">4 {{ t('tools.spaces') }}</el-radio-button>
-          <el-radio-button value="tab">Tab</el-radio-button>
-        </el-radio-group>
         <el-checkbox v-model="sortKeys" size="small">{{ t('tools.jsonSortKeys') }}</el-checkbox>
       </div>
       <div class="toolbar-actions">
@@ -28,6 +19,10 @@
         <div class="pane-subtoolbar json-pane-head">
           <div class="json-pane-title">
             <span class="pane-label">{{ t('tools.input') }}</span>
+            <el-radio-group v-model="inputFormat" size="small">
+              <el-radio-button value="json">JSON</el-radio-button>
+              <el-radio-button value="yaml">YAML</el-radio-button>
+            </el-radio-group>
             <span class="json-meta">{{ inputMeta }}</span>
           </div>
         </div>
@@ -36,7 +31,7 @@
             ref="editorRef"
             v-model="jsonInput"
             class="json-editor"
-            lang="json"
+            :lang="inputFormat === 'yaml' ? 'yaml' : 'json'"
             compact
             :error-line="errorLocation?.line"
             @execute="runFormatNow"
@@ -52,20 +47,32 @@
         <div class="pane-subtoolbar json-pane-head">
           <div class="json-pane-title">
             <span class="pane-label">{{ t('tools.output') }}</span>
-            <span v-if="outputMeta" class="json-meta">{{ outputMeta }}</span>
+            <el-radio-group v-model="outputView" size="small">
+              <el-radio-button value="json-tree">{{ t('tools.jsonViewJsonTree') }}</el-radio-button>
+              <el-radio-button value="json-text">{{ t('tools.jsonViewJsonText') }}</el-radio-button>
+              <el-radio-button value="yaml-text">{{ t('tools.jsonViewYamlText') }}</el-radio-button>
+            </el-radio-group>
           </div>
           <div class="toolbar-actions json-output-actions">
-            <el-radio-group v-model="view" size="small">
-              <el-radio-button value="tree">{{ t('tools.jsonViewTree') }}</el-radio-button>
-              <el-radio-button value="text">{{ t('tools.jsonViewText') }}</el-radio-button>
-            </el-radio-group>
             <el-button size="small" :disabled="!jsonOutput" @click="copy(jsonOutput)">
               {{ t('common.copy') }}
             </el-button>
           </div>
         </div>
 
-        <div class="json-out-tools">
+        <div v-if="outputView === 'json-text'" class="json-out-tools">
+          <el-radio-group v-model="mode" size="small">
+            <el-radio-button value="format">{{ t('tools.format') }}</el-radio-button>
+            <el-radio-button value="minify">{{ t('tools.minify') }}</el-radio-button>
+          </el-radio-group>
+          <el-radio-group v-model="indent" size="small" :disabled="mode === 'minify'">
+            <el-radio-button value="2">2 {{ t('tools.spaces') }}</el-radio-button>
+            <el-radio-button value="4">4 {{ t('tools.spaces') }}</el-radio-button>
+            <el-radio-button value="tab">Tab</el-radio-button>
+          </el-radio-group>
+        </div>
+
+        <div v-if="outputView === 'json-tree'" class="json-out-tools">
           <el-input
             v-model="searchQuery"
             size="small"
@@ -122,14 +129,19 @@
           </el-button>
         </div>
 
-        <div v-if="statsChips.length > 0" class="json-stats">
+        <div v-if="outputView === 'json-tree' && statsChips.length > 0" class="json-stats">
           <span v-for="chip in statsChips" :key="chip.label" class="json-chip">
             {{ chip.label }}<b>{{ chip.count }}</b>
           </span>
         </div>
 
-        <div class="json-output-body">
-          <div v-if="parsedJson !== undefined && view === 'tree' && !showEmpty" ref="treeRef" class="json-tree">
+        <div class="json-output-body" :class="{ 'is-editor': outputView !== 'json-tree' }">
+          <div
+            v-if="parsedJson !== undefined && outputView === 'json-tree' && !showEmpty"
+            ref="treeRef"
+            class="json-tree"
+            @contextmenu="onTreeContextMenu"
+          >
             <JsonTreeNode
               :name="null"
               :value="parsedJson"
@@ -142,7 +154,19 @@
               :active-path="activeHitPath"
             />
           </div>
-          <pre v-else-if="parsedJson !== undefined && view === 'text'" class="json-text" v-html="highlightedJson"></pre>
+          <div v-else-if="parsedJson !== undefined" class="json-editor-shell" @contextmenu="onEditorAreaContextMenu">
+            <SyntaxEditor
+              ref="outputEditorRef"
+              :model-value="jsonOutput"
+              class="json-editor"
+              :lang="outputView === 'json-text' ? 'json' : 'yaml'"
+              readonly
+              compact
+              show-search-button
+              selection-copy-menu
+              @selection-contextmenu="onEditorCopyContextMenu"
+            />
+          </div>
           <div v-else class="json-empty">
             <Search v-if="parsedJson !== undefined && searchActive" :size="26" class="json-empty-icon" />
             <FileBraces v-else :size="28" class="json-empty-icon" />
@@ -152,6 +176,11 @@
         </div>
       </section>
     </div>
+
+    <Menu ref="copyMenuRef" v-model:visible="copyMenuVisible">
+      <MenuItem iconic :icon="ListChecks" @click="onSelectAllMenu">{{ t('input.selectAll') }}</MenuItem>
+      <MenuItem iconic :icon="Copy" @click="onCopyMenu">{{ t('common.copy') }}</MenuItem>
+    </Menu>
 
     <div class="json-statusbar" :class="statusClass">
       <div class="json-status-left">
@@ -165,11 +194,10 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { ChevronDown, ChevronUp, CircleAlert, FileBraces, FoldVertical, Search, UnfoldVertical } from '@lucide/vue'
+import { ChevronDown, ChevronUp, CircleAlert, Copy, FileBraces, FoldVertical, ListChecks, Search, UnfoldVertical } from '@lucide/vue'
 import { useI18n } from '../../i18n'
-import { FormatJSON } from '../../../bindings/github.com/ys-ll/uniterm/app'
+import { FormatJSON, JsonToYaml, YamlToJson } from '../../../bindings/github.com/ys-ll/uniterm/app'
 import { useCopyText } from '../../composables/useCopyText'
-import { highlightJSON } from '../../utils/jsonHighlight'
 import {
   analyzeJson,
   collectContainerPaths,
@@ -184,10 +212,13 @@ import {
 } from '../../utils/jsonFormat'
 import SyntaxEditor from '../SyntaxEditor.vue'
 import JsonTreeNode from './JsonTreeNode.vue'
+import Menu from '../Menu.vue'
+import MenuItem from '../MenuItem.vue'
 
+type FormatKind = 'json' | 'yaml'
 type JsonMode = 'format' | 'minify'
 type JsonIndent = '2' | '4' | 'tab'
-type JsonView = 'tree' | 'text'
+type JsonOutputView = 'json-tree' | 'json-text' | 'yaml-text'
 
 interface EditorHandle {
   locateLine?: (line: number) => void
@@ -197,10 +228,11 @@ const { t } = useI18n()
 const copy = useCopyText()
 
 const jsonInput = ref('')
+const inputFormat = ref<FormatKind>('json')
+const outputView = ref<JsonOutputView>('json-tree')
 const mode = ref<JsonMode>('format')
 const indent = ref<JsonIndent>('2')
 const sortKeys = ref(false)
-const view = ref<JsonView>('tree')
 const searchQuery = ref('')
 const hitIndex = ref(0)
 
@@ -212,6 +244,11 @@ const outputBytes = ref(0)
 const minifiedBytes = ref(0)
 
 const collapsedPaths = reactive(new Set<string>())
+const copyMenuRef = ref<InstanceType<typeof Menu> | null>(null)
+const copyMenuVisible = ref(false)
+const copyMenuText = ref('')
+const copyMenuSource = ref<'editor' | 'tree'>('editor')
+const outputEditorRef = ref<InstanceType<typeof SyntaxEditor> | null>(null)
 const editorRef = ref<EditorHandle | null>(null)
 const treeRef = ref<HTMLElement | null>(null)
 
@@ -255,19 +292,33 @@ async function runFormat() {
     hitIndex.value = 0
     return
   }
-  const indentArg = mode.value === 'minify' ? 'min' : indent.value
+  const outputIsYaml = outputView.value === 'yaml-text'
+  const indentArg = !outputIsYaml && mode.value === 'minify' ? 'min' : (!outputIsYaml ? indent.value : '2')
   try {
-    const formatted = await FormatJSON(raw, indentArg)
+    let formatted = ''
+    if (inputFormat.value === 'yaml') {
+      formatted = await YamlToJson(raw)
+    } else {
+      formatted = await FormatJSON(raw, indentArg)
+    }
     if (seq !== requestSeq) return
     const data = JSON.parse(formatted) as unknown
     const treeData = sortKeys.value ? sortJsonKeys(data) : data
-    const output = sortKeys.value ? stringifyJson(treeData, mode.value === 'minify', indent.value) : formatted
+    let output: string
+    if (outputIsYaml) {
+      output = await JsonToYaml(JSON.stringify(treeData))
+      if (seq !== requestSeq) return
+    } else if (inputFormat.value === 'yaml' || sortKeys.value) {
+      output = stringifyJson(treeData, mode.value === 'minify', indent.value)
+    } else {
+      output = formatted
+    }
     jsonOutput.value = output
     parsedJson.value = treeData
     jsonError.value = ''
     stats.value = analyzeJson(treeData)
     outputBytes.value = utf8ByteLength(output)
-    minifiedBytes.value = mode.value === 'minify' ? outputBytes.value : utf8ByteLength(JSON.stringify(treeData))
+    minifiedBytes.value = utf8ByteLength(JSON.stringify(treeData))
   } catch (err) {
     if (seq !== requestSeq) return
     clearResult()
@@ -288,7 +339,7 @@ function runFormatNow() {
   void runFormat()
 }
 
-watch([jsonInput, mode, indent, sortKeys], scheduleFormat)
+watch([jsonInput, inputFormat, outputView, mode, indent, sortKeys], scheduleFormat)
 
 onBeforeUnmount(() => {
   cancelPendingFormat()
@@ -305,15 +356,6 @@ const inputMeta = computed(() =>
   t('tools.jsonInputMeta', { lines: inputLineCount.value, chars: jsonInput.value.length }),
 )
 
-const outputMeta = computed(() => {
-  if (parsedJson.value === undefined) return ''
-  const parts: string[] = []
-  if (mode.value === 'minify') parts.push(t('tools.minify'))
-  else parts.push(indent.value === 'tab' ? 'Tab' : `${indent.value} ${t('tools.spaces')}`)
-  if (sortKeys.value) parts.push(t('tools.jsonSortKeys'))
-  return parts.join(' · ')
-})
-
 const statsChips = computed(() => {
   const s = stats.value
   if (!s) return []
@@ -327,7 +369,7 @@ const statsChips = computed(() => {
   ]
 })
 
-const treeReady = computed(() => parsedJson.value !== undefined && view.value === 'tree')
+const treeReady = computed(() => parsedJson.value !== undefined && outputView.value === 'json-tree')
 const searchActive = computed(() => searchQuery.value.trim().length > 0)
 const searchResult = computed<JsonSearchResult>(() =>
   parsedJson.value === undefined ? EMPTY_SEARCH : searchJson(parsedJson.value, searchQuery.value),
@@ -343,7 +385,7 @@ const searchLabel = computed(() => {
 
 const showEmpty = computed(() => {
   if (parsedJson.value === undefined) return true
-  if (view.value === 'text') return false
+  if (outputView.value !== 'json-tree') return false
   return searchActive.value && searchResult.value.hitPaths.length === 0
 })
 
@@ -359,8 +401,6 @@ const emptySub = computed(() => {
   return ''
 })
 
-const highlightedJson = computed(() => highlightJSON(jsonOutput.value))
-
 const statusClass = computed(() => (jsonError.value ? 'error' : stats.value ? 'ok' : ''))
 const statusText = computed(() => {
   if (jsonError.value) {
@@ -370,7 +410,7 @@ const statusText = computed(() => {
     }
     return t('tools.jsonStatusError')
   }
-  if (stats.value) return t('tools.jsonValid')
+  if (stats.value) return inputFormat.value === 'yaml' ? t('tools.yamlValid') : t('tools.jsonValid')
   return t('tools.jsonWaiting')
 })
 const statusMeta = computed(() => {
@@ -455,6 +495,57 @@ async function onPasteAndFormat() {
   runFormatNow()
 }
 
+function openCopyMenu(e: MouseEvent, text: string, source: 'editor' | 'tree') {
+  e.preventDefault()
+  e.stopPropagation()
+  copyMenuText.value = text
+  copyMenuSource.value = source
+  copyMenuRef.value?.openAt(e.clientX, e.clientY)
+}
+
+function onEditorCopyContextMenu(e: MouseEvent, text: string) {
+  openCopyMenu(e, text, 'editor')
+}
+
+function onEditorAreaContextMenu(e: MouseEvent) {
+  // Reached when the editor has no selection (the core handler only intercepts
+  // non-empty selections and lets empty ones bubble up to this wrapper).
+  openCopyMenu(e, '', 'editor')
+}
+
+function onTreeContextMenu(e: MouseEvent) {
+  let text = ''
+  const tree = treeRef.value
+  const selection = window.getSelection?.()
+  if (tree && selection && !selection.isCollapsed && selection.rangeCount > 0) {
+    const range = selection.getRangeAt(0)
+    if (tree.contains(range.commonAncestorContainer)) text = selection.toString()
+  }
+  openCopyMenu(e, text, 'tree')
+}
+
+function onSelectAllMenu() {
+  copyMenuVisible.value = false
+  if (copyMenuSource.value === 'tree') {
+    const tree = treeRef.value
+    const selection = window.getSelection?.()
+    if (!tree || !selection) return
+    const range = document.createRange()
+    range.selectNodeContents(tree)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    return
+  }
+  outputEditorRef.value?.selectAll?.()
+}
+
+async function onCopyMenu() {
+  const text = copyMenuText.value || jsonOutput.value
+  copyMenuVisible.value = false
+  copyMenuText.value = ''
+  if (text) await copy(text)
+}
+
 function onClear() {
   cancelPendingFormat()
   requestSeq++
@@ -466,284 +557,3 @@ function onClear() {
   hitIndex.value = 0
 }
 </script>
-
-<style scoped>
-.json-toolbar {
-  flex-wrap: wrap;
-  row-gap: 0.5rem;
-}
-.json-toolbar-left {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.json-toolbar-left :deep(.el-checkbox) {
-  margin-right: 0;
-}
-
-/* Fixed-height workbench: the editor and the result pane scroll inside their
-   own frames instead of growing the tools tab page. */
-.json-panes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 0.75rem;
-  height: clamp(24rem, 54vh, 34rem);
-}
-.json-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-}
-.json-pane-head {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  row-gap: 0.375rem;
-  min-height: 2.25rem;
-  padding: 0.375rem 0.625rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.json-pane-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.json-output-actions {
-  align-items: center;
-}
-.json-meta {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 0.6875rem;
-  color: var(--text-secondary, #909399);
-  white-space: nowrap;
-}
-
-.json-editor-shell {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  padding: 0.5rem;
-}
-.json-editor {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.json-error-bar {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  width: 100%;
-  margin: 0;
-  padding: 0.5rem 0.625rem;
-  border: 0;
-  border-top: 1px solid var(--el-color-danger-light-7, rgba(245, 108, 108, 0.35));
-  background: rgba(245, 108, 108, 0.08);
-  color: var(--el-color-danger, #f56c6c);
-  font-family: inherit;
-  font-size: 0.75rem;
-  line-height: 1.45;
-  text-align: left;
-  cursor: pointer;
-}
-.json-error-bar:hover {
-  background: rgba(245, 108, 108, 0.14);
-}
-.json-error-bar svg {
-  flex: 0 0 auto;
-  margin-top: 0.1rem;
-}
-.json-error-text {
-  min-width: 0;
-  word-break: break-word;
-}
-
-.json-out-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  row-gap: 0.375rem;
-  gap: 0.375rem;
-  padding: 0.375rem 0.625rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.json-search-input {
-  flex: 1;
-  min-width: 8rem;
-  max-width: 16rem;
-}
-.json-search-count {
-  min-width: 3.5rem;
-  font-size: 0.6875rem;
-  color: var(--text-secondary, #909399);
-  white-space: nowrap;
-}
-.json-search-count.none {
-  color: var(--text-secondary, #909399);
-  opacity: 0.75;
-}
-.json-tools-spacer {
-  flex: 1;
-}
-.json-icon-btn {
-  padding-left: 0.4rem;
-  padding-right: 0.4rem;
-}
-
-.json-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0.4rem 0.625rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.json-chip {
-  padding: 0.0625rem 0.45rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: var(--bg-raised, rgba(144, 147, 153, 0.1));
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 0.6875rem;
-  color: var(--text-secondary, #909399);
-}
-.json-chip b {
-  margin-left: 0.2rem;
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.json-output-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 0.4rem;
-}
-.json-tree {
-  padding: 0.125rem 0;
-}
-.json-text {
-  margin: 0;
-  padding: 0.4rem 0.45rem;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 0.8125rem;
-  line-height: 1.55;
-  white-space: pre;
-  user-select: text;
-}
-
-/* Token colors for the tree (v-html) and the highlighted text view. */
-.json-tree :deep(.tok-key),
-.json-text :deep(.tok-key) { color: #79b8ff; }
-.json-tree :deep(.tok-string),
-.json-text :deep(.tok-string) { color: #9ece6a; }
-.json-tree :deep(.tok-number),
-.json-text :deep(.tok-number) { color: #d19a66; }
-.json-tree :deep(.tok-bool),
-.json-text :deep(.tok-bool) { color: #c678dd; }
-.json-tree :deep(.tok-null),
-.json-text :deep(.tok-null) { color: #56b6c2; }
-[data-theme="light"] .json-tree :deep(.tok-key),
-[data-theme="light"] .json-text :deep(.tok-key) { color: #0550ae; }
-[data-theme="light"] .json-tree :deep(.tok-string),
-[data-theme="light"] .json-text :deep(.tok-string) { color: #116329; }
-[data-theme="light"] .json-tree :deep(.tok-number),
-[data-theme="light"] .json-text :deep(.tok-number) { color: #953800; }
-[data-theme="light"] .json-tree :deep(.tok-bool),
-[data-theme="light"] .json-text :deep(.tok-bool) { color: #8250df; }
-[data-theme="light"] .json-tree :deep(.tok-null),
-[data-theme="light"] .json-text :deep(.tok-null) { color: #0f7d87; }
-
-.json-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  height: 100%;
-  min-height: 12rem;
-  padding: 1.5rem 0.75rem;
-  text-align: center;
-}
-.json-empty-icon {
-  color: var(--text-secondary, #909399);
-  opacity: 0.55;
-}
-.json-empty-title {
-  font-size: 0.8125rem;
-  color: var(--text-secondary, #909399);
-}
-.json-empty-sub {
-  max-width: 22rem;
-  font-size: 0.75rem;
-  line-height: 1.5;
-  color: var(--text-secondary, #909399);
-  opacity: 0.75;
-}
-
-.json-statusbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.4rem 0.625rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
-  background: var(--bg-base);
-  font-size: 0.75rem;
-  color: var(--text-secondary, #909399);
-}
-.json-status-left {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.json-status-dot {
-  flex: 0 0 auto;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  background: var(--text-secondary, #909399);
-}
-.json-statusbar.ok .json-status-dot {
-  background: #16a34a;
-}
-.json-statusbar.ok .json-status-left {
-  color: #15803d;
-}
-.json-statusbar.error .json-status-dot {
-  background: var(--el-color-danger, #f56c6c);
-}
-.json-statusbar.error .json-status-left {
-  color: var(--el-color-danger, #f56c6c);
-}
-.json-status-text {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.json-status-right {
-  flex: 0 0 auto;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 0.6875rem;
-  color: var(--text-secondary, #909399);
-  white-space: nowrap;
-}
-
-@media (max-width: 860px) {
-  .json-panes {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-  .json-pane {
-    height: 24rem;
-  }
-}
-</style>

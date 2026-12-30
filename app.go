@@ -137,7 +137,9 @@ type App struct {
 	chatCancel        atomic.Pointer[context.CancelFunc] // F-308: active stream cancellation, per-call swap so overlap is safe
 	aiRequests        stdsync.Map                        // request ID -> *aiRequestState (chat, including retry waits)
 	compactionCancels stdsync.Map                        // request ID -> context.CancelFunc; independent of chat streams
-	moveResizeCh      chan string                        // defer EventsEmit from WndProc
+	fileHashJobsMu    stdsync.Mutex
+	fileHashJobs      map[string]context.CancelFunc // job ID -> active file hash cancellation
+	moveResizeCh      chan string                   // defer EventsEmit from WndProc
 	// F-043: foreground flag — true while the window is visible and the
 	// user is interacting; background goroutines (keepalive, output_log
 	// flush, k8s watches, auto-sync) should consult IsForeground before

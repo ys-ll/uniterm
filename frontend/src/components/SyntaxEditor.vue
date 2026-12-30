@@ -56,6 +56,7 @@ defineExpose({
   redo: () => coreRef.value?.redo(),
   toggleSearch: (): boolean => coreRef.value?.toggleSearch() ?? false,
   locateLine: (line: number) => { coreRef.value?.locateLine(line) },
+  selectAll: () => { coreRef.value?.selectAll() },
   copy: async (): Promise<boolean> => coreRef.value?.copy() ?? false,
   cut: async (): Promise<boolean> => coreRef.value?.cut() ?? false,
   paste: async (): Promise<boolean> => coreRef.value?.paste() ?? false,

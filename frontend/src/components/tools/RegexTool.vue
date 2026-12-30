@@ -24,14 +24,16 @@
       <pre class="json-output regex-preview" v-html="highlightedText"></pre>
 
       <span class="pane-label">{{ t('tools.regexMatches') }}</span>
-      <div v-if="matches.length === 0" class="hash-row single">
-        <span class="hash-value">{{ t('tools.regexNoMatch') }}</span>
-      </div>
+      <ToolResultRow v-if="matches.length === 0" :value="t('tools.regexNoMatch')" :copyable="false" />
       <div v-else class="hash-list">
-        <div v-for="(m, i) in matches" :key="i" class="hash-row">
-          <span class="hash-name">#{{ i + 1 }} @{{ m.index }}</span>
+        <ToolResultRow
+          v-for="(m, i) in matches"
+          :key="i"
+          :label="`#${i + 1} @${m.index}`"
+          :copyable="false"
+        >
           <span class="hash-value">{{ m.text }}<template v-if="m.groups.length"> · {{ t('tools.regexGroup') }}: {{ m.groups.join(', ') }}</template></span>
-        </div>
+        </ToolResultRow>
       </div>
     </template>
   </div>
@@ -41,6 +43,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from '../../i18n'
 import { escapeHtml } from '../../utils/jsonHighlight'
+import ToolResultRow from './common/ToolResultRow.vue'
 
 const { t } = useI18n()
 
@@ -114,12 +117,3 @@ const highlightedText = computed(() => {
   return out
 })
 </script>
-
-<style scoped>
-.regex-preview :deep(.rx-match) {
-  background: rgba(64, 158, 255, 0.35);
-  color: inherit;
-  border-radius: 3px;
-  padding: 0 1px;
-}
-</style>

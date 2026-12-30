@@ -887,6 +887,11 @@ defineExpose({
   redo: () => { if (view) return redo(view) },
   toggleSearch,
   locateLine,
+  selectAll: () => {
+    if (!view) return
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
+    view.focus()
+  },
   copy: copySelection,
   cut: cutSelection,
   paste: pasteFromClipboard,
