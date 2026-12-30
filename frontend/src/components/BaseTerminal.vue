@@ -2153,7 +2153,11 @@ onMounted(() => {
 
   // SSH/Local: session status events
   if (props.mode === 'ssh' || props.mode === 'local') {
-    retryOnEnter = false
+    // A terminal can mount onto a session that already ended (e.g. the panel
+    // moved into a workspace): its status event is long gone, so seed the
+    // Enter-to-reconnect state from the store.
+    const initialStatus = props.sessionId ? sessionStore.getStatus(props.sessionId) : undefined
+    retryOnEnter = initialStatus === 'disconnected' || initialStatus === 'error'
     statusUnsubscribe = Events.On('session:status', (ev) => {
       const payload = ev.data as { id: string; status: string; errorMessage?: string }
       if (!isActive.value) return

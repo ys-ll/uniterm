@@ -240,6 +240,7 @@ import AppHeader from './components/AppHeader.vue'
 import Sidebar from './components/Sidebar.vue'
 import MobileKeyBar from './components/MobileKeyBar.vue'
 import { isMobilePlatform } from './utils/platform'
+import { createNamedTabComponent, type TabComponent } from './utils/tabComponent'
 import { startAndroidKeepAlive, stopAndroidKeepAlive } from './utils/androidKeepAlive'
 import { writeClipboard } from './composables/useClipboardWrite'
 import HostKeyChangedDialog from './components/HostKeyChangedDialog.vue'
@@ -389,21 +390,20 @@ const activeTab = computed(() => tabStore.activeTab)
 const webBrowserTabs = computed(() => tabStore.tabs.filter(t => t.type === 'web'))
 
 // KeepAlive caches by vnode key but evicts by component *name* through
-// `include`. Give every tab its own cloned component whose name embeds the
+// `include`. Give every tab its own wrapper component whose name embeds the
 // tab id, and only include currently-open tab ids: closing a tab drops its
 // name from `include`, so Vue prunes the cached instance and runs its
 // unmount hooks instead of retaining it for the whole app lifetime.
-type TabComponent = Component & { name?: string }
-const tabComponentCache = new Map<string, { base: TabComponent; clone: TabComponent }>()
+const tabComponentCache = new Map<string, { base: Component; named: TabComponent }>()
 function tabCacheName(tabId: string): string {
   return `tab-${tabId}`
 }
-function getTabComponent(base: TabComponent, tabId: string): TabComponent {
+function getTabComponent(base: Component, tabId: string): TabComponent {
   const cached = tabComponentCache.get(tabId)
-  if (cached && cached.base === base) return cached.clone
-  const clone = Object.assign({}, base, { name: tabCacheName(tabId) }) as TabComponent
-  tabComponentCache.set(tabId, { base, clone })
-  return clone
+  if (cached && cached.base === base) return cached.named
+  const named = createNamedTabComponent(base, tabCacheName(tabId))
+  tabComponentCache.set(tabId, { base, named })
+  return named
 }
 const keepAliveInclude = computed(() =>
   tabStore.tabs.filter(t => t.type !== 'web').map(t => tabCacheName(t.id))
