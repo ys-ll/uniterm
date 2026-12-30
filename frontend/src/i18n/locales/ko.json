@@ -1744,6 +1744,8 @@
   "conn.backspaceKey": "백스페이스 키",
   "conn.scenePreset": "시나리오 사전 설정",
   "conn.scenePresetDefault": "표준 셸(기본)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "전통 BBS(80×24, 2셀 기호)",
   "conn.scenePresetLegacy": "구형 네트워크 장비(BS 백스페이스, VT100)",
   "conn.scenePresetLegacyUnix": "구형 UNIX 터미널(VT100, 80×24)",

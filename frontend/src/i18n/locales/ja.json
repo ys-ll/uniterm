@@ -1736,6 +1736,8 @@
   "conn.backspaceKey": "バックスペースキー",
   "conn.scenePreset": "シーンプリセット",
   "conn.scenePresetDefault": "標準シェル（既定）",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "旧式 BBS（80×24、2 セル記号）",
   "conn.scenePresetLegacy": "旧式ネットワーク機器（BS バックスペース、VT100）",
   "conn.scenePresetLegacyUnix": "旧式 UNIX 端末（VT100、80×24）",

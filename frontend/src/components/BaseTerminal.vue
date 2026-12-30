@@ -44,7 +44,9 @@
         :show-timestamps="showTimestamps"
         :get-host="getTerminalHost"
       />
-      <div ref="terminalRef" class="terminal-host" :class="{ 'fixed-grid-host': fixedGrid, 'terminal-only-shortcuts': terminalOnlyShortcuts }"></div>
+      <div ref="terminalRef" class="terminal-host"
+        @mousemove.capture="updateBbsCursor" @mouseleave="updateBbsCursor"
+        @wheel.capture="onBbsMouse" @click.capture="onBbsMouse" :class="{ 'bbs-host': bbs, 'fixed-grid-host': fixedGrid, 'terminal-only-shortcuts': terminalOnlyShortcuts }"></div>
     </div>
 
     <div v-if="dragOver" class="drop-overlay">
@@ -213,6 +215,7 @@ import type { Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
 import { SessionResize, SessionEndZmodem, PasteClipboardImage, TakeoverMCPSession, SetMCPSessionAccess } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { isBbs, bbsKey, bbsHit, mouseAction } from '../services/bbs'
 import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionWriter'
 import { recordTerminalInput } from '../services/macroRuntime'
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
@@ -357,6 +360,7 @@ const tabStore = useTabStore()
 const panelStore = usePanelStore()
 const terminalConfig = computed(() => panelStore.getPanel(props.panelId || '')?.config)
 // Input left raw (no shell line editing, history or hints).
+const bbs = computed(() => isBbs(terminalConfig.value))
 const rawInput = computed(() => terminalConfig.value?.inputAssist === 'raw')
 // Scene profiles that need a fixed grid (e.g. 80x24 for traditional BBS).
 const fixedGrid = computed(() => {
@@ -851,6 +855,7 @@ let inputBuffer = ''
 function getTerminalOptions() {
   const ts = settingsStore.settings.terminal
   return {
+    bbs: bbs.value,
     gridCols: terminalConfig.value?.gridCols,
     gridRows: terminalConfig.value?.gridRows,
     symbolWidth: terminalConfig.value?.symbolWidth,
@@ -1392,7 +1397,33 @@ function isNativeBrowserPasteKey(e: KeyboardEvent): boolean {
   return e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey
 }
 
+function updateBbsCursor(e: MouseEvent) {
+  const host = e.currentTarget as HTMLElement
+  const back = bbs.value && e.type !== 'mouseleave' && !e.buttons && terminal &&
+    props.sessionId && sessionStore.getStatus(props.sessionId) === 'connected' &&
+    bbsHit(terminal, e)?.back
+  host.classList.toggle('bbs-back', !!back)
+}
+
+function onBbsMouse(e: MouseEvent | WheelEvent) {
+  const sid = props.sessionId
+  if (!bbs.value || !terminal || !sid || sessionStore.getStatus(sid) !== 'connected') return
+  const data = mouseAction(terminal, e)
+  if (!data) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (e.type === 'click') terminal.focus()
+  queueRawSessionWrite(sid, data)
+}
+
 function handleTerminalKey(e: KeyboardEvent): boolean {
+  if (bbs.value && bbsKey(e)) {
+    if (e.type === 'keydown') {
+      e.preventDefault()
+      writeTerminalInput(bbsKey(e), true)
+    }
+    return false
+  }
   // Password offer first: its fill shortcut / Esc must not reach global
   // shortcuts or the remote while a password prompt is waiting.
   if (!rawInput.value && passwordOffer.handleKey(e) === false) return false
@@ -1678,7 +1709,7 @@ onMounted(() => {
   // Keyword highlighting scans the parsed buffer and overlays decorations;
   // the enable switch is re-read on every refresh, so toggling the setting
   // takes effect live. Applies to every terminal type.
-  attachOverlayHighlighter(terminal)
+  if (!bbs.value) attachOverlayHighlighter(terminal)
 
   // Load WebLinksAddon per-component (has custom callbacks)
   let hoverEl: HTMLDivElement | null = null
@@ -2735,7 +2766,7 @@ function toggleSearchOption(key: 'caseSensitive' | 'regex' | 'wholeWord') {
 }
 
 function applyXtermTheme(themeName: string) {
-  if (!terminal) return
+  if (!terminal || bbs.value) return
   const theme = resolveXtermBackground(
     getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.rawAppTheme), settingsStore.settings.customTerminalThemes),
     localStateStore.state.backgroundEnabled,
@@ -2773,7 +2804,7 @@ watch(() => settingsStore.settings.terminal, (ts) => {
   }
   // Live minimum-contrast (F-039): xterm reads it on each render, so a plain
   // assignment re-evaluates the atlas without recreating the terminal.
-  if (typeof ts.minimumContrast === 'number') {
+  if (!bbs.value && typeof ts.minimumContrast === 'number') {
     terminal.options.minimumContrastRatio = ts.minimumContrast
   }
   // Live cursorStyle is applied by xterm on the next cursor render.
@@ -3225,6 +3256,11 @@ defineExpose({
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+}
+.bbs-host { background: #000; }
+.bbs-host.bbs-back :deep(.xterm),
+.bbs-host.bbs-back :deep(.xterm *) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24' viewBox='0 0 28 24'%3E%3Cpath d='M2 12 L13 2 V9 H26 V15 H13 V22 Z' fill='white' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 2 12, w-resize !important;
 }
 .fixed-grid-host {
   display: grid;

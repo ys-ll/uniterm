@@ -1761,6 +1761,8 @@
   "conn.backspaceKey": "Backspace Key",
   "conn.scenePreset": "Scene preset",
   "conn.scenePresetDefault": "Default shell (default)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "Traditional BBS (80×24, 2-cell symbols)",
   "conn.scenePresetLegacy": "Legacy network device (BS backspace, VT100)",
   "conn.scenePresetLegacyUnix": "Legacy UNIX terminal (VT100, 80×24)",

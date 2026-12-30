@@ -1744,6 +1744,8 @@
   "conn.backspaceKey": "Rücktaste",
   "conn.scenePreset": "Szenenvoreinstellung",
   "conn.scenePresetDefault": "Standard-Shell (Standard)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "Traditionelles BBS (80×24, 2-Zellen-Symbole)",
   "conn.scenePresetLegacy": "Älteres Netzwerkgerät (BS-Backspace, VT100)",
   "conn.scenePresetLegacyUnix": "Altes UNIX-Terminal (VT100, 80×24)",

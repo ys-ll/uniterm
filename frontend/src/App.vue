@@ -1103,7 +1103,10 @@ let lastModDownAt = 0
 let modPairBroken = false
 
 function onPlatformSystemShortcut(e: KeyboardEvent) {
-  if (isTerminalOnlyShortcutKey(e)) return
+  // Keep configured digit switching local in BBS panes, but leave other
+  // terminal-only scenes and all other shortcut combinations untouched.
+  if (isTerminalOnlyShortcutKey(e) && !(e.target instanceof Element &&
+      e.target.closest('.bbs-host') && /^Digit[1-9]$/.test(e.code))) return
   // Stand down while the settings page captures a rebind — otherwise
   // recording e.g. Ctrl+1 would switch tabs (and Cmd+Q would quit on mac).
   if (e.defaultPrevented || isRebinding() || remoteDesktopOwnsKey(e)) return
@@ -1144,7 +1147,12 @@ function onPlatformSystemShortcut(e: KeyboardEvent) {
   const digitMatch = e.code.match(/^Digit([1-9])$/)
   if (digitMatch) {
     const kb = settingsStore.settings.keyboard
-    const target = matchDigitShortcut(e, isMac, kb.tabSwitchModifier, kb.panelSwitchModifier)
+    const active = tabStore.activeTab
+    const bbsPanel = e.target instanceof Element && e.target.closest('.bbs-host') &&
+      active?.type === 'workspace' && active.panelIds.length > 1 &&
+      kb.tabSwitchModifier === undefined && kb.panelSwitchModifier === undefined &&
+      e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
+    const target = bbsPanel ? 'panel' : matchDigitShortcut(e, isMac, kb.tabSwitchModifier, kb.panelSwitchModifier)
     if (target === 'panel') {
       const tab = tabStore.activeTab
       if (!tab || tab.type !== 'workspace') return

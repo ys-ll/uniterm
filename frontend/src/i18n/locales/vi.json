@@ -1736,6 +1736,8 @@
   "conn.backspaceKey": "Phím Backspace",
   "conn.scenePreset": "Đặt trước kịch bản",
   "conn.scenePresetDefault": "Shell tiêu chuẩn (mặc định)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "BBS truyền thống (80×24, ký hiệu 2 ô)",
   "conn.scenePresetLegacy": "Thiết bị mạng cũ (backspace BS, VT100)",
   "conn.scenePresetLegacyUnix": "Terminal UNIX cũ (VT100, 80×24)",

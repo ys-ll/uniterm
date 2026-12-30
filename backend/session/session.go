@@ -300,6 +300,8 @@ type ConnectionConfig struct {
 	SymbolWidth       string `json:"symbolWidth,omitempty"`
 	InputAssist       string `json:"inputAssist,omitempty"`
 	ShortcutMode      string `json:"shortcutMode,omitempty"`
+	BBSMode           string `json:"bbsMode,omitempty"`
+	BBSKeepAlive      bool   `json:"bbsKeepAlive,omitempty"`
 	ClearToScrollback *bool  `json:"clearToScrollback,omitempty"`
 	// X11Forwarding enables SSH X11 forwarding (ssh -X semantics). Sends an
 	// "x11-req" global request after RequestPty; accepts "x11" channels from

@@ -210,6 +210,8 @@ export interface ConnectionConfig {
   // 'terminal-only' keeps terminal copy/paste shortcuts but lets every other
   // key reach the remote, bypassing global macro and platform shortcuts.
   shortcutMode?: '' | 'normal' | 'terminal-only'
+  bbsMode?: 'on' | 'off'
+  bbsKeepAlive?: boolean
   // Per-connection override for settings.terminal.clearToScrollback.
   // Undefined follows the global setting.
   clearToScrollback?: boolean
