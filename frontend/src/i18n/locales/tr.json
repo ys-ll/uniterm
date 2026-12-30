@@ -2214,6 +2214,7 @@
   "sftp.edit.reopenConfirm": "Seçilen kodlamayla yeniden açarken kaydedilmemiş değişiklikler atılacak. Devam edilsin mi?",
   "sftp.openWithSystem": "Birlikte aç…",
   "sftp.openWithSystemStart": "{path} ile ilişkili uygulamayla açılıyor…",
+  "sftp.revealInExplorer": "Dosya yöneticisinde göster",
   "settings.externalEditor": "Harici düzenleyici",
   "settings.externalEditorDesc": "Harici düzenleyici komutu; geçici dosya yolu sona eklenir. Boşluk içeren yolları çift tırnak içine alın.",
   "sftp.edit.saveClose": "Kaydet ve kapat",

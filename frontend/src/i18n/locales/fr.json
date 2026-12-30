@@ -2201,6 +2201,7 @@
   "sftp.edit.reopenConfirm": "Les modifications non enregistrées seront perdues en réouvrant avec l'encodage sélectionné. Continuer ?",
   "sftp.openWithSystem": "Ouvrir avec…",
   "sftp.openWithSystemStart": "Ouverture de {path} avec l'application associée…",
+  "sftp.revealInExplorer": "Afficher dans le gestionnaire de fichiers",
   "settings.externalEditor": "Éditeur externe",
   "settings.externalEditorDesc": "Commande de l'éditeur externe ; le chemin du fichier temporaire est ajouté automatiquement. Les chemins avec espaces doivent être entre guillemets doubles.",
   "sftp.edit.saveClose": "Enregistrer et fermer",

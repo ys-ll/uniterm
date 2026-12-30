@@ -2214,6 +2214,7 @@
   "sftp.edit.reopenConfirm": "Unsaved changes will be discarded when reopening with the selected encoding. Continue?",
   "sftp.openWithSystem": "Open With…",
   "sftp.openWithSystemStart": "Opening {path} with the associated application…",
+  "sftp.revealInExplorer": "Reveal in File Manager",
   "settings.externalEditor": "External Editor",
   "settings.externalEditorDesc": "External editor command; temp file path is appended. Wrap paths with spaces in double quotes.",
   "sftp.edit.saveClose": "Save and Close",

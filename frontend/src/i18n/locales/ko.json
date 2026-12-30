@@ -2189,6 +2189,7 @@
   "sftp.edit.reopenConfirm": "저장되지 않은 변경 사항은 다시 열 때 삭제됩니다. 계속하시겠습니까?",
   "sftp.openWithSystem": "앱으로 열기…",
   "sftp.openWithSystemStart": "연결된 앱으로 {path}을(를) 여는 중…",
+  "sftp.revealInExplorer": "파일 관리자에서 표시",
   "settings.externalEditor": "외부 편집기",
   "settings.externalEditorDesc": "외부 편집기 명령. 임시 파일 경로가 자동으로 추가됩니다. 공백이 포함된 경로는 큰따옴표로 감싸세요.",
   "sftp.edit.saveClose": "저장 후 닫기",

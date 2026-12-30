@@ -2214,6 +2214,7 @@
   "sftp.edit.reopenConfirm": "有未保存的修改，以此编码重新打开将丢弃这些修改。是否继续？",
   "sftp.openWithSystem": "系统打开方式…",
   "sftp.openWithSystemStart": "正在使用系统关联程序打开 {path}",
+  "sftp.revealInExplorer": "在文件管理器中打开",
   "settings.externalEditor": "外部编辑器",
   "settings.externalEditorDesc": "外部编辑器命令，临时文件路径自动追加。含空格的路径需用双引号包裹。",
   "sftp.edit.saveClose": "保存并关闭",
