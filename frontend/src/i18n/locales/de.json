@@ -373,6 +373,7 @@
   "ai.run": "Ausführen",
   "ai.skip": "Überspringen",
   "ai.continue": "Fortfahren",
+  "ai.maxTurnsReached": "Maximale Anzahl autonomer Runden ({maxTurns}) erreicht. Klicken Sie auf „Fortfahren“ oder senden Sie eine beliebige Nachricht, um fortzufahren.",
   "ai.in": "Eingabe",
   "ai.out": "Ausgabe",
   "ai.bypass": "Alle umgehen",

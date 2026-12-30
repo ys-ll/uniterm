@@ -373,6 +373,7 @@
   "ai.run": "Chạy",
   "ai.skip": "Bỏ qua",
   "ai.continue": "Tiếp tục",
+  "ai.maxTurnsReached": "Đã đạt giới hạn số vòng trò chuyện tối đa ({maxTurns}). Nhấp vào \"Tiếp tục\" hoặc gửi bất kỳ tin nhắn nào để tiếp tục.",
   "ai.in": "VÀO",
   "ai.out": "RA",
   "ai.bypass": "Bỏ qua tất cả",
