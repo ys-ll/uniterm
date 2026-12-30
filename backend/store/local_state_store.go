@@ -34,6 +34,10 @@ type LocalState struct {
 	// NotesPreviewMode starts the notes editor in markdown-preview mode
 	// instead of editing. Local-only UI preference, never synced.
 	NotesPreviewMode bool `json:"notesPreviewMode"`
+	// NotesViewMode is the notes editor's view mode: "edit", "preview" or
+	// "split". Empty means an older config — NotesPreviewMode decides the
+	// fallback. Local-only UI preference, never synced.
+	NotesViewMode string `json:"notesViewMode"`
 	// NotesCategoriesCollapsed collapses the notes panel's category chip row
 	// to a single line. Local-only UI preference, never synced.
 	NotesCategoriesCollapsed bool     `json:"notesCategoriesCollapsed"`

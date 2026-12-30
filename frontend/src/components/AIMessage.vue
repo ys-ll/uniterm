@@ -236,6 +236,15 @@
           >
             <el-icon size="0.8125rem"><Check v-if="replyCopied" /><Copy v-else /></el-icon>
           </button>
+          <button
+            v-if="message.role === 'assistant' && message.content?.trim()"
+            class="msg-action-btn"
+            :class="{ active: replySaved }"
+            @click="onReplySaveToNote"
+            :title="t('notes.saveToNote')"
+          >
+            <el-icon size="0.8125rem"><Check v-if="replySaved" /><NotebookPen v-else /></el-icon>
+          </button>
           <template v-if="message.role === 'user'">
             <button class="msg-action-btn" :class="{ active: userCopied }" @click="onUserCopy" :title="t('common.copy')">
               <el-icon size="0.8125rem"><Check v-if="userCopied" /><Copy v-else /></el-icon>
@@ -257,7 +266,8 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { writeClipboard } from '../composables/useClipboardWrite'
-import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X, ChevronDown, ChevronRight } from '@lucide/vue'
+import { saveTextToNote } from '../composables/useSaveToNote'
+import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X, ChevronDown, ChevronRight, NotebookPen } from '@lucide/vue'
 import { useAIStore } from '../stores/aiStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -525,6 +535,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   if (typeof document !== 'undefined') document.removeEventListener('keydown', onPreviewKeydown, true)
+  if (replySavedTimer) clearTimeout(replySavedTimer)
 })
 
 async function onReplyCopy() {
@@ -538,6 +549,19 @@ async function onReplyCopy() {
   } else {
     ElMessage.error(t('ai.copyFailed'))
   }
+}
+
+// Save the assistant reply (markdown source) into a new note and open it.
+const replySaved = ref(false)
+let replySavedTimer: ReturnType<typeof setTimeout> | null = null
+
+async function onReplySaveToNote() {
+  const text = props.message.content || ''
+  if (!text) return
+  await saveTextToNote(text)
+  replySaved.value = true
+  if (replySavedTimer) clearTimeout(replySavedTimer)
+  replySavedTimer = setTimeout(() => { replySaved.value = false }, 2000)
 }
 
 // ── User message actions: copy the exact question, or delete it along with

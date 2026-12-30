@@ -30,6 +30,9 @@ let unsubNotesChanged: (() => void) | null = null
 export const useNotesStore = defineStore('notes', () => {
   const notes = ref<Note[]>([])
   const loaded = ref(false)
+  // Note requested to be opened by another surface (e.g. "Save to Note" in
+  // the terminal menu or an AI reply); NotesPanel consumes and clears it.
+  const pendingOpenNoteId = ref<string | null>(null)
 
   // Pre-convert pinyin search forms for note titles only — the search
   // matches titles by pinyin but keeps plain substring matching for bodies,
@@ -133,7 +136,7 @@ export const useNotesStore = defineStore('notes', () => {
   }
 
   return {
-    notes, loaded, sortedNotes, categories,
+    notes, loaded, pendingOpenNoteId, sortedNotes, categories,
     load, reload, save,
     add, update, remove, get,
     renameCategory, removeCategory,

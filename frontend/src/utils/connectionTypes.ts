@@ -17,7 +17,7 @@ import {
   Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, CloudUpload, Database,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
   LaptopMinimal, LayoutDashboard, Monitor, MonitorCloud, MonitorSmartphone,
-  MonitorCog, MoreHorizontal, Settings, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
+  MonitorCog, MoreHorizontal, NotebookPen, Settings, SquarePlus, SquareTerminal, Terminal, Wrench, Zap,
 } from '@lucide/vue'
 
 export type ConnectionCategory = 'terminal' | 'filetransfer' | 'remote' | 'sql' | 'nosql' | 'container' | 'group' | 'other'
@@ -130,6 +130,7 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'settings', label: 'Settings', icon: Settings, category: 'other', formHidden: true },
   { type: 'netscan', label: 'Network Scan', icon: Activity, category: 'other', formHidden: true },
   { type: 'tools', label: 'Tools', icon: Wrench, category: 'other', formHidden: true },
+  { type: 'note', label: 'Note', icon: NotebookPen, category: 'other', formHidden: true },
   { type: 'start', label: 'Start', icon: SquarePlus, category: 'other', formHidden: true },
   // Connection groups (directories): sidebar tree headers and start-page
   // group cards. Not a persisted connection type; carries the closed/open

@@ -44,6 +44,11 @@
               :key="activeTab.id"
               v-else-if="activeTab.type === 'tools'"
             />
+            <component :is="getTabComponent(NoteTabContent, activeTab.id)"
+              :key="activeTab.id"
+              v-else-if="activeTab.type === 'note'"
+              :note-id="activeTab.noteId"
+            />
             <component :is="getTabComponent(WorkspaceContent, activeTab.id)"
               :key="activeTab.id"
               v-else-if="activeTab.type === 'workspace'"
@@ -242,6 +247,7 @@ import Sidebar from './components/Sidebar.vue'
 import MobileKeyBar from './components/MobileKeyBar.vue'
 import { isMobilePlatform } from './utils/platform'
 import { createNamedTabComponent, type TabComponent } from './utils/tabComponent'
+import { noteDisplayTitle } from './utils/noteTitle'
 import { startAndroidKeepAlive, stopAndroidKeepAlive } from './utils/androidKeepAlive'
 import { writeClipboard } from './composables/useClipboardWrite'
 import HostKeyChangedDialog from './components/HostKeyChangedDialog.vue'
@@ -261,6 +267,7 @@ import { useMultilinePasteDialogState } from './composables/multilinePasteDialog
 const TerminalTabContent = defineAsyncComponent(() => import('./components/TerminalTabContent.vue'))
 const SettingsTabContent = defineAsyncComponent(() => import('./components/SettingsTabContent.vue'))
 const ToolsTabContent = defineAsyncComponent(() => import('./components/ToolsTabContent.vue'))
+const NoteTabContent = defineAsyncComponent(() => import('./components/NoteTabContent.vue'))
 const WorkspaceContent = defineAsyncComponent(() => import('./components/WorkspaceContent.vue'))
 const FileTabContent = defineAsyncComponent(() => import('./components/FileTabContent.vue'))
 const RDPTabContent = defineAsyncComponent(() => import('./components/RDPTabContent.vue'))
@@ -385,6 +392,24 @@ const bgStyle = computed(() => {
 const connectionStore = useConnectionStore()
 const identityStore = useIdentityStore()
 const tabStore = useTabStore()
+const notesStore = useNotesStore()
+// Note tabs follow their note: the tab name mirrors the note title, and a
+// deleted note closes its tab (the note itself is only removed by the store).
+watch(
+  () => notesStore.notes.map(n => `${n.id}:${n.title || ''}:${(n.content || '').slice(0, 80)}`),
+  () => {
+    for (const tab of [...tabStore.tabs]) {
+      if (tab.type !== 'note') continue
+      const note = notesStore.get(tab.noteId)
+      if (!note) {
+        void closeTab(tab.id, { skipConfirm: true })
+        continue
+      }
+      const name = noteDisplayTitle(note) || t('notes.untitled')
+      if (tab.name !== name) tabStore.renameTab(tab.id, name)
+    }
+  }
+)
 const activeTab = computed(() => tabStore.activeTab)
 // Open embedded-browser tabs, kept permanently mounted in the tab area
 // (see the browser-tab-slot markup in the template for why).
@@ -1721,7 +1746,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
     return
   }
   // Confirm before closing connected sessions to prevent accidental disconnect
-  if (tab && tab.type !== 'settings' && tab.type !== 'netscan' && !opts.skipConfirm) {
+  if (tab && tab.type !== 'settings' && tab.type !== 'netscan' && tab.type !== 'note' && !opts.skipConfirm) {
     const panelIds = tab.type === 'workspace' ? tab.panelIds : 'panelId' in tab ? [tab.panelId] : []
     const hasConnected = panelIds.some(pid => {
       const p = panelStore.getPanel(pid)
@@ -1896,7 +1921,7 @@ async function closeTabBatch(tabIds: string[]) {
   if (!targets.length) return
 
   const connectedCount = targets.reduce((n, tab) => {
-    if (tab.type === 'settings' || tab.type === 'tools' || tab.type === 'start' || tab.type === 'netscan') return n
+    if (tab.type === 'settings' || tab.type === 'tools' || tab.type === 'start' || tab.type === 'netscan' || tab.type === 'note') return n
     const panelIds = tab.type === 'workspace' ? tab.panelIds : 'panelId' in tab ? [tab.panelId] : []
     const hit = panelIds.some(pid => {
       const p = panelStore.getPanel(pid)

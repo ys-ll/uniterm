@@ -10,6 +10,7 @@ vi.mock('element-plus', () => ({ ElMessage: { error: showError } }))
 vi.mock('../stores/aiStore', () => ({ useAIStore: () => ({ isRunning: false, currentSessionId: null, getBoundPanelIds: () => [] }) }))
 vi.mock('../stores/panelStore', () => ({ usePanelStore: () => ({ getPanel: () => undefined }) }))
 vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ settings: { ai: {} } }) }))
+vi.mock('../composables/useSaveToNote', () => ({ saveTextToNote: vi.fn() }))
 vi.mock('../i18n', () => ({ useI18n: () => ({ t: (key: string, params?: Record<string, string | number>) => params?.maxTurns !== undefined ? `${key}:${params.maxTurns}` : key }) }))
 
 // Run the real SFC setup and clipboard helper without a browser DOM.

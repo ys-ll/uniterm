@@ -188,6 +188,7 @@
           <MenuDivider />
         </template>
         <MenuItem iconic :icon="Download" @click="onMsgCtxExport">{{ t('ai.exportMd') }}</MenuItem>
+        <MenuItem iconic :icon="NotebookPen" @click="onMsgCtxSaveSessionToNote">{{ t('ai.saveSessionToNote') }}</MenuItem>
         <MenuDivider />
         <MenuItem iconic :icon="Trash2" @click="onMsgCtxDelete(msgCtxId)">{{ t('ai.deleteMessage') }}</MenuItem>
         <MenuItem iconic :icon="Scissors" @click="onMsgCtxTruncate(msgCtxId)">{{ t('ai.truncateFrom') }}</MenuItem>
@@ -420,7 +421,7 @@
 
 <script setup lang="ts">
 import { ref, nextTick, computed, watch, onMounted, onUnmounted } from 'vue'
-import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, MessageSquareText, MessageSquareCheck, LoaderCircle, Copy, Sparkles, Download, Scissors, Bot, ShieldCheck, TriangleAlert, Zap } from '@lucide/vue'
+import { X, Trash2, History, MessageSquarePlus, Search, ChevronDown, ChevronUp, ArrowUp, Square, Plus, BookOpen, Terminal, Pencil, Paperclip, FileText, Hash, SquareSlash, MessageSquare, MessageSquareText, MessageSquareCheck, LoaderCircle, Copy, Sparkles, Download, Scissors, Bot, ShieldCheck, TriangleAlert, Zap, NotebookPen } from '@lucide/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAIStore } from '../stores/aiStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -460,6 +461,7 @@ import MenuItem from './MenuItem.vue'
 import { Clipboard } from '@wailsio/runtime'
 import MenuDivider from './MenuDivider.vue'
 import { writeClipboard } from '../composables/useClipboardWrite'
+import { saveTextToNote } from '../composables/useSaveToNote'
 import { formatClock, formatDuration } from '../utils/timeFormat'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { effectiveModelNames, DEFAULT_CONTEXT_TOKEN_BUDGET } from '../types/settings'
@@ -1393,6 +1395,18 @@ async function onMsgCtxExport() {
   } catch (e: any) {
     ElMessage.error(e?.message || String(e))
   }
+}
+
+// Save the whole current session (markdown, same rendering as the export)
+// into a new note titled after the session.
+async function onMsgCtxSaveSessionToNote() {
+  msgCtxMenuVisible.value = false
+  const id = aiStore.currentSessionId
+  const s = aiStore.sessions.find(x => x.id === id)
+  if (!s) return
+  const md = aiStore.exportSessionMarkdown(id)
+  if (!md) return
+  await saveTextToNote(md, s.name)
 }
 
 // ── Message context menu ──

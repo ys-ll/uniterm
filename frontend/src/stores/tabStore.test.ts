@@ -345,3 +345,35 @@ describe('tabStore tab rename request', () => {
     expect(store.renamingTabId).toBeNull()
   })
 })
+
+describe('note tabs', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    const store = useTabStore()
+    for (const tab of [...store.tabs]) store.closeTab(tab.id)
+  })
+
+  it('opens one tab per note and activates the existing one on reopen', () => {
+    const store = useTabStore()
+    const first = store.createNoteTab('note-1', 'Note One')
+    const other = store.createNoteTab('note-2', 'Note Two')
+    const reopened = store.createNoteTab('note-1', 'Note One')
+
+    expect(reopened.id).toBe(first.id)
+    expect(store.tabs).toHaveLength(2)
+    expect(store.activeTabId).toBe(first.id)
+    expect(store.tabs.map(t => t.id)).toEqual([first.id, other.id])
+  })
+
+  it('closes a note tab without touching panels', () => {
+    const store = useTabStore()
+    const panelStore = usePanelStore()
+    const panel = panelStore.createPanel(null, 'tools')
+    const toolsTab = store.createTab('tools', 'Tools', panel.id)
+    const noteTab = store.createNoteTab('note-1', 'Note One')
+
+    expect(store.closeTab(noteTab.id)).toEqual([])
+    expect(panelStore.getPanel(panel.id)).toBeTruthy()
+    expect(store.tabs.map(t => t.id)).toEqual([toolsTab.id])
+  })
+})
