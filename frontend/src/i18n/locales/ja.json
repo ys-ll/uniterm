@@ -675,6 +675,8 @@
   "settings.sessionLogSection": "ログ",
   "settings.terminalTheme": "ターミナルテーマ",
   "settings.fontDesc": "ターミナルのフォント",
+  "settings.bbsRatio": "セルの縦横比",
+  "settings.bbsNatural": "フォント標準",
   "settings.fontPrimary": "主要フォント",
   "settings.fontFallback": "代替フォント",
   "settings.fontNone": "なし",

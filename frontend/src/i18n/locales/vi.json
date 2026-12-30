@@ -675,6 +675,8 @@
   "settings.sessionLogSection": "Nhật ký",
   "settings.terminalTheme": "Chủ đề terminal",
   "settings.fontDesc": "Họ phông chữ terminal",
+  "settings.bbsRatio": "Tỷ lệ ô",
+  "settings.bbsNatural": "Tự nhiên",
   "settings.fontPrimary": "Phông chữ chính",
   "settings.fontFallback": "Phông dự phòng",
   "settings.fontNone": "Không",

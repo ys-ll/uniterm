@@ -1,3 +1,5 @@
+import { BbsUnicodeAddon } from './bbsWidth'
+import { BbsFitAddon, bbsOptions, bbsFontFamily } from './bbs'
 import { disposeCommandWraps } from './terminalCommandWrap'
 import { Terminal } from '@xterm/xterm'
 import { Events } from '@wailsio/runtime'
@@ -32,6 +34,9 @@ import {
 } from './terminalTimestamps'
 
 export interface TerminalOptions {
+  bbs?: boolean
+  bbsFont?: string
+  bbsRatio?: string
   fontSize?: number
   fontFamily?: string
   // Secondary family (e.g. CJK) appended behind fontFamily at render time.
@@ -183,8 +188,8 @@ function createMirror(sessionId: string, options: TerminalOptions, source: Termi
   // Match the visible terminal's CJK width behavior (see acquireTerminal):
   // the addon must be loaded before switching unicode.activeVersion, or xterm
   // throws "Unicode 11 addon not loaded".
-  terminal.loadAddon(new Unicode11Addon())
-  terminal.unicode.activeVersion = '11'
+  terminal.loadAddon((options.bbs ? new BbsUnicodeAddon() : new Unicode11Addon()))
+  terminal.unicode.activeVersion = options.bbs ? '11-bbs' : '11'
   const mirror: TerminalMirror = {
     terminal,
     lineOffset: 0,
@@ -514,15 +519,16 @@ export function acquireTerminal(
       // (e.g. ow=34;42 blue-on-green is ~1.3:1, illegible) staying readable.
       minimumContrastRatio: useSettingsStore().settings.terminal.minimumContrast ?? 4.5,
       wordSeparator,
+      ...(options.bbs ? { ...bbsOptions, fontFamily: bbsFontFamily(options.bbsFont) } : {}),
     })
 
     // ctrl+wheel is font zoom (App.vue). xterm v6 reports wheel events to the
     // app regardless of defaultPrevented, so vim would scroll on zoom too.
     terminal.attachCustomWheelEventHandler(ev => !ev.ctrlKey)
 
-    const fitAddon = new FitAddon()
+    const fitAddon = options.bbs ? new BbsFitAddon(terminal, options.bbsRatio) : new FitAddon()
     const searchAddon = new SearchAddon()
-    const unicodeAddon = new Unicode11Addon()
+    const unicodeAddon = (options.bbs ? new BbsUnicodeAddon() : new Unicode11Addon())
     // Terminal image support (sixel + iTerm2 OSC 1337). The addon parses the
     // sequences itself and draws them on its own canvas layer, so it works
     // with the default DOM renderer. DCS sixel sequences are reassembled
@@ -566,7 +572,7 @@ export function acquireTerminal(
     // Unicode 11 and setting activeVersion='11' ensures both the visible
     // terminal and the headless mirror (createMirror above) use the same
     // WCWidth as the backend PTY, so autowap fires at the correct column.
-    terminal.unicode.activeVersion = '11'
+    terminal.unicode.activeVersion = options.bbs ? '11-bbs' : '11'
 
     // IME compatibility (macOS) is installed in attachTerminal, after
     // terminal.open() — the patch needs textarea/_compositionHelper, which

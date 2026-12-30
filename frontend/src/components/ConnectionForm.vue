@@ -184,6 +184,29 @@
                 <el-radio-button value="sentinel">{{ t('conn.redisModeSentinel') }}</el-radio-button>
               </el-radio-group>
             </el-form-item>
+            <el-form-item v-if="form.bbs" label="BBS">
+              <el-radio-group v-model="form.type">
+                <el-radio-button value="ssh">SSH</el-radio-button>
+                <el-radio-button value="telnet">Telnet</el-radio-button>
+              </el-radio-group>
+              <span class="field-hint">80 × 24 · ANSI</span>
+            </el-form-item>
+            <div v-if="form.bbs" class="field-row">
+              <el-form-item :label="t('settings.fontPrimary')">
+                <el-select v-model="form.bbsFont" filterable allow-create default-first-option>
+                  <el-option label="新宋体 (NSimSun)" value="NSimSun" />
+                  <el-option label="宋体 (SimSun)" value="SimSun" />
+                  <el-option label="Sarasa Mono SC" value="Sarasa Mono SC" />
+                  <el-option label="Consolas + NSimSun" value="Consolas" />
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="t('settings.bbsRatio')">
+                <el-select v-model="form.bbsRatio">
+                  <el-option v-for="r in ['8:15', '8:16', '8:14']" :key="r" :label="r" :value="r" />
+                  <el-option :label="t('settings.bbsNatural')" value="auto" />
+                </el-select>
+              </el-form-item>
+            </div>
             <div v-if="isRedisSentinel" class="field-row">
               <el-form-item :label="t('conn.redisMasterName')" required>
                 <el-input v-model="form.redisMasterName" placeholder="mymaster" />
@@ -996,7 +1019,7 @@ import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoCon
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, SquareTerminal } from '@lucide/vue'
+import { MessagesSquare, Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, SquareTerminal } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -1140,6 +1163,8 @@ const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
       })
     }
   }
+  // A terminal profile, not a new transport. Keep it last, after Web.
+  groups.terminal.push({ type: 'bbs', label: 'BBS', icon: MessagesSquare })
   return groups
 })
 
@@ -1236,6 +1261,7 @@ const sqlMoreSubTypes = computed(() => {
 })
 
 function isSubTypeActive(st: SubTypeInfo): boolean {
+  if (form.bbs) return st.type === 'bbs'
   if (st.dbType) {
     return form.type === 'database' && form.dbType === st.dbType
   }
@@ -1271,7 +1297,12 @@ function openDatabasePluginSettings() {
 }
 
 function selectType(st: SubTypeInfo) {
-  if (st.dbType) {
+  form.bbs = st.type === 'bbs' || undefined
+  if (form.bbs) {
+    form.bbsFont ||= 'NSimSun'
+    form.bbsRatio ||= '8:15'
+    if (form.type !== 'telnet') form.type = 'ssh'
+  } else if (st.dbType) {
     form.type = 'database'
     form.dbType = st.dbType
   } else if (st.containerRuntime) {
@@ -1895,7 +1926,7 @@ watch(() => props.editConfig, (config) => {
     // merge the config over the clean defaults.
     resetForm()
     hydrating.value = true
-    Object.assign(form, { ...config, postLoginExpectSteps: cloneExpectSteps(config.postLoginExpectSteps || []) })
+    Object.assign(form, { bbs: undefined, ...config, bbsFont: config.bbsFont || 'NSimSun', bbsRatio: config.bbsRatio || '8:15', postLoginExpectSteps: cloneExpectSteps(config.postLoginExpectSteps || []) })
     if (!form.termType) form.termType = 'xterm-256color'
     // Configs saved before the auth-type radio covered the identity-capable
     // types (rdp/telnet/ftp/...) carry authType: "" — the backends treat empty
@@ -2151,6 +2182,9 @@ function resetForm() {
   form.desktopView = undefined
   form.vncRepeaterID = ''
   form.vncClipboardEncoding = 'auto'
+  form.bbs = undefined
+  form.bbsFont = undefined
+  form.bbsRatio = undefined
   form.encoding = 'utf-8'
   form.termType = 'xterm-256color'
   form.backspaceKey = 'del'
@@ -2387,6 +2421,10 @@ function normalizeForm(): ConnectionConfig {
     form.serialParity = serialParityValue.value
   }
   const normalized = { ...form }
+  if (!normalized.bbs) {
+    delete normalized.bbsFont
+    delete normalized.bbsRatio
+  }
   normalized.customIcon = normalized.customIcon?.trim() || undefined
   if (!isIconColorKey(normalized.customIconColor)) normalized.customIconColor = undefined
   // Terminal type only applies to ssh/telnet/local; strip it elsewhere so

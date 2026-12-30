@@ -693,6 +693,8 @@
   "settings.sessionLogSection": "Günlükler",
   "settings.terminalTheme": "Terminal teması",
   "settings.fontDesc": "Terminal yazı tipi ailesi",
+  "settings.bbsRatio": "Hücre oranı",
+  "settings.bbsNatural": "Doğal",
   "settings.fontPrimary": "Birincil yazı tipi",
   "settings.fontFallback": "Yedek yazı tipi",
   "settings.fontNone": "Yok",

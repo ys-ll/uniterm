@@ -289,6 +289,9 @@ type ConnectionConfig struct {
 	// pty-req / telnet TTYPE / local TERM env). "" falls back to
 	// DefaultTermType; see EffectiveTermType for the whitelist.
 	TermType string `json:"termType,omitempty"`
+	BBS      bool   `json:"bbs,omitempty"`
+	BBSFont  string `json:"bbsFont,omitempty"`
+	BBSRatio string `json:"bbsRatio,omitempty"`
 	// X11Forwarding enables SSH X11 forwarding (ssh -X semantics). Sends an
 	// "x11-req" global request after RequestPty; accepts "x11" channels from
 	// the server and bridges them to the local X server at $DISPLAY. If

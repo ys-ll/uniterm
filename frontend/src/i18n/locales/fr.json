@@ -686,6 +686,8 @@
   "settings.sessionLogSection": "Journaux",
   "settings.terminalTheme": "Thème du terminal",
   "settings.fontDesc": "Police du terminal",
+  "settings.bbsRatio": "Proportions de cellule",
+  "settings.bbsNatural": "Naturelles",
   "settings.fontPrimary": "Police principale",
   "settings.fontFallback": "Police de secours",
   "settings.fontNone": "Aucune",

@@ -675,6 +675,8 @@
   "settings.sessionLogSection": "로그",
   "settings.terminalTheme": "터미널 테마",
   "settings.fontDesc": "터미널 글꼴 패밀리",
+  "settings.bbsRatio": "셀 비율",
+  "settings.bbsNatural": "기본 비율",
   "settings.fontPrimary": "기본 글꼴",
   "settings.fontFallback": "대체 글꼴",
   "settings.fontNone": "없음",
