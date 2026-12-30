@@ -930,15 +930,22 @@ watch(() => suggestions.state.value.items, (items) => {
 
 // One keystroke stream out, whether this panel is alone or broadcasting.
 function writeToSessions(data: string) {
+  const sid = props.sessionId
+  if (!sid) return
+  const ownStatus = sessionStore.getStatus(sid)
+  if (ownStatus === 'disconnected' || ownStatus === 'error') return
+
   if (props.broadcastActive) {
     for (const pid of tabStore.getAllBroadcastPanelIds()) {
       const p = panelStore.getPanel(pid)
       if (p?.sessionId && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl')) {
+        const st = sessionStore.getStatus(p.sessionId)
+        if (st === 'disconnected' || st === 'error') continue
         queuedSessionWrite(p.sessionId, data)
       }
     }
-  } else if (props.sessionId) {
-    queuedSessionWrite(props.sessionId, data)
+  } else {
+    queuedSessionWrite(sid, data)
   }
 }
 
@@ -1807,10 +1814,16 @@ onMounted(() => {
       // terminalManager); a second reply reaches the remote after its read
       // timed out and leaks into the shell. Keystrokes can never match these
       // escape shapes, so real input is untouched.
-      if (replaySuppressDepth > 0 || Date.now() < replySuppressUntil) {
-        const cleaned = stripDeviceReplies(data)
-        if (!cleaned) return
-        data = cleaned
+      if (replaySuppressDepth > 0) {
+        if (Date.now() < replySuppressUntil) {
+          const cleaned = stripDeviceReplies(data)
+          if (!cleaned) return
+          data = cleaned
+        } else {
+          // Safety cap expired without the parse callback firing.
+          replaySuppressDepth = 0
+          replySuppressUntil = 0
+        }
       }
 
       // Mobile sticky Ctrl: transform the next soft-keyboard character into
@@ -2541,6 +2554,9 @@ watch(() => props.sessionId, (newId, oldId) => {
   // Reset write tracking when session changes so onActivated replay
   // starts from the correct offset for the new session.
   writtenChunks = 0
+  // Clear any in-flight replay suppression belonging to the previous session.
+  replaySuppressDepth = 0
+  replySuppressUntil = 0
   // Reset saved scroll position — the new sessionId has a different buffer.
   savedViewportY = null
   savedBaseY = null
@@ -2914,6 +2930,11 @@ async function pasteToTerminal(text: string) {
 
 async function pasteToSession(text: string, skipMultilineConfirm = false) {
   if (props.mode === 'ssh' || props.mode === 'local') {
+    const sid = props.sessionId
+    if (!sid) return
+    const ownStatus = sessionStore.getStatus(sid)
+    if (ownStatus === 'disconnected' || ownStatus === 'error') return
+
     // Normalize line endings (CRLF -> LF, drop stray CR) so pasting into
     // editors like vim doesn't double newlines (Windows clipboard has \r\n).
     const normalized = normalizePastedText(text)
@@ -2934,6 +2955,8 @@ async function pasteToSession(text: string, skipMultilineConfirm = false) {
           const p = panelStore.getPanel(pid)
           const managed = p?.sessionId ? getManagedTerminal(p.sessionId) : undefined
           if (p?.sessionId && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl') && managed) {
+            const st = sessionStore.getStatus(p.sessionId)
+            if (st === 'disconnected' || st === 'error') continue
             // Bracket per target session — each has its own paste mode.
             // Scroll each target's viewport to the bottom too, so broadcast
             // paste behaves like keyboard input everywhere (issue 629).
@@ -2951,18 +2974,15 @@ async function pasteToSession(text: string, skipMultilineConfirm = false) {
       }
     }
 
-    const sid = props.sessionId
-    if (sid) {
-      const managed = getManagedTerminal(sid)
-      pasteWithScroll(
-        {
-          bracketedPasteMode: managed?.terminal.modes.bracketedPasteMode ?? false,
-          write: (payload) => queuedSessionWrite(sid, payload),
-          scrollToBottom: () => terminal?.scrollToBottom(),
-        },
-        confirmed,
-      )
-    }
+    const managed = getManagedTerminal(sid)
+    pasteWithScroll(
+      {
+        bracketedPasteMode: managed?.terminal.modes.bracketedPasteMode ?? false,
+        write: (payload) => queuedSessionWrite(sid, payload),
+        scrollToBottom: () => terminal?.scrollToBottom(),
+      },
+      confirmed,
+    )
   }
 }
 

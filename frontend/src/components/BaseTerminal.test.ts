@@ -51,6 +51,7 @@ interface SetupOverrides {
   acceptGhostSuggestion?: (item: unknown) => void
   scheduleGhostText?: () => void
   replaySuppressDepth?: number
+  replySuppressUntil?: number
 }
 
 function setup(overrides: SetupOverrides = {}) {
@@ -67,7 +68,7 @@ function setup(overrides: SetupOverrides = {}) {
     sidNow: 'test', gen: 1,
     getManagedTerminal: () => ({ onDataGeneration: 1 }),
     replaySuppressDepth: overrides.replaySuppressDepth ?? 0,
-    replySuppressUntil: 0, isMobileTouch: false, retryOnEnter: false,
+    replySuppressUntil: overrides.replySuppressUntil ?? 0, isMobileTouch: false, retryOnEnter: false,
     stripDeviceReplies,
     props: { mode: 'ssh', sessionId: 'test' },
     terminalInput: input,
@@ -206,11 +207,23 @@ describe('BaseTerminal history capture', () => {
 
 describe('BaseTerminal device-reply suppression and broadcast isolation (#2051)', () => {
   it('strips stale DA1/CPR device replies while replaySuppressDepth > 0 without dropping real typing', () => {
-    const { writes, onData } = setup({ replaySuppressDepth: 1 })
+    const { writes, onData } = setup({
+      replaySuppressDepth: 1,
+      replySuppressUntil: Date.now() + 10_000,
+    })
     onData('\x1b[?62;4;9;22c')
     onData('\x1b[24;80R')
     onData('\x1b[?62;4;9;22cls')
     expect(writes).toEqual(['ls'])
+  })
+
+  it('releases suppression once replySuppressUntil expires even if a parse callback was lost', () => {
+    const { writes, onData } = setup({
+      replaySuppressDepth: 1,
+      replySuppressUntil: Date.now() - 1,
+    })
+    onData('\x1b[?62;4;9;22c')
+    expect(writes).toEqual(['\x1b[?62;4;9;22c'])
   })
 
   it('never broadcasts DA1/CPR device replies to sibling panes', () => {
