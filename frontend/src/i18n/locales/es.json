@@ -687,6 +687,8 @@
   "settings.sessionLogSection": "Registros",
   "settings.terminalTheme": "Tema del terminal",
   "settings.fontDesc": "Familia tipográfica de la terminal",
+  "settings.bbsRatio": "Proporción de celda",
+  "settings.bbsNatural": "Natural",
   "settings.fontPrimary": "Fuente principal",
   "settings.fontFallback": "Fuente alternativa",
   "settings.fontNone": "Ninguna",

@@ -694,6 +694,8 @@
   "settings.sessionLogSection": "Logs",
   "settings.terminalTheme": "Terminal theme",
   "settings.fontDesc": "Terminal font family",
+  "settings.bbsRatio": "Cell aspect ratio",
+  "settings.bbsNatural": "Natural",
   "settings.fontPrimary": "Primary font",
   "settings.fontFallback": "Fallback Font",
   "settings.fontNone": "None",

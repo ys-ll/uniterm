@@ -694,6 +694,8 @@
   "settings.sessionLogSection": "日誌",
   "settings.terminalTheme": "終端主題",
   "settings.fontDesc": "終端機顯示的字型",
+  "settings.bbsRatio": "字元寬高比",
+  "settings.bbsNatural": "字型自然比例",
   "settings.fontPrimary": "主字型",
   "settings.fontFallback": "備選字型",
   "settings.fontNone": "無",

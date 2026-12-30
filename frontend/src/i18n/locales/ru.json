@@ -676,6 +676,8 @@
   "settings.sessionLogSection": "Журналы",
   "settings.terminalTheme": "Тема терминала",
   "settings.fontDesc": "Шрифт терминала",
+  "settings.bbsRatio": "Пропорции ячейки",
+  "settings.bbsNatural": "По шрифту",
   "settings.fontPrimary": "Основной шрифт",
   "settings.fontFallback": "Резервный шрифт",
   "settings.fontNone": "Нет",

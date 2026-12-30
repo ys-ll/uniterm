@@ -676,6 +676,8 @@
   "settings.sessionLogSection": "Protokolle",
   "settings.terminalTheme": "Terminal-Design",
   "settings.fontDesc": "Schriftart des Terminals",
+  "settings.bbsRatio": "Zellformat",
+  "settings.bbsNatural": "Natürlich",
   "settings.fontPrimary": "Primärschrift",
   "settings.fontFallback": "Ausweichschrift",
   "settings.fontNone": "Keine",
