@@ -55,6 +55,7 @@ import BrandGreenplum from '../components/icons/brand/BrandGreenplum.vue'
 import BrandH2 from '../components/icons/brand/BrandH2.vue'
 import BrandH3c from '../components/icons/brand/BrandH3c.vue'
 import BrandHighgo from '../components/icons/brand/BrandHighgo.vue'
+import BrandHillstone from '../components/icons/brand/BrandHillstone.vue'
 import BrandHpe from '../components/icons/brand/BrandHpe.vue'
 import BrandHsqldb from '../components/icons/brand/BrandHsqldb.vue'
 import BrandHuawei from '../components/icons/brand/BrandHuawei.vue'
@@ -292,6 +293,7 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:h2', label: "H2", icon: BrandH2, group: 'brand' },
   { key: 'brand:h3c', label: "H3C", icon: BrandH3c, group: 'brand' },
   { key: 'brand:highgo', label: "HighGo", icon: BrandHighgo, group: 'brand' },
+  { key: 'brand:hillstone', label: "Hillstone", icon: BrandHillstone, group: 'brand' },
   { key: 'brand:hpe', label: "HPE", icon: BrandHpe, group: 'brand' },
   { key: 'brand:hsqldb', label: "HSQLDB", icon: BrandHsqldb, group: 'brand' },
   { key: 'brand:huawei', label: "Huawei", icon: BrandHuawei, group: 'brand' },
