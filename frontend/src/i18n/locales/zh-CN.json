@@ -391,6 +391,7 @@
   "ai.run": "运行",
   "ai.skip": "跳过",
   "ai.continue": "继续",
+  "ai.maxTurnsReached": "已达到最大对话轮次限制（{maxTurns}轮）。点击\"继续\"或发送任意消息以继续。",
   "ai.in": "输入",
   "ai.out": "输出",
   "ai.bypass": "全部免确认",

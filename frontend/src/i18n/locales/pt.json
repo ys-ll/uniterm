@@ -373,6 +373,7 @@
   "ai.run": "Executar",
   "ai.skip": "Pular",
   "ai.continue": "Continuar",
+  "ai.maxTurnsReached": "Limite máximo de rodadas de conversação ({maxTurns}) atingido. Clique em \"Continuar\" ou envie qualquer mensagem para continuar.",
   "ai.in": "IN",
   "ai.out": "OUT",
   "ai.bypass": "Ignorar tudo",

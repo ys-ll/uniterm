@@ -391,6 +391,7 @@
   "ai.run": "Run",
   "ai.skip": "Skip",
   "ai.continue": "Continue",
+  "ai.maxTurnsReached": "Reached the maximum conversation rounds limit ({maxTurns}). Click \"Continue\" or send any message to continue.",
   "ai.in": "IN",
   "ai.out": "OUT",
   "ai.bypass": "Bypass All",

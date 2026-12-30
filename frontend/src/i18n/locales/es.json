@@ -384,6 +384,7 @@
   "ai.run": "Ejecutar",
   "ai.skip": "Omitir",
   "ai.continue": "Continuar",
+  "ai.maxTurnsReached": "Se alcanzó el límite máximo de rondas de conversación ({maxTurns}). Haz clic en \"Continuar\" o envía cualquier mensaje para seguir.",
   "ai.in": "ENTRADA",
   "ai.out": "SALIDA",
   "ai.bypass": "Omitir Todo",

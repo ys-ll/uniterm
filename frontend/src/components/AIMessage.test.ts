@@ -10,7 +10,7 @@ vi.mock('element-plus', () => ({ ElMessage: { error: showError } }))
 vi.mock('../stores/aiStore', () => ({ useAIStore: () => ({ isRunning: false, currentSessionId: null, getBoundPanelIds: () => [] }) }))
 vi.mock('../stores/panelStore', () => ({ usePanelStore: () => ({ getPanel: () => undefined }) }))
 vi.mock('../stores/settingsStore', () => ({ useSettingsStore: () => ({ settings: { ai: {} } }) }))
-vi.mock('../i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('../i18n', () => ({ useI18n: () => ({ t: (key: string, params?: Record<string, string | number>) => params?.maxTurns !== undefined ? `${key}:${params.maxTurns}` : key }) }))
 
 // Run the real SFC setup and clipboard helper without a browser DOM.
 // Rendering is disabled; only the handlers and their feedback are needed.
@@ -25,6 +25,7 @@ type Handlers = {
   copyToolText(text: string, key: string): Promise<void>
   onTextClick(event: MouseEvent): Promise<void>
   toolPanelLabel(tc: { function: { name: string; arguments: string } }): string | undefined
+  renderedContent: string
   replyCopied: boolean
   copiedTool: string
 }
@@ -68,6 +69,23 @@ describe('tool target panel badge', () => {
     const args = JSON.stringify({ command: 'ls', risk: 'read', panel: ' 10.0.0.102 ' })
     expect(handlers.toolPanelLabel({ function: { name: 'execute_command', arguments: args } })).toBe('10.0.0.102')
     expect(handlers.toolPanelLabel({ function: { name: 'ask_user', arguments: '{}' } })).toBeUndefined()
+  })
+})
+
+describe('max turns reached placeholder', () => {
+  it('renders and copies the localized prompt instead of the raw token', async () => {
+    unmount()
+    const app = renderer.createApp({ ...AIMessage, render: () => null }, {
+      message: { id: 'limit', role: 'assistant', content: '[MAX_TURNS_REACHED:20]', needsContinue: true },
+    })
+    const root = {}
+    app.provide(ssrContextKey, {})
+    const vm = app.mount(root)
+    handlers = (vm.$ as unknown as { setupState: Handlers }).setupState
+    unmount = () => app.unmount()
+    expect(handlers.renderedContent).toBe('ai.maxTurnsReached:20')
+    await handlers.onReplyCopy()
+    expect(setText).toHaveBeenCalledWith('ai.maxTurnsReached:20')
   })
 })
 

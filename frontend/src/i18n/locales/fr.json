@@ -384,6 +384,7 @@
   "ai.run": "Exécuter",
   "ai.skip": "Ignorer",
   "ai.continue": "Continuer",
+  "ai.maxTurnsReached": "Limite maximale de tours de conversation ({maxTurns}) atteinte. Cliquez sur « Continuer » ou envoyez n'importe quel message pour continuer.",
   "ai.in": "ENTRÉE",
   "ai.out": "SORTIE",
   "ai.bypass": "Tout contourner",

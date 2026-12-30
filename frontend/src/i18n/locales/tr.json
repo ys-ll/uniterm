@@ -391,6 +391,7 @@
   "ai.run": "Çalıştır",
   "ai.skip": "Atla",
   "ai.continue": "Devam et",
+  "ai.maxTurnsReached": "Maksimum konuşma turu sınırına ({maxTurns}) ulaşıldı. Devam etmek için \"Devam et\"e tıklayın veya herhangi bir mesaj gönderin.",
   "ai.in": "IN",
   "ai.out": "ÇIKTI",
   "ai.bypass": "Tümünü Atla",

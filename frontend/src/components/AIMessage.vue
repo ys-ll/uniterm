@@ -25,7 +25,7 @@
           <span class="thinking-label">{{ t('ai.thoughtProcess') }}</span>
           <span v-if="thinkingDurationLabel" class="thinking-meta">· {{ thinkingDurationLabel }}</span>
           <span v-if="createdAtLabel" class="thinking-meta">· {{ createdAtLabel }}</span>
-          <span class="toggle-icon">{{ thinkingShown ? '▼' : '▶' }}</span>
+          <span class="toggle-icon"><ChevronDown v-if="thinkingShown" :size="'0.75rem'" /><ChevronRight v-else :size="'0.75rem'" /></span>
         </div>
         <pre v-if="thinkingShown" class="thinking-content">{{ message.thinking }}</pre>
       </div>
@@ -81,9 +81,8 @@
             <div class="tool-box-header" @click="inExpanded = !inExpanded">
               <span class="tool-box-label">{{ t('ai.in') }}</span>
               <span class="tool-box-name">{{ formatToolName(tc) }}<span v-if="toolPanelLabel(tc)" class="panel-badge">#{{ toolPanelLabel(tc) }}</span></span>
-              <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-in'" /><Copy v-else /></el-icon></button>
-              <span class="toggle-icon">{{ inExpanded ? '▼' : '▶' }}</span>
+              <button class="tool-copy-btn" @click.stop="copyToolText(formatToolBody(tc), tc.id + '-in')" :title="t('common.copy')"><el-icon size="0.75rem"><Check v-if="copiedTool === tc.id + '-in'" /><Copy v-else /></el-icon></button>
+              <span class="toggle-icon"><ChevronDown v-if="inExpanded" :size="'0.75rem'" /><ChevronRight v-else :size="'0.75rem'" /></span>
             </div>
             <div v-if="inExpanded" class="tool-box-body">
               <pre class="tool-call-args" v-if="formatToolBody(tc)">{{ formatToolBody(tc) }}</pre>
@@ -94,9 +93,8 @@
           <div v-if="getToolResult(tc.id)" class="tool-box out-box">
             <div class="tool-box-header" @click="outExpanded = !outExpanded">
               <span class="tool-box-label">{{ t('ai.out') }}</span>
-              <span class="tool-box-count"></span>
-              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('common.copy')"><el-icon size="0.875rem"><Check v-if="copiedTool === tc.id + '-out'" /><Copy v-else /></el-icon></button>
-              <span class="toggle-icon">{{ outExpanded ? '▼' : '▶' }}</span>
+              <button class="tool-copy-btn" @click.stop="copyToolText(getToolResult(tc.id)?.content || '', tc.id + '-out')" :title="t('common.copy')"><el-icon size="0.75rem"><Check v-if="copiedTool === tc.id + '-out'" /><Copy v-else /></el-icon></button>
+              <span class="toggle-icon"><ChevronDown v-if="outExpanded" :size="'0.75rem'" /><ChevronRight v-else :size="'0.75rem'" /></span>
             </div>
             <div v-if="outExpanded" class="tool-box-body">
               <pre class="tool-output">{{ getToolResult(tc.id)?.content }}</pre>
@@ -259,7 +257,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { writeClipboard } from '../composables/useClipboardWrite'
-import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X } from '@lucide/vue'
+import { Copy, Check, BookOpen, Terminal, FileText, Trash2, X, ChevronDown, ChevronRight } from '@lucide/vue'
 import { useAIStore } from '../stores/aiStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -267,7 +265,7 @@ import { useI18n } from '../i18n'
 import { sanitizeRenderedHtml, escapeHtml as escapeHtmlBase, renderMarkdownHtml, codeCopyTarget, COPY_ICON, CHECK_ICON } from '../utils/markdown'
 import { formatClock, formatMessageTime, formatDuration } from '../utils/timeFormat'
 import { attachmentPreviewUrl, formatBytes } from '../services/attachments'
-import type { AIMessage } from '../types/ai'
+import { MAX_TURNS_REACHED_RE, type AIMessage } from '../types/ai'
 
 const props = defineProps<{ message: AIMessage; searchText?: string }>()
 const emit = defineEmits<{
@@ -280,6 +278,16 @@ const emit = defineEmits<{
 
 const isInterrupted = computed(() => props.message.role === 'tool' && props.message.content === '[INTERRUPTED]')
 const isTimeout = computed(() => props.message.role === 'tool' && props.message.content === '[TIMEOUT]')
+const maxTurnsReached = computed(() => {
+  if (props.message.role !== 'assistant') return null
+  const match = MAX_TURNS_REACHED_RE.exec(props.message.content || '')
+  return match ? match[1] : null
+})
+const maxTurnsReachedText = computed(() =>
+  maxTurnsReached.value !== null
+    ? t('ai.maxTurnsReached', { maxTurns: maxTurnsReached.value })
+    : ''
+)
 
 const isPending = computed(() =>
   aiStore.pendingCommand?.messageId === props.message.id
@@ -520,7 +528,9 @@ onUnmounted(() => {
 })
 
 async function onReplyCopy() {
-  const text = props.message.content || ''
+  const text = maxTurnsReached.value !== null
+    ? maxTurnsReachedText.value
+    : (props.message.content || '')
   if (!text) return
   if (await writeClipboard(text)) {
     replyCopied.value = true
@@ -755,6 +765,8 @@ const renderedContent = computed(() => {
     html = `<span class="interrupted-text">${escapeHtml(t('ai.interrupted'))}</span>`
   } else if (isTimeout.value) {
     html = `<span class="interrupted-text">${escapeHtml(t('ai.timeout'))}</span>`
+  } else if (maxTurnsReached.value !== null) {
+    html = escapeHtmlBase(maxTurnsReachedText.value)
   } else if (props.message.role === 'user') {
     html = escapeHtml(contentForRender.value)
   } else {
@@ -1099,6 +1111,10 @@ function escapeHtml(text: string): string {
   padding: 0.25rem 0.5rem;
   user-select: none;
 }
+.tool-box-header > .tool-copy-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
 .tool-box-label {
   font-weight: bold;
   font-size: 0.625rem;
@@ -1106,13 +1122,12 @@ function escapeHtml(text: string): string {
   border-radius: var(--radius-sm);
   text-transform: uppercase;
 }
-.tool-box-count {
-  flex: 1;
-  color: var(--text-muted);
-}
 .toggle-icon {
+  display: inline-flex;
+  align-items: center;
   color: var(--text-muted);
   font-size: 0.625rem;
+  flex-shrink: 0;
 }
 
 /* Thought process (reasoning models) */
