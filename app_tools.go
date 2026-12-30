@@ -205,14 +205,20 @@ func (a *App) ComputeFileHashes(jobID string, paths []string, algorithms []strin
 			results[i] = res
 			continue
 		}
-		a.hashOneFile(ctx, jobID, i, path, algos, buf, &res)
+		confined, err := a.confineLocalPath(path)
+		if err != nil {
+			res.Error = err.Error()
+			results[i] = res
+			continue
+		}
+		a.hashOneFile(ctx, jobID, i, path, confined, algos, buf, &res)
 		results[i] = res
 	}
 	return results, nil
 }
 
-func (a *App) hashOneFile(ctx context.Context, jobID string, index int, path string, algos []string, buf []byte, res *FileHashResult) {
-	info, err := os.Stat(path)
+func (a *App) hashOneFile(ctx context.Context, jobID string, index int, path, confined string, algos []string, buf []byte, res *FileHashResult) {
+	info, err := os.Stat(confined)
 	if err != nil {
 		res.Error = err.Error()
 		return
@@ -230,7 +236,7 @@ func (a *App) hashOneFile(ctx context.Context, jobID string, index int, path str
 		writers[i] = hashers[i]
 	}
 
-	f, closeFile, err := openFileForJob(ctx, path)
+	f, closeFile, err := openFileForJob(ctx, confined)
 	if err != nil {
 		res.Error = err.Error()
 		return
@@ -376,14 +382,20 @@ func (a *App) ComputeFileEncode(jobID string, paths []string, encoding string, d
 			results[i] = res
 			continue
 		}
-		a.encodeOneFile(ctx, jobID, i, path, kind, decode, &res)
+		confined, err := a.confineLocalPath(path)
+		if err != nil {
+			res.Error = err.Error()
+			results[i] = res
+			continue
+		}
+		a.encodeOneFile(ctx, jobID, i, path, confined, kind, decode, &res)
 		results[i] = res
 	}
 	return results, nil
 }
 
-func (a *App) encodeOneFile(ctx context.Context, jobID string, index int, path, kind string, decode bool, res *FileEncodeResult) {
-	info, err := os.Stat(path)
+func (a *App) encodeOneFile(ctx context.Context, jobID string, index int, path, confined, kind string, decode bool, res *FileEncodeResult) {
+	info, err := os.Stat(confined)
 	if err != nil {
 		res.Error = err.Error()
 		return
@@ -398,7 +410,7 @@ func (a *App) encodeOneFile(ctx context.Context, jobID string, index int, path, 
 		res.OutputSize = encodedFileSize(kind, info.Size())
 		if res.OutputSize > fileEncodeInlineLimit {
 			// Verify the file is readable without loading its contents.
-			_, closeFile, err := openFileForJob(ctx, path)
+			_, closeFile, err := openFileForJob(ctx, confined)
 			if err != nil {
 				res.Error = err.Error()
 				return
@@ -409,7 +421,7 @@ func (a *App) encodeOneFile(ctx context.Context, jobID string, index int, path, 
 		}
 	}
 
-	f, closeFile, err := openFileForJob(ctx, path)
+	f, closeFile, err := openFileForJob(ctx, confined)
 	if err != nil {
 		res.Error = err.Error()
 		return
@@ -483,6 +495,15 @@ func (a *App) SaveFileEncode(jobID, srcPath, encoding string, decode bool, destP
 	if err != nil {
 		return err
 	}
+	originalSrc := srcPath
+	srcPath, err = a.confineLocalPath(srcPath)
+	if err != nil {
+		return err
+	}
+	destPath, err = a.confineLocalPath(destPath)
+	if err != nil {
+		return err
+	}
 	info, err := os.Stat(srcPath)
 	if err != nil {
 		return err
@@ -523,12 +544,12 @@ func (a *App) SaveFileEncode(jobID, srcPath, encoding string, decode bool, destP
 		ctx: ctx,
 		onRead: func(loaded int64) {
 			if now := time.Now(); now.Sub(lastEmit) >= fileHashProgressInterval {
-				a.emitFileEncodeProgress(jobID, 0, srcPath, loaded, info.Size())
+				a.emitFileEncodeProgress(jobID, 0, originalSrc, loaded, info.Size())
 				lastEmit = now
 			}
 		},
 	}
-	a.emitFileEncodeProgress(jobID, 0, srcPath, 0, info.Size())
+	a.emitFileEncodeProgress(jobID, 0, originalSrc, 0, info.Size())
 
 	buf := make([]byte, fileHashChunkSize)
 	if decode {
@@ -559,7 +580,7 @@ func (a *App) SaveFileEncode(jobID, srcPath, encoding string, decode bool, destP
 		return err
 	}
 	keepDest = true
-	a.emitFileEncodeProgress(jobID, 0, srcPath, info.Size(), info.Size())
+	a.emitFileEncodeProgress(jobID, 0, originalSrc, info.Size(), info.Size())
 	return nil
 }
 
