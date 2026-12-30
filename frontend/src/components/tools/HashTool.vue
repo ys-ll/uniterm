@@ -1,50 +1,45 @@
 <template>
   <div class="pane">
-    <span class="pane-label">{{ t('tools.input') }}</span>
-    <el-input
-      v-model="hashInput"
-      type="textarea"
-      class="mono-input"
-      :rows="5"
-      resize="vertical"
-      :placeholder="t('tools.hashInputPlaceholder')"
-    />
+    <ToolTabs v-model="tab" :options="tabOptions" />
 
-    <span class="pane-label">{{ t('tools.hashResults') }}</span>
-    <div class="hash-list">
-      <div v-for="row in hashRows" :key="row.key" class="hash-row">
-        <span class="hash-name">{{ row.label }}</span>
-        <span class="hash-value">{{ row.value }}</span>
-        <el-button size="small" :disabled="!row.value" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
+    <div v-show="tab === 'text'" class="hash-section">
+      <span class="pane-label">{{ t('tools.input') }}</span>
+      <el-input
+        v-model="hashInput"
+        type="textarea"
+        class="mono-input"
+        :rows="5"
+        resize="vertical"
+        :placeholder="t('tools.hashInputPlaceholder')"
+      />
+
+      <span class="pane-label">{{ t('tools.hashResults') }}</span>
+      <div class="hash-list">
+        <ToolResultRow v-for="row in hashRows" :key="row.key" :label="row.label" :value="row.value" />
       </div>
     </div>
 
-    <div class="encode-header">
-      <span class="pane-label">{{ t('tools.encodeDecode') }}</span>
-      <el-radio-group v-model="encodeMode" size="small">
-        <el-radio-button value="encode">{{ t('tools.encode') }}</el-radio-button>
-        <el-radio-button value="decode">{{ t('tools.decode') }}</el-radio-button>
-      </el-radio-group>
-      <el-select v-model="encodeKind" size="small" class="encode-kind">
-        <el-option label="Base64" value="base64" />
-        <el-option label="Hex" value="hex" />
-      </el-select>
-    </div>
-    <div class="hash-row single">
-      <span class="hash-value" :class="{ 'is-error': encodeError }">{{ encodeError || encodeResult || '—' }}</span>
-      <el-button size="small" :disabled="!encodeResult" @click="copy(encodeResult)">{{ t('common.copy') }}</el-button>
-    </div>
+    <KeepAlive>
+      <FileHashPanel v-if="tab === 'file'" />
+    </KeepAlive>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from '../../i18n'
-import { HashString, EncodeString } from '../../../bindings/github.com/ys-ll/uniterm/app'
-import { useCopyText } from '../../composables/useCopyText'
+import { HashString } from '../../../bindings/github.com/ys-ll/uniterm/app'
+import ToolTabs from './common/ToolTabs.vue'
+import ToolResultRow from './common/ToolResultRow.vue'
+import FileHashPanel from './FileHashPanel.vue'
 
 const { t } = useI18n()
-const copy = useCopyText()
+
+const tab = ref('text')
+const tabOptions = computed(() => [
+  { value: 'text', label: t('tools.tabText') },
+  { value: 'file', label: t('tools.tabFile') },
+])
 
 const hashInput = ref('')
 const hashResults = ref<Record<string, string>>({})
@@ -63,11 +58,6 @@ const hashRows = computed(() => HASH_ALGOS.map(a => ({
   value: hashResults.value[a.key] ?? '',
 })))
 
-const encodeMode = ref<'encode' | 'decode'>('encode')
-const encodeKind = ref<'base64' | 'hex'>('base64')
-const encodeResult = ref('')
-const encodeError = ref('')
-
 let hashTimer: ReturnType<typeof setTimeout> | null = null
 watch(hashInput, (value) => {
   if (hashTimer) clearTimeout(hashTimer)
@@ -82,14 +72,5 @@ watch(hashInput, (value) => {
       hashResults.value = {}
     }
   }, 300)
-})
-
-watch([hashInput, encodeMode, encodeKind], ([value, mode, kind]) => {
-  encodeResult.value = ''
-  encodeError.value = ''
-  if (!value) return
-  EncodeString(value, kind, mode === 'decode')
-    .then((out) => { encodeResult.value = out })
-    .catch((err: any) => { encodeError.value = String(err?.message ?? err) })
 })
 </script>

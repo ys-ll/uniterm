@@ -9,3 +9,5 @@ declare module '*.vue' {
   const component: DefineComponent<{}, {}, any>
   export default component
 }
+
+declare module 'cronstrue/locales/zh_CN';

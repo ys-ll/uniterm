@@ -57,29 +57,17 @@
       <template v-if="result">
         <span class="pane-label">{{ t('tools.ipcalcIpInfo') }}</span>
         <div class="hash-list">
-          <div v-for="row in ipRows" :key="row.key" class="hash-row">
-            <span class="hash-name">{{ row.label }}</span>
-            <span class="hash-value">{{ row.value }}</span>
-            <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-          </div>
+          <ToolResultRow v-for="row in ipRows" :key="row.key" :label="row.label" :value="row.value" />
         </div>
 
         <span class="pane-label">{{ t('tools.ipcalcMaskInfo') }}</span>
         <div class="hash-list">
-          <div v-for="row in maskRows" :key="row.key" class="hash-row">
-            <span class="hash-name">{{ row.label }}</span>
-            <span class="hash-value">{{ row.value }}</span>
-            <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-          </div>
+          <ToolResultRow v-for="row in maskRows" :key="row.key" :label="row.label" :value="row.value" />
         </div>
 
         <span class="pane-label">{{ t('tools.ipcalcNetworkInfo') }}</span>
         <div class="hash-list">
-          <div v-for="row in networkRows" :key="row.key" class="hash-row">
-            <span class="hash-name">{{ row.label }}</span>
-            <span class="hash-value">{{ row.value }}</span>
-            <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-          </div>
+          <ToolResultRow v-for="row in networkRows" :key="row.key" :label="row.label" :value="row.value" />
         </div>
       </template>
     </template>
@@ -89,42 +77,19 @@
       <template v-if="ip6">
         <span class="pane-label">{{ t('tools.ipcalcIpInfo') }}</span>
         <div class="hash-list">
-          <div class="hash-row">
-            <span class="hash-name">{{ t('tools.ipcalcFullAddress') }}</span>
-            <span class="hash-value">{{ ip6.normalize }}</span>
-            <el-button size="small" @click="copy(ip6.normalize)">{{ t('common.copy') }}</el-button>
-          </div>
-          <div class="hash-row">
-            <span class="hash-name">{{ t('tools.ipcalcShortAddress') }}</span>
-            <span class="hash-value">{{ ip6.abbreviate }}</span>
-            <el-button size="small" @click="copy(ip6.abbreviate)">{{ t('common.copy') }}</el-button>
-          </div>
+          <ToolResultRow :label="t('tools.ipcalcFullAddress')" :value="ip6.normalize" />
+          <ToolResultRow :label="t('tools.ipcalcShortAddress')" :value="ip6.abbreviate" />
         </div>
 
         <span class="pane-label">{{ t('tools.ipcalcNetworkInfo') }}</span>
         <div class="hash-list">
-          <div class="hash-row">
-            <span class="hash-name">{{ t('tools.ipcalcTotalHosts') }}</span>
-            <span class="hash-value">{{ ip6.size }}</span>
-            <el-button size="small" @click="copy(ip6.size)">{{ t('common.copy') }}</el-button>
-          </div>
-          <div class="hash-row">
-            <span class="hash-name">{{ t('tools.ipcalcRangeFirst') }}</span>
-            <span class="hash-value">{{ ip6.first }}</span>
-            <el-button size="small" @click="copy(ip6.first)">{{ t('common.copy') }}</el-button>
-          </div>
-          <div class="hash-row">
-            <span class="hash-name">{{ t('tools.ipcalcRangeLast') }}</span>
-            <span class="hash-value">{{ ip6.last }}</span>
-            <el-button size="small" @click="copy(ip6.last)">{{ t('common.copy') }}</el-button>
-          </div>
+          <ToolResultRow :label="t('tools.ipcalcTotalHosts')" :value="ip6.size" />
+          <ToolResultRow :label="t('tools.ipcalcRangeFirst')" :value="ip6.first" />
+          <ToolResultRow :label="t('tools.ipcalcRangeLast')" :value="ip6.last" />
         </div>
 
         <span class="pane-label">{{ t('tools.ipcalcPtr') }}</span>
-        <div class="hash-row single">
-          <span class="hash-value">{{ ip6.ptr }}</span>
-          <el-button size="small" @click="copy(ip6.ptr)">{{ t('common.copy') }}</el-button>
-        </div>
+        <ToolResultRow :value="ip6.ptr" />
       </template>
     </template>
   </div>
@@ -133,7 +98,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from '../../i18n'
-import { useCopyText } from '../../composables/useCopyText'
+import ToolResultRow from './common/ToolResultRow.vue'
 import {
   calculateIpv4,
   calculateIpv6,
@@ -146,7 +111,6 @@ import {
 } from '../../utils/ipcalc'
 
 const { t } = useI18n()
-const copy = useCopyText()
 
 const version = ref<'ipv4' | 'ipv6'>('ipv4')
 
@@ -227,38 +191,3 @@ const error = computed<string>(() => {
   return ''
 })
 </script>
-
-<style scoped>
-.ipcalc-fields {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.ipcalc-field {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.ipcalc-input {
-  width: 12rem;
-}
-
-.ipcalc-ip6 {
-  width: 16rem;
-}
-
-.ipcalc-prefix {
-  width: 6rem;
-}
-
-.ipcalc-input :deep(.el-input__wrapper) {
-  background: var(--bg-raised, var(--bg-elevated, rgba(144, 147, 153, 0.08)));
-}
-
-.ipcalc-input :deep(input) {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8125rem;
-}
-</style>

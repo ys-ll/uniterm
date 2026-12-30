@@ -11,22 +11,25 @@
     <div v-if="result.error" class="error-line">{{ result.error }}</div>
     <template v-else-if="result.decoded">
       <div class="hash-list">
-        <div class="hash-row">
-          <span class="hash-name">{{ t('tools.jwtHeader') }}</span>
-          <span class="hash-value" v-html="highlightJSON(result.decoded.header)"></span>
-        </div>
-        <div class="hash-row">
-          <span class="hash-name">{{ t('tools.jwtPayload') }}</span>
-          <span class="hash-value" v-html="highlightJSON(result.decoded.payload)"></span>
-        </div>
-        <div class="hash-row">
-          <span class="hash-name">{{ t('tools.jwtSignature') }}</span>
-          <span class="hash-value">{{ result.decoded.signature }}</span>
-        </div>
-        <div class="hash-row single">
-          <span class="hash-name">{{ result.decoded.expired ? t('tools.jwtExpired') : t('tools.jwtExpiresAt') }}</span>
-          <span class="hash-value" :class="{ 'is-error': result.decoded.expired }">{{ result.decoded.expiresText }}</span>
-        </div>
+        <ToolResultRow
+          :label="t('tools.jwtHeader')"
+          :value="highlightJSON(result.decoded.header)"
+          html
+          :copyable="false"
+        />
+        <ToolResultRow
+          :label="t('tools.jwtPayload')"
+          :value="highlightJSON(result.decoded.payload)"
+          html
+          :copyable="false"
+        />
+        <ToolResultRow :label="t('tools.jwtSignature')" :value="result.decoded.signature" :copyable="false" />
+        <ToolResultRow
+          :label="result.decoded.expired ? t('tools.jwtExpired') : t('tools.jwtExpiresAt')"
+          :value="result.decoded.expiresText"
+          :error="result.decoded.expired"
+          :copyable="false"
+        />
       </div>
     </template>
   </div>
@@ -36,6 +39,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from '../../i18n'
 import { highlightJSON } from '../../utils/jsonHighlight'
+import ToolResultRow from './common/ToolResultRow.vue'
 
 const { t } = useI18n()
 
