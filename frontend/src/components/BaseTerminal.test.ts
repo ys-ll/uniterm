@@ -4,7 +4,7 @@ import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useTerminalInput } from '../composables/useTerminalInput'
 import { pasteWithScroll } from '../utils/terminalPaste'
-import { filterTerminalInput } from '../utils/terminalInputFilter'
+import { filterTerminalInput, stripDeviceReplies } from '../utils/terminalInputFilter'
 import { createKeystrokeReorder } from '../utils/imeKeystrokeOrder'
 
 // Exercise the component's actual onData callback without mounting Wails,
@@ -18,6 +18,7 @@ const ast = ts.createSourceFile('BaseTerminal.ts', script, ts.ScriptTarget.Lates
 // this still exercises the path a keystroke actually takes.
 let callback = ''
 let pipeline = ''
+let writeFnSrc = ''
 function visit(node: ts.Node) {
   if (ts.isBinaryExpression(node) && node.left.getText(ast) === 'onDataDispose' &&
       ts.isCallExpression(node.right) && node.right.expression.getText(ast) === 'terminal.onData') {
@@ -27,13 +28,21 @@ function visit(node: ts.Node) {
       ts.isArrowFunction(node.right)) {
     pipeline = node.right.getText(ast)
   }
+  if (ts.isFunctionDeclaration(node) && node.name?.getText(ast) === 'writeTerminalInput') {
+    writeFnSrc = node.getText(ast)
+  }
   ts.forEachChild(node, visit)
 }
 visit(ast)
 if (!callback) throw new Error('BaseTerminal onData callback not found')
 if (!pipeline) throw new Error('BaseTerminal processTerminalData not found')
+if (!writeFnSrc) throw new Error('BaseTerminal writeTerminalInput not found')
 const executable = ts.transpile(
   `const processTerminalData = ${pipeline}; const onData = ${callback}; ({ onData, processTerminalData })`,
+  { target: ts.ScriptTarget.ES2022 },
+)
+const writeExecutable = ts.transpile(
+  `${writeFnSrc}; ({ writeTerminalInput })`,
   { target: ts.ScriptTarget.ES2022 },
 )
 
@@ -41,6 +50,8 @@ interface SetupOverrides {
   ghostShown?: unknown
   acceptGhostSuggestion?: (item: unknown) => void
   scheduleGhostText?: () => void
+  replaySuppressDepth?: number
+  replySuppressUntil?: number
 }
 
 function setup(overrides: SetupOverrides = {}) {
@@ -56,7 +67,9 @@ function setup(overrides: SetupOverrides = {}) {
     imeOrder: { push: (data: string) => pipe(data) },
     sidNow: 'test', gen: 1,
     getManagedTerminal: () => ({ onDataGeneration: 1 }),
-    replySuppressUntil: 0, isMobileTouch: false, retryOnEnter: false,
+    replaySuppressDepth: overrides.replaySuppressDepth ?? 0,
+    replySuppressUntil: overrides.replySuppressUntil ?? 0, isMobileTouch: false, retryOnEnter: false,
+    stripDeviceReplies,
     props: { mode: 'ssh', sessionId: 'test' },
     terminalInput: input,
     terminal: null,
@@ -189,5 +202,81 @@ describe('BaseTerminal history capture', () => {
     const { recorded, onData } = setup()
     onData('ls\n\npwd\n')
     expect(recorded).toEqual(['ls', 'pwd'])
+  })
+})
+
+describe('BaseTerminal device-reply suppression and broadcast isolation (#2051)', () => {
+  it('strips stale DA1/CPR device replies while replaySuppressDepth > 0 without dropping real typing', () => {
+    const { writes, onData } = setup({
+      replaySuppressDepth: 1,
+      replySuppressUntil: Date.now() + 10_000,
+    })
+    onData('\x1b[?62;4;9;22c')
+    onData('\x1b[24;80R')
+    onData('\x1b[?62;4;9;22cls')
+    expect(writes).toEqual(['ls'])
+  })
+
+  it('releases suppression once replySuppressUntil expires even if a parse callback was lost', () => {
+    const { writes, onData } = setup({
+      replaySuppressDepth: 1,
+      replySuppressUntil: Date.now() - 1,
+    })
+    onData('\x1b[?62;4;9;22c')
+    expect(writes).toEqual(['\x1b[?62;4;9;22c'])
+  })
+
+  it('never broadcasts DA1/CPR device replies to sibling panes', () => {
+    const sent: Array<[string, string]> = []
+    const { writeTerminalInput } = runInNewContext(writeExecutable, {
+      props: { sessionId: 's1', panelId: 'p1', broadcastActive: true },
+      filterTerminalInput,
+      stripDeviceReplies,
+      applyBackspaceKey: (d: string) => d,
+      sessionStore: { getStatus: () => 'connected' },
+      tabStore: { getAllBroadcastPanelIds: () => ['p1', 'p2'] },
+      panelStore: {
+        getPanel: (pid: string) => ({
+          id: pid,
+          sessionId: pid === 'p1' ? 's1' : 's2',
+          type: 'ssh',
+          config: {},
+        }),
+      },
+      queuedSessionWrite: (sid: string, data: string) => sent.push([sid, data]),
+    }) as { writeTerminalInput: (data: string, inAlt: boolean) => void }
+
+    // Pure device reply goes ONLY to originating session s1, never to s2.
+    writeTerminalInput('\x1b[?62;4;9;22c\x1b[24;80R', false)
+    expect(sent).toEqual([['s1', '\x1b[?62;4;9;22c\x1b[24;80R']])
+
+    // Normal user input broadcasts to both connected sessions.
+    sent.length = 0
+    writeTerminalInput('ls', false)
+    expect(sent).toEqual([['s1', 'ls'], ['s2', 'ls']])
+  })
+
+  it('drops input typed into a failed/disconnected terminal instead of writing or broadcasting', () => {
+    const sent: Array<[string, string]> = []
+    const { writeTerminalInput } = runInNewContext(writeExecutable, {
+      props: { sessionId: 's-dead', panelId: 'p-dead', broadcastActive: true },
+      filterTerminalInput,
+      stripDeviceReplies,
+      applyBackspaceKey: (d: string) => d,
+      sessionStore: { getStatus: (sid: string) => (sid === 's-dead' ? 'error' : 'connected') },
+      tabStore: { getAllBroadcastPanelIds: () => ['p-dead', 'p-live'] },
+      panelStore: {
+        getPanel: (pid: string) => ({
+          id: pid,
+          sessionId: pid === 'p-dead' ? 's-dead' : 's-live',
+          type: 'ssh',
+          config: {},
+        }),
+      },
+      queuedSessionWrite: (sid: string, data: string) => sent.push([sid, data]),
+    }) as { writeTerminalInput: (data: string, inAlt: boolean) => void }
+
+    writeTerminalInput('hello', false)
+    expect(sent).toEqual([])
   })
 })
