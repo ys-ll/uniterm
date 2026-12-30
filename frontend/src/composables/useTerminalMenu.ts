@@ -10,6 +10,7 @@ export interface UseTerminalMenuOptions {
    *  absent, pasteFromClipboard falls back to reading clipboard text. */
   onPasteFromClipboard?: () => Promise<void> | void
   onAskAI?: (text: string) => void
+  onSaveToNote?: (text: string) => void
   /** Select the entire scrollback buffer. Host wires it to term.selectAll(). */
   onSelectAll?: () => void
   /** Clear the current selection (used by the "copyOrPaste" right-click mode,
@@ -33,6 +34,7 @@ export interface UseTerminalMenuReturn {
   copyAndPaste: () => Promise<void>
   pasteFromClipboard: () => Promise<void>
   askAI: () => void
+  saveToNote: () => void
 }
 
 export function useTerminalMenu(options: UseTerminalMenuOptions): UseTerminalMenuReturn {
@@ -136,6 +138,14 @@ export function useTerminalMenu(options: UseTerminalMenuOptions): UseTerminalMen
     closeMenu()
   }
 
+  function saveToNote() {
+    const text = options.getSelection()
+    if (text && options.onSaveToNote) {
+      options.onSaveToNote(text)
+    }
+    closeMenu()
+  }
+
   async function pasteFromClipboard() {
     // Close before the paste, not after: onPaste may open the multi-line paste
     // dialog and wait on it, and a menu that lingers until the dialog resolves
@@ -175,5 +185,6 @@ export function useTerminalMenu(options: UseTerminalMenuOptions): UseTerminalMen
     copyAndPaste,
     pasteFromClipboard,
     askAI,
+    saveToNote,
   }
 }

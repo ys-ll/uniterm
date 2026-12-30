@@ -649,7 +649,7 @@ function menuShortcut(action: ShortcutAction): string {
 
 const hasActiveConnections = computed(() =>
   tabStore.tabs.some(t => {
-    if (t.type === 'start' || t.type === 'settings' || t.type === 'tools' || t.type === 'netscan') return false
+    if (t.type === 'start' || t.type === 'settings' || t.type === 'tools' || t.type === 'netscan' || t.type === 'note') return false
     const panelIds = t.type === 'workspace' ? t.panelIds : 'panelId' in t ? [t.panelId] : []
     return panelIds.some(pid => {
       const p = panelStore.getPanel(pid)

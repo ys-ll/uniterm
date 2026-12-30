@@ -116,6 +116,7 @@ const emit = defineEmits<{
   execute: []
   'search-open': [open: boolean]
   'selection-contextmenu': [event: MouseEvent, text: string]
+  scroll: [ratio: number]
 }>()
 
 const hostRef = ref<HTMLElement | null>(null)
@@ -809,8 +810,31 @@ async function createEditor() {
       extensions: buildExtensions(path, lang, dark, languageExt),
     }),
   })
+  view.scrollDOM.addEventListener('scroll', onEditorScroll, { passive: true })
   setEditorErrorLine(props.errorLine ?? 0)
   requestMeasure()
+}
+
+// Ratio of the editor's scroll position (0 = top, 1 = bottom), used by hosts
+// that link a preview pane's scrollbar to the editor.
+function scrollRatio(): number {
+  if (!view) return 0
+  const el = view.scrollDOM
+  const max = el.scrollHeight - el.clientHeight
+  if (max <= 0) return 0
+  return Math.min(1, Math.max(0, el.scrollTop / max))
+}
+
+function onEditorScroll() {
+  emit('scroll', scrollRatio())
+}
+
+function setScrollRatio(ratio: number) {
+  if (!view) return
+  const el = view.scrollDOM
+  const max = el.scrollHeight - el.clientHeight
+  if (max <= 0) return
+  el.scrollTop = Math.min(1, Math.max(0, ratio)) * max
 }
 
 function setEditorErrorLine(line: number) {
@@ -887,6 +911,8 @@ defineExpose({
   redo: () => { if (view) return redo(view) },
   toggleSearch,
   locateLine,
+  getScrollRatio: scrollRatio,
+  setScrollRatio,
   selectAll: () => {
     if (!view) return
     view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })

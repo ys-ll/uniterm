@@ -106,7 +106,7 @@
            top-level menu short; hidden entirely when every child is hidden. -->
       <MenuSubmenu v-if="hasTabMenu" :label="t('tab.tabMenu')" :icon="PanelTop">
         <MenuItem v-if="hasServerHost" iconic :icon="Copy" @click="copyHostAddress">{{ t('tab.copyHostAddress') }}</MenuItem>
-        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" iconic :icon="Pencil" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
+        <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan' && (tab.type as string) !== 'note'" iconic :icon="Pencil" @click="startEdit">{{ t('tab.rename') }}</MenuItem>
         <MenuItem v-if="hasLocatableConnection" iconic :icon="LocateFixed" @click="locateHost">{{ t('tab.locate') }}</MenuItem>
         <MenuItem v-if="tab.type !== 'start' && tab.type !== 'settings' && tab.type !== 'netscan'" iconic :icon="tab.locked ? Unlock : Lock" @click="toggleLock">
           {{ tab.locked ? t('tab.unlock') : t('tab.lock') }}
@@ -416,6 +416,7 @@ const showBroadcastIcon = computed(() =>
 
 const hasActiveTransfers = computed(() => {
   if (props.tab.type === 'workspace') return false
+  if (!('panelId' in props.tab)) return false
   const keys = [props.tab.panelId]
   // Terminal tabs also surface their companion file panel's transfers.
   if (props.tab.type === 'terminal') {
@@ -432,6 +433,7 @@ const isDisconnected = computed(() => {
   // session lookup below would permanently flag it "disconnected" (half-gray
   // tab label). (string compare: TabType's union predates the tools tab.)
   if ((props.tab.type as string) === 'tools') return false
+  if ((props.tab.type as string) === 'note') return false
   // Web (embedded browser) tabs have no backend session; their status is the
   // panel status maintained by BrowserTabContent — connected immediately when
   // no SSH tunnel is configured, once the proxy launched otherwise.

@@ -90,6 +90,14 @@
       <MenuItem iconic :icon="Copy" :class="{ disabled: !menu.hasSelection.value }" :shortcut="menuShortcut('copy')" @click="menu.copySelection">
         {{ t('common.copy') }}
       </MenuItem>
+      <MenuSubmenu :label="t('terminal.copyTextTo')" :icon="Send">
+        <MenuItem iconic :icon="Sparkles" :class="{ disabled: !menu.hasSelection.value }" @click="menu.askAI">
+          {{ t('terminal.askAI') }}
+        </MenuItem>
+        <MenuItem iconic :icon="NotebookPen" :class="{ disabled: !menu.hasSelection.value }" @click="menu.saveToNote">
+          {{ t('notes.saveToNote') }}
+        </MenuItem>
+      </MenuSubmenu>
       <MenuItem iconic :icon="TextSelect" :class="{ disabled: !menu.hasSelection.value }" @click="menu.copySingleLine">{{ t('terminal.copySingleLine') }}</MenuItem>
       <MenuItem iconic :icon="ClipboardCopy" :class="{ disabled: !menu.hasSelection.value }" @click="menu.copyAndPaste">
         {{ t('terminal.copyAndPaste') }}
@@ -102,9 +110,6 @@
       </MenuItem>
       <MenuItem iconic :icon="BoxSelect" @click="menu.selectAll">
         {{ t('terminal.selectAll') }}
-      </MenuItem>
-      <MenuItem iconic :icon="Sparkles" :class="{ disabled: !menu.hasSelection.value }" @click="menu.askAI">
-        {{ t('terminal.askAI') }}
       </MenuItem>
 
       <!-- ② 查找 / 视图 / 记录 -->
@@ -231,6 +236,7 @@ import { useMcpSessionStore } from '../stores/mcpSessionStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTerminalMenu } from '../composables/useTerminalMenu'
+import { saveTextToNote } from '../composables/useSaveToNote'
 import { useOutputLog } from '../composables/useOutputLog'
 import { writeClipboard, readClipboardTextWithStatus, canReadBrowserClipboard } from '../composables/useClipboardWrite'
 import { filterTerminalInput, stripDeviceReplies } from '../utils/terminalInputFilter'
@@ -283,7 +289,7 @@ import { commandFromScreenLine } from '../services/passwordPrompt'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { Events } from '@wailsio/runtime'
 import type { ISearchOptions } from '@xterm/addon-search'
-import { Bot, CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
+import { Bot, CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, NotebookPen, Send, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
 
 const props = defineProps<{
   mode: 'ssh' | 'sftp' | 'local'
@@ -3148,6 +3154,9 @@ const menu = useTerminalMenu({
   },
   onAskAI: (text) => {
     window.dispatchEvent(new CustomEvent('ai:ask', { detail: text }))
+  },
+  onSaveToNote: (text) => {
+    void saveTextToNote(text)
   },
 })
 

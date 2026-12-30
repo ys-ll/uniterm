@@ -30,6 +30,9 @@ interface LocalState {
   notesListWidth: number
   // Notes editor starts in markdown-preview mode instead of editing.
   notesPreviewMode: boolean
+  // Notes editor view mode: 'edit' | 'preview' | 'split' ('' = older config,
+  // fall back to notesPreviewMode).
+  notesViewMode: string
   // Notes category chip row collapsed to a single line.
   notesCategoriesCollapsed: boolean
   collapsedGroupIds: string[]
@@ -106,6 +109,7 @@ const DEFAULT: LocalState = {
   aiSidebarWidth: 360,
   notesListWidth: 0,
   notesPreviewMode: false,
+  notesViewMode: '',
   notesCategoriesCollapsed: false,
   collapsedGroupIds: [],
   collapsedQuickCommandGroupIds: [],

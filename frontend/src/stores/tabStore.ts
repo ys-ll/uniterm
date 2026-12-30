@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, computed } from 'vue'
-import type { Tab, TerminalTab, WorkspaceTab, StartTab, PanelLayout, LayoutNode } from '../types/workspace'
+import type { Tab, TerminalTab, WorkspaceTab, StartTab, NoteTab, PanelLayout, LayoutNode } from '../types/workspace'
 import type { IProgressState } from '@xterm/addon-progress'
 import { usePanelStore } from './panelStore'
 import { t } from '../i18n'
@@ -281,6 +281,25 @@ export const useTabStore = defineStore('tab', () => {
     return tab
   }
 
+  // Open a note in a standalone tab. One tab per note: activating an already
+  // open note tab brings it to the front instead of opening a duplicate.
+  function createNoteTab(noteId: string, name: string): NoteTab {
+    const existing = tabState.tabs.find(t => t.type === 'note' && t.noteId === noteId)
+    if (existing) {
+      tabState.activeTabId = existing.id
+      return existing as NoteTab
+    }
+    const tab: NoteTab = {
+      type: 'note',
+      id: genId('note-tab'),
+      noteId,
+      name
+    }
+    tabState.tabs.splice(insertIndexAfterActive(), 0, tab)
+    tabState.activeTabId = tab.id
+    return tab
+  }
+
   function createStartTab(): StartTab {
     const tab: StartTab = {
       type: 'start',
@@ -326,7 +345,7 @@ export const useTabStore = defineStore('tab', () => {
 
     // Clear AI lock if locked panel was in this tab
     const removedPanelIds: string[] = (() => {
-      if (removed.type === 'start') return []
+      if (removed.type === 'start' || removed.type === 'note') return []
       if (removed.type === 'workspace') return removed.panelIds
       return [removed.panelId]
     })()
@@ -958,6 +977,7 @@ export const useTabStore = defineStore('tab', () => {
     createTerminalTabAt,
     replaceStartTab,
     createTab,
+    createNoteTab,
     replaceStartWithTab,
     createStartTab,
     createWorkspaceTab,
