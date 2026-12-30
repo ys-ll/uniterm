@@ -109,6 +109,7 @@ import BrandRedis from '../components/icons/brand/BrandRedis.vue'
 import BrandRockylinux from '../components/icons/brand/BrandRockylinux.vue'
 import BrandRqlite from '../components/icons/brand/BrandRqlite.vue'
 import BrandRuijie from '../components/icons/brand/BrandRuijie.vue'
+import BrandSangfor from '../components/icons/brand/BrandSangfor.vue'
 import BrandSap from '../components/icons/brand/BrandSap.vue'
 import BrandSinglestore from '../components/icons/brand/BrandSinglestore.vue'
 import BrandSlackware from '../components/icons/brand/BrandSlackware.vue'
@@ -348,6 +349,7 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:rockylinux', label: "Rocky Linux", icon: BrandRockylinux, group: 'brand' },
   { key: 'brand:rqlite', label: "rqlite", icon: BrandRqlite, group: 'brand' },
   { key: 'brand:ruijie', label: "Ruijie", icon: BrandRuijie, group: 'brand' },
+  { key: 'brand:sangfor', label: "Sangfor", icon: BrandSangfor, group: 'brand' },
   { key: 'brand:sap', label: "SAP", icon: BrandSap, group: 'brand' },
   { key: 'brand:singlestore', label: "SingleStore", icon: BrandSinglestore, group: 'brand' },
   { key: 'brand:slackware', label: "Slackware", icon: BrandSlackware, group: 'brand' },
