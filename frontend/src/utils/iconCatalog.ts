@@ -101,6 +101,7 @@ import BrandPopos from '../components/icons/brand/BrandPopos.vue'
 import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
 import BrandPowershell from '../components/icons/brand/BrandPowershell.vue'
 import BrandPresto from '../components/icons/brand/BrandPresto.vue'
+import BrandQianxin from '../components/icons/brand/BrandQianxin.vue'
 import BrandQuestdb from '../components/icons/brand/BrandQuestdb.vue'
 import BrandRedflag from '../components/icons/brand/BrandRedflag.vue'
 import BrandRedhat from '../components/icons/brand/BrandRedhat.vue'
@@ -339,6 +340,7 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:postgresql', label: "PostgreSQL", icon: BrandPostgresql, group: 'brand' },
   { key: 'brand:powershell', label: "PowerShell", icon: BrandPowershell, group: 'brand' },
   { key: 'brand:presto', label: "PrestoDB", icon: BrandPresto, group: 'brand' },
+  { key: 'brand:qianxin', label: "Qianxin", icon: BrandQianxin, group: 'brand' },
   { key: 'brand:questdb', label: "QuestDB", icon: BrandQuestdb, group: 'brand' },
   { key: 'brand:redflag', label: "Red Flag", icon: BrandRedflag, group: 'brand' },
   { key: 'brand:redhat', label: "Red Hat", icon: BrandRedhat, group: 'brand' },
