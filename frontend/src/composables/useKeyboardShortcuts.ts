@@ -199,12 +199,14 @@ function fire(e: KeyboardEvent, normalized: string, map: Map<string, () => void>
   return true
 }
 
-export function isBbsKey(e: KeyboardEvent): boolean {
-  return !!(e.target as Element | null)?.closest?.('.bbs-host')
+// True when the terminal opts out of global shortcut capture so keys reach
+// the remote (scene profiles such as legacy BBS or network devices).
+export function isTerminalOnlyShortcutKey(e: KeyboardEvent): boolean {
+  return !!(e.target as Element | null)?.closest?.('.terminal-only-shortcuts')
 }
 
 export function onGlobalKeydown(e: KeyboardEvent) {
-  if (isBbsKey(e)) return
+  if (isTerminalOnlyShortcutKey(e)) return
   if (remoteDesktopOwnsKey(e)) return
   fire(e, normalize(e), shortcutMap)
 }
@@ -238,7 +240,7 @@ export function matchTabCycleShortcut(e: KeyboardEvent, isMac: boolean): 'next' 
 
 export function onTerminalKey(e: KeyboardEvent): boolean {
   const normalized = normalize(e)
-  if (isBbsKey(e)) return !fire(e, normalized, terminalShortcutMap)
+  if (isTerminalOnlyShortcutKey(e)) return !fire(e, normalized, terminalShortcutMap)
   if (fire(e, normalized, shortcutMap)) return false
   if (fire(e, normalized, terminalShortcutMap)) return false
   if (fire(e, normalized, macroShortcutMap)) return false

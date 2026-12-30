@@ -44,7 +44,7 @@
         :show-timestamps="showTimestamps"
         :get-host="getTerminalHost"
       />
-      <div ref="terminalRef" class="terminal-host" :class="{ 'bbs-host': isBbs }"></div>
+      <div ref="terminalRef" class="terminal-host" :class="{ 'fixed-grid-host': fixedGrid, 'terminal-only-shortcuts': terminalOnlyShortcuts }"></div>
     </div>
 
     <div v-if="dragOver" class="drop-overlay">
@@ -355,7 +355,17 @@ function menuShortcut(action: ShortcutAction): string {
 const sessionStore = useSessionStore()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
-const isBbs = computed(() => !!panelStore.getPanel(props.panelId || '')?.config?.bbs)
+const terminalConfig = computed(() => panelStore.getPanel(props.panelId || '')?.config)
+// Input left raw (no shell line editing, history or hints).
+const rawInput = computed(() => terminalConfig.value?.inputAssist === 'raw')
+// Scene profiles that need a fixed grid (e.g. 80x24 for traditional BBS).
+const fixedGrid = computed(() => {
+  const cols = terminalConfig.value?.gridCols ?? 0
+  const rows = terminalConfig.value?.gridRows ?? 0
+  return cols > 0 && rows > 0
+})
+// Keys belong to the remote: only terminal clipboard shortcuts stay local.
+const terminalOnlyShortcuts = computed(() => terminalConfig.value?.shortcutMode === 'terminal-only')
 // Session logs and recordings live on the worker's disk — meaningless to a
 // browser user; hide the whole 日志与录制 submenu in web deployments.
 const webServerMode = ref(false)
@@ -379,9 +389,9 @@ const terminalInstanceRef = crypto.randomUUID?.() ||
 const terminalRef = ref<HTMLDivElement>()
 
 // Whether the line-number gutter is enabled (from the persistent setting).
-const showLineNumbers = computed(() => !isBbs.value && !!settingsStore.settings.terminal.showLineNumbers)
+const showLineNumbers = computed(() => !!settingsStore.settings.terminal.showLineNumbers)
 // Whether the timestamp column is enabled (from the persistent setting).
-const showTimestamps = computed(() => !isBbs.value && !!settingsStore.settings.terminal.showTimestamps)
+const showTimestamps = computed(() => !!settingsStore.settings.terminal.showTimestamps)
 
 // Write terminal data and fold it into the logical-line registry for the
 // gutter's number/time columns: lines that just received characters get the
@@ -580,9 +590,11 @@ function renderTerminalData(rawData: string, countChunk = true) {
   // ED2 passes through natively and only wipes the screen, and ED3 passes
   // through too, so e.g. a `clear && printf '\e[3J'` alias wipes both the
   // screen and the scrollback (issue #1549).
-  const preserveHistory = settingsStore.settings.terminal.clearToScrollback ?? true
+  const preserveHistory = terminalConfig.value?.clearToScrollback
+    ?? settingsStore.settings.terminal.clearToScrollback
+    ?? true
   let data = stripCursorBlink(rawData, settingsStore.settings.terminal.cursorBlink ?? true)
-  if (preserveHistory && !isBbs.value) {
+  if (preserveHistory) {
     data = data.replace(/\x1b\[3J/g, '')
     if (data.includes('\x1b[2J') && terminal.buffer.active.type !== 'alternate') {
       // Scroll from the current cursor position: rows newlines push every row
@@ -839,15 +851,15 @@ let inputBuffer = ''
 function getTerminalOptions() {
   const ts = settingsStore.settings.terminal
   return {
-    bbs: isBbs.value,
-    bbsFont: panel.value?.config?.bbsFont,
-    bbsRatio: panel.value?.config?.bbsRatio,
+    gridCols: terminalConfig.value?.gridCols,
+    gridRows: terminalConfig.value?.gridRows,
+    symbolWidth: terminalConfig.value?.symbolWidth,
     fontSize: ts.fontSize || 13,
-    fontFamily: ts.fontFamily,
+    fontFamily: terminalConfig.value?.fontFamily || ts.fontFamily,
     fallbackFont: ts.fallbackFont || '',
     fontWeight: ts.fontWeight || 400,
     themeName: ts.theme || 'dark',
-    scrollback: isBbs.value ? 0 : ts.maxHistoryLines || 2500,
+    scrollback: ts.maxHistoryLines || 2500,
   }
 }
 
@@ -890,7 +902,7 @@ function ghostSuggestion(): SuggestionItem | null {
 // Re-created per attach: the overlay lives inside the terminal's own screen
 // element, so switching this panel to another session needs a new one.
 function mountGhostText() {
-  if (isBbs.value) return
+  if (rawInput.value) return
   clearGhostText()
   ghostText?.dispose()
   ghostText = terminal ? installGhostText(terminal) : null
@@ -1383,7 +1395,7 @@ function isNativeBrowserPasteKey(e: KeyboardEvent): boolean {
 function handleTerminalKey(e: KeyboardEvent): boolean {
   // Password offer first: its fill shortcut / Esc must not reach global
   // shortcuts or the remote while a password prompt is waiting.
-  if (!isBbs.value && passwordOffer.handleKey(e) === false) return false
+  if (!rawInput.value && passwordOffer.handleKey(e) === false) return false
 
   // Web/Docker deployment over plain HTTP (issue #2022): browsers forbid
   // programmatic navigator.clipboard.readText(). Letting native browser paste
@@ -1501,7 +1513,7 @@ function handleTerminalKey(e: KeyboardEvent): boolean {
   }
 
   // Suggestion navigation (only on keydown, ignore keyup)
-  if (isBbs.value) return true
+  if (rawInput.value) return true
   if (suggestions.isVisible() && e.type === 'keydown') {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -1666,7 +1678,7 @@ onMounted(() => {
   // Keyword highlighting scans the parsed buffer and overlays decorations;
   // the enable switch is re-read on every refresh, so toggling the setting
   // takes effect live. Applies to every terminal type.
-  if (!isBbs.value) attachOverlayHighlighter(terminal)
+  attachOverlayHighlighter(terminal)
 
   // Load WebLinksAddon per-component (has custom callbacks)
   let hoverEl: HTMLDivElement | null = null
@@ -1876,8 +1888,9 @@ onMounted(() => {
       }
 
       // Keep IME ordering, reconnect and transport guards, but never treat
-      // BBS navigation, private messages or article text as shell commands.
-      if (isBbs.value) {
+      // raw-input navigation, private messages or article text as shell
+      // commands.
+      if (rawInput.value) {
         writeTerminalInput(data, true)
         return
       }
@@ -2722,7 +2735,7 @@ function toggleSearchOption(key: 'caseSensitive' | 'regex' | 'wholeWord') {
 }
 
 function applyXtermTheme(themeName: string) {
-  if (!terminal || isBbs.value) return
+  if (!terminal) return
   const theme = resolveXtermBackground(
     getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.rawAppTheme), settingsStore.settings.customTerminalThemes),
     localStateStore.state.backgroundEnabled,
@@ -2737,9 +2750,10 @@ function applyXtermTheme(themeName: string) {
 
 // Watch terminal settings changes
 watch(() => settingsStore.settings.terminal, (ts) => {
-  if (!terminal || isBbs.value) return
+  if (!terminal) return
   if (ts.fontSize) terminal.options.fontSize = ts.fontSize
-  if (ts.fontFamily) terminal.options.fontFamily = formatFontFamily(ts.fontFamily, ts.fallbackFont)
+  const fontFamily = terminalConfig.value?.fontFamily || ts.fontFamily
+  if (fontFamily) terminal.options.fontFamily = formatFontFamily(fontFamily, ts.fallbackFont)
   if (ts.fontWeight) terminal.options.fontWeight = ts.fontWeight
   if (ts.maxHistoryLines) terminal.options.scrollback = ts.maxHistoryLines
   if (ts.theme) applyXtermTheme(ts.theme)
@@ -3212,14 +3226,13 @@ defineExpose({
   min-width: 0;
   overflow: hidden;
 }
-.bbs-host {
-  background: black;
+.fixed-grid-host {
   display: grid;
   place-items: center;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.terminal-area .bbs-host :deep(.xterm) {
+.terminal-area .fixed-grid-host :deep(.xterm) {
   padding: 0;
   width: max-content;
   height: max-content;

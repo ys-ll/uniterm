@@ -191,9 +191,28 @@ export interface ConnectionConfig {
   // local TERM env). Values outside the backend session.EffectiveTermType
   // whitelist fall back to xterm-256color.
   termType?: string
-  bbs?: boolean
-  bbsFont?: string
-  bbsRatio?: string
+  // Per-connection terminal font family override. Empty/undefined follows the
+  // global settings.terminal.fontFamily.
+  fontFamily?: string
+  // Fixed terminal grid (e.g. 80x24 for traditional BBS servers). Both must be
+  // set: the terminal keeps the grid and scales the font to fit the pane.
+  // Omitted/0 fits the pane like any ordinary terminal.
+  gridCols?: number
+  gridRows?: number
+  // Symbol width provider: omitted/'' or 'unicode11' uses the Unicode 11
+  // width table; 'legacy-double' treats traditional GBK/Big5 two-byte symbols
+  // below U+3000 as two cells, matching legacy BBS clients.
+  symbolWidth?: '' | 'unicode11' | 'legacy-double'
+  // 'raw' forwards terminal input untouched: no local line editing, command
+  // history, suggestions, inline hints or zmodem detection. Omitted or
+  // 'shell' keeps the shell-oriented input assistance.
+  inputAssist?: '' | 'shell' | 'raw'
+  // 'terminal-only' keeps terminal copy/paste shortcuts but lets every other
+  // key reach the remote, bypassing global macro and platform shortcuts.
+  shortcutMode?: '' | 'normal' | 'terminal-only'
+  // Per-connection override for settings.terminal.clearToScrollback.
+  // Undefined follows the global setting.
+  clearToScrollback?: boolean
   // Backspace key byte sequence for terminal-stream types (ssh/telnet/serial).
   // 'del'  = ASCII DEL (0x7F) — xterm.js default
   // 'bs'   = ASCII BS  (0x08) — Huawei/H3C/Cisco network gear, Windows convention

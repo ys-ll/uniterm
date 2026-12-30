@@ -1,5 +1,5 @@
-import { BbsUnicodeAddon } from './bbsWidth'
-import { BbsFitAddon, bbsOptions, bbsFontFamily } from './bbs'
+import { LegacyDoubleWidthAddon, LEGACY_DOUBLE_WIDTH_VERSION } from './symbolWidth'
+import { FixedGridFitAddon } from './fixedGrid'
 import { disposeCommandWraps } from './terminalCommandWrap'
 import { Terminal } from '@xterm/xterm'
 import { Events } from '@wailsio/runtime'
@@ -34,9 +34,9 @@ import {
 } from './terminalTimestamps'
 
 export interface TerminalOptions {
-  bbs?: boolean
-  bbsFont?: string
-  bbsRatio?: string
+  gridCols?: number
+  gridRows?: number
+  symbolWidth?: '' | 'unicode11' | 'legacy-double'
   fontSize?: number
   fontFamily?: string
   // Secondary family (e.g. CJK) appended behind fontFamily at render time.
@@ -188,8 +188,9 @@ function createMirror(sessionId: string, options: TerminalOptions, source: Termi
   // Match the visible terminal's CJK width behavior (see acquireTerminal):
   // the addon must be loaded before switching unicode.activeVersion, or xterm
   // throws "Unicode 11 addon not loaded".
-  terminal.loadAddon((options.bbs ? new BbsUnicodeAddon() : new Unicode11Addon()))
-  terminal.unicode.activeVersion = options.bbs ? '11-bbs' : '11'
+  const legacyWidth = options.symbolWidth === 'legacy-double'
+  terminal.loadAddon((legacyWidth ? new LegacyDoubleWidthAddon() : new Unicode11Addon()))
+  terminal.unicode.activeVersion = legacyWidth ? LEGACY_DOUBLE_WIDTH_VERSION : '11'
   const mirror: TerminalMirror = {
     terminal,
     lineOffset: 0,
@@ -501,7 +502,12 @@ export function acquireTerminal(
     // terminal.modes.bracketedPasteMode after writing the sequence
     // would catch a regression on future upgrades.
     installFontReloadListener()
+    const gridCols = options.gridCols && options.gridCols > 0 ? options.gridCols : 0
+    const gridRows = options.gridRows && options.gridRows > 0 ? options.gridRows : 0
+    const fixedGrid = gridCols > 0 && gridRows > 0
+    const legacyWidth = options.symbolWidth === 'legacy-double'
     const terminal = new Terminal({
+      ...(fixedGrid ? { cols: gridCols, rows: gridRows } : {}),
       fontSize: options.fontSize ?? 13,
       fontFamily: formatFontFamily(options.fontFamily ?? 'JetBrains Mono Variable', options.fallbackFont),
       fontWeight: options.fontWeight ?? 400,
@@ -519,16 +525,15 @@ export function acquireTerminal(
       // (e.g. ow=34;42 blue-on-green is ~1.3:1, illegible) staying readable.
       minimumContrastRatio: useSettingsStore().settings.terminal.minimumContrast ?? 4.5,
       wordSeparator,
-      ...(options.bbs ? { ...bbsOptions, fontFamily: bbsFontFamily(options.bbsFont) } : {}),
     })
 
     // ctrl+wheel is font zoom (App.vue). xterm v6 reports wheel events to the
     // app regardless of defaultPrevented, so vim would scroll on zoom too.
     terminal.attachCustomWheelEventHandler(ev => !ev.ctrlKey)
 
-    const fitAddon = options.bbs ? new BbsFitAddon(terminal, options.bbsRatio) : new FitAddon()
+    const fitAddon = fixedGrid ? new FixedGridFitAddon(terminal) : new FitAddon()
     const searchAddon = new SearchAddon()
-    const unicodeAddon = (options.bbs ? new BbsUnicodeAddon() : new Unicode11Addon())
+    const unicodeAddon = (legacyWidth ? new LegacyDoubleWidthAddon() : new Unicode11Addon())
     // Terminal image support (sixel + iTerm2 OSC 1337). The addon parses the
     // sequences itself and draws them on its own canvas layer, so it works
     // with the default DOM renderer. DCS sixel sequences are reassembled
@@ -572,7 +577,7 @@ export function acquireTerminal(
     // Unicode 11 and setting activeVersion='11' ensures both the visible
     // terminal and the headless mirror (createMirror above) use the same
     // WCWidth as the backend PTY, so autowap fires at the correct column.
-    terminal.unicode.activeVersion = options.bbs ? '11-bbs' : '11'
+    terminal.unicode.activeVersion = legacyWidth ? LEGACY_DOUBLE_WIDTH_VERSION : '11'
 
     // IME compatibility (macOS) is installed in attachTerminal, after
     // terminal.open() — the patch needs textarea/_compositionHelper, which
