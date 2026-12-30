@@ -120,7 +120,7 @@ vi.mock('../stores/sessionStore', () => ({
   useSessionStore: () => ({ getData: () => '' }),
 }))
 
-import { getTerminalSize, waitForTerminalSize, acquireTerminal, attachTerminal, disposeTerminal, ensureTerminalMirror } from './terminalManager'
+import { getTerminalSize, waitForTerminalSize, acquireTerminal, attachTerminal, detachTerminal, disposeTerminal, ensureTerminalMirror, transferTerminal } from './terminalManager'
 import { SessionResize } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 
@@ -148,6 +148,19 @@ function makeContainer(width: number, height: number): HTMLElement {
     getBoundingClientRect: () => ({ width, height, top: 0, left: 0, right: width, bottom: height, x: 0, y: 0, toJSON: () => ({}) }),
     appendChild: () => {},
   } as unknown as HTMLElement
+}
+
+function stubHoldingDom() {
+  const existing = (globalThis as { document?: { createElement?: unknown } }).document
+  vi.stubGlobal('document', {
+    ...(existing || {}),
+    fonts: existing && 'fonts' in existing ? (existing as { fonts: unknown }).fonts : { ready: Promise.resolve() },
+    createElement: () => ({
+      style: {},
+      appendChild: () => {},
+    }),
+    body: { appendChild: () => {} },
+  })
 }
 
 afterEach(() => {
@@ -237,5 +250,30 @@ describe('terminalManager sizing helpers', () => {
     attachTerminal('s-b', visibleContainer)
     await flushAsyncChain()
     expect(getTerminalSize('s-b')).toEqual({ cols: 120, rows: 30 })
+  })
+
+  it('pushes the reused terminal size to the new session after transfer', async () => {
+    let resolveFonts: () => void = () => {}
+    stubDomFonts(new Promise<void>(r => { resolveFonts = r }))
+    const container = makeContainer(800, 600)
+
+    acquireTerminal('s-a', 'ref-a', {})
+    attachTerminal('s-a', container)
+    resolveFonts()
+    await flushAsyncChain()
+    expect(getTerminalSize('s-a')).toEqual({ cols: 120, rows: 30 })
+
+    stubHoldingDom()
+    detachTerminal('s-a', container)
+    expect(transferTerminal('s-a', 's-c')).toBe(true)
+    expect(getTerminalSize('s-c')).toEqual({ cols: 120, rows: 30 })
+
+    vi.mocked(SessionResize).mockClear()
+    attachTerminal('s-c', container)
+    await flushAsyncChain()
+    // Without clearing lastSyncedCols on transfer, the reused 120x30 grid
+    // would look like a KeepAlive re-attach and the new PTY would stay at 80x24.
+    expect(SessionResize).toHaveBeenCalledWith('s-c', 120, 30)
+    disposeTerminal('s-c')
   })
 })

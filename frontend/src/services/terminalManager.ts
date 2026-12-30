@@ -740,6 +740,12 @@ export function transferTerminal(oldSessionId: string, newSessionId: string): bo
   }
   terminals.delete(oldSessionId)
   terminals.set(newSessionId, managed)
+  // The reused terminal already has a font-measured grid, but the new
+  // session's PTY has never seen those dimensions. Clear the last-synced
+  // size so the next fitAndSync pushes cols/rows to the new session
+  // instead of treating them as a KeepAlive re-attach no-op.
+  managed.lastSyncedCols = 0
+  managed.lastSyncedRows = 0
   // Re-target the progress subscription: its closure captured oldSessionId,
   // and events for the old id would resolve to no panel and strand a stale
   // indicator on the previous tab.
