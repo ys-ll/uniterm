@@ -50,6 +50,10 @@ export interface ConnectionConfig {
   sshAlgorithms?: SSHAlgoConfig // undefined = compatible default
   totpEnabled?: boolean
   totpSecret?: string
+  /** 'append' = send password+code as one password; empty = separate prompt. */
+  totpMode?: '' | 'append'
+  /** Minutes the server accepts the same password+code again (0 = never). */
+  totpReuseMinutes?: number
   password?: string
   keyPath?: string
   keyContent?: string // inline private-key text (authType === 'keyText')

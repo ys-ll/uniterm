@@ -177,6 +177,10 @@ func (s *MonitorSession) sectionEnabled(name string) bool {
 }
 
 func (s *MonitorSession) Connect(config ConnectionConfig) error {
+	return connectWithAppendedOTP(config, s.connect)
+}
+
+func (s *MonitorSession) connect(config ConnectionConfig) error {
 	s.setStatus(StatusConnecting)
 	s.config = config
 	s.title = fmt.Sprintf("%s@%s", config.User, config.Host)

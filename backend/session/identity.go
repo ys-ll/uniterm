@@ -11,6 +11,12 @@ type Identity struct {
 	Password   string `json:"password,omitempty"` // 解密后的密码 / key passphrase
 	KeyPath    string `json:"keyPath,omitempty"`  // key 类型：私钥文件路径
 	KeyContent string `json:"keyContent,omitempty"` // keyText 类型：私钥文本内容（PEM）
+	// One-time password settings shared by every connection using this
+	// identity; same meaning as the ConnectionConfig fields.
+	TOTPEnabled      bool   `json:"totpEnabled,omitempty"`
+	TOTPSecret       string `json:"totpSecret,omitempty"`
+	TOTPMode         string `json:"totpMode,omitempty"`
+	TOTPReuseMinutes int    `json:"totpReuseMinutes,omitempty"`
 }
 
 // IdentityStoreData 是 identities.json 的顶层结构。
@@ -35,6 +41,11 @@ func MaterializeIdentity(config ConnectionConfig, resolve IdentityResolver) (Con
 	}
 	if config.User == "" {
 		config.User = id.Username
+	}
+	// A connection's own OTP setting wins over the identity's.
+	if !config.TOTPEnabled && config.TOTPMode == "" {
+		config.TOTPEnabled, config.TOTPSecret = id.TOTPEnabled, id.TOTPSecret
+		config.TOTPMode, config.TOTPReuseMinutes = id.TOTPMode, id.TOTPReuseMinutes
 	}
 	switch id.AuthType {
 	case "password":

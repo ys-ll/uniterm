@@ -115,7 +115,20 @@ type ConnectionConfig struct {
 	Password    string `json:"password,omitempty"`
 	TOTPEnabled bool   `json:"totpEnabled,omitempty"`
 	TOTPSecret  string `json:"totpSecret,omitempty"`
-	KeyPath     string `json:"keyPath,omitempty"`
+	// TOTPMode "append" sends password and code as one password (see
+	// otp_append.go). With TOTPEnabled off the code is asked in the terminal.
+	TOTPMode string `json:"totpMode,omitempty"`
+	// TOTPReuseMinutes: how long the server accepts the same password+code
+	// again after its first use. 0 = every login needs a new code.
+	TOTPReuseMinutes int `json:"totpReuseMinutes,omitempty"`
+	// otpBasePassword is the password without code on a resolved config
+	// whose Password holds the combination. Runtime-only.
+	otpBasePassword string
+	// otpSent is set once the "password" method has sent the combination, so
+	// keyboard-interactive does not send the same refused one again (servers
+	// count both towards an account lockout). Runtime-only.
+	otpSent *atomic.Bool
+	KeyPath string `json:"keyPath,omitempty"`
 	// KeyContent holds the inline private-key text (PEM) for authType "keyText".
 	// When set, the connection authenticates from the text directly instead of
 	// reading KeyPath from disk. Encrypted at rest and normalized across cloud

@@ -219,9 +219,6 @@
                   <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
                 </el-radio-group>
               </el-form-item>
-              <el-form-item v-if="isSSHAlgoType && form.authType !== 'kerberos'" :label="t('conn.totpEnabled')" class="totp-toggle-item">
-                <el-switch v-model="form.totpEnabled" />
-              </el-form-item>
             </div>
             <div v-if="form.authType === 'identity' && supportsIdentityAuth" class="field-row">
               <el-form-item :label="t('conn.identity')">
@@ -319,6 +316,21 @@
               <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.keyPassphrasePlaceholder')" />
             </el-form-item>
             <template v-if="isSSHAlgoType && form.authType !== 'kerberos'">
+              <el-form-item :label="t('conn.otp')">
+                <el-select v-model="otpChoice">
+                  <el-option value="off" :label="t(form.authType === 'identity' ? 'conn.otpFromIdentity' : 'conn.otpOff')" />
+                  <el-option value="separate" :label="t('conn.otpSeparate')" />
+                  <template v-if="canAppendOTP">
+                    <el-option value="append" :label="t('conn.otpAppend')" />
+                    <el-option value="append-ask" :label="t('conn.otpAppendAsk')" />
+                  </template>
+                </el-select>
+                <div v-if="form.totpMode === 'append'" class="field-hint">{{ t('conn.otpAppendHint') }}</div>
+              </el-form-item>
+              <el-form-item v-if="form.totpMode === 'append'" :label="t('conn.otpReuse')">
+                <el-input-number v-model="form.totpReuseMinutes" :min="0" :max="1440" :step="1" />
+                <div class="field-hint">{{ t('conn.otpReuseHint') }}</div>
+              </el-form-item>
               <el-form-item v-if="form.totpEnabled" :label="t('conn.totpSecret')" required>
                 <el-input v-model="form.totpSecret" type="password" show-password :key="passwordInputKey" autocomplete="new-password" :placeholder="t('conn.totpSecretPlaceholder')" />
                 <div class="field-hint">{{ t('conn.totpHint') }}</div>
@@ -1109,6 +1121,7 @@ import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
 import IconPickerDialog from './IconPickerDialog.vue'
+import { applyOtpChoice, normalizeTotpSecret, otpChoiceOf, type OtpChoice } from '../utils/otpSettings'
 import { isSqlDbType } from '../utils/quickConnect'
 import {
   isWebServerMode,
@@ -1638,6 +1651,8 @@ const form = reactive<ConnectionConfig>({
   keyContent: '',
   totpEnabled: false,
   totpSecret: '',
+  totpMode: '',
+  totpReuseMinutes: 0,
   groupId: undefined,
   rdpFixedWidth: -2,
   rdpFixedHeight: -2,
@@ -1876,6 +1891,18 @@ const iconPreviewColor = computed(() =>
 // sshAlgorithms. undefined = compatible (the built-in full set); custom
 // mode opens the algorithm editor to fill the four preference lists.
 const isSSHAlgoType = computed(() => ['ssh', 'scp', 'sftp', 'mosh', 'x11-desktop'].includes(form.type))
+
+// One-time password: totpEnabled = uniTerm generates the code from a secret,
+// totpMode 'append' = password+code go out as one password (RHEL IdM).
+// Appending needs a password login, so key/agent logins don't offer it.
+const canAppendOTP = computed(() => form.authType === 'password' || form.authType === 'identity')
+const otpChoice = computed({
+  get: () => otpChoiceOf(form),
+  set: (v: OtpChoice) => applyOtpChoice(form, v),
+})
+watch(canAppendOTP, (ok) => {
+  if (!ok && form.totpMode === 'append') otpChoice.value = 'off'
+})
 
 // SSH keepalive (issue #1696): the switch maps to a tri-state field where
 // null/undefined = enabled (the historical default) and false = explicitly
@@ -2378,6 +2405,8 @@ function resetForm() {
   form.keyContent = ''
   form.totpEnabled = false
   form.totpSecret = ''
+  form.totpMode = ''
+  form.totpReuseMinutes = 0
   form.identityId = ''
   form.groupId = undefined
   form.rdpFixedWidth = -2
@@ -2704,12 +2733,16 @@ function normalizeForm(): ConnectionConfig {
       throw new Error(t('conn.sshAlgoEmptyList'))
     }
   }
+  if (!isSSHAlgoType.value || !canAppendOTP.value || normalized.totpMode !== 'append') {
+    normalized.totpMode = undefined
+    normalized.totpReuseMinutes = undefined
+  }
   if (!isSSHAlgoType.value || normalized.authType === 'kerberos') {
     normalized.totpEnabled = false
     normalized.totpSecret = ''
   } else if (normalized.totpEnabled) {
-    normalized.totpSecret = normalized.totpSecret?.replace(/\s/g, '').toUpperCase().replace(/=+$/, '') || ''
-    if (!/^[A-Z2-7]+$/.test(normalized.totpSecret) || normalized.totpSecret.length < 16) {
+    normalized.totpSecret = normalizeTotpSecret(normalized.totpSecret)
+    if (!normalized.totpSecret) {
       throw new Error(t('conn.totpSecretInvalid'))
     }
   }
@@ -3569,23 +3602,5 @@ function onConnect() {
 .auth-type-row .auth-type-item {
   flex: 1;
   min-width: 0;
-}
-
-/* Same as the tab-color field: keep only the control's width in the row;
-   the label is pulled out of flow, right-aligned with the switch, and long
-   text overflows left over the preceding auth-type field. */
-.auth-type-row .totp-toggle-item {
-  position: relative;
-  flex-shrink: 0;
-  padding-top: calc(0.75rem * 1.3 + 0.375rem);
-}
-.auth-type-row .totp-toggle-item :deep(.el-form-item__label) {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 2;
-  margin-bottom: 0 !important;
-  white-space: nowrap !important;
-  pointer-events: none;
 }
 </style>

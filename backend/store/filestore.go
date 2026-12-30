@@ -49,7 +49,7 @@ type SecretFile struct {
 // seed. All are secrets regardless of auth type.
 var SecretFiles = []SecretFile{
 	{File: "connections.json", Paths: []string{"connections.*.password", "connections.*.keyContent", "connections.*.totpSecret"}},
-	{File: "identities.json", Paths: []string{"identities.*.password", "identities.*.keyContent"}},
+	{File: "identities.json", Paths: []string{"identities.*.password", "identities.*.keyContent", "identities.*.totpSecret"}},
 	{File: "proxies.json", Paths: []string{"proxies.*.pass"}},
 	// tunnels.json: the upstream SOCKS proxy a tunnel may ride on carries its
 	// own password; used to persist as plaintext because the file was outside
