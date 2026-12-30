@@ -60,6 +60,7 @@ import BrandHsqldb from '../components/icons/brand/BrandHsqldb.vue'
 import BrandHuawei from '../components/icons/brand/BrandHuawei.vue'
 import BrandDb2 from '../components/icons/brand/BrandDb2.vue'
 import BrandInformix from '../components/icons/brand/BrandInformix.vue'
+import BrandInspur from '../components/icons/brand/BrandInspur.vue'
 import BrandJuniper from '../components/icons/brand/BrandJuniper.vue'
 import BrandKalilinux from '../components/icons/brand/BrandKalilinux.vue'
 import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
@@ -296,6 +297,7 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:huawei', label: "Huawei", icon: BrandHuawei, group: 'brand' },
   { key: 'brand:db2', label: "IBM Db2", icon: BrandDb2, group: 'brand' },
   { key: 'brand:informix', label: "Informix", icon: BrandInformix, group: 'brand' },
+  { key: 'brand:inspur', label: "Inspur", icon: BrandInspur, group: 'brand' },
   { key: 'brand:juniper', label: "Juniper", icon: BrandJuniper, group: 'brand' },
   { key: 'brand:kalilinux', label: "Kali Linux", icon: BrandKalilinux, group: 'brand' },
   { key: 'brand:kingbase', label: "KingbaseES", icon: BrandKingbase, group: 'brand' },

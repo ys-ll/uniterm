@@ -351,6 +351,7 @@ import BrandHpe from '../components/icons/brand/BrandHpe.vue'
 import BrandHsqldb from '../components/icons/brand/BrandHsqldb.vue'
 import BrandHuawei from '../components/icons/brand/BrandHuawei.vue'
 import BrandInformix from '../components/icons/brand/BrandInformix.vue'
+import BrandInspur from '../components/icons/brand/BrandInspur.vue'
 import BrandJuniper from '../components/icons/brand/BrandJuniper.vue'
 import BrandKalilinux from '../components/icons/brand/BrandKalilinux.vue'
 import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
@@ -589,6 +590,7 @@ export const OS_BRAND_ICONS: Record<string, Component> = {
   paloalto: BrandPaloalto,
   zyxel: BrandZyxel,
   ruijie: BrandRuijie,
+  inspur: BrandInspur, // Inspur INOP network switches
 }
 
 // ── Automatic icon colors ──────────────────────────────────────────────────
@@ -657,6 +659,7 @@ export const OS_BRAND_COLORS: Record<string, IconColorKey> = {
   paloalto: 'orange',
   zyxel: 'blue',
   ruijie: 'red',
+  inspur: 'blue', // Inspur
 }
 
 // Database brand colors keyed by registry dbType and by JDBC plugin brand
