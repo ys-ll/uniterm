@@ -1,11 +1,13 @@
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import type { IUnicodeVersionProvider, Terminal } from '@xterm/xterm'
 
-// GBK two-byte symbols below U+3000, where Unicode terminals often
-// allocate one cell but traditional Chinese ANSI artwork reserves two.
+export const LEGACY_DOUBLE_WIDTH_VERSION = 'legacy-double'
+
+// Traditional GBK/Big5 two-byte symbols below U+3000, where Unicode terminals
+// often allocate one cell but legacy BBS artwork reserves two.
 const doubleCell = /[¤§¨°±·×àáè-êìíòó÷ùúüāēěīńňōūǎǐǒǔǖǘǚǜɑɡˇˉ-ˋ˙Α-ΡΣ-Ωα-ρσ-ωЁА-яё‐–-‖‘’“”‥…‰′″‵※℃℅℉№℡Ⅰ-Ⅻⅰ-ⅹ←-↓↖-↙∈∏∑∕√∝-∠∣∥∧-∫∮∴-∷∽≈≌≒≠≡≤-≧≮≯⊕⊙⊥⊿⌒①-⑩⑴-⒛─-╋═-╳▁-▏▓-▕■□▲△▼▽◆◇○◎●◢-◥★☆☉♀♂]/u
 
-export class BbsUnicodeAddon extends Unicode11Addon {
+export class LegacyDoubleWidthAddon extends Unicode11Addon {
   override activate(terminal: Terminal) {
     // Unicode11Addon exposes its provider only via register(). Decorate a
     // fresh instance, never the shared table or the terminal's public API.
@@ -14,7 +16,7 @@ export class BbsUnicodeAddon extends Unicode11Addon {
         ? 0x4e00 : cp
       // Delegate property packing and combining behavior to Unicode 11.
       terminal.unicode.register({
-        version: '11-bbs',
+        version: LEGACY_DOUBLE_WIDTH_VERSION,
         wcwidth: cp => base.wcwidth(mapped(cp)),
         charProperties: (cp, preceding) => base.charProperties(mapped(cp), preceding),
       })

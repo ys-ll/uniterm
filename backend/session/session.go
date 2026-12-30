@@ -289,9 +289,18 @@ type ConnectionConfig struct {
 	// pty-req / telnet TTYPE / local TERM env). "" falls back to
 	// DefaultTermType; see EffectiveTermType for the whitelist.
 	TermType string `json:"termType,omitempty"`
-	BBS      bool   `json:"bbs,omitempty"`
-	BBSFont  string `json:"bbsFont,omitempty"`
-	BBSRatio string `json:"bbsRatio,omitempty"`
+	// FontFamily overrides the terminal font family for this connection.
+	// Empty follows the global terminal font setting.
+	FontFamily string `json:"fontFamily,omitempty"`
+	// Terminal scene options for terminal-stream connections. Empty/zero
+	// values mean defaults: fit the pane, Unicode 11 widths, shell input
+	// assistance, normal shortcut routing, and the global clear mode.
+	GridCols          int    `json:"gridCols,omitempty"`
+	GridRows          int    `json:"gridRows,omitempty"`
+	SymbolWidth       string `json:"symbolWidth,omitempty"`
+	InputAssist       string `json:"inputAssist,omitempty"`
+	ShortcutMode      string `json:"shortcutMode,omitempty"`
+	ClearToScrollback *bool  `json:"clearToScrollback,omitempty"`
 	// X11Forwarding enables SSH X11 forwarding (ssh -X semantics). Sends an
 	// "x11-req" global request after RequestPty; accepts "x11" channels from
 	// the server and bridges them to the local X server at $DISPLAY. If

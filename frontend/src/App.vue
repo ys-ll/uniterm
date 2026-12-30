@@ -222,7 +222,7 @@
 </template>
 
 <script setup lang="ts">
-import { isBbsKey } from './composables/useKeyboardShortcuts'
+import { isTerminalOnlyShortcutKey } from './composables/useKeyboardShortcuts'
 import { updateWinRMVersion } from './services/panelShell'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, provide, h, defineAsyncComponent, type Component } from 'vue'
 import { Scissors, Copy, ClipboardPaste, ListChecks } from '@lucide/vue'
@@ -1078,7 +1078,7 @@ let lastModDownAt = 0
 let modPairBroken = false
 
 function onPlatformSystemShortcut(e: KeyboardEvent) {
-  if (isBbsKey(e)) return
+  if (isTerminalOnlyShortcutKey(e)) return
   // Stand down while the settings page captures a rebind — otherwise
   // recording e.g. Ctrl+1 would switch tabs (and Cmd+Q would quit on mac).
   if (e.defaultPrevented || isRebinding() || remoteDesktopOwnsKey(e)) return
