@@ -567,7 +567,7 @@ func (p *RDPProxy) handleWebSocket(ws *websocket.Conn) {
 			}
 		}()
 		buf := make([]byte, 32768)
-		redirectFilter := &rdpServerRedirectFilter{}
+		redirectFilter := &rdpServerRedirectFilter{standardSecurity: selected == x224ProtoRDP}
 		for {
 			select {
 			case <-p.stopCh:

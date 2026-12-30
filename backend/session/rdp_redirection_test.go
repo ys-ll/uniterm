@@ -120,7 +120,7 @@ func TestParseServerRedirectionTPKT_EnhancedSecurity(t *testing.T) {
 	)
 	tpkt := wrapEnhancedSecurityRedirectionTPKT(redirPkt)
 
-	info, isRedir, err := parseServerRedirectionTPKT(tpkt)
+	info, isRedir, err := parseServerRedirectionTPKT(tpkt, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestParseServerRedirectionTPKT_StandardSecurityAndCertChain(t *testing.T) {
 	)
 	tpkt := wrapMCSSendDataIndicationTPKT(redirPkt)
 
-	info, isRedir, err := parseServerRedirectionTPKT(tpkt)
+	info, isRedir, err := parseServerRedirectionTPKT(tpkt, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -522,5 +522,34 @@ func TestRDPProxy_RedirectionNoRedirectAborts(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for LB_NOREDIRECT error")
+	}
+}
+
+// With TLS/NLA there is no security header, so user data starts with a length
+// field: the share control totalLength or the virtual channel length. Lengths
+// with bit 0x0400 set must not be mistaken for SEC_REDIRECTION_PKT.
+func TestRDPServerRedirectFilter_OrdinaryPDUsAreNotRedirections(t *testing.T) {
+	for _, size := range []int{1023, 1024, 1032, 1500, 2047, 2048, 3100} {
+		sharePDU := make([]byte, size)
+		binary.LittleEndian.PutUint16(sharePDU[0:2], uint16(size))
+		binary.LittleEndian.PutUint16(sharePDU[2:4], 0x0017) // PDUTYPE_DATAPDU
+		binary.LittleEndian.PutUint16(sharePDU[4:6], 0x03ea)
+
+		channelPDU := make([]byte, 8+size)
+		binary.LittleEndian.PutUint32(channelPDU[0:4], uint32(size))
+		binary.LittleEndian.PutUint32(channelPDU[4:8], 0x00000003) // FIRST | LAST
+
+		for name, userData := range map[string][]byte{"share data": sharePDU, "virtual channel": channelPDU} {
+			tpkt := wrapMCSSendDataIndicationTPKT(userData)
+			filter := &rdpServerRedirectFilter{}
+			forward, redir, err := filter.feed(tpkt)
+			if err != nil || redir != nil {
+				t.Errorf("%s PDU of %d bytes treated as redirection: redir=%v err=%v", name, size, redir, err)
+				continue
+			}
+			if !bytes.Equal(forward, tpkt) {
+				t.Errorf("%s PDU of %d bytes was not forwarded unchanged", name, size)
+			}
+		}
 	}
 }

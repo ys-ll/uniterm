@@ -116,7 +116,9 @@ type RDPRedirectEvent struct {
 // Security (§2.2.13.1) Server Redirection PDU, it returns (info, true, nil).
 // Non-redirection packets return (nil, false, nil) so they pass through
 // untouched. Malformed redirection packets return (nil, true, err).
-func parseServerRedirectionTPKT(tpkt []byte) (*RDPRedirectionInfo, bool, error) {
+// standardSecurity reports whether the connection negotiated Standard RDP
+// Security, the only mode whose user data starts with a security header.
+func parseServerRedirectionTPKT(tpkt []byte, standardSecurity bool) (*RDPRedirectionInfo, bool, error) {
 	// TPKT(4) + X.224 Data(3) + MCS SendDataIndication header(>=7)
 	if len(tpkt) < 14 || tpkt[0] != 0x03 || tpkt[1] != 0x00 {
 		return nil, false, nil
@@ -147,6 +149,9 @@ func parseServerRedirectionTPKT(tpkt []byte) (*RDPRedirectionInfo, bool, error) 
 			if len(userData) < 20 {
 				return nil, true, fmt.Errorf("truncated enhanced security server redirection PDU")
 			}
+			if binary.LittleEndian.Uint16(userData[8:10])&secRedirectionPkt == 0 {
+				return nil, false, nil
+			}
 			info, err := parseRDPServerRedirectionPacket(userData[8:])
 			return info, true, err
 		}
@@ -154,10 +159,13 @@ func parseServerRedirectionTPKT(tpkt []byte) (*RDPRedirectionInfo, bool, error) 
 
 	// Case 2: Standard Security Server Redirection PDU (§2.2.13.1)
 	// Basic Security Header / RDP_SERVER_REDIRECTION_PACKET starts directly
-	// with Flags == SEC_REDIRECTION_PKT (0x0400).
-	if len(userData) >= 12 {
+	// with Flags == SEC_REDIRECTION_PKT (0x0400). Under TLS/NLA these bytes are
+	// a length instead, and every PDU of 1024-2047 bytes would match. Without
+	// encryption Standard Security omits the header as well, so skip user data
+	// whose first field is simply its own length.
+	if standardSecurity && len(userData) >= 12 {
 		flags := binary.LittleEndian.Uint16(userData[0:2])
-		if flags&secRedirectionPkt != 0 {
+		if flags&secRedirectionPkt != 0 && int(flags) != len(userData) {
 			// Distinguish from encrypted standard-security packets (0x0008):
 			// if SEC_ENCRYPT is set, the proxy cannot decrypt RC4 payloads.
 			if flags&0x0008 != 0 {
@@ -464,8 +472,9 @@ func injectX224RoutingToken(x224Req, routingToken []byte) ([]byte, error) {
 // records (0x30) and RDP Fast-Path output PDUs ((b0 & 0x03) == 0) so interior
 // bytes matching 0x03 can never be mistaken for a TPKT header or stalled.
 type rdpServerRedirectFilter struct {
-	pending       []byte
-	skipRemaining int // remaining bytes of an in-flight non-TPKT frame (CredSSP / Fast-Path)
+	standardSecurity bool // Standard RDP Security negotiated (no TLS/NLA)
+	pending          []byte
+	skipRemaining    int // remaining bytes of an in-flight non-TPKT frame (CredSSP / Fast-Path)
 }
 
 // feed processes a chunk read from the RDP server. It returns:
@@ -577,7 +586,7 @@ func (f *rdpServerRedirectFilter) feed(chunk []byte) (forward []byte, redir *RDP
 		pkt := data[:pktLen]
 		data = data[pktLen:]
 
-		info, isRedir, parseErr := parseServerRedirectionTPKT(pkt)
+		info, isRedir, parseErr := parseServerRedirectionTPKT(pkt, f.standardSecurity)
 		if isRedir {
 			return forward, info, parseErr
 		}
