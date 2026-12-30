@@ -222,3 +222,34 @@ func TestRDPKeyboardHookDefersUnhookUntilHeldKeyReleased(t *testing.T) {
 		t.Fatalf("expected deferred unhook after held key release, got unhooks=%d", unhooks)
 	}
 }
+
+func TestRDPKeyboardHookSwallowsAltAInOwnedForegroundWindow(t *testing.T) {
+	const (
+		mainHwnd  = uintptr(0x1001)
+		ownedHwnd = uintptr(0x2002)
+	)
+	var emitted []RDPKeyEvent
+	c := &RDPKeyboardCapture{
+		wake: make(chan struct{}, 1),
+		ops: winKeyboardHookOps{
+			foreground: func() uintptr { return ownedHwnd },
+			rootOwner:  func(hwnd uintptr) uintptr {
+				if hwnd == ownedHwnd {
+					return mainHwnd
+				}
+				return hwnd
+			},
+		},
+		emit: func(ev RDPKeyEvent) { emitted = append(emitted, ev) },
+	}
+	if !c.SetCapture("cap-alt-a", mainHwnd) {
+		t.Fatal("capture not activated")
+	}
+	// Left Alt down (scan 0x38, LLKHF_ALTDOWN=0x20) + 'A' down (scan 0x1e, VK_A=0x41)
+	if !c.handleKey(0xA4, 0x38, 0x20) {
+		t.Fatal("Left Alt down must be swallowed when owned window is foreground")
+	}
+	if !c.handleKey(0x41, 0x1E, 0x20) {
+		t.Fatal("Alt+A must be swallowed so local screenshot hotkey does not fire")
+	}
+}
