@@ -2435,12 +2435,21 @@ onActivated(() => {
   if (props.sessionId) {
     const total = sessionStore.getChunkCount(props.sessionId)
     if (total > writtenChunks) {
+      const gapTrimmed = sessionStore.isChunkTrimmed(props.sessionId, writtenChunks)
       const tail = sessionStore.getDataFromChunk(props.sessionId, writtenChunks)
       // Route the gap replay through the DCS reassembler like the live
       // path — a sixel sequence may span the deactivation boundary.
       // Suppress auto device replies for the whole replay (see
       // replySuppressUntil): the replayed gap contains the same queries the
       // mirror answered while this panel was frozen.
+      if (gapTrimmed) {
+        // Chunks between writtenChunks and the surviving buffer were evicted
+        // while this tab was inactive. Drop any half-buffered DCS from before
+        // deactivation and close any open OSC/DCS/DEC-2026 synchronized-output
+        // block so xterm resumes rendering cleanly.
+        dcsReassembler.reset()
+        writeStamped('\x1b\\\x1b[?2026l')
+      }
       const segs = dcsReassembler.feed(tail)
       if (segs.length > 0) {
         const endSuppress = beginReplaySuppress()
@@ -2470,7 +2479,15 @@ onActivated(() => {
   // reuses the cached BaseTerminal, but the terminal is in holding).
   if (terminalRef.value && props.sessionId) {
     attachTerminal(props.sessionId, terminalRef.value)
-    nextTick(() => getFitAddon()?.fit())
+    nextTick(() => {
+      getFitAddon()?.fit()
+      // Force a single full-viewport repaint on activation even when container
+      // dimensions are unchanged (in which case resize() returns early to avoid
+      // redundant SessionResize IPCs).
+      if (terminal && terminal.rows > 0) {
+        terminal.refresh(0, terminal.rows - 1)
+      }
+    })
   }
   // Re-register onData/keyHandler listeners that were disposed in onDeactivated.
   bindListeners?.()

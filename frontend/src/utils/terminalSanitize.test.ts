@@ -113,6 +113,21 @@ describe('sanitizeTerminalOutput()', () => {
     const expected = '──────\n\n│ a │ b │\n'
     expect(sanitizeTerminalOutput(input)).toBe(expected)
   })
+
+  it('rewrites BEL-terminated OSC sequences to ST so xterm does not swallow text', () => {
+    // Vim / shells emit BEL-terminated OSC sequences (window title, OSC 133).
+    // Stripping the BEL would leave the OSC open and swallow text until the
+    // next ESC; rewriting it to ST (\x1b\\) closes the OSC silently.
+    const input = '\x1b]2;vim /etc/hosts\x07[agent]\n\x1b]133;A\x07$ '
+    expect(sanitizeTerminalOutput(input)).toBe(
+      '\x1b]2;vim /etc/hosts\x1b\\[agent]\n\x1b]133;A\x1b\\$ '
+    )
+  })
+
+  it('still strips standalone BEL and does not span newlines for unterminated OSC', () => {
+    const input = '\x1b]2;unterminated\nhello\x07world'
+    expect(sanitizeTerminalOutput(input)).toBe('\x1b]2;unterminated\nhelloworld')
+  })
 })
 
 describe('sanitizeLiveTerminalOutput()', () => {
