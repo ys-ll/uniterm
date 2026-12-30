@@ -528,6 +528,10 @@ async function waitForReconnectedTerminalSize(sessionId: string) {
 // Guards against a second Enter/menu retry racing an in-flight reconnect.
 let retryInFlight = false
 
+function reconnectReset(): string {
+  return baseTerminalRef.value?.reconnectResetSequence() ?? PREPARE_TERMINAL_FOR_RECONNECT
+}
+
 async function retryConnection() {
   if (retryInFlight) return
   retryInFlight = true
@@ -541,7 +545,7 @@ async function retryConnection() {
 async function runRetryConnection() {
   retryAttempt++
   if (props.panel.type === 'local') {
-    baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + '\r\n\x1b[33mRestarting local shell...\x1b[0m\r\n')
+    baseTerminalRef.value?.write(reconnectReset() + '\x1b[33mRestarting local shell...\x1b[0m\r\n')
     try {
       const shellPath = props.panel.config?.shellPath || ''
       const config: ConnectionConfig = {
@@ -582,7 +586,7 @@ async function runRetryConnection() {
     const now = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')
     const at = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-    baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + `\r\n\x1b[33mReconnecting... (${at})\x1b[0m\r\n`)
+    baseTerminalRef.value?.write(reconnectReset() + `\x1b[33mReconnecting... (${at})\x1b[0m\r\n`)
     try {
       let info
       if (c.containerExecNamespace) {
@@ -622,7 +626,7 @@ async function runRetryConnection() {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   const reconnectAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-  baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + `\r\n\x1b[33mReconnecting... (${reconnectAt})\x1b[0m\r\n`)
+  baseTerminalRef.value?.write(reconnectReset() + `\x1b[33mReconnecting... (${reconnectAt})\x1b[0m\r\n`)
   try {
     const config: ConnectionConfig = {
       ...props.panel.config,

@@ -263,6 +263,7 @@ import { isConptyShiftEnterFallback } from '../utils/modifyOtherKeys'
 import { cursorCellHasContent, installGhostText, pickGhostSuggestion, type GhostText } from '../utils/terminalGhostText'
 import { resolveXtermBackground, applyTerminalBgVar, resolveTerminalThemeName } from '../composables/useTerminalTheme'
 import { stripCursorBlink } from '../utils/cursor'
+import { buildReconnectReset, PREPARE_TERMINAL_FOR_RECONNECT } from '../utils/reconnectTerminalReset'
 import { applyBackspaceKey } from '../utils/terminalOptions'
 import { handleTerminalWordDelete } from '../utils/terminalWordDelete'
 import { formatFontFamily } from '../utils/formatFontFamily'
@@ -1126,6 +1127,28 @@ function resize() {
 
 function write(data: string) {
   terminal?.write(data)
+}
+
+// Reconnect reset sized for this terminal: measured against the active
+// screen (the normal buffer while a dead full-screen app still holds the
+// alternate screen). With clear-to-scrollback on (the same per-connection /
+// global setting as the clear command), the previous content scrolls into
+// history instead of being erased and no trailing blank rows leave a gap;
+// with it off, the screen is cleared without pushing it into scrollback.
+function reconnectResetSequence(): string {
+  const preserveHistory = terminalConfig.value?.clearToScrollback
+    ?? settingsStore.settings.terminal.clearToScrollback
+    ?? true
+  if (!preserveHistory) return PREPARE_TERMINAL_FOR_RECONNECT
+  const t = terminal
+  if (!t) return PREPARE_TERMINAL_FOR_RECONNECT
+  const buf = t.buffer.active.type === 'alternate' ? t.buffer.normal : t.buffer.active
+  let lastContentRow = -1
+  for (let y = 0; y < t.rows; y++) {
+    const line = buf.getLine(buf.baseY + y)
+    if (line && line.translateToString(true).length > 0) lastContentRow = y
+  }
+  return buildReconnectReset(lastContentRow, t.rows)
 }
 
 // Restore the scroll position captured on deactivation. Returns true when the
@@ -3206,6 +3229,7 @@ defineExpose({
   resize,
   focus,
   write,
+  reconnectResetSequence,
 })
 </script>
 
