@@ -44,7 +44,11 @@ COPY --from=frontend-builder /src/frontend/dist ./frontend/dist
 # well under half the size. Trade-off: slightly slower first run and the
 # occasional antivirus false positive on the packed ELF.
 RUN apk add --no-cache upx
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -tags "server production" -ldflags="-s -w -X main.Version=${VERSION}" -o /out/uniterm-server .
+# Pass gtk3 alongside CGO_ENABLED=0 so wails v3.2's internal/operatingsystem
+# skips webkit_linux_purego.go (!gtk3) without enabling webkit_linux_gtk3.go
+# (requires cgo). Otherwise purego's fakecgo runtime forces dynamic glibc
+# linking (/lib/ld-linux-aarch64.so.1), causing worker exit 127 on Alpine.
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -tags "server production gtk3" -ldflags="-s -w -X main.Version=${VERSION}" -o /out/uniterm-server .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/uniterm-gateway ./cmd/uniterm-gateway
 RUN upx --lzma -q /out/uniterm-server /out/uniterm-gateway
 
