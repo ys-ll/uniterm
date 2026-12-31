@@ -77,12 +77,11 @@ type SSHSession struct {
 	cwdWake     chan struct{}
 	cwdTarget   cwdProcess // protected by mu; fixed at attach time
 
-	enc            encoding.Encoding     // input(write) codec; nil = utf-8 passthrough
-	encoder        transform.Transformer // cached encoder; nil = utf-8 passthrough (F-003)
-	decoder        *encoding.Decoder     // persistent streaming decoder for output(read)
-	decodeLeftover []byte                // trailing partial multibyte bytes between reads
-	decodeScratch  []byte                // reusable src buffer for decodeOutput (F-002)
-	encScratch     []byte                // reusable dst buffer for encodeInput (F-003)
+	enc encoding.Encoding // input(write) codec; nil = utf-8 passthrough
+
+	decoder        *encoding.Decoder // persistent streaming decoder for output(read)
+	decodeLeftover []byte            // trailing partial multibyte bytes between reads
+	decodeScratch  []byte            // reusable src buffer for decodeOutput (F-002)
 
 	// Disconnect diagnostics (see readLoop / disconnect logs).
 	lastRecv atomic.Value // []byte: tail of most recent server output (diagnostics)
@@ -1014,18 +1013,22 @@ func (s *SSHSession) IsConnected() bool {
 // name: "" / "utf-8" (passthrough) | "gbk" | "gb2312" | "gb18030" |
 // "big5" | "shift-jis" | "euc-jp" | "euc-kr".
 func (s *SSHSession) SetEncoding(name string) {
-	enc := encodingByName(name)
+	s.SetTerminalEncodings(name, "")
+}
+
+// SetTerminalEncodings uses the receive codec for both directions unless overridden.
+func (s *SSHSession) SetTerminalEncodings(receive, send string) {
+	if send == "" {
+		send = receive
+	}
 	s.mu.Lock()
-	s.enc = enc
-	if enc == nil {
-		s.decoder = nil
-		s.encoder = nil
-	} else {
+	defer s.mu.Unlock()
+	s.enc = encodingByName(send)
+	s.decoder = nil
+	if enc := encodingByName(receive); enc != nil {
 		s.decoder = enc.NewDecoder()
-		s.encoder = enc.NewEncoder()
 	}
 	s.decodeLeftover = nil
-	s.mu.Unlock()
 }
 
 // decodeOutput converts a chunk of remote bytes to UTF-8 using the configured
@@ -1100,18 +1103,9 @@ func (s *SSHSession) EndZmodem(trailing []byte) {
 // before writing to the remote. Each call handles a complete UTF-8 input.
 func (s *SSHSession) encodeInput(data []byte) []byte {
 	s.mu.RLock()
-	encoder := s.encoder
+	enc := s.enc
 	s.mu.RUnlock()
-	if encoder == nil {
-		return data
-	}
-	encoder.Reset()
-	s.encScratch = s.encScratch[:0]
-	nDst, _, err := encoder.Transform(s.encScratch, data, true)
-	if err != nil && err != transform.ErrShortSrc {
-		return data
-	}
-	return s.encScratch[:nDst]
+	return encodeTerminalInput(enc, data)
 }
 
 // encodingByName maps a connection's encoding setting to an x/text codec.

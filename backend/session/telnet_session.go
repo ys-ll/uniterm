@@ -48,11 +48,11 @@ type TelnetSession struct {
 	quitOnce sync.Once
 
 	enc            encoding.Encoding    // input(write) codec; nil = utf-8 passthrough
-	encoder        transform.Transformer // cached encoder; nil = utf-8 passthrough
+
 	decoder        *encoding.Decoder     // persistent streaming decoder for output(read)
 	decodeLeftover []byte                // trailing partial multibyte bytes between reads
 	decodeScratch  []byte                // reusable src buffer for decodeOutput
-	encScratch     []byte                // reusable dst buffer for encodeInput
+
 
 	// Telnet option state (configured in Connect, consumed by Write)
 	localEcho   bool
@@ -664,18 +664,18 @@ func (s *TelnetSession) IsConnected() bool {
 // name: "" / "utf-8" (passthrough) | "gbk" | "gb2312" | "gb18030" |
 // "big5" | "shift-jis" | "euc-jp" | "euc-kr".
 func (s *TelnetSession) SetEncoding(name string) {
-	enc := encodingByName(name)
-	s.mu.Lock()
-	s.enc = enc
-	if enc == nil {
-		s.decoder = nil
-		s.encoder = nil
-	} else {
-		s.decoder = enc.NewDecoder()
-		s.encoder = enc.NewEncoder()
-	}
-	s.decodeLeftover = nil
-	s.mu.Unlock()
+ s.SetTerminalEncodings(name, "")
+}
+
+// SetTerminalEncodings uses the receive codec for both directions unless overridden.
+func (s *TelnetSession) SetTerminalEncodings(receive, send string) {
+ if send == "" { send=receive }
+ s.mu.Lock()
+ defer s.mu.Unlock()
+ s.enc=encodingByName(send)
+ s.decoder=nil
+ if enc:=encodingByName(receive); enc!=nil { s.decoder=enc.NewDecoder() }
+ s.decodeLeftover=nil
 }
 
 // decodeOutput converts a chunk of remote bytes to UTF-8 using the configured
@@ -715,16 +715,7 @@ func (s *TelnetSession) decodeOutput(data []byte) []byte {
 // before writing to the remote. Each call handles a complete UTF-8 input.
 func (s *TelnetSession) encodeInput(data []byte) []byte {
 	s.mu.RLock()
-	encoder := s.encoder
-	s.mu.RUnlock()
-	if encoder == nil {
-		return data
-	}
-	encoder.Reset()
-	s.encScratch = s.encScratch[:0]
-	nDst, _, err := encoder.Transform(s.encScratch, data, true)
-	if err != nil && err != transform.ErrShortSrc {
-		return data
-	}
-	return s.encScratch[:nDst]
+	enc := s.enc
+ s.mu.RUnlock()
+ return encodeTerminalInput(enc,data)
 }
