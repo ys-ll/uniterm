@@ -77,6 +77,10 @@ func startFileSessionKeepAlive(client *ssh.Client, sess func() SessionStatus, in
 }
 
 func (s *SFTPSession) Connect(config ConnectionConfig) error {
+	return connectWithAppendedOTP(config, s.connect)
+}
+
+func (s *SFTPSession) connect(config ConnectionConfig) error {
 	s.setStatus(StatusConnecting)
 	s.title = fmt.Sprintf("%s@%s", config.User, config.Host)
 	// Seed the local pane before dialing: independent of the connection, so

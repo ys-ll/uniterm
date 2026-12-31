@@ -418,53 +418,55 @@ func (ts *TunnelService) dialChain(ctx context.Context, chain []ConnectionConfig
 	}()
 
 	for i, cfg := range chain {
-		addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
-		authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(cfg, nil)
-		if err != nil {
-			closeClients(clients)
-			return nil, nil, fmt.Errorf("ssh auth %s: %w", addr, err)
-		}
+		client, _, err := withAppendedOTP(cfg, otpInteraction{done: ctx.Done()}, func(cfg ConnectionConfig, _ bool) (*ssh.Client, error) {
+			addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+			authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(cfg, nil)
+			if err != nil {
+				return nil, fmt.Errorf("ssh auth %s: %w", addr, err)
+			}
 
-		cleanup = sync.OnceFunc(cleanup)
-		stopClose = append(stopClose, context.AfterFunc(ctx, cleanup))
+			cleanup = sync.OnceFunc(cleanup)
+			stopClose = append(stopClose, context.AfterFunc(ctx, cleanup))
 
-		var raw net.Conn
-		if i == 0 {
-			raw, err = dialFirstHopContext(ctx, addr, upstream)
-		} else {
-			raw, err = prev.DialContext(ctx, "tcp", addr)
-		}
-		if err != nil {
+			var raw net.Conn
+			if i == 0 {
+				raw, err = dialFirstHopContext(ctx, addr, upstream)
+			} else {
+				raw, err = prev.DialContext(ctx, "tcp", addr)
+			}
+			if err != nil {
+				cleanup()
+				return nil, fmt.Errorf("dial %s: %w", addr, err)
+			}
+
+			stopClose = append(stopClose, context.AfterFunc(ctx, func() { raw.Close() }))
+			algoSet, _, err := resolveSSHAlgorithms(cfg.SSHAlgorithms)
+			if err != nil {
+				cleanup()
+				raw.Close()
+				return nil, err
+			}
+			clientConfig := &ssh.ClientConfig{
+				User:              cfg.User,
+				Auth:              authMethods,
+				AuthCallback:      authCallback,
+				Timeout:           30 * time.Second,
+				HostKeyCallback:   HostKeyCallback(cfg.Host, strconv.Itoa(cfg.Port), chainSessionID),
+				Config:            algoSet.config(),
+				HostKeyAlgorithms: algoSet.HostKeys,
+			}
+			sshConn, chans, reqs, err := ssh.NewClientConn(raw, addr, clientConfig)
 			cleanup()
-			closeClients(clients)
-			return nil, nil, fmt.Errorf("dial %s: %w", addr, err)
-		}
-
-		stopClose = append(stopClose, context.AfterFunc(ctx, func() { raw.Close() }))
-		algoSet, _, err := resolveSSHAlgorithms(cfg.SSHAlgorithms)
+			if err != nil {
+				raw.Close()
+				return nil, fmt.Errorf("ssh handshake %s: %w", addr, err)
+			}
+			return ssh.NewClient(sshConn, chans, reqs), nil
+		})
 		if err != nil {
-			cleanup()
-			raw.Close()
 			closeClients(clients)
 			return nil, nil, err
 		}
-		clientConfig := &ssh.ClientConfig{
-			User:              cfg.User,
-			Auth:              authMethods,
-			AuthCallback:      authCallback,
-			Timeout:           30 * time.Second,
-			HostKeyCallback:   HostKeyCallback(cfg.Host, strconv.Itoa(cfg.Port), chainSessionID),
-			Config:            algoSet.config(),
-			HostKeyAlgorithms: algoSet.HostKeys,
-		}
-		sshConn, chans, reqs, err := ssh.NewClientConn(raw, addr, clientConfig)
-		cleanup()
-		if err != nil {
-			raw.Close()
-			closeClients(clients)
-			return nil, nil, fmt.Errorf("ssh handshake %s: %w", addr, err)
-		}
-		client := ssh.NewClient(sshConn, chans, reqs)
 		clients = append(clients, client)
 		prev = client
 	}

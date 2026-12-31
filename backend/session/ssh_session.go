@@ -60,6 +60,7 @@ type SSHSession struct {
 	client        *ssh.Client
 	session       *ssh.Session
 	stdin         io.WriteCloser
+	stdinMu       sync.Mutex
 	stdout        io.Reader
 	stderr        io.Reader
 	quit          chan struct{}
@@ -126,6 +127,9 @@ type SSHSession struct {
 	// passwordTypedAtLogin marks that config.Password came from the
 	// interactive login prompt rather than the saved connection.
 	passwordTypedAtLogin bool
+	// typedOTPPassword is the password+code the user retyped at the server's
+	// own prompt after the automatic one was refused (see otp_append.go).
+	typedOTPPassword string
 }
 
 // ConnectionConfig returns the materialized config this session connected
@@ -231,7 +235,7 @@ func (s *SSHSession) keyboardInteractiveChallenge(config ConnectionConfig, autoA
 				s.emitData([]byte("\r\n" + text))
 			}
 		}
-		if !config.TOTPEnabled && isSavedPasswordChallenge(config, questions, echos) && atomic.CompareAndSwapInt32(autoAnswered, 0, 1) {
+		if (!config.TOTPEnabled || appendsOTP(config)) && !config.otpAlreadySent() && isSavedPasswordChallenge(config, questions, echos) && atomic.CompareAndSwapInt32(autoAnswered, 0, 1) {
 			return []string{config.Password}, nil
 		}
 		if retryingPassword && strings.TrimSpace(instruction) == "" {
@@ -275,6 +279,9 @@ func (s *SSHSession) keyboardInteractiveChallenge(config ConnectionConfig, autoA
 			}
 			s.emitData([]byte("\r\n"))
 			answers[i] = answer
+		}
+		if appendsOTP(config) && passwordPrompt != "" {
+			s.typedOTPPassword = answers[0]
 		}
 		return answers, nil
 	}
@@ -439,87 +446,29 @@ func (s *SSHSession) Connect(config ConnectionConfig) error {
 	// For password auth without a stored password, prompt in the terminal
 	// before the SSH handshake. This covers servers that do not advertise
 	// keyboard-interactive support (the kbCallback fallback below).
-	if shouldPromptForSSHPassword(config) {
-		s.emitData([]byte("\r\nPassword: "))
-		var answer string
-	promptLoop:
-		for {
-			select {
-			case data := <-s.authAnswerCh:
-				for _, b := range data {
-					switch b {
-					case '\r', '\n':
-						break promptLoop
-					case '\x03': // Ctrl+C
-						s.emitData([]byte("^C\r\n"))
-						return fmt.Errorf("auth cancelled")
-					case 127, '\b': // Backspace
-						if len(answer) > 0 {
-							answer = answer[:len(answer)-1]
-						}
-					case '\x15': // Ctrl+U
-						answer = ""
-					default:
-						answer += string(b)
-					}
-				}
-			case <-time.After(120 * time.Second):
-				s.emitData([]byte("\r\nAuth timeout\r\n"))
-				return fmt.Errorf("auth timeout")
-			}
+	if !appendsOTP(config) && shouldPromptForSSHPassword(config) {
+		answer, err := s.promptHidden("Password: ")
+		if err != nil {
+			return err
 		}
-		s.emitData([]byte("\r\n"))
 		config.Password = answer
 		s.passwordTypedAtLogin = answer != ""
 	}
 
-	// Auto-answer keyboard-interactive challenges with the saved password on
-	// the FIRST challenge. Many servers (e.g. SuSE/NetIQ) advertise only
-	// keyboard-interactive (no "password" method), so the ssh.Password method
-	// above is rejected and the callback gets invoked with a "Password: "
-	// prompt. Without this, the user would be prompted for a password that is
-	// already saved. If the saved password is wrong, the server re-challenges
-	// and we fall through to interactive prompting so the user can type the
-	// correct one.
-	var kbAutoAnswered int32
-	kbCallback := s.keyboardInteractiveChallenge(config, &kbAutoAnswered)
-
-	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
-	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
-		return func() (*ssh.ClientConfig, func(), error) {
-			authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, challenge)
-			if err != nil {
-				return nil, nil, err
-			}
-			return &ssh.ClientConfig{
-				User:            config.User,
-				Auth:            authMethods,
-				AuthCallback:    authCallback,
-				Timeout:         30 * time.Second,
-				HostKeyCallback: HostKeyCallback(config.Host, strconv.Itoa(config.Port), s.id),
-			}, cleanup, nil
-		}
+	if appendsOTP(config) && config.Password == "" {
+		s.passwordTypedAtLogin = true
 	}
-	// Keyboard-interactive rides the first handshake; the fallback (for
-	// servers that cold-reject it) drops it. Kerberos must report its own
-	// errors instead of silently falling through to a password prompt.
-	var authConfig sshClientConfigFactory
-	if config.AuthType != "kerberos" {
-		authConfig = newConfig(kbCallback)
-	}
-	fallbackConfig := newConfig(nil)
-	sets, err := resolveSSHDialAlgorithms(config.SSHAlgorithms)
+	client, config, err := withAppendedOTP(config, otpInteraction{
+		prompt: s.promptHidden,
+		note: func(wait time.Duration) {
+			s.emitData([]byte(fmt.Sprintf("\r\nWaiting %ds for a new one-time code...\r\n", int(wait.Seconds())+1)))
+		},
+		typed: func() string { return s.typedOTPPassword },
+		done:  s.quit,
+	}, s.dialTerminal)
 	if err != nil {
 		s.setStatus(StatusError)
 		return err
-	}
-
-	client, err := dialSSHWithAuthRetry(addr, sets, authConfig, fallbackConfig, func() (net.Conn, error) {
-		return dialFirstHop(addr, config.Proxy)
-	})
-	if err != nil {
-		s.setStatus(StatusError)
-		return wrapSSHAlgorithmError(sshAlgoModeOf(config.SSHAlgorithms), err)
 	}
 
 	// Detect Windows OpenSSH from the server identification string exchanged
@@ -555,6 +504,95 @@ func (s *SSHSession) Connect(config ConnectionConfig) error {
 		go s.detectRemoteDistro()
 	}
 	return nil
+}
+
+// promptHidden asks for one line in the terminal before the shell exists. The
+// answer is not echoed.
+func (s *SSHSession) promptHidden(label string) (string, error) {
+	s.emitData([]byte("\r\n" + label))
+	var answer string
+	for {
+		select {
+		case data := <-s.authAnswerCh:
+			for _, b := range data {
+				switch b {
+				case '\r', '\n':
+					s.emitData([]byte("\r\n"))
+					return answer, nil
+				case '\x03': // Ctrl+C
+					s.emitData([]byte("^C\r\n"))
+					return "", fmt.Errorf("auth cancelled")
+				case 127, '\b': // Backspace
+					if len(answer) > 0 {
+						answer = answer[:len(answer)-1]
+					}
+				case '\x15': // Ctrl+U
+					answer = ""
+				default:
+					answer += string(b)
+				}
+			}
+		case <-time.After(120 * time.Second):
+			s.emitData([]byte("\r\nAuth timeout\r\n"))
+			return "", fmt.Errorf("auth timeout")
+		}
+	}
+}
+
+// dialTerminal dials and authenticates the terminal's own SSH connection.
+func (s *SSHSession) dialTerminal(config ConnectionConfig, reused bool) (*ssh.Client, error) {
+	// Auto-answer keyboard-interactive challenges with the saved password on
+	// the FIRST challenge. Many servers (e.g. SuSE/NetIQ) advertise only
+	// keyboard-interactive (no "password" method), so the ssh.Password method
+	// above is rejected and the callback gets invoked with a "Password: "
+	// prompt. Without this, the user would be prompted for a password that is
+	// already saved. If the saved password is wrong, the server re-challenges
+	// and we fall through to interactive prompting so the user can type the
+	// correct one.
+	var kbAutoAnswered int32
+	kbCallback := s.keyboardInteractiveChallenge(config, &kbAutoAnswered)
+	if reused {
+		// A remembered password+code: never stop to ask when it is refused,
+		// the caller retries with a new code.
+		kbCallback = savedPasswordChallenge(config)
+	}
+
+	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
+	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
+		return func() (*ssh.ClientConfig, func(), error) {
+			authMethods, cleanup, authCallback, err := makeSSHAuthMethodsForAttemptWithCallback(config, challenge)
+			if err != nil {
+				return nil, nil, err
+			}
+			return &ssh.ClientConfig{
+				User:            config.User,
+				Auth:            authMethods,
+				AuthCallback:    authCallback,
+				Timeout:         30 * time.Second,
+				HostKeyCallback: HostKeyCallback(config.Host, strconv.Itoa(config.Port), s.id),
+			}, cleanup, nil
+		}
+	}
+	// Keyboard-interactive rides the first handshake; the fallback (for
+	// servers that cold-reject it) drops it. Kerberos must report its own
+	// errors instead of silently falling through to a password prompt.
+	var authConfig sshClientConfigFactory
+	if config.AuthType != "kerberos" {
+		authConfig = newConfig(kbCallback)
+	}
+	fallbackConfig := newConfig(nil)
+	sets, err := resolveSSHDialAlgorithms(config.SSHAlgorithms)
+	if err != nil {
+		return nil, err
+	}
+
+	client, err := dialSSHWithAuthRetry(addr, sets, authConfig, fallbackConfig, func() (net.Conn, error) {
+		return dialFirstHop(addr, config.Proxy)
+	})
+	if err != nil {
+		return nil, wrapSSHAlgorithmError(sshAlgoModeOf(config.SSHAlgorithms), err)
+	}
+	return client, nil
 }
 
 // attach opens a session channel on an authenticated client and wires this
@@ -693,6 +731,9 @@ func (s *SSHSession) attach(client *ssh.Client, config ConnectionConfig) error {
 	go s.readLoop()
 	go s.readStderr()
 	go s.startKeepAlive()
+	if config.BBSMode == "on" && config.BBSKeepAlive {
+		go runBBSKeepAlive(s.quit, func() error { return s.writeStdin(stdinPipe, []byte{0}) })
+	}
 	go s.runPostLoginAutomation(config)
 
 	if !config.SSHDiscoveryOn() {
@@ -879,7 +920,7 @@ func (s *SSHSession) runPostLoginExpect(config ConnectionConfig) {
 			if s.stdin == nil {
 				return fmt.Errorf("not connected")
 			}
-			_, err := s.stdin.Write(s.encodeInput(data))
+			err := s.writeStdin(s.stdin, s.encodeInput(data))
 			return err
 		},
 		IsConnected:    func() bool { return s.Status() == StatusConnected },
@@ -893,7 +934,7 @@ func (s *SSHSession) runPostLoginExpect(config ConnectionConfig) {
 func (s *SSHSession) runPostLoginScript(script string) {
 	s.baseSession.RunPostLoginScript(context.Background(), script, func(data []byte) {
 		if s.stdin != nil {
-			s.stdin.Write(s.encodeInput(data))
+			s.writeStdin(s.stdin, s.encodeInput(data))
 		}
 	}, s.IsConnected)
 }
@@ -931,6 +972,13 @@ func (s *SSHSession) startKeepAlive() {
 	}
 }
 
+func (s *SSHSession) writeStdin(w io.Writer, data []byte) error {
+	s.stdinMu.Lock()
+	defer s.stdinMu.Unlock()
+	_, err := w.Write(data)
+	return err
+}
+
 func (s *SSHSession) Write(data []byte) error {
 	// Shell channel first: once stdin is wired, input must reach the PTY.
 	// authAnswerCh stays non-nil until Connect's deferred cleanup runs, and
@@ -949,8 +997,7 @@ func (s *SSHSession) Write(data []byte) error {
 	if stdin != nil {
 		enc := s.encodeInput(data)
 		s.lastSent.Store(append([]byte(nil), enc...))
-		_, err := stdin.Write(enc)
-		return err
+		return s.writeStdin(stdin, enc)
 	}
 	if ch != nil {
 		// During keyboard-interactive auth, route input to the auth callback.

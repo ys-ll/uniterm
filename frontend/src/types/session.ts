@@ -50,6 +50,10 @@ export interface ConnectionConfig {
   sshAlgorithms?: SSHAlgoConfig // undefined = compatible default
   totpEnabled?: boolean
   totpSecret?: string
+  /** 'append' = send password+code as one password; empty = separate prompt. */
+  totpMode?: '' | 'append'
+  /** Minutes the server accepts the same password+code again (0 = never). */
+  totpReuseMinutes?: number
   password?: string
   keyPath?: string
   keyContent?: string // inline private-key text (authType === 'keyText')
@@ -211,6 +215,8 @@ export interface ConnectionConfig {
   // 'terminal-only' keeps terminal copy/paste shortcuts but lets every other
   // key reach the remote, bypassing global macro and platform shortcuts.
   shortcutMode?: '' | 'normal' | 'terminal-only'
+  bbsMode?: 'on' | 'off'
+  bbsKeepAlive?: boolean
   // Per-connection override for settings.terminal.clearToScrollback.
   // Undefined follows the global setting.
   clearToScrollback?: boolean

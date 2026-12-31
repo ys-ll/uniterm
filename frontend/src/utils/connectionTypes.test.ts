@@ -54,6 +54,7 @@ import BrandGentoo from '../components/icons/brand/BrandGentoo.vue'
 import BrandKylinsec from '../components/icons/brand/BrandKylinsec.vue'
 import BrandLinuxmint from '../components/icons/brand/BrandLinuxmint.vue'
 import BrandLinxos from '../components/icons/brand/BrandLinxos.vue'
+import BrandInspur from '../components/icons/brand/BrandInspur.vue'
 import BrandManjaro from '../components/icons/brand/BrandManjaro.vue'
 import BrandNetbsd from '../components/icons/brand/BrandNetbsd.vue'
 import BrandNewstart from '../components/icons/brand/BrandNewstart.vue'
@@ -241,6 +242,22 @@ describe('connectionTypes registry', () => {
     // custom color overrides auto detection; unknown keys fall back to auto
     expect(connectionDisplayColor({ ...ubuntu, customIconColor: 'purple' })).toBe(iconColorValue('purple'))
     expect(connectionDisplayColor({ ...ubuntu, customIconColor: 'not-a-color' })).toBe(iconColorValue('orange'))
+  })
+
+  it('resolves hand-picked brand icons to their official color when icon color is auto', () => {
+    // matching auto-detection: brand:huawei → red (same as OS_BRAND_COLORS)
+    expect(connectionBrandColor({ type: 'ssh', customIcon: 'brand:huawei' })).toBe(iconColorValue('red'))
+    // Qianxin brand yellow; Sangfor and Inspur blue
+    expect(connectionBrandColor({ type: 'ssh', customIcon: 'brand:qianxin' })).toBe(iconColorValue('yellow'))
+    expect(connectionBrandColor({ type: 'ssh', customIcon: 'brand:sangfor' })).toBe(iconColorValue('blue'))
+    expect(connectionBrandColor({ type: 'ssh', customIcon: 'brand:inspur' })).toBe(iconColorValue('blue'))
+    expect(connectionBrandColor({ type: 'ssh', detectedOS: 'inspur' })).toBe(iconColorValue('blue'))
+    // explicit icon color still wins over the brand's official color
+    expect(connectionBrandColor({ type: 'ssh', customIcon: 'brand:huawei', customIconColor: 'purple' })).toBe(iconColorValue('purple'))
+    // unknown brand falls through the brand lookup to the type branch
+    expect(connectionBrandColor({ type: 'database', customIcon: 'brand:missing', dbType: 'mysql' })).toBe(iconColorValue('cyan'))
+    // bare type (no customIcon) stays undefined → category-color fallback
+    expect(connectionBrandColor({ type: 'ssh' })).toBeUndefined()
   })
 
   it('applies custom icon overrides before automatic resolution', () => {
