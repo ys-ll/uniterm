@@ -919,18 +919,16 @@
                 <div class="field-row">
                   <el-form-item
                     v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'tcp'"
-                    :label="t('conn.encoding')"
+                    :label="canSetSendEncoding ? t('conn.receiveEncoding') : t('conn.encoding')"
                   >
                     <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
-                      <el-option label="Unicode (UTF-8)" value="utf-8" />
-                      <el-option label="Simplified Chinese (GBK)" value="gbk" />
-                      <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
-                      <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
-                      <el-option label="Traditional Chinese (Big5)" value="big5" />
-                      <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
-                      <el-option label="Japanese (EUC-JP)" value="euc-jp" />
-                      <el-option label="Korean (EUC-KR)" value="euc-kr" />
-                      <el-option label="Latin-1" value="latin-1" />
+                      <el-option v-for="c in terminalCodecs" :key="c.value" :label="c.label" :value="c.value" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item v-if="canSetSendEncoding" :label="t('conn.sendEncoding')">
+                    <el-select v-model="form.sendEncoding" :placeholder="t('conn.sameEncoding')">
+                      <el-option :label="t('conn.sameEncoding')" value="" />
+                      <el-option v-for="c in terminalCodecs" :key="c.value" :label="c.label" :value="c.value" />
                     </el-select>
                   </el-form-item>
 
@@ -1813,6 +1811,19 @@ const bbsEnabled = computed({
     if (!on) form.bbsKeepAlive = undefined
   },
 })
+
+const canSetSendEncoding = computed(() => form.type === 'ssh' || form.type === 'telnet')
+const terminalCodecs = [
+  { label: 'Unicode (UTF-8)', value: 'utf-8' },
+  { label: 'Simplified Chinese (GBK)', value: 'gbk' },
+  { label: 'Simplified Chinese (GB2312)', value: 'gb2312' },
+  { label: 'Simplified Chinese (GB18030)', value: 'gb18030' },
+  { label: 'Traditional Chinese (Big5)', value: 'big5' },
+  { label: 'Japanese (Shift-JIS)', value: 'shift-jis' },
+  { label: 'Japanese (EUC-JP)', value: 'euc-jp' },
+  { label: 'Korean (EUC-KR)', value: 'euc-kr' },
+  { label: 'Latin-1', value: 'latin-1' },
+]
 const scenePreset = computed<ScenePresetId>({
   get: () => {
     const state = currentSceneState()
@@ -1833,6 +1844,7 @@ const scenePreset = computed<ScenePresetId>({
     form.inputAssist = preset.inputAssist as ConnectionConfig['inputAssist']
     form.shortcutMode = preset.shortcutMode as ConnectionConfig['shortcutMode']
     form.clearToScrollback = preset.clearToScrollback
+    form.sendEncoding = undefined
     form.encoding = preset.encoding
     form.termType = preset.termType
     form.backspaceKey = preset.backspaceKey as ConnectionConfig['backspaceKey']
@@ -2486,6 +2498,7 @@ function resetForm() {
   form.bbsKeepAlive = undefined
   form.shortcutMode = ''
   form.clearToScrollback = undefined
+  form.sendEncoding = undefined
   form.encoding = 'utf-8'
   form.termType = 'xterm-256color'
   form.fontFamily = ''
@@ -2723,6 +2736,7 @@ function normalizeForm(): ConnectionConfig {
     form.serialParity = serialParityValue.value
   }
   const normalized = { ...form }
+  if (!canSetSendEncoding.value || !normalized.sendEncoding) normalized.sendEncoding = undefined
   if (bbsEnabled.value) normalized.bbsMode = 'on'
   else {
     normalized.bbsKeepAlive = undefined

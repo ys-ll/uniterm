@@ -297,7 +297,8 @@ type ConnectionConfig struct {
 	S3URLStyle string `json:"s3UrlStyle,omitempty"`
 	// Terminal character encoding for ssh/telnet, filename charset for ftp:
 	// "" / "utf-8"(default) | "gbk" | "gb2312" | "gb18030" | "big5" | "shift-jis" | "euc-jp" | "euc-kr" | "latin-1"
-	Encoding string `json:"encoding,omitempty"`
+	Encoding     string `json:"encoding,omitempty"`
+	SendEncoding string `json:"sendEncoding,omitempty"`
 	// TermType is the terminal type reported to the remote host (SSH
 	// pty-req / telnet TTYPE / local TERM env). "" falls back to
 	// DefaultTermType; see EffectiveTermType for the whitelist.
