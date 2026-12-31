@@ -1,6 +1,5 @@
-// fluidgo adds a terminal metrics setter to a disposable copy of Wails.
+// fluidgo adapts terminal metrics and Windows rendering in a disposable copy of Wails.
 // Keep the module cache, tracked module files and conventional builds intact.
-// Remove this adapter once FluidUI exposes configurable terminal row height.
 package main
 
 import (
@@ -47,6 +46,9 @@ func run() error {
 	defer os.RemoveAll(tmp)
 	local := filepath.Join(tmp, "wails")
 	if err = os.CopyFS(local, os.DirFS(dir)); err != nil {
+		return err
+	}
+	if err = adaptRendering(local); err != nil {
 		return err
 	}
 	if err = os.WriteFile(filepath.Join(local, "pkg", "fluidui", "uniterm_metrics.go"), []byte(extension), 0600); err != nil {

@@ -2,6 +2,19 @@
 
 迁移来自 `test/fluidui-long-term`，起点为 `7a3afbb6`。整合基线、验证结果和待办见[迁移阶段性总结](fluidui-migration-status.md)。合并前保留 Vue 桌面、Server 和 Android 的默认构建方式。仅测试桌面使用 `fluidui.mod` 和 `fluidui.sum`。更新主线依赖时需要同步检查两组模块文件。不要对 Server 使用实验模块文件，官方 Wails 3.2 不提供项目定制的 MethodFilter。
 
+## Windows 原生窗口
+
+在 PowerShell 中使用已有前端资源构建并启动。保留参数引号，避免 PowerShell 拆分模块文件名和构建标签。
+
+```powershell
+go run '-modfile=fluidui.mod' -mod=readonly ./scripts/fluidgo build -tags 'production,fluidui' -ldflags '-H windowsgui' -o bin/uniterm-fluidui.exe .
+if ($LASTEXITCODE -eq 0) { Start-Process .\bin\uniterm-fluidui.exe }
+```
+
+Windows 的字体回退、分数缩放和渲染内存优化由 `scripts/fluidgo` 应用到临时 Wails 副本。直接运行 `go build` 会跳过这些改动。升级 Wails 后需复查 `scripts/fluidgo/render.go` 中的匹配位置。
+
+验证时将显示缩放设为 125%，让客户区宽高不能被 5 整除。对比最大化前后同一位置的标题栏文字和图标，检查窗口边缘点击和输入法候选框位置。分别记录启动峰值、空闲 10 秒和最大化还原后空闲 10 秒的工作集。首次配置界面使用 WebView，请在完成配置后重启再测。
+
 ## macOS 数据隔离
 
 长期测试脚本在 macOS 上启用 `fluidui,fluidpreview`。首次启动从已初始化的默认配置目录复制到同级 `uniTerm-FluidUI-Preview`，复制前后逐文件校验。缺少凭据元数据、连接文件或设置时停止启动。自定义目录、便携模式、符号链接和特殊文件暂不支持。预览窗口侧栏标有 Preview。后续启动复用副本，正式版和预览版的新增、修改、删除互不回写。副本依赖原有系统钥匙串或主密码，不可用作独立的凭据备份。
@@ -34,7 +47,7 @@ FLUIDUI_REPEAT=10 bash scripts/test-fluidui.sh
 脚本执行前端菜单和面板用例、构建 Vue 资源、重复运行 Go 竞态检测和终端缓冲基准测试，最后生成本机测试程序。竞态检测需要启用 CGO 和受支持的工具链。Windows 可使用 Git Bash，程序带 .exe 后缀。已有前端资源时，macOS 可只构建测试程序。
 
 ```bash
-go build -mod=readonly -modfile=fluidui.mod -tags production,fluidui,fluidpreview -o bin/uniterm-fluidui .
+go run -mod=readonly -modfile=fluidui.mod ./scripts/fluidgo build -tags production,fluidui,fluidpreview -o bin/uniterm-fluidui .
 ```
 
 请先在正式版完成首次配置。测试程序可通过环境变量回退到 Vue。
@@ -97,7 +110,7 @@ each run. Set UNITERM_SPLIT_DOWN to 1 for the other split direction.
 capture=$(mktemp -d)
 GOPROXY=off UNITERM_CAPTURE="$capture" UNITERM_SPLIT_DOWN=0 UNITERM_PARITY_STRICT=1 \
   go run -modfile=fluidui.mod -mod=readonly ./scripts/fluidgo test \
-  -tags fluidui,fluidpreview -race -count=1 -v -run '^(TestCapture$|TestFluidUI)' .
+  -tags fluidui,fluidpreview,fluiduitest -race -count=1 -v -run '^(TestCapture$|TestFluidUI)' . ./nativeui/...
 ```
 
 TestCapture runs the offscreen renderer and a local SSH/SFTP test peer.

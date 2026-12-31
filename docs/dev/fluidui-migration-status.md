@@ -29,7 +29,7 @@
 | NoSQL | 5 | Redis、Valkey、MongoDB、Elasticsearch、OpenSearch |
 | 容器 | 4 | Kubernetes、Docker、Podman、nerdctl |
 
-具体枚举见 [TestFluidUIAuditForms](../../ui_parity_audit_test.go)。重点补齐的 local-file、SCP、TCP、Valkey、OpenSearch 经过隔离测试。RDP、VNC、SPICE、X11 Desktop 的测试主要覆盖控制器、错误及重试路径。桌面画面还使用嵌入的 WebView，不能据此判定真实桌面图像、键鼠和剪贴板均已通过。
+具体枚举见 [TestFluidUIAuditForms](../../nativeui/app/parity_audit_test.go)。重点补齐的 local-file、SCP、TCP、Valkey、OpenSearch 经过隔离测试。RDP、VNC、SPICE、X11 Desktop 的测试主要覆盖控制器、错误及重试路径。桌面画面还使用嵌入的 WebView，不能据此判定真实桌面图像、键鼠和剪贴板均已通过。
 
 ### 终端与监控的可复核差异
 
@@ -73,14 +73,14 @@
 ```sh
 wails3 generate bindings -f '-tags production' -clean=true
 node frontend/node_modules/vite/bin/vite.js build frontend
-go test -modfile=fluidui.mod -mod=readonly -tags fluidui,fluidpreview,fluiddemo \
+go test -modfile=fluidui.mod -mod=readonly -tags fluidui,fluidpreview,fluiddemo,fluiduitest \
   -count=2 -run '^(TestDemoLaunch|TestFluidUIPreviewIsolation)$' .
 for direction in 0 1; do
   capture=$(mktemp -d)
   echo "$capture"
   UNITERM_CAPTURE="$capture" UNITERM_SPLIT_DOWN="$direction" UNITERM_PARITY_STRICT=1 \
     go run -modfile=fluidui.mod -mod=readonly ./scripts/fluidgo test \
-    -tags fluidui,fluidpreview -race -count=1 -v -run '^(TestCapture$|TestFluidUI)' .
+    -tags fluidui,fluidpreview,fluiduitest -race -count=1 -v -run '^(TestCapture$|TestFluidUI)' . ./nativeui/...
 done
 ```
 

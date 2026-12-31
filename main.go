@@ -29,9 +29,15 @@ import (
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 	"github.com/ys-ll/uniterm/backend/webproxy"
+	"github.com/ys-ll/uniterm/nativeui"
 )
 
 var Version = "dev"
+
+// The fluidui build installs the native adapter during package initialization.
+var createMainWindow = func(w *application.App, _ *App, options nativeui.WindowOptions) *application.WebviewWindow {
+	return nativeui.NewWebview(w, options)
+}
 
 // devBuild is true for `wails dev` (Version == "dev"); false for production
 // builds where `-ldflags '-X main.Version=...'` sets a real version string.
@@ -501,7 +507,11 @@ func main() {
 		w3app.Menu.SetApplicationMenu(appMenu)
 	}
 
-	window = createMainWindow(w3app, app, savedSettings, winW, winH, savedX, savedY, startPos, startState, startHidden, systemTitleBar)
+	window = createMainWindow(w3app, app, nativeui.WindowOptions{
+		Settings: savedSettings, Width: winW, Height: winH, X: savedX, Y: savedY,
+		Position: startPos, State: startState, Hidden: startHidden, SystemTitleBar: systemTitleBar,
+		Background: windowBackgroundColour(savedSettings.Theme), Configure: additionalWindowOptions,
+	})
 
 	// The screen list is empty until Run() populates it (see #1335), so the
 	// saved rect can only be validated here, on first show: a window restored

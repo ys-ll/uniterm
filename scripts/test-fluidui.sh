@@ -8,6 +8,9 @@ flags=(-mod=readonly -modfile=fluidui.mod)
 tags=fluidui
 if [[ "$(go env GOOS)" == darwin ]]; then tags=fluidui,fluidpreview; fi
 if [[ "$(go env GOOS)" == linux ]]; then tags=fluidui,gtk3; fi
+test_tags="$tags"
+if [[ "$(go env GOOS)" == darwin ]]; then test_tags="$tags,fluiduitest"; fi
+if [[ "$(go env GOOS)" == windows ]]; then test_tags="$tags,fluidpreview"; fi
 if [[ ! -f frontend/bindings/github.com/ys-ll/uniterm/app.js ]]; then
   echo 'Generate the Vue bindings first (see docs/dev/fluidui-testing.md)' >&2
   exit 2
@@ -18,6 +21,6 @@ fi
   npm run build
 )
 mkdir -p bin
-go test "${flags[@]}" -tags "$tags" -race -count="$count" -run '^TestFluidUI' .
-go test "${flags[@]}" -tags "$tags" -run '^$' -bench '^BenchmarkFluidUIReplay$' -benchmem .
-go build "${flags[@]}" -tags "production,$tags" -o "bin/uniterm-fluidui$(go env GOEXE)" .
+go run "${flags[@]}" ./scripts/fluidgo test -tags "$test_tags" -race -count="$count" -run '^TestFluidUI' . ./nativeui/...
+go test "${flags[@]}" -tags "$tags" -run '^$' -bench '^BenchmarkFluidUIReplay$' -benchmem ./nativeui/components/terminal
+go run "${flags[@]}" ./scripts/fluidgo build -tags "production,$tags" -o "bin/uniterm-fluidui$(go env GOEXE)" .
