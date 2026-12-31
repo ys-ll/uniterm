@@ -174,6 +174,14 @@ export interface ConnectionConfig {
   // Non-empty — connect via an UltraVNC-compatible repeater using the given ID.
   vncRepeaterID?: string
   vncClipboardEncoding?: 'auto' | 'latin1' | 'utf-8' | 'gbk' | 'gb2312' | 'gb18030' | 'big5' | 'shift-jis' | 'euc-jp' | 'euc-kr'
+  // VNC security, auth, quality & encoding options (issue #2083)
+  vncSecurity?: 'auto' | 'tls' | 'none'
+  vncSkipVerify?: boolean
+  vncAuthType?: 'auto' | 'none' | 'vnc' | 'plain'
+  vncQuality?: number
+  vncCompression?: number
+  vncEncoding?: 'auto' | 'tight' | 'zrle' | 'hextile' | 'raw'
+  vncResizeSession?: boolean
   // SMB-specific
   smbDomain?: string
   smbShare?: string

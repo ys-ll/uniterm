@@ -286,6 +286,15 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 		// so the proxyAddr is available when CreateSession returns.
 		// Avoids a race between the goroutine's session:status emit and
 		// the frontend's CreateSession IPC response.
+		if vncSess, ok := s.(*session.VNCSession); ok {
+			vncSess.SetOnErrorCallback(func(errMsg string) {
+				a.emit("session:status", map[string]interface{}{
+					"id":           s.ID(),
+					"status":       "error",
+					"errorMessage": errMsg,
+				})
+			})
+		}
 		if err := a.setupJumpHostTunnel(s.ID(), sessionType, &config); err != nil {
 			_ = a.sessionManager.Close(s.ID())
 			return nil, err
