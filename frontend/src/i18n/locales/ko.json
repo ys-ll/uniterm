@@ -169,7 +169,7 @@
   "conn.userPlaceholder": "예: root",
   "conn.authType": "인증 방식",
   "conn.otp": "일회용 비밀번호 (OTP)",
-  "conn.otpOff": "끄기 / 서버가 요청할 때 입력",
+  "conn.otpType": "OTP 유형",
   "conn.otpFromIdentity": "자격 증명의 설정 사용",
   "conn.otpIdentityHint": "이 자격 증명을 사용하는 모든 SSH 연결에 적용됩니다. 연결에 자체 OTP 설정이 있으면 그 설정이 우선합니다.",
   "conn.otpSeparate": "별도 프롬프트: 코드 자동 입력",

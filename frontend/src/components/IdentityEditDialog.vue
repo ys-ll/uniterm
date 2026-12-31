@@ -72,26 +72,31 @@
           <el-input v-model="passphraseInput" type="password" show-password :placeholder="t('conn.keyPassphrasePlaceholder')" />
         </el-form-item>
       </template>
-      <el-form-item label="OTP">
-        <el-select v-model="otpChoice">
-          <el-option value="off" :label="t('conn.otpOff')" />
-          <el-option value="separate" :label="t('conn.otpSeparate')" />
-          <template v-if="form.authType === 'password'">
-            <el-option value="append" :label="t('conn.otpAppend')" />
-            <el-option value="append-ask" :label="t('conn.otpAppendAsk')" />
-          </template>
-        </el-select>
+      <el-form-item :label="t('conn.otp')">
+        <el-switch v-model="otpEnabled" />
         <div class="field-hint">{{ t('conn.otpIdentityHint') }}</div>
       </el-form-item>
-      <el-form-item v-if="form.totpMode === 'append'" :label="t('conn.otpReuse')">
-        <el-input-number v-model="form.totpReuseMinutes" :min="0" :max="1440" :step="1" />
-        <div class="field-hint">{{ t('conn.otpReuseHint') }}</div>
-      </el-form-item>
-      <el-form-item v-if="form.totpEnabled" :label="t('conn.totpSecret')" required>
-        <el-input v-model="form.totpSecret" type="password" show-password autocomplete="new-password" :placeholder="t('conn.totpSecretPlaceholder')" />
-        <div class="field-hint">{{ t('conn.totpHint') }}</div>
-        <TotpCodePanel v-if="form.totpSecret" :secret="form.totpSecret" :active="visible" />
-      </el-form-item>
+      <template v-if="otpEnabled">
+        <el-form-item :label="t('conn.otpType')">
+          <el-select v-model="otpType">
+            <el-option value="separate" :label="t('conn.otpSeparate')" />
+            <template v-if="form.authType === 'password'">
+              <el-option value="append" :label="t('conn.otpAppend')" />
+              <el-option value="append-ask" :label="t('conn.otpAppendAsk')" />
+            </template>
+          </el-select>
+          <div v-if="form.totpMode === 'append'" class="field-hint">{{ t('conn.otpAppendHint') }}</div>
+        </el-form-item>
+        <el-form-item v-if="form.totpMode === 'append'" :label="t('conn.otpReuse')">
+          <el-input-number v-model="form.totpReuseMinutes" :min="0" :max="1440" :step="1" />
+          <div class="field-hint">{{ t('conn.otpReuseHint') }}</div>
+        </el-form-item>
+        <el-form-item v-if="form.totpEnabled" :label="t('conn.totpSecret')" required>
+          <el-input v-model="form.totpSecret" type="password" show-password autocomplete="new-password" :placeholder="t('conn.totpSecretPlaceholder')" />
+          <div class="field-hint">{{ t('conn.totpHint') }}</div>
+          <TotpCodePanel v-if="form.totpSecret" :secret="form.totpSecret" :active="visible" />
+        </el-form-item>
+      </template>
     </el-form>
     <template #footer>
       <el-button @click="emit('update:visible', false)">{{ t('common.cancel') }}</el-button>
@@ -110,7 +115,7 @@ import { FolderOpen, Eye, EyeOff } from '@lucide/vue'
 import { useIdentityStore } from '../stores/identityStore'
 import type { Identity } from '../types/identity'
 import TotpCodePanel from './TotpCodePanel.vue'
-import { applyOtpChoice, normalizeTotpSecret, otpChoiceOf, type OtpChoice } from '../utils/otpSettings'
+import { setOtpEnabled, setOtpType, normalizeTotpSecret, otpEnabledOf, otpTypeOf, type OtpType } from '../utils/otpSettings'
 import {
   isWebServerMode,
   pickBrowserFiles,
@@ -138,13 +143,17 @@ function newId(): string {
 const NO_OTP = { totpEnabled: false, totpSecret: '', totpMode: '' as const, totpReuseMinutes: 0 }
 const form = reactive<Identity>({ id: '', name: '', username: '', authType: 'password', password: '', keyPath: '', keyContent: '', ...NO_OTP })
 
-const otpChoice = computed({
-  get: () => otpChoiceOf(form),
-  set: (v: OtpChoice) => applyOtpChoice(form, v),
+const otpEnabled = computed({
+  get: () => otpEnabledOf(form),
+  set: (v: boolean) => setOtpEnabled(form, v),
+})
+const otpType = computed({
+  get: () => otpTypeOf(form),
+  set: (v: OtpType) => setOtpType(form, v),
 })
 // Appending needs a password; a key identity can only fill a separate prompt.
 watch(() => form.authType, (v) => {
-  if (v !== 'password' && form.totpMode === 'append') applyOtpChoice(form, 'off')
+  if (v !== 'password' && form.totpMode === 'append') setOtpType(form, 'separate')
 })
 
 // The persisted Identity carries a single `password` field that doubles as the
@@ -221,7 +230,10 @@ async function save() {
   } else {
     entity.totpSecret = undefined
   }
-  if (entity.totpMode !== 'append') entity.totpReuseMinutes = undefined
+  if (entity.totpMode !== 'append') {
+    entity.totpMode = undefined
+    entity.totpReuseMinutes = undefined
+  }
   try {
     if (props.identity) await store.update(entity)
     else await store.add(entity)

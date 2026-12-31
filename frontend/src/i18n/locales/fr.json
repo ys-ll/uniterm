@@ -170,7 +170,7 @@
   "conn.vncUserPlaceholder": "Nom d'utilisateur macOS (facultatif)",
   "conn.authType": "Type d'authentification",
   "conn.otp": "Mot de passe à usage unique (OTP)",
-  "conn.otpOff": "Désactivé / à saisir à la demande du serveur",
+  "conn.otpType": "Type d’OTP",
   "conn.otpFromIdentity": "Utiliser le réglage de l’identité",
   "conn.otpIdentityHint": "S’applique à toutes les connexions SSH utilisant cette identité, sauf si la connexion a son propre réglage OTP.",
   "conn.otpSeparate": "Demande séparée : remplir le code automatiquement",

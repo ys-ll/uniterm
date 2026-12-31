@@ -169,7 +169,7 @@
   "conn.userPlaceholder": "vd. root",
   "conn.authType": "Loại xác thực",
   "conn.otp": "Mật khẩu dùng một lần (OTP)",
-  "conn.otpOff": "Tắt / nhập khi máy chủ yêu cầu",
+  "conn.otpType": "Loại OTP",
   "conn.otpFromIdentity": "Dùng thiết lập của danh tính",
   "conn.otpIdentityHint": "Áp dụng cho mọi kết nối SSH dùng danh tính này, trừ khi kết nối có thiết lập OTP riêng.",
   "conn.otpSeparate": "Yêu cầu riêng: tự động điền mã",

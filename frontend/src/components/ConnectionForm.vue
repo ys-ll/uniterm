@@ -219,6 +219,12 @@
                   <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
                 </el-radio-group>
               </el-form-item>
+              <el-form-item v-if="isSSHAlgoType && form.authType !== 'kerberos'" :label="t('conn.otp')" class="totp-toggle-item">
+                <el-switch v-model="otpEnabled" />
+              </el-form-item>
+            </div>
+            <div v-if="form.authType === 'identity' && !otpEnabled && selectedIdentityHasOTP" class="field-hint otp-inherit-hint">
+              {{ t('conn.otpFromIdentity') }}
             </div>
             <div v-if="form.authType === 'identity' && supportsIdentityAuth" class="field-row">
               <el-form-item :label="t('conn.identity')">
@@ -315,10 +321,9 @@
             <el-form-item v-if="(form.authType === 'key' || form.authType === 'keyText') && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyPassphrase')">
               <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.keyPassphrasePlaceholder')" />
             </el-form-item>
-            <template v-if="isSSHAlgoType && form.authType !== 'kerberos'">
-              <el-form-item :label="t('conn.otp')">
-                <el-select v-model="otpChoice">
-                  <el-option value="off" :label="t(form.authType === 'identity' ? 'conn.otpFromIdentity' : 'conn.otpOff')" />
+            <template v-if="isSSHAlgoType && form.authType !== 'kerberos' && otpEnabled">
+              <el-form-item :label="t('conn.otpType')">
+                <el-select v-model="otpType">
                   <el-option value="separate" :label="t('conn.otpSeparate')" />
                   <template v-if="canAppendOTP">
                     <el-option value="append" :label="t('conn.otpAppend')" />
@@ -1121,7 +1126,7 @@ import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
 import IconPickerDialog from './IconPickerDialog.vue'
-import { applyOtpChoice, normalizeTotpSecret, otpChoiceOf, type OtpChoice } from '../utils/otpSettings'
+import { setOtpEnabled, setOtpType, normalizeTotpSecret, otpEnabledOf, otpTypeOf, type OtpType } from '../utils/otpSettings'
 import { isSqlDbType } from '../utils/quickConnect'
 import {
   isWebServerMode,
@@ -1896,14 +1901,17 @@ const isSSHAlgoType = computed(() => ['ssh', 'scp', 'sftp', 'mosh', 'x11-desktop
 // totpMode 'append' = password+code go out as one password (RHEL IdM).
 // Appending needs a password login, so key/agent logins don't offer it.
 const canAppendOTP = computed(() => form.authType === 'password' || form.authType === 'identity')
-const otpChoice = computed({
-  get: () => otpChoiceOf(form),
-  set: (v: OtpChoice) => applyOtpChoice(form, v),
+const otpEnabled = computed({
+  get: () => otpEnabledOf(form),
+  set: (v: boolean) => setOtpEnabled(form, v),
+})
+const otpType = computed({
+  get: () => otpTypeOf(form),
+  set: (v: OtpType) => setOtpType(form, v),
 })
 watch(canAppendOTP, (ok) => {
-  if (!ok && form.totpMode === 'append') otpChoice.value = 'off'
+  if (!ok && form.totpMode === 'append') setOtpType(form, 'separate')
 })
-
 // SSH keepalive (issue #1696): the switch maps to a tri-state field where
 // null/undefined = enabled (the historical default) and false = explicitly
 // off, so old saved connections keep the keepalive without a stored value.
@@ -1944,6 +1952,12 @@ const selectableIdentities = computed(() =>
     ? identityStore.identities
     : identityStore.identities.filter(i => i.authType === 'password')
 )
+// Identity login with the OTP switch off inherits the identity's OTP; tell
+// the user only when that identity actually has OTP configured.
+const selectedIdentityHasOTP = computed(() => {
+  const id = selectableIdentities.value.find(i => i.id === form.identityId)
+  return !!id && otpEnabledOf(id)
+})
 
 // Advanced tabs: a pane renders only when at least one of its fields applies
 // to the selected type. Individual fields keep their own v-if conditions —
@@ -2740,11 +2754,16 @@ function normalizeForm(): ConnectionConfig {
   if (!isSSHAlgoType.value || normalized.authType === 'kerberos') {
     normalized.totpEnabled = false
     normalized.totpSecret = ''
+    normalized.totpMode = undefined
+    normalized.totpReuseMinutes = undefined
   } else if (normalized.totpEnabled) {
     normalized.totpSecret = normalizeTotpSecret(normalized.totpSecret)
     if (!normalized.totpSecret) {
       throw new Error(t('conn.totpSecretInvalid'))
     }
+  } else if (normalized.totpMode === 'append') {
+    // "Ask me" type: the code is typed at the prompt, no secret is used.
+    normalized.totpSecret = ''
   }
   // Identity (密钥库) 的凭据完全由所引用的 identity 提供，连接时
   // MaterializeIdentity 会以 identity 的 password 覆盖本字段。
@@ -3602,5 +3621,27 @@ function onConnect() {
 .auth-type-row .auth-type-item {
   flex: 1;
   min-width: 0;
+}
+
+/* Same as the tab-color field: keep only the control's width in the row;
+   the label is pulled out of flow, right-aligned with the switch, and long
+   text overflows left over the preceding auth-type field. */
+.auth-type-row .totp-toggle-item {
+  position: relative;
+  flex-shrink: 0;
+  padding-top: calc(0.75rem * 1.3 + 0.375rem);
+}
+.auth-type-row .totp-toggle-item :deep(.el-form-item__label) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  margin-bottom: 0 !important;
+  white-space: nowrap !important;
+  pointer-events: none;
+}
+
+.otp-inherit-hint {
+  margin: -0.25rem 0 0.5rem;
 }
 </style>

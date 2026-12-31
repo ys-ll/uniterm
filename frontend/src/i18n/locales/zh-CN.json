@@ -170,7 +170,7 @@
   "conn.vncUserPlaceholder": "macOS 用户名（选填）",
   "conn.authType": "认证方式",
   "conn.otp": "一次性密码 (OTP)",
-  "conn.otpOff": "关闭 / 在服务器提示时手动输入",
+  "conn.otpType": "OTP 类型",
   "conn.otpFromIdentity": "使用密钥库身份的设置",
   "conn.otpIdentityHint": "应用于所有使用此身份的 SSH 连接，除非连接自身设置了 OTP。",
   "conn.otpSeparate": "单独提示：自动填写验证码",

@@ -169,7 +169,7 @@
   "conn.userPlaceholder": "例: root",
   "conn.authType": "認証方式",
   "conn.otp": "ワンタイムパスワード (OTP)",
-  "conn.otpOff": "オフ / サーバーの要求時に入力",
+  "conn.otpType": "OTP の種類",
   "conn.otpFromIdentity": "認証情報の設定を使用",
   "conn.otpIdentityHint": "この認証情報を使うすべての SSH 接続に適用されます。接続側に OTP 設定がある場合はそちらが優先されます。",
   "conn.otpSeparate": "個別プロンプト：コードを自動入力",

@@ -170,7 +170,7 @@
   "conn.vncUserPlaceholder": "macOS kullanıcı adı (isteğe bağlı)",
   "conn.authType": "Kimlik doğrulama türü",
   "conn.otp": "Tek kullanımlık parola (OTP)",
-  "conn.otpOff": "Kapalı / sunucu istediğinde yazın",
+  "conn.otpType": "OTP türü",
   "conn.otpFromIdentity": "Kimliğin ayarını kullan",
   "conn.otpIdentityHint": "Bağlantının kendi OTP ayarı yoksa bu kimliği kullanan tüm SSH bağlantıları için geçerlidir.",
   "conn.otpSeparate": "Ayrı istem: kodu otomatik doldur",

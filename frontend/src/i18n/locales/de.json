@@ -169,7 +169,7 @@
   "conn.userPlaceholder": "z. B. root",
   "conn.authType": "Authentifizierung",
   "conn.otp": "Einmalpasswort (OTP)",
-  "conn.otpOff": "Aus / bei der Abfrage des Servers eingeben",
+  "conn.otpType": "OTP-Typ",
   "conn.otpFromIdentity": "Einstellung der Identität verwenden",
   "conn.otpIdentityHint": "Gilt für alle SSH-Verbindungen mit dieser Identität, sofern die Verbindung keine eigene OTP-Einstellung hat.",
   "conn.otpSeparate": "Separate Abfrage: Code automatisch ausfüllen",
