@@ -301,13 +301,28 @@ func (st *Tab) buildGeneral() fluidui.Element {
 	}
 	tabClosePos := s.TabCloseButton
 	if tabClosePos == "" {
-		tabClosePos = "right"
+		tabClosePos = "auto"
+	}
+	layout := st.nui.PanelToggleLayout
+	if layout == "" {
+		layout = "right"
 	}
 	tabsCard := st.settingGroup(
+		st.settingRow(st.nui.T("settings.panelToggleLayout"), st.nui.T("settings.panelToggleLayoutDesc"),
+			fluidui.NewSelect(fluidui.SelectProps{
+				Value: layout,
+				Options: []fluidui.SelectOption{
+					{Value: "right", Label: st.nui.T("sidebar.togglesAllRight")},
+					{Value: "split", Label: st.nui.T("sidebar.togglesSplit")},
+				},
+				OnChange: st.nui.SetPanelToggleLayout,
+			}).ID("set-panel-toggles").Width(fluidui.Px(240)).Height(fluidui.Px(34)),
+		),
 		st.settingRow(st.nui.T("settings.tabCloseButton"), st.nui.T("settings.tabCloseButtonDesc"),
 			fluidui.NewSelect(fluidui.SelectProps{
 				Value: tabClosePos,
 				Options: []fluidui.SelectOption{
+					{Value: "auto", Label: st.nui.T("settings.tabCloseButtonAuto")},
 					{Value: "left", Label: st.nui.T("settings.tabCloseButtonLeft")},
 					{Value: "right", Label: st.nui.T("settings.tabCloseButtonRight")},
 				},

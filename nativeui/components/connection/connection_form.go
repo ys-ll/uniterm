@@ -654,21 +654,6 @@ func Show(n *workspace.Context, edit *session.ConnectionConfig, defaultGroupID s
 		}()
 	}
 
-	tabColorSwatches := []struct {
-		key string
-		hex uint32
-	}{
-		{"red", 0xef4444},
-		{"orange", 0xf97316},
-		{"yellow", 0xeab308},
-		{"green", 0x22c55e},
-		{"cyan", 0x06b6d4},
-		{"blue", 0x3b82f6},
-		{"purple", 0xa855f7},
-		{"pink", 0xec4899},
-		{"brown", 0xb45309},
-	}
-
 	title := n.T("conn.newTitle")
 	if isEdit {
 		title = n.T("conn.editTitle")
@@ -1331,16 +1316,16 @@ func Show(n *workspace.Context, edit *session.ConnectionConfig, defaultGroupID s
 			noneBtn = noneBtn.Border(1, fluidui.Solid(p.BorderSubtle))
 		}
 		colorEls = append(colorEls, noneBtn)
-		for _, sw := range tabColorSwatches {
+		for _, sw := range uitheme.TabColors {
 			s := sw
 			sq := components.Clickable(
-				fluidui.FlexRow().ID("cf-col-"+s.key).Width(fluidui.Px(28)).Height(fluidui.Px(28)).Radius(6).Background(fluidui.Solid(uitheme.NRGBA(s.hex))).NoShrink(),
+				fluidui.FlexRow().ID("cf-col-"+s.ID).Width(fluidui.Px(28)).Height(fluidui.Px(28)).Radius(6).Background(fluidui.Solid(uitheme.NRGBA(s.Hex))).NoShrink(),
 				func() {
-					curColor = s.key
+					curColor = s.ID
 					renderForm()
 				},
 			)
-			if curColor == s.key {
+			if curColor == s.ID {
 				sq = sq.Border(2, fluidui.Solid(p.TextPrimary))
 			}
 			colorEls = append(colorEls, sq)

@@ -20,7 +20,7 @@ func (n *NativeUI) MenuItem(value, key string, icon lucide.Icon, children ...flu
 }
 
 func (n *NativeUI) tabMenu(t *uiTab) fluidui.ContextMenuProps {
-	return header.TabMenu(&n.Context, &t.Tab, t.termCtrl, t.desktopCtrl != nil, t.locked, t.tint, func(a string) { n.tabAction(t, a) })
+	return header.TabMenu(&n.Context, &t.Tab, t.termCtrl, t.desktopCtrl != nil, t.locked, func(a string) { n.tabAction(t, a) })
 }
 
 func (n *NativeUI) tabAction(t *uiTab, a string) {
@@ -40,7 +40,7 @@ func (n *NativeUI) tabAction(t *uiTab, a string) {
 		found := false
 		for _, x := range n.tabs {
 			if (a == "close" && x == t) || (a == "others" && x != t) || (a == "after" && found) {
-				if x.locked && a != "close" {
+				if x.locked {
 					continue
 				}
 				ids = append(ids, x.ID)
@@ -124,7 +124,7 @@ func (n *NativeUI) tabAction(t *uiTab, a string) {
 			if a == "channel" && t.SessionID == "" {
 				return
 			}
-			n.tabs = append(n.tabs, sub)
+			n.insertAfterActive(sub)
 			n.activateTab(sub.ID)
 		}
 		if a == "channel" {
@@ -200,7 +200,6 @@ func (n *NativeUI) tabAction(t *uiTab, a string) {
 			if tint == "default" {
 				tint = ""
 			}
-			t.tint = tint
 			if t.Conn != nil {
 				t.Conn.Color = tint
 				n.persistConnectionColor(t.Conn.ID, tint)

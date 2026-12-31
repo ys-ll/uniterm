@@ -83,7 +83,7 @@ func (n *NativeUI) dispatchShortcut(k fluidui.Key, m fluidui.Modifiers) bool {
 		case "openSettings":
 			n.openSettingsTab()
 		case "newConnection":
-			connection.Show(&n.Context, nil, "")
+			n.openNewTab()
 		case "toggleSidebar":
 			n.toggleSidebar()
 		case "focusAI":
@@ -150,7 +150,18 @@ func (n *NativeUI) handleGlobalKey(k fluidui.Key, mods fluidui.Modifiers) bool {
 	if n.dispatchShortcut(k, mods) {
 		return true
 	}
-	if n.ActiveDialogID != "" || mods.Alt || mods.Shift {
+	if n.ActiveDialogID != "" {
+		return false
+	}
+	if len(k) == 1 && k[0] >= '1' && k[0] <= '9' && composables.TabDigitMatches(n.Settings.Keyboard, mods) {
+		idx := int(k[0] - '1')
+		if idx < len(n.tabs) {
+			n.activateTab(n.tabs[idx].ID)
+			return true
+		}
+		return false
+	}
+	if mods.Alt || mods.Shift {
 		return false
 	}
 	cmdOrCtrl := mods.Control
@@ -189,17 +200,6 @@ func (n *NativeUI) handleGlobalKey(k fluidui.Key, mods fluidui.Modifiers) bool {
 		}
 		_ = n.UI.Focus("sb-conn-search")
 		return true
-	case fluidui.Key1, fluidui.Key2, fluidui.Key3, fluidui.Key4, fluidui.Key5,
-		fluidui.Key6, fluidui.Key7, fluidui.Key8, fluidui.Key9:
-		if len(k) == 1 && k[0] >= '1' && k[0] <= '9' {
-			idx := int(k[0] - '1')
-			if idx >= 0 && idx < len(n.tabs) {
-				n.activateTab(n.tabs[idx].ID)
-				return true
-			}
-		}
 	}
 	return false
 }
-
-// onAppEvent handles every event emitted by App.emit() directly in-process.

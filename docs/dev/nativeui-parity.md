@@ -23,6 +23,10 @@
 - [L 右键菜单，按触发位置验收](#group-l)
 - [M 共用能力与平台差异](#group-m)
 
+## 分块进度
+
+- **A03–A05、L02–L03** 已接入标题栏快速设置、两种面板按钮布局、关闭键方向、数字快捷键、新建动作、标签色和锁定保护。[交互测试](../../nativeui/app/header_test.go) 覆盖右击空白区、持久化、悬停、关闭非活动页、锁定、新建、按键切换。完整视觉对照、MCP、录制和占用态仍待核。
+
 <a id="group-a"></a>
 
 ## A 窗口、标题栏、标签栏
@@ -219,7 +223,7 @@
 | 编号 | 功能与入口 | WebView 依据 | 原生落点 | 状态 | 对齐内容与验收 |
 | --- | --- | --- | --- | --- | --- |
 | L01 | 公共菜单行为 | [Menu](../../frontend/src/components/Menu.vue)、[MenuItem](../../frontend/src/components/MenuItem.vue)、[MenuSubmenu](../../frontend/src/components/MenuSubmenu.vue)、[MenuDivider](../../frontend/src/components/MenuDivider.vue) | [components](../../nativeui/components/) | 部分 | 分隔、图标、勾选、禁用、快捷键、子菜单延迟与避让、边缘定位、点击外部或 Esc 关闭、恢复焦点 |
-| L02 | 标题栏空白 | [AppHeader](../../frontend/src/components/AppHeader.vue) | [header](../../nativeui/components/header/) | 待核 | 面板按钮位置、关闭键方向、加号动作、数字提示；勾选、立即生效、重启保持 |
+| L02 | 标题栏空白 | [AppHeader](../../frontend/src/components/AppHeader.vue) | [header](../../nativeui/components/header/) | 部分 | 面板按钮位置、关闭键方向、加号动作、数字提示；勾选、立即生效、重启保持 |
 | L03 | 普通标签 | [TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 部分 | 复制地址、重命名、定位、锁定、颜色、关闭当前、其他和右侧，区分首尾、最后一个和特殊页 |
 | L04 | 终端和协议标签 | [TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 部分 | 复制会话、新通道、分屏、重连、广播、搜索、行号和时间、清屏和回滚、导出、日志和录制 |
 | L05 | 跨页与工作区标签 | [TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 部分 | 按连接类型显示终端、文件、传输、监控或全屏，工作区保存和解散；检查当前页和后台页 |

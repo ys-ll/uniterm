@@ -70,6 +70,7 @@ func (n *NativeUI) reloadStoreData() {
 	if n.App.LocalState() != nil {
 		if ls, err := n.App.LocalState().Load(); err == nil {
 			n.StoreMu.Lock()
+			n.PanelToggleLayout = ls.PanelToggleLayout
 			if !n.bottomDockExplicit && ls.NativeDockVisible != nil {
 				n.bottomDockExplicit = true
 				n.BottomPanelVisible = *ls.NativeDockVisible

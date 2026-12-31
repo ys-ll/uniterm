@@ -14,13 +14,17 @@ import (
 func (n *NativeUI) RenderHeader() {
 	tabs := make([]header.Item, 0, len(n.tabs))
 	for _, t := range n.tabs {
-		tabs = append(tabs, header.Item{Tab: &t.Tab, Tint: t.tint, Menu: n.tabMenu(t)})
+		item := header.Item{Tab: &t.Tab, Locked: t.locked, Menu: n.tabMenu(t)}
+		if t.termCtrl != nil {
+			item.Recording = t.termCtrl.LoggingEnabled || t.termCtrl.Cast != ""
+		}
+		tabs = append(tabs, item)
 	}
 	bar := header.Header{
 		Context: &n.Context, Tabs: tabs, Frameless: n.frameless,
 		SidebarVisible: n.SidebarVisible, BottomVisible: n.dockShown(), RightPanelVisible: n.RightPanelVisible,
-		ActivateTab: n.activateTab, CloseTab: n.closeTab, OpenSettingsSection: n.openSettingsSection,
-		OpenStartTab: n.openStartTab, OpenToolsTab: n.openToolsTab, OpenWorkspaceTab: n.openWorkspaceTab,
+		ActivateTab: n.activateTab, CloseTab: n.requestTabClose, OpenSettingsSection: n.openSettingsSection,
+		OpenNewTab: n.openNewTab, OpenToolsTab: n.openToolsTab, OpenWorkspaceTab: n.openWorkspaceTab,
 		ToggleSidebar: n.toggleSidebar, ToggleBottomDock: n.toggleBottomDock, ToggleRightDock: n.toggleRightDock,
 		ShowExportConnectionsDialog: n.showExportConnectionsDialog, OpenCompanion: n.openCompanion,
 	}
@@ -174,10 +178,23 @@ func (n *NativeUI) dockResizeHandle(sepID, hostID string, isLeft bool) fluidui.E
 	return el
 }
 
+func (n *NativeUI) SetPanelToggleLayout(layout string) {
+	if layout != "right" && layout != "split" || n.PanelToggleLayout == layout {
+		return
+	}
+	n.PanelToggleLayout = layout
+	n.saveLocalUIState()
+	n.RenderHeader()
+	if t := n.activeTab(); t != nil && t.Type == tabTypeSettings {
+		n.RenderActiveTab()
+	}
+}
+
 func (n *NativeUI) saveLocalUIState() {
 	if n.App == nil || n.App.LocalState() == nil {
 		return
 	}
+	toggleLayout := n.PanelToggleLayout
 	sidebarVis := n.SidebarVisible
 	bottomVis, explicit := n.BottomPanelVisible, n.bottomDockExplicit
 	rightVis := n.RightPanelVisible
@@ -191,11 +208,21 @@ func (n *NativeUI) saveLocalUIState() {
 		}
 	}
 	n.StoreMu.RUnlock()
+	// Preserve the order of rapid layout changes without blocking input.
+	previous, done := n.layoutSaveDone, make(chan struct{})
+	n.layoutSaveDone = done
 	go func() {
+		defer close(done)
+		if previous != nil {
+			<-previous
+		}
+		n.StoreWrite.Lock()
+		defer n.StoreWrite.Unlock()
 		ls, err := n.App.LocalState().Load()
 		if err != nil {
 			return
 		}
+		ls.PanelToggleLayout = toggleLayout
 		ls.SidebarVisible = sidebarVis
 		if explicit {
 			ls.NativeDockVisible = &bottomVis
@@ -204,7 +231,9 @@ func (n *NativeUI) saveLocalUIState() {
 		ls.SidebarWidth = sbW
 		ls.AISidebarWidth = aiW
 		ls.CollapsedGroupIds = collapsed
-		_ = n.App.LocalState().Save(ls)
+		if err := n.App.LocalState().Save(ls); err != nil {
+			n.Toast(n.T("common.save"), err.Error(), fluidui.Destructive)
+		}
 	}()
 }
 

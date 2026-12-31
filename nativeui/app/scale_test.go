@@ -145,7 +145,7 @@ func TestFluidUIWebViewButtonSizes(t *testing.T) {
 		n.RenderRightDock()
 		bounds := auditLayout(t, n, 2400, 1400)
 		for id, size := range map[string]float64{
-			"app-header-host": 42, "header-new-tab": 24, "toggle-left-dock": 26,
+			"app-header-host": 42, "header-new-tab": 28, "toggle-left-dock": 26,
 			"left-dock-collapse": 26, "ai-hdr-new": 26, "start-btn-new-conn": 34,
 		} {
 			want := size * float64(px) / 12

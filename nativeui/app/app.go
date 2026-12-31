@@ -63,7 +63,6 @@ type uiTab struct {
 	terminalView            *terminalView
 	vertical, linkWhenReady bool
 	locked                  bool
-	tint                    string
 
 	// Tab-specific retained controllers
 	termCtrl      *terminal.Tab
@@ -100,6 +99,7 @@ type NativeUI struct {
 	sidebar.State
 	docks              *sidebar.Docks
 	bottomDockExplicit bool
+	layoutSaveDone     chan struct{}
 	overview           monitor.Overview
 	lastPane           *terminal.Tab
 	rightActiveView    string

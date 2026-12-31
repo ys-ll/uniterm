@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,6 +49,15 @@ func (n *NativeUI) activateTab(tabID string) {
 	}
 	if n.RightPanelVisible {
 		n.RenderRightDock()
+	}
+}
+
+func (n *NativeUI) requestTabClose(id string) {
+	for _, t := range n.tabs {
+		if t.ID == id {
+			n.tabAction(t, "close")
+			return
+		}
 	}
 }
 
@@ -129,6 +139,22 @@ func (n *NativeUI) closeTab(tabID string) {
 	}
 }
 
+func (n *NativeUI) insertAfterActive(tab *uiTab) {
+	index := slices.IndexFunc(n.tabs, func(t *uiTab) bool { return t.ID == n.ActiveTabID })
+	if index < 0 {
+		index = len(n.tabs) - 1
+	}
+	n.tabs = slices.Insert(n.tabs, index+1, tab)
+}
+
+func (n *NativeUI) openNewTab() {
+	if n.Settings.NewTabAction == "localTerminal" {
+		n.openLocalTerminal("")
+		return
+	}
+	n.createStartTab()
+}
+
 func (n *NativeUI) openStartTab() {
 	for _, t := range n.tabs {
 		if t.Type == tabTypeStart {
@@ -136,12 +162,16 @@ func (n *NativeUI) openStartTab() {
 			return
 		}
 	}
+	n.createStartTab()
+}
+
+func (n *NativeUI) createStartTab() {
 	t := &uiTab{Tab: workspace.Tab{
 		ID:    "tab-start-" + uuid.NewString()[:8],
 		Type:  tabTypeStart,
 		Title: n.T("startTab.defaultName"),
 	}}
-	n.tabs = append(n.tabs, t)
+	n.insertAfterActive(t)
 	n.activateTab(t.ID)
 }
 
@@ -166,7 +196,7 @@ func (n *NativeUI) openSettingsSection(section string) {
 		Title: n.T("settings.title"),
 	}, settingsCtrl: ctrl,
 	}
-	n.tabs = append(n.tabs, t)
+	n.insertAfterActive(t)
 	n.activateTab(t.ID)
 }
 
@@ -187,7 +217,7 @@ func (n *NativeUI) openToolsTab() {
 		Title: n.T("tools.title"),
 	}, toolsCtrl: tools.New(&n.Context),
 	}
-	n.tabs = append(n.tabs, t)
+	n.insertAfterActive(t)
 	n.activateTab(t.ID)
 }
 
@@ -242,7 +272,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 				delete(n.sessionToTab, id)
 			}
 		})
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		t.desktopCtrl.Start()
 	case "scp", "sftp", "ftp", "smb", "webdav", "s3", "local-file":
@@ -254,7 +284,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.sftpCtrl = files.New(n.page(t))
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		go t.sftpCtrl.Connect()
 
@@ -267,7 +297,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.dbCtrl = database.New(n.page(t), "sql")
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		go t.dbCtrl.Connect()
 
@@ -280,7 +310,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.dbCtrl = database.New(n.page(t), "redis")
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		go t.dbCtrl.Connect()
 
@@ -293,7 +323,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.dbCtrl = database.New(n.page(t), "mongodb")
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		go t.dbCtrl.Connect()
 
@@ -306,7 +336,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.dbCtrl = database.New(n.page(t), "elasticsearch")
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		go t.dbCtrl.Connect()
 
@@ -319,7 +349,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnected,
 		}}
 		t.contCtrl = containers.New(n.page(t))
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		t.contCtrl.Refresh()
 
@@ -332,7 +362,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.k8sCtrl = containers.NewK8s(n.page(t))
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		t.k8sCtrl.Connect()
 
@@ -345,7 +375,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.monCtrl = monitor.New(n.page(t))
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		go t.monCtrl.Connect()
 
@@ -358,7 +388,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.webviewCtrl = browser.New(n.page(t))
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		t.webviewCtrl.Connect()
 
@@ -372,7 +402,7 @@ func (n *NativeUI) OpenConnection(cfg session.ConnectionConfig) {
 			Status: session.StatusConnecting,
 		}}
 		t.termCtrl = newUITerminalTab(n, t)
-		n.tabs = append(n.tabs, t)
+		n.insertAfterActive(t)
 		n.activateTab(t.ID)
 		t.termCtrl.Connect()
 	}
@@ -399,7 +429,7 @@ func (n *NativeUI) openWorkspaceTab(configs []session.ConnectionConfig) {
 		pane := newUITerminalTab(n, sub)
 		t.wsPanes = append(t.wsPanes, pane)
 	}
-	n.tabs = append(n.tabs, t)
+	n.insertAfterActive(t)
 	n.activateTab(t.ID)
 	for _, pane := range t.wsPanes {
 		pane.Connect()

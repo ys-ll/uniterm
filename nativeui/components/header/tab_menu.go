@@ -11,7 +11,7 @@ import (
 	"github.com/ys-ll/uniterm/nativeui/workspace"
 )
 
-func TabMenu(n *workspace.Context, t *workspace.Tab, tc *terminal.Tab, desktop, locked bool, tint string, run func(string)) fluidui.ContextMenuProps {
+func TabMenu(n *workspace.Context, t *workspace.Tab, tc *terminal.Tab, desktop, locked bool, run func(string)) fluidui.ContextMenuProps {
 	item := n.MenuItem
 	sep := fluidui.SelectOption{Kind: fluidui.MenuSeparator}
 	var rows []fluidui.SelectOption
@@ -37,13 +37,6 @@ func TabMenu(n *workspace.Context, t *workspace.Tab, tc *terminal.Tab, desktop, 
 			rows = append(rows, item("reconnect", "tab.reconnect", lucide.RefreshCw))
 		}
 	}
-	var colors []fluidui.SelectOption
-	for _, c := range uitheme.AccentPresets {
-		opt := item("color:"+c.ID, c.LabelKey, lucide.Circle)
-		opt.Icons.Options.Color = uitheme.NRGBA(c.DarkHex)
-		opt.Checked = tint == c.ID || (tint == "" && c.ID == "default")
-		colors = append(colors, opt)
-	}
 	var labels []fluidui.SelectOption
 	if t.Conn != nil && t.Conn.Host != "" {
 		labels = append(labels, item("copy-host", "tab.copyHostAddress", lucide.Copy))
@@ -64,7 +57,21 @@ func TabMenu(n *workspace.Context, t *workspace.Tab, tc *terminal.Tab, desktop, 
 	if len(labels) > 0 {
 		rows = append(rows, item("label", "tab.tabMenu", lucide.PanelTop, labels...))
 	}
-	rows = append(rows, item("colors", "conn.tabColor", lucide.Palette, colors...), sep)
+	if t.Conn != nil {
+		none := item("color:default", "conn.colorNone", lucide.Circle)
+		none.Checked = t.Conn.Color == ""
+		colors := []fluidui.SelectOption{none}
+		for _, c := range uitheme.TabColors {
+			opt := item("color:"+c.ID, c.LabelKey, lucide.Circle)
+			opt.Icons.Options.Color = uitheme.NRGBA(c.Hex)
+			opt.Checked = t.Conn.Color == c.ID
+			colors = append(colors, opt)
+		}
+		rows = append(rows, item("colors", "conn.tabColor", lucide.Palette, colors...))
+	}
+	if len(rows) > 0 {
+		rows = append(rows, sep)
+	}
 	if tc != nil {
 		logKey, recordKey := "session.startLog", "record.start"
 		if tc.LoggingEnabled {
@@ -103,7 +110,9 @@ func TabMenu(n *workspace.Context, t *workspace.Tab, tc *terminal.Tab, desktop, 
 	} else if t.Type == "sftp" && t.Conn != nil {
 		rows = append(rows, item("open-ssh", "tab.openTerminal", lucide.SquareTerminal), sep)
 	}
-	rows = append(rows, item("close", "common.close", lucide.X), item("others", "tab.closeOther", lucide.X), item("after", "tab.closeRight", lucide.PanelRight))
+	closeTab := item("close", "common.close", lucide.X)
+	closeTab.Disabled = locked
+	rows = append(rows, closeTab, item("others", "tab.closeOther", lucide.X), item("after", "tab.closeRight", lucide.PanelRight))
 	return fluidui.ContextMenuProps{Options: rows, OnAction: func(action string) {
 		if !t.Closed {
 			run(action)

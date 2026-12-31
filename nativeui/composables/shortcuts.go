@@ -3,7 +3,9 @@
 package composables
 
 import (
+	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/ys-ll/uniterm/backend/store"
@@ -55,4 +57,43 @@ func ShortcutLabel(v store.KeyBinding) string {
 		}
 	}
 	return s + strings.ToUpper(v.Key)
+}
+
+// An absent binding uses the system default. An explicitly empty one disables
+// the whole digit family. Keep the keyboard handler and badges in sync.
+func tabDigitModifiers(keyboard map[string]store.KeyBinding) store.KeyBinding {
+	b, ok := keyboard["tabSwitchModifier"]
+	if !ok {
+		b.Ctrl = true
+	}
+	return b
+}
+
+func TabDigitMatches(keyboard map[string]store.KeyBinding, m fluidui.Modifiers) bool {
+	b := tabDigitModifiers(keyboard)
+	ctrl := m.Control || runtime.GOOS == "darwin" && m.Meta
+	return (b.Ctrl || b.Alt || b.Shift) && b.Ctrl == ctrl && b.Shift == m.Shift && b.Alt == m.Alt && (!m.Meta || runtime.GOOS == "darwin")
+}
+
+func TabDigitLabel(keyboard map[string]store.KeyBinding, index int) string {
+	b := tabDigitModifiers(keyboard)
+	if index < 1 || index > 9 || !(b.Ctrl || b.Alt || b.Shift) {
+		return ""
+	}
+	b.Key = strconv.Itoa(index)
+	b.Meta = false
+	if runtime.GOOS == "darwin" {
+		return ShortcutLabel(b)
+	}
+	var prefix string
+	if b.Ctrl {
+		prefix += "Ctrl+"
+	}
+	if b.Shift {
+		prefix += "Shift+"
+	}
+	if b.Alt {
+		prefix += "Alt+"
+	}
+	return prefix + b.Key
 }

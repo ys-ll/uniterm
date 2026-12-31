@@ -20,21 +20,22 @@ import (
 // Updates happen on the UI thread, except for snapshots guarded by StoreMu.
 type Context struct {
 	Actions
-	App             *services.Host
-	Desktop         *application.App
-	UI              *fluidui.UI
-	I18n            *i18n.Bundle
-	Palette         uitheme.Palette
-	Settings        store.AppSettings
-	StoreWrite      sync.Mutex
-	StoreMu         sync.RWMutex
-	Connections     []session.ConnectionConfig
-	Groups          []session.ConnectionGroup
-	ActiveTabID     string
-	SidebarWidth    float64
-	ModalReturn     func()
-	ModalGeneration uint64
-	ActiveDialogID  string
+	App               *services.Host
+	Desktop           *application.App
+	UI                *fluidui.UI
+	I18n              *i18n.Bundle
+	Palette           uitheme.Palette
+	Settings          store.AppSettings
+	StoreWrite        sync.Mutex
+	StoreMu           sync.RWMutex
+	Connections       []session.ConnectionConfig
+	Groups            []session.ConnectionGroup
+	ActiveTabID       string
+	PanelToggleLayout string
+	SidebarWidth      float64
+	ModalReturn       func()
+	ModalGeneration   uint64
+	ActiveDialogID    string
 }
 
 func (c *Context) T(key string, kv ...any) string { return c.I18n.T(key, kv...) }
@@ -53,6 +54,7 @@ type Actions interface {
 	RenderRightDock()
 	RenderSidebar()
 	SaveAndApplySettings()
+	SetPanelToggleLayout(string)
 	SendToActiveTerminal(cmd string)
 	Shortcut(id string) store.KeyBinding
 	ShowCheckUpdateDialog()
