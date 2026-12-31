@@ -470,6 +470,8 @@ function openExport() {
   showExportDialog.value = true
 }
 
+defineExpose({ openImport, openExport, checkUpdate })
+
 // Theme / language / terminal-theme picks stay open on click so the user can
 // flip through options and preview live; the menu closes on outside click or
 // Escape (standard Menu behavior).

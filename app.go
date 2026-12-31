@@ -133,7 +133,7 @@ type App struct {
 	// constructors. Resolved at startup; finalized by bootstrap in a later task.
 	dataDir           string
 	credentialStore   *credentials.Store
-	storesReady       bool
+	storesReady       atomic.Bool
 	chatCancel        atomic.Pointer[context.CancelFunc] // F-308: active stream cancellation, per-call swap so overlap is safe
 	aiRequests        stdsync.Map                        // request ID -> *aiRequestState (chat, including retry waits)
 	compactionCancels stdsync.Map                        // request ID -> context.CancelFunc; independent of chat streams
@@ -164,6 +164,11 @@ type App struct {
 	chatGPTOnce       stdsync.Once
 	chatGPTManager    *siwc.Manager
 	chatGPTManagerErr error
+
+	// In-process FluidUI event sink: receives every App.emit() directly without
+	// WebView JSON/IPC serialization overhead.
+	uiEventSinkMu stdsync.RWMutex
+	uiEventSink   func(name string, data []any) bool
 
 	// Copilot runtime-owned credentials are separate from uniTerm's keychain
 	// records; the manager is started lazily by desktop-only settings/inference.
@@ -295,11 +300,25 @@ func NewApp(webviewDataPath string) *App {
 	return a
 }
 
+// setUIEventSink installs an in-process listener for App.emit() calls (used by
+// the native FluidUI host so terminal output and backend events stream directly).
+func (a *App) setUIEventSink(fn func(name string, data []any) bool) {
+	a.uiEventSinkMu.Lock()
+	a.uiEventSink = fn
+	a.uiEventSinkMu.Unlock()
+}
+
 // emit is a v3 helper that forwards an event to the frontend. It no-ops when
 // the application reference is not yet attached (e.g. in unit tests that build
 // an App without a running Wails runtime), matching the previous
 // `if a.ctx != nil` defensiveness.
 func (a *App) emit(name string, data ...any) {
+	a.uiEventSinkMu.RLock()
+	sink := a.uiEventSink
+	a.uiEventSinkMu.RUnlock()
+	if sink != nil && sink(name, data) {
+		return
+	}
 	if a.app == nil {
 		return
 	}
@@ -435,11 +454,11 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 	// server build has no interactive first run — pin the default directory
 	// up front so stores initialize during startup.
 	if serverMode {
-		if dd0, err0 := store.ResolveDataDir(); err0 == nil && dd0.FirstRun {
+		if dd0, err0 := appDataDir(); err0 == nil && dd0.FirstRun {
 			_ = store.WriteBootstrap("default", "")
 		}
 	}
-	dd, err := store.ResolveDataDir()
+	dd, err := appDataDir()
 	if err != nil {
 		log.Writef("Failed to resolve data dir: %v", err)
 		a.sendStartupErr(fmt.Errorf("data dir: %w", err))
@@ -568,6 +587,13 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	// connection + settings stores).
 	a.initCredentials(dataDir, upgrade)
 	// Resolve saved tunnel credentials only after the credential store is ready.
+	if previewDir != "" {
+		// No sync repository, automatic tunnels or external MCP clients in preview.
+		a.mcpApprovals = make(map[string]chan mcpApprovalVerdict)
+		a.storesReady.Store(true)
+		a.drainStartupErr()
+		return
+	}
 	go a.autoStartTunnels()
 
 	// Sync service: sync metadata (sync-config.json + local repo clone) lives
@@ -617,7 +643,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 		}
 	}
 
-	a.storesReady = true
+	a.storesReady.Store(true)
 
 	// External-agent MCP server: auto-start when enabled in settings, or when
 	// explicitly requested via CLI (--start-mcp) / deep link (uniterm://mcp/start).
@@ -674,7 +700,14 @@ type secretRekeyer interface {
 // (bootstrap + keychain mode + legacy migration) or auto-unlocking on the
 // normal path.
 func (a *App) initCredentials(dataDir string, upgrade bool) {
-	cred := credentials.New(dataDir, credentialKeychain())
+	keys := demoKeychain
+	if keys == nil {
+		keys = credentialKeychain()
+	}
+	if previewDir != "" {
+		keys = previewKeys{keys, credentials.New(previewSource, nil).DirHash(), credentials.New(dataDir, nil).DirHash()}
+	}
+	cred := credentials.New(dataDir, keys)
 	// The reset/setup ciphertext guards scan the data dir; the declaring
 	// manifest lives in the store package. Wired for both builds: server
 	// stores need the same reset/setup guard coverage as desktop.
@@ -787,7 +820,13 @@ func (a *App) wirePasswordStore(cred *credentials.Store, runMigrations bool) {
 		a.connectionStore.SetPasswordStore(cred)
 		// Fall back to the pre-enc:v1 keychain (conn/<id>) so passwords from
 		// the old scheme remain usable if the one-shot migration didn't run.
-		a.connectionStore.SetLegacyKeychain(sync.NewKeychain())
+		var legacy store.LegacyPasswordSource = sync.NewKeychain()
+		if previewDir != "" {
+			legacy = previewLegacy{legacy}
+		}
+		if demoKeychain == nil {
+			a.connectionStore.SetLegacyKeychain(legacy)
+		}
 	}
 	if a.settingsStore != nil {
 		a.settingsStore.SetPasswordStore(cred)
@@ -2964,6 +3003,9 @@ func (a *App) GetDataDirInfo() (DataDirInfo, error) {
 // flag). Returns an error if the target is not writable or, for a non-migrate
 // change into an existing dir, the new dir's credentials cannot be unlocked.
 func (a *App) SetDataDir(kind, customDir string, migrate bool) error {
+	if previewDir != "" {
+		return errPreview
+	}
 	target, err := dataDirFor(kind, customDir)
 	if err != nil {
 		return err
@@ -3044,6 +3086,9 @@ func (a *App) GetCredentialStatus() (CredentialStatus, error) {
 }
 
 func (a *App) SetupCredentials(mode, masterPassword string) error {
+	if previewDir != "" {
+		return errPreview
+	}
 	if a.credentialStore == nil {
 		return errors.New("credential store not initialized")
 	}
@@ -3058,6 +3103,9 @@ func (a *App) UnlockCredentials(masterPassword string) error {
 }
 
 func (a *App) SwitchCredentialMode(targetMode, masterPassword string) error {
+	if previewDir != "" {
+		return errPreview
+	}
 	cs := a.credentialStore
 	if cs == nil || !cs.Status().Unlocked {
 		return errors.New("credentials locked")
@@ -3119,6 +3167,9 @@ func (a *App) SwitchCredentialMode(targetMode, masterPassword string) error {
 }
 
 func (a *App) ChangeMasterPassword(oldPassword, newPassword string) error {
+	if previewDir != "" {
+		return errPreview
+	}
 	cs := a.credentialStore
 	if cs == nil {
 		return errors.New("credential store not initialized")
@@ -3155,6 +3206,9 @@ func (a *App) ChangeMasterPassword(oldPassword, newPassword string) error {
 }
 
 func (a *App) ResetCredentials() error {
+	if previewDir != "" {
+		return errPreview
+	}
 	cs := a.credentialStore
 	if cs == nil {
 		return errors.New("credential store not initialized")
@@ -3332,7 +3386,7 @@ func clearSecretsInFile(path, kind string) {
 }
 
 func (a *App) dataDirType() string {
-	if dd, err := store.ResolveDataDir(); err == nil {
+	if dd, err := appDataDir(); err == nil {
 		return dd.Type
 	}
 	return "custom"

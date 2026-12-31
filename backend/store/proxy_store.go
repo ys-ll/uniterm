@@ -81,7 +81,9 @@ func (s *ProxyStore) Load() (session.ProxyStoreData, error) {
 	if out.Proxies == nil {
 		out.Proxies = []session.Proxy{}
 	}
+	s.mu.Lock()
 	s.lastSavedHash = hash
+	s.mu.Unlock()
 	return out, nil
 }
 
