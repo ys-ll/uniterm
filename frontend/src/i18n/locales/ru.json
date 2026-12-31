@@ -1744,6 +1744,8 @@
   "conn.backspaceKey": "Клавиша Backspace",
   "conn.scenePreset": "Пресет сценария",
   "conn.scenePresetDefault": "Стандартный shell (по умолчанию)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "Традиционный BBS (80×24, 2-ячеечные символы)",
   "conn.scenePresetLegacy": "Старое сетевое устройство (Backspace BS, VT100)",
   "conn.scenePresetLegacyUnix": "Старый терминал UNIX (VT100, 80×24)",

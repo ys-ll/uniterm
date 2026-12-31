@@ -1761,6 +1761,8 @@
   "conn.backspaceKey": "退格键",
   "conn.scenePreset": "场景预设",
   "conn.scenePresetDefault": "标准 Shell（默认）",
+  "conn.bbsControls": "经典配色、按键和鼠标导航",
+  "conn.bbsKeepAlive": "防呆（每 30 秒发送 Ctrl+@）",
   "conn.scenePresetBbs": "传统 BBS（80×24，双字节占 2 列）",
   "conn.scenePresetLegacy": "老旧网络设备（退格 BS，VT100）",
   "conn.scenePresetLegacyUnix": "老式 UNIX 终端（VT100，80×24）",

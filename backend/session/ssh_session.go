@@ -60,6 +60,7 @@ type SSHSession struct {
 	client        *ssh.Client
 	session       *ssh.Session
 	stdin         io.WriteCloser
+	stdinMu       sync.Mutex
 	stdout        io.Reader
 	stderr        io.Reader
 	quit          chan struct{}
@@ -694,6 +695,9 @@ func (s *SSHSession) attach(client *ssh.Client, config ConnectionConfig) error {
 	go s.readLoop()
 	go s.readStderr()
 	go s.startKeepAlive()
+	if config.BBSMode == "on" && config.BBSKeepAlive {
+		go runBBSKeepAlive(s.quit, func() error { return s.writeStdin(stdinPipe, []byte{0}) })
+	}
 	go s.runPostLoginAutomation(config)
 
 	if !config.SSHDiscoveryOn() {
@@ -880,7 +884,7 @@ func (s *SSHSession) runPostLoginExpect(config ConnectionConfig) {
 			if s.stdin == nil {
 				return fmt.Errorf("not connected")
 			}
-			_, err := s.stdin.Write(s.encodeInput(data))
+			err := s.writeStdin(s.stdin, s.encodeInput(data))
 			return err
 		},
 		IsConnected:    func() bool { return s.Status() == StatusConnected },
@@ -894,7 +898,7 @@ func (s *SSHSession) runPostLoginExpect(config ConnectionConfig) {
 func (s *SSHSession) runPostLoginScript(script string) {
 	s.baseSession.RunPostLoginScript(context.Background(), script, func(data []byte) {
 		if s.stdin != nil {
-			s.stdin.Write(s.encodeInput(data))
+			s.writeStdin(s.stdin, s.encodeInput(data))
 		}
 	}, s.IsConnected)
 }
@@ -932,6 +936,13 @@ func (s *SSHSession) startKeepAlive() {
 	}
 }
 
+func (s *SSHSession) writeStdin(w io.Writer, data []byte) error {
+	s.stdinMu.Lock()
+	defer s.stdinMu.Unlock()
+	_, err := w.Write(data)
+	return err
+}
+
 func (s *SSHSession) Write(data []byte) error {
 	// Shell channel first: once stdin is wired, input must reach the PTY.
 	// authAnswerCh stays non-nil until Connect's deferred cleanup runs, and
@@ -950,8 +961,7 @@ func (s *SSHSession) Write(data []byte) error {
 	if stdin != nil {
 		enc := s.encodeInput(data)
 		s.lastSent.Store(append([]byte(nil), enc...))
-		_, err := stdin.Write(enc)
-		return err
+		return s.writeStdin(stdin, enc)
 	}
 	if ch != nil {
 		// During keyboard-interactive auth, route input to the auth callback.

@@ -1761,6 +1761,8 @@
   "conn.backspaceKey": "Geri silme tuşu",
   "conn.scenePreset": "Senaryo ön ayarı",
   "conn.scenePresetDefault": "Standart kabuk (varsayılan)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "Geleneksel BBS (80×24, 2 hücreli semboller)",
   "conn.scenePresetLegacy": "Eski ağ aygıtı (BS backspace, VT100)",
   "conn.scenePresetLegacyUnix": "Eski UNIX terminali (VT100, 80×24)",

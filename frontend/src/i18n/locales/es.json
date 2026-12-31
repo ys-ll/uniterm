@@ -1756,6 +1756,8 @@
   "conn.backspaceKey": "Tecla de retroceso",
   "conn.scenePreset": "Preajuste de escenario",
   "conn.scenePresetDefault": "Shell estándar (predeterminado)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "BBS tradicional (80×24, símbolos de 2 celdas)",
   "conn.scenePresetLegacy": "Dispositivo de red antiguo (retroceso BS, VT100)",
   "conn.scenePresetLegacyUnix": "Terminal UNIX antiguo (VT100, 80×24)",

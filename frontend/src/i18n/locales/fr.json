@@ -1756,6 +1756,8 @@
   "conn.backspaceKey": "Touche Retour arrière",
   "conn.scenePreset": "Préréglage de scénario",
   "conn.scenePresetDefault": "Shell standard (par défaut)",
+  "conn.bbsControls": "Classic colors, keys and mouse navigation",
+  "conn.bbsKeepAlive": "Keep alive (Ctrl+@ every 30 s)",
   "conn.scenePresetBbs": "BBS traditionnel (80×24, symboles 2 cellules)",
   "conn.scenePresetLegacy": "Équipement réseau ancien (retour arrière BS, VT100)",
   "conn.scenePresetLegacyUnix": "Ancien terminal UNIX (VT100, 80×24)",

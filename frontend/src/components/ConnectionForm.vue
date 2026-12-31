@@ -1004,6 +1004,12 @@
                       <div class="field-hint">{{ t('conn.shortcutModeHint') }}</div>
                     </el-form-item>
                   </div>
+                  <div v-if="form.type === 'ssh' || form.type === 'telnet'" class="field-row scene-option-wide">
+                    <el-form-item label="BBS">
+                      <el-checkbox v-model="bbsEnabled">{{ t('conn.bbsControls') }}</el-checkbox>
+                      <el-checkbox v-if="bbsEnabled" v-model="form.bbsKeepAlive">{{ t('conn.bbsKeepAlive') }}</el-checkbox>
+                    </el-form-item>
+                  </div>
                 </template>
                 <el-form-item v-if="supportsTerminalScene" :label="t('conn.terminalFont')">
                   <el-select v-model="form.fontFamily" filterable allow-create default-first-option clearable :placeholder="t('conn.followGlobal')">
@@ -1094,6 +1100,7 @@ import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useProxyStore } from '../stores/proxyStore'
+import { isBbs } from '../services/bbs'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, GetAllFonts, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
@@ -1779,6 +1786,13 @@ function currentSceneState(): ScenePresetState {
   }
 }
 
+const bbsEnabled = computed({
+  get: () => isBbs(form),
+  set: (on: boolean) => {
+    form.bbsMode = on ? 'on' : 'off'
+    if (!on) form.bbsKeepAlive = undefined
+  },
+})
 const scenePreset = computed<ScenePresetId>({
   get: () => {
     const state = currentSceneState()
@@ -1790,6 +1804,8 @@ const scenePreset = computed<ScenePresetId>({
   },
   set: (id) => {
     if (id === 'custom') return
+    form.bbsMode = id === 'bbs' ? 'on' : undefined
+    if (id !== 'bbs') form.bbsKeepAlive = undefined
     const preset = SCENE_PRESETS[id]
     form.gridCols = preset.gridCols
     form.gridRows = preset.gridRows
@@ -2423,6 +2439,8 @@ function resetForm() {
   form.gridRows = 0
   form.symbolWidth = ''
   form.inputAssist = ''
+  form.bbsMode = undefined
+  form.bbsKeepAlive = undefined
   form.shortcutMode = ''
   form.clearToScrollback = undefined
   form.encoding = 'utf-8'
@@ -2662,6 +2680,11 @@ function normalizeForm(): ConnectionConfig {
     form.serialParity = serialParityValue.value
   }
   const normalized = { ...form }
+  if (bbsEnabled.value) normalized.bbsMode = 'on'
+  else {
+    normalized.bbsKeepAlive = undefined
+    if (normalized.type !== 'ssh' && normalized.type !== 'telnet') normalized.bbsMode = undefined
+  }
   // Drop superseded BBS profile fields if they lingered from an import.
   delete (normalized as unknown as Record<string, unknown>).bbs
   delete (normalized as unknown as Record<string, unknown>).bbsFont

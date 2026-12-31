@@ -149,6 +149,9 @@ func (s *TelnetSession) Connect(config ConnectionConfig) error {
 
 	s.startEmitLoop()
 	go s.readLoop(ctx)
+	if config.BBSMode == "on" && config.BBSKeepAlive {
+		go runBBSKeepAlive(ctx.Done(), func() error { _, err := conn.Write([]byte{0}); return err })
+	}
 	go s.runPostLoginScript(ctx, config.PostLoginScript)
 
 	// Auto-login: send username/password if configured
