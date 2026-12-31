@@ -569,10 +569,6 @@
               </el-select>
               <div class="field-hint">{{ t('conn.scenePresetHint') }}</div>
             </el-form-item>
-            <el-form-item v-if="form.type === 'ssh' || form.type === 'telnet'" label="BBS">
-              <el-checkbox v-model="bbsEnabled">{{ t('conn.bbsControls') }}</el-checkbox>
-              <el-checkbox v-if="bbsEnabled" v-model="form.bbsKeepAlive">{{ t('conn.bbsKeepAlive') }}</el-checkbox>
-            </el-form-item>
             <el-form-item :label="t('conn.remark')">
               <el-input v-model="form.remark" type="textarea" :rows="3" />
             </el-form-item>
@@ -1006,6 +1002,12 @@
                         <el-option :label="t('conn.shortcutModeTerminalOnly')" value="terminal-only" />
                       </el-select>
                       <div class="field-hint">{{ t('conn.shortcutModeHint') }}</div>
+                    </el-form-item>
+                  </div>
+                  <div v-if="form.type === 'ssh' || form.type === 'telnet'" class="field-row scene-option-wide">
+                    <el-form-item label="BBS">
+                      <el-checkbox v-model="bbsEnabled">{{ t('conn.bbsControls') }}</el-checkbox>
+                      <el-checkbox v-if="bbsEnabled" v-model="form.bbsKeepAlive">{{ t('conn.bbsKeepAlive') }}</el-checkbox>
                     </el-form-item>
                   </div>
                 </template>
