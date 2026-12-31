@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -47,12 +48,12 @@ func (s *Server) registerTools(srv *mcp.Server) {
 	if s.execMode() == ModeForeground {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "connect",
-			Description: "Open a visible terminal from connection_id in list_connections (SSH, local, WSL, telnet, mosh, serial or TCP), an unsaved local/WSL terminal (type=local|wsl), or a temporary remote terminal by providing host (with optional type=ssh|telnet|mosh|tcp|winrm, port, user, identity_id from list_identities, name). Returns session_id; wait for connected status in list_sessions before executing.",
+			Description: "Open a visible terminal from connection_id in list_connections (SSH, local, WSL, telnet, mosh, serial or TCP), an unsaved local/WSL terminal (type=local|wsl), or a temporary remote terminal by providing host (with optional type=ssh|telnet|mosh|tcp|winrm, port, user, identity_id from list_identities, name). Returns session_id; wait for connected status in list_sessions before executing. Pass connections (array, at most " + strconv.Itoa(mcpBatchConnectMax) + ") to open several terminals in one call: one approval covers all targets and each target's result is reported separately.",
 		}, s.toolConnectTerminal)
 	} else {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "connect",
-			Description: "Open a background SSH session from a saved connectionId in list_connections, or open a temporary unsaved SSH session by providing host (with optional port, user, identityId from list_identities, name). Wait for connected status in list_sessions before executing.",
+			Description: "Open a background SSH session from a saved connectionId in list_connections, or open a temporary unsaved SSH session by providing host (with optional port, user, identityId from list_identities, name). Wait for connected status in list_sessions before executing. Pass connections (array of {connectionId} or {host, port, user, identityId, name}, at most " + strconv.Itoa(mcpBatchConnectMax) + ") to open several SSH sessions in one call: one approval covers all targets and each target's result is reported separately.",
 		}, s.toolConnect)
 	}
 
@@ -121,9 +122,39 @@ type connectIn struct {
 	User         string `json:"user,omitempty" jsonschema:"SSH username for temporary connection"`
 	IdentityID   string `json:"identityId,omitempty" jsonschema:"Identity Vault id or exact name from list_identities for temporary connection"`
 	Name         string `json:"name,omitempty" jsonschema:"optional display label for temporary connection"`
+	// Connections opens several sessions in one call (batch connect). Each
+	// entry must provide connectionId (saved) or host (temporary SSH). When
+	// set, the single-target fields above must be empty. One approval covers
+	// the whole batch; results are reported per target with failure isolation.
+	Connections []connectTargetIn `json:"connections,omitempty" jsonschema:"batch connect: open multiple SSH sessions in one call; each entry needs connectionId (saved) or host with optional port/user/identityId/name (temporary)"`
 }
+
+// connectTargetIn is one target of a batch connect call.
+type connectTargetIn struct {
+	ConnectionID string `json:"connectionId,omitempty" jsonschema:"saved connection id from list_connections"`
+	Host         string `json:"host,omitempty" jsonschema:"target hostname or IP for a temporary unsaved SSH connection (when connectionId is omitted)"`
+	Port         int    `json:"port,omitempty" jsonschema:"SSH port for temporary connection (default 22)"`
+	User         string `json:"user,omitempty" jsonschema:"SSH username for temporary connection"`
+	IdentityID   string `json:"identityId,omitempty" jsonschema:"Identity Vault id or exact name from list_identities for temporary connection"`
+	Name         string `json:"name,omitempty" jsonschema:"optional display label for temporary connection"`
+}
+
 type connectOut struct {
-	SessionID string `json:"sessionId"`
+	SessionID string `json:"sessionId,omitempty"`
+	// Sessions carries one result per batch target, in request order, when
+	// the batch form (connections) was used. Status is "connected" or
+	// "failed"; failed entries carry the error text and no sessionId.
+	Sessions []connectSessionResult `json:"sessions,omitempty"`
+}
+
+// connectSessionResult is the per-target outcome of a batch connect.
+type connectSessionResult struct {
+	ConnectionID string `json:"connectionId,omitempty"`
+	Host         string `json:"host,omitempty"`
+	Name         string `json:"name,omitempty"`
+	SessionID    string `json:"sessionId,omitempty"`
+	Status       string `json:"status"`
+	Error        string `json:"error,omitempty"`
 }
 
 // IsTerminalType excludes graphical, database and file-transfer sessions.
@@ -144,15 +175,48 @@ type connectTerminalIn struct {
 	User         string `json:"user,omitempty" jsonschema:"username for temporary remote terminal"`
 	IdentityID   string `json:"identity_id,omitempty" jsonschema:"Identity Vault id or exact name from list_identities for temporary remote terminal"`
 	Name         string `json:"name,omitempty" jsonschema:"optional tab title for temporary remote terminal"`
+	// Connections opens several terminals in one call (batch connect). Each
+	// entry must provide connection_id (saved profile) or host (temporary
+	// remote terminal, type defaults to ssh; ad hoc local/wsl terminals stay
+	// single-target). One approval covers the whole batch; results are
+	// reported per target with failure isolation.
+	Connections []connectTerminalTargetIn `json:"connections,omitempty" jsonschema:"batch connect: open multiple terminals in one call; each entry needs connection_id (saved) or host with optional type/port/user/identity_id/name (temporary remote)"`
+}
+
+// connectTerminalTargetIn is one target of a foreground batch connect call.
+type connectTerminalTargetIn struct {
+	ConnectionID string `json:"connection_id,omitempty" jsonschema:"saved terminal connection id from list_connections"`
+	Type         string `json:"type,omitempty" jsonschema:"remote terminal type (ssh, telnet, mosh, tcp, winrm) for a temporary terminal; defaults to ssh"`
+	Port         int    `json:"port,omitempty" jsonschema:"target port for temporary remote terminal (optional; defaults by protocol)"`
+	User         string `json:"user,omitempty" jsonschema:"username for temporary remote terminal"`
+	IdentityID   string `json:"identity_id,omitempty" jsonschema:"Identity Vault id or exact name from list_identities for temporary remote terminal"`
+	Name         string `json:"name,omitempty" jsonschema:"optional tab title for temporary remote terminal"`
 }
 
 type connectTerminalOut struct {
 	SessionID string `json:"session_id"`
+	// Sessions carries one result per batch target, in request order, when
+	// the batch form (connections) was used.
+	Sessions []connectSessionResult `json:"sessions,omitempty"`
 }
 
 func (s *Server) toolConnectTerminal(ctx context.Context, req *mcp.CallToolRequest, in connectTerminalIn) (*mcp.CallToolResult, connectTerminalOut, error) {
 	if err := s.requireScope(ctx, "write"); err != nil {
 		return nil, connectTerminalOut{}, err
+	}
+	if len(in.Connections) > 0 {
+		if in.ConnectionID != "" || in.Type != "" || in.ShellPath != "" || in.Host != "" || in.Port != 0 || in.User != "" || in.IdentityID != "" {
+			return nil, connectTerminalOut{}, fmt.Errorf("connections cannot be combined with single-target fields")
+		}
+		plans, err := s.planTerminalConnectBatch(in.Connections)
+		if err != nil {
+			return nil, connectTerminalOut{}, err
+		}
+		results, err := s.connectBatch(ctx, req, plans)
+		if err != nil {
+			return nil, connectTerminalOut{}, err
+		}
+		return nil, connectTerminalOut{Sessions: results}, nil
 	}
 	if in.ConnectionID != "" && (in.Type != "" || in.ShellPath != "" || in.Host != "" || in.Port != 0 || in.User != "" || in.IdentityID != "") {
 		return nil, connectTerminalOut{}, fmt.Errorf("connection_id cannot be combined with ad hoc connection fields")
@@ -331,6 +395,20 @@ func (s *Server) toolCreateConnection(ctx context.Context, req *mcp.CallToolRequ
 func (s *Server) toolConnect(ctx context.Context, req *mcp.CallToolRequest, in connectIn) (*mcp.CallToolResult, connectOut, error) {
 	if err := s.requireScope(ctx, "write"); err != nil {
 		return nil, connectOut{}, err
+	}
+	if len(in.Connections) > 0 {
+		if in.ConnectionID != "" || in.Host != "" || in.Port != 0 || in.User != "" || in.IdentityID != "" || in.Name != "" {
+			return nil, connectOut{}, fmt.Errorf("connections cannot be combined with single-target fields")
+		}
+		plans, err := s.planSSHConnectBatch(in.Connections)
+		if err != nil {
+			return nil, connectOut{}, err
+		}
+		results, err := s.connectBatch(ctx, req, plans)
+		if err != nil {
+			return nil, connectOut{}, err
+		}
+		return nil, connectOut{Sessions: results}, nil
 	}
 	connID := strings.TrimSpace(in.ConnectionID)
 	host := strings.TrimSpace(in.Host)
@@ -638,6 +716,208 @@ func (s *Server) gateConnect(ctx context.Context, req *mcp.CallToolRequest, conn
 	}
 	_, err := s.requestApproval(ctx, req, connectionID, "", "", "", ApprovalKindConnect, nil, false)
 	return err
+}
+
+// Batch connect limits: at most Max entries per call and at most DialLimit
+// concurrent dials, so a large batch cannot stampede the SSH client or the
+// remote hosts and stays well under the tools/call timeout budget.
+const (
+	mcpBatchConnectMax       = 8
+	mcpBatchConnectDialLimit = 4
+)
+
+// connectPlan is one validated batch target: its approval/audit label (same
+// form as the single-target path) plus the closure that opens it, already
+// bound to the right env function and parameters.
+type connectPlan struct {
+	target string
+	name   string // display name for the result row (temporary targets only)
+	host   string // display host for the result row (temporary targets only)
+	open   func() (string, error)
+}
+
+// planSSHConnectBatch validates the background connect tool's batch entries
+// into dial plans. Saved entries open through Connect; temporary entries are
+// SSH-only, mirroring the single-target path.
+func (s *Server) planSSHConnectBatch(entries []connectTargetIn) ([]connectPlan, error) {
+	if len(entries) > mcpBatchConnectMax {
+		return nil, fmt.Errorf("at most %d connections per batch call, got %d", mcpBatchConnectMax, len(entries))
+	}
+	plans := make([]connectPlan, 0, len(entries))
+	for i, c := range entries {
+		connID := strings.TrimSpace(c.ConnectionID)
+		host := strings.TrimSpace(c.Host)
+		if connID != "" && host != "" {
+			return nil, fmt.Errorf("connections[%d]: connectionId cannot be combined with host", i)
+		}
+		if connID == "" && host == "" {
+			return nil, fmt.Errorf("connections[%d]: connectionId or host is required", i)
+		}
+		if connID != "" {
+			if s.env.Connect == nil {
+				return nil, fmt.Errorf("connection opening unavailable")
+			}
+			id := connID
+			plans = append(plans, connectPlan{
+				target: id,
+				open:   func() (string, error) { return s.env.Connect(id) },
+			})
+			continue
+		}
+		if s.env.ConnectTemporary == nil {
+			return nil, fmt.Errorf("temporary connection creation unavailable")
+		}
+		params := TempConnectParams{
+			Type:       "ssh",
+			Host:       host,
+			Port:       c.Port,
+			User:       strings.TrimSpace(c.User),
+			IdentityID: strings.TrimSpace(c.IdentityID),
+			Name:       strings.TrimSpace(c.Name),
+		}
+		target := fmt.Sprintf("temp:ssh://%s", host)
+		if params.Port > 0 {
+			target = fmt.Sprintf("%s:%d", target, params.Port)
+		}
+		plans = append(plans, connectPlan{
+			target: target,
+			name:   params.Name,
+			host:   params.Host,
+			open:   func() (string, error) { return s.env.ConnectTemporary(params) },
+		})
+	}
+	return plans, nil
+}
+
+// planTerminalConnectBatch validates the foreground connect tool's batch
+// entries into dial plans. Saved terminal profiles open through OpenTerminal
+// (their type is derived from the profile); temporary entries must be remote
+// terminal types — ad hoc local/WSL terminals stay single-target.
+func (s *Server) planTerminalConnectBatch(entries []connectTerminalTargetIn) ([]connectPlan, error) {
+	if len(entries) > mcpBatchConnectMax {
+		return nil, fmt.Errorf("at most %d connections per batch call, got %d", mcpBatchConnectMax, len(entries))
+	}
+	plans := make([]connectPlan, 0, len(entries))
+	for i, c := range entries {
+		connID := strings.TrimSpace(c.ConnectionID)
+		host := strings.TrimSpace(c.Host)
+		if connID != "" && host != "" {
+			return nil, fmt.Errorf("connections[%d]: connection_id cannot be combined with host", i)
+		}
+		if connID == "" && host == "" {
+			return nil, fmt.Errorf("connections[%d]: connection_id or host is required", i)
+		}
+		if connID != "" {
+			if s.env.OpenTerminal == nil {
+				return nil, fmt.Errorf("terminal creation unavailable")
+			}
+			id := connID
+			plans = append(plans, connectPlan{
+				target: id,
+				open:   func() (string, error) { return s.env.OpenTerminal(id, "", "") },
+			})
+			continue
+		}
+		proto := strings.ToLower(strings.TrimSpace(c.Type))
+		if proto == "" {
+			proto = "ssh"
+		}
+		if proto == "local" || proto == "wsl" || !IsTerminalType(proto) {
+			return nil, fmt.Errorf("connections[%d]: unsupported temporary remote terminal type %q", i, proto)
+		}
+		if s.env.ConnectTemporary == nil {
+			return nil, fmt.Errorf("temporary connection creation unavailable")
+		}
+		params := TempConnectParams{
+			Type:       proto,
+			Host:       host,
+			Port:       c.Port,
+			User:       strings.TrimSpace(c.User),
+			IdentityID: strings.TrimSpace(c.IdentityID),
+			Name:       strings.TrimSpace(c.Name),
+		}
+		target := fmt.Sprintf("temp:%s://%s", proto, host)
+		if params.Port > 0 {
+			target = fmt.Sprintf("%s:%d", target, params.Port)
+		}
+		plans = append(plans, connectPlan{
+			target: target,
+			name:   params.Name,
+			host:   params.Host,
+			open:   func() (string, error) { return s.env.ConnectTemporary(params) },
+		})
+	}
+	return plans, nil
+}
+
+// connectBatch gates the whole batch behind ONE approval (denial or timeout
+// rejects every target — no partial approval, so a denial never leaks which
+// subset would have been allowed), then dials with bounded concurrency and
+// returns one result per target in request order with failure isolation: a
+// failed dial never blocks the others.
+func (s *Server) connectBatch(ctx context.Context, req *mcp.CallToolRequest, plans []connectPlan) ([]connectSessionResult, error) {
+	if err := s.gateConnectBatch(ctx, req, plans); err != nil {
+		return nil, err
+	}
+	results := make([]connectSessionResult, len(plans))
+	sem := make(chan struct{}, mcpBatchConnectDialLimit)
+	var wg sync.WaitGroup
+	for i, p := range plans {
+		wg.Add(1)
+		go func(i int, p connectPlan) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			res := connectSessionResult{Name: p.name, Host: p.host}
+			if !strings.HasPrefix(p.target, "temp:") {
+				res.ConnectionID = p.target
+			}
+			sid, err := p.open()
+			s.audit(ctx, req, "connect", p.target, sid, nil, err)
+			if err != nil {
+				res.Status = "failed"
+				res.Error = err.Error()
+			} else {
+				res.Status = "connected"
+				res.SessionID = sid
+			}
+			results[i] = res
+		}(i, p)
+	}
+	wg.Wait()
+	return results, nil
+}
+
+// gateConnectBatch performs one approval covering every target of a batch
+// connect call. The resolved, credential-free target cards ride in
+// ApprovalRequest.Targets so the dialog can list them all.
+func (s *Server) gateConnectBatch(ctx context.Context, req *mcp.CallToolRequest, plans []connectPlan) error {
+	if s.env.Policy() == PolicyBypass {
+		return nil
+	}
+	labels := make([]string, len(plans))
+	targets := make([]ApprovalTarget, 0, len(plans))
+	for i, p := range plans {
+		labels[i] = p.target
+		if at := s.approvalTarget(p.target); at != nil {
+			targets = append(targets, *at)
+		}
+	}
+	areq := ApprovalRequest{
+		ID:         uuid.New().String(),
+		Kind:       ApprovalKindConnect,
+		Client:     s.clientLabel(ctx, req),
+		Connection: strings.Join(labels, ", "),
+		Targets:    targets,
+		CreatedAt:  time.Now().UnixMilli(),
+	}
+	_, err := s.env.Approve(areq)
+	approved := err == nil
+	s.auditApproval(ctx, areq, approved)
+	if err != nil {
+		return fmt.Errorf("user did not approve: %v", err)
+	}
+	return nil
 }
 
 func (s *Server) requestApproval(ctx context.Context, req *mcp.CallToolRequest, target, command, purpose, risk, kind string, key *approvalCacheKey, cacheable bool) (bool, error) {
