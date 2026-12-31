@@ -47,24 +47,24 @@ type TelnetSession struct {
 	quit     chan struct{}
 	quitOnce sync.Once
 
-	enc            encoding.Encoding    // input(write) codec; nil = utf-8 passthrough
-	encoder        transform.Transformer // cached encoder; nil = utf-8 passthrough
-	decoder        *encoding.Decoder     // persistent streaming decoder for output(read)
-	decodeLeftover []byte                // trailing partial multibyte bytes between reads
-	decodeScratch  []byte                // reusable src buffer for decodeOutput
-	encScratch     []byte                // reusable dst buffer for encodeInput
+	enc encoding.Encoding // input(write) codec; nil = utf-8 passthrough
+
+	decoder        *encoding.Decoder // persistent streaming decoder for output(read)
+	decodeLeftover []byte            // trailing partial multibyte bytes between reads
+	decodeScratch  []byte            // reusable src buffer for decodeOutput
 
 	// Telnet option state (configured in Connect, consumed by Write)
-	localEcho   bool
+	localEcho bool
 	// serverEchoes is true once the server has told us it will echo (received
 	// IAC WILL ECHO). In that case the server is responsible for echoing, so we
 	// must NOT echo locally — otherwise each keystroke is shown twice (server +
 	// local), e.g. "exit" renders as "exexiexit".
-	serverEchoes bool
-	telnetSendMode    string // "character" | "line"
-	newlineMode string // "cr" | "crlf"
-	termType    string // terminal name replied to the server's TTYPE SEND
-	lineBuf           []byte
+	serverEchoes   bool
+	telnetSendMode string // "character" | "line"
+	newlineMode    string // "cr" | "crlf" | "lf"
+	lfOut          lfOutputNormalizer
+	termType       string // terminal name replied to the server's TTYPE SEND
+	lineBuf        []byte
 
 	// IAC filter state spanning TCP read boundaries (issue #1415): TCP may
 	// split an IAC sequence anywhere, so an incomplete sequence is held in
@@ -148,6 +148,9 @@ func (s *TelnetSession) Connect(config ConnectionConfig) error {
 
 	s.startEmitLoop()
 	go s.readLoop(ctx)
+	if config.BBSMode == "on" && config.BBSKeepAlive {
+		go runBBSKeepAlive(ctx.Done(), func() error { _, err := conn.Write([]byte{0}); return err })
+	}
 	go s.runPostLoginScript(ctx, config.PostLoginScript)
 
 	// Auto-login: send username/password if configured
@@ -188,6 +191,9 @@ func (s *TelnetSession) handleRead(data []byte) {
 	filtered := s.filterIAC(data)
 	if len(filtered) > 0 {
 		decoded := s.decodeOutput(filtered)
+		if s.newlineMode == "lf" {
+			decoded = s.lfOut.Normalize(decoded)
+		}
 		if s.loginOutput != nil {
 			s.loginOutput.Append(decoded)
 		}
@@ -316,7 +322,7 @@ func (s *TelnetSession) handleNegotiation(cmd byte, opt byte) {
 			}
 		case telnetOptEcho:
 			s.reply(telnetDO, opt) // Accept server echoing
-			s.serverEchoes = true // server owns echoing → do not echo locally
+			s.serverEchoes = true  // server owns echoing → do not echo locally
 		case telnetOptTerminalType:
 			s.reply(telnetDO, opt) // Accept server knows terminal type
 		default:
@@ -599,19 +605,7 @@ func (s *TelnetSession) Write(data []byte) error {
 		for _, b := range encoded {
 			s.lineBuf = append(s.lineBuf, b)
 			if b == '\r' || b == '\n' {
-				flush := s.lineBuf
-				// Apply CRLF translation on the flushed line
-				if s.newlineMode == "crlf" {
-					var translated []byte
-					for _, fb := range flush {
-						if fb == '\r' {
-							translated = append(translated, '\r', '\n')
-						} else {
-							translated = append(translated, fb)
-						}
-					}
-					flush = translated
-				}
+				flush := translateNewlineInput(s.newlineMode, s.lineBuf)
 				_, err := s.conn.Write(flush)
 				s.lineBuf = s.lineBuf[:0]
 				return err
@@ -621,23 +615,13 @@ func (s *TelnetSession) Write(data []byte) error {
 		// is NOT responsible for echoing (the server told us WILL ECHO, so it
 		// echoes and we must stay silent, or the keystroke shows up twice).
 		if !s.serverEchoes {
-			s.emitData(data)
+			s.emitData(translateLocalEcho(s.newlineMode, data))
 		}
 		return nil
 	}
 
-	// Character mode: apply CRLF translation, then send immediately
-	if s.newlineMode == "crlf" {
-		var translated []byte
-		for _, b := range encoded {
-			if b == '\r' {
-				translated = append(translated, '\r', '\n')
-			} else {
-				translated = append(translated, b)
-			}
-		}
-		encoded = translated
-	}
+	// Character mode: apply newline translation, then send immediately
+	encoded = translateNewlineInput(s.newlineMode, encoded)
 
 	_, err := s.conn.Write(encoded)
 
@@ -645,7 +629,7 @@ func (s *TelnetSession) Write(data []byte) error {
 	// Skip when the server owns echoing (received WILL ECHO) — otherwise each key
 	// is rendered twice (server/conpty echo + our local echo), e.g. "exit" → "exexiexit".
 	if err == nil && s.localEcho && !s.serverEchoes {
-		s.emitData(data)
+		s.emitData(translateLocalEcho(s.newlineMode, data))
 	}
 
 	return err
@@ -682,18 +666,22 @@ func (s *TelnetSession) IsConnected() bool {
 // name: "" / "utf-8" (passthrough) | "gbk" | "gb2312" | "gb18030" |
 // "big5" | "shift-jis" | "euc-jp" | "euc-kr".
 func (s *TelnetSession) SetEncoding(name string) {
-	enc := encodingByName(name)
+	s.SetTerminalEncodings(name, "")
+}
+
+// SetTerminalEncodings uses the receive codec for both directions unless overridden.
+func (s *TelnetSession) SetTerminalEncodings(receive, send string) {
+	if send == "" {
+		send = receive
+	}
 	s.mu.Lock()
-	s.enc = enc
-	if enc == nil {
-		s.decoder = nil
-		s.encoder = nil
-	} else {
+	defer s.mu.Unlock()
+	s.enc = encodingByName(send)
+	s.decoder = nil
+	if enc := encodingByName(receive); enc != nil {
 		s.decoder = enc.NewDecoder()
-		s.encoder = enc.NewEncoder()
 	}
 	s.decodeLeftover = nil
-	s.mu.Unlock()
 }
 
 // decodeOutput converts a chunk of remote bytes to UTF-8 using the configured
@@ -733,16 +721,7 @@ func (s *TelnetSession) decodeOutput(data []byte) []byte {
 // before writing to the remote. Each call handles a complete UTF-8 input.
 func (s *TelnetSession) encodeInput(data []byte) []byte {
 	s.mu.RLock()
-	encoder := s.encoder
+	enc := s.enc
 	s.mu.RUnlock()
-	if encoder == nil {
-		return data
-	}
-	encoder.Reset()
-	s.encScratch = s.encScratch[:0]
-	nDst, _, err := encoder.Transform(s.encScratch, data, true)
-	if err != nil && err != transform.ErrShortSrc {
-		return data
-	}
-	return s.encScratch[:nDst]
+	return encodeTerminalInput(enc, data)
 }

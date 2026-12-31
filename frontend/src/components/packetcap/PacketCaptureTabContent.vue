@@ -7,7 +7,6 @@
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     destroy-on-close
-    class="dialog-flat"
     style="height:90vh; max-height:90vh;"
     @update:model-value="(v: boolean) => {
       if (!v) handleDialogClose()
@@ -46,7 +45,7 @@
               </div>
             </el-option>
           </el-select>
-          <el-button class="flat-btn" :disabled="capturing || loadingInterfaces" @click="refreshInterfaces">
+          <el-button :disabled="capturing || loadingInterfaces" @click="refreshInterfaces">
             {{ t('common.refresh') }}
           </el-button>
         </template>
@@ -85,7 +84,7 @@
               :label="ri.name === 'any' ? `${ri.name}  (${t('packetcap.remoteAllIfaces')})` : `${ri.name}  (${ri.ip || t('packetcap.remoteNoIp')})`"
             />
           </el-select>
-          <el-button class="flat-btn" :disabled="capturing || loadingRemoteInterfaces" @click="refreshRemoteInterfaces">
+          <el-button :disabled="capturing || loadingRemoteInterfaces" @click="refreshRemoteInterfaces">
             {{ t('common.refresh') }}
           </el-button>
         </template>
@@ -105,28 +104,26 @@
         <el-button
           v-if="!capturing"
           type="primary"
-          class="go-btn"
           :disabled="busy || !canStart"
           :loading="busy"
           @click="startCapture"
         >
           {{ t('packetcap.start') }}
         </el-button>
-        <el-button v-else type="danger" class="go-btn" @click="stopCapture">
+        <el-button v-else type="danger" @click="stopCapture">
           {{ t('packetcap.stop') }}
         </el-button>
 
         <div class="spacer"></div>
 
-        <el-button class="flat-btn" :disabled="packets.length === 0" @click="clearPackets">
+        <el-button :disabled="packets.length === 0" @click="clearPackets">
           {{ t('packetcap.clear') }}
         </el-button>
         <el-button
-          class="flat-btn"
           :disabled="packets.length === 0"
           @click.stop="exportMenuRef?.toggle($event.currentTarget)"
         >
-          {{ t('packetcap.export') }}<span class="export-caret">▾</span>
+          {{ t('packetcap.export') }} ▾
         </el-button>
         <Menu ref="exportMenuRef" v-model:visible="exportMenuVisible" align="end">
           <MenuItem @click="onExportCommand('csv')">.csv</MenuItem>
@@ -138,7 +135,7 @@
       <div class="packet-statusbar">
         <span class="status-count">{{ t('packetcap.captured') }}: {{ packets.length }}</span>
         <span v-if="capturing" class="status-capturing">
-          <span class="pulse-dot"></span>{{ t('packetcap.running') }}
+          {{ t('packetcap.running') }}
         </span>
         <span v-else-if="stopReason" class="status-stopped">{{ t('packetcap.stopped') }} ({{ stopReason }})</span>
       </div>
@@ -152,7 +149,6 @@
             size="small"
             border
             height="100%"
-            class="packet-table"
             highlight-current-row
             @row-click="onRowClick"
           >
@@ -187,7 +183,7 @@
               <template #default="{ row }"><span class="mono-nowrap">{{ row.len }}</span></template>
             </el-table-column>
           </el-table>
-          <div v-if="packets.length === 0 && !capturing" class="empty-hint">
+          <div v-if="packets.length === 0 && !capturing" class="table-hint">
             {{ captureMode === 'remote' ? t('packetcap.emptyHintRemote') : t('packetcap.emptyHint') }}
           </div>
         </div>
@@ -203,7 +199,7 @@
         <div v-if="selectedPacket" class="hex-panel" :style="{ width: hexPanelW }">
           <div class="hex-header">
             <span class="hex-title">{{ t('packetcap.rawHex') }}</span>
-            <el-button class="flat-btn hex-close" size="small" @click="selectedPacket = null">✕</el-button>
+            <el-button size="small" @click="selectedPacket = null">✕</el-button>
           </div>
           <!-- Hover shows the full packet info only when the UDP line is truncated -->
           <el-tooltip :content="metaFull" placement="top" :show-after="200" :disabled="!metaOverflowed">
@@ -236,7 +232,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, shallowRef, markRaw, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { ListCaptureInterfaces, StartCapture, StartRemoteCapture, StopCapture, ListRemoteInterfaces, SaveFileDialogFiltered, WriteFileBase64 } from '../../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../../services/message'
@@ -267,15 +263,17 @@ const exportMenuVisible = ref(false)
 const connectionStore = useConnectionStore()
 const { resolveRemoteCaptureCredentials, invalidRemoteCaptureCredentials } = useRemoteCaptureCredentials()
 
-// 判断是否为 SSH 认证失败：此时应清空该主机的会话账密缓存并重新弹框，
-// 而不是反复复用错误的凭据。
+// Returns true when the error is an SSH authentication failure: the host's
+// cached session credentials must be cleared and the prompt shown again,
+// instead of reusing the wrong credentials over and over.
 function isSshAuthError(e: any): boolean {
   const m = String(e?.message || e || '')
   return /unable to authenticate|handshake failed|authentication failed|no supported methods|permission denied/i.test(m)
 }
 
-// 带“认证失败重试”的凭据解析 + 后端调用：密码输错时清缓存、重新弹框后再试，
-// 最多重试 3 次；用户取消或非认证错误则中止并抛出。
+// Credential resolution + backend call with auth-failure retry: on a wrong
+// password clear the cache, prompt again and retry, up to 3 attempts. A user
+// cancel or a non-auth error aborts and rethrows.
 async function withSshAuthRetry<T>(
   connId: string,
   op: (cred: { user: string; password: string }) => Promise<T>
@@ -287,14 +285,16 @@ async function withSshAuthRetry<T>(
       return await op(cred)
     } catch (e: any) {
       if (isSshAuthError(e)) {
-        // 认证失败：让缓存失效，下一轮循环会重新弹框输入正确账密。
+        // Auth failed: invalidate the cache so the next iteration prompts for
+        // the correct credentials.
         invalidRemoteCaptureCredentials(connId)
         continue
       }
       throw e
     }
   }
-  // 重试 3 次仍失败（用户反复输错或主机持续拒绝），抛出最后一次错误。
+  // Still failing after 3 attempts (the user keeps mistyping or the host keeps
+  // rejecting): rethrow the last error.
   throw new Error('auth-retry-exhausted')
 }
 const remoteConnections = computed(() => connectionStore.connections.filter(c => c.type === 'ssh'))
@@ -309,14 +309,15 @@ const canStart = computed(() => {
   return !!selectedInterface.value
 })
 
-// 远程模式：切换主机时重置远程网卡列表，并预解析账密（未保存密码则弹框）。
+// Remote mode: switching hosts resets the remote interface list and resolves
+// credentials up front (prompts when no password is saved).
 async function onRemoteConnChange() {
   selectedRemoteIface.value = ''
   remoteInterfaces.value = []
   await listRemoteInterfaces()
 }
 
-// 点开远程网卡下拉时若尚未加载，触发一次枚举。
+// Opening the remote interface dropdown enumerates interfaces if not loaded yet.
 async function ensureRemoteInterfaces() {
   if (remoteInterfaces.value.length === 0 && selectedRemoteConn.value) {
     await listRemoteInterfaces()
@@ -327,21 +328,22 @@ function refreshRemoteInterfaces() {
   listRemoteInterfaces()
 }
 
-// 经 SSH 枚举远程网卡：先取账密（未保存则弹一次性框、输错自动重试重弹），
-// 再调后端；失败提示。
+// Enumerate remote interfaces over SSH: fetch credentials first (one-time
+// prompt when unsaved, automatic retry on wrong password), then call the
+// backend; report failures.
 async function listRemoteInterfaces() {
   const connId = selectedRemoteConn.value
   if (!connId) return
   loadingRemoteInterfaces.value = true
   try {
     const list = await withSshAuthRetry(connId, (cred) => ListRemoteInterfaces(connId, cred.user, cred.password))
-    // 合成一个 “any（所有网卡）” 选项放最前，供 tcpdump -i any 使用。
+    // Prepend a synthetic "any" (all interfaces) option for tcpdump -i any.
     remoteInterfaces.value = [{ name: 'any', ip: '', hardwareAddr: '', flags: '' }, ...(list || [])]
     if (selectedRemoteIface.value && !remoteInterfaces.value.some(ri => ri.name === selectedRemoteIface.value)) {
       selectedRemoteIface.value = ''
     }
   } catch (e: any) {
-    if (e?.message === 'cancel') return // 用户取消账密弹框，静默返回
+    if (e?.message === 'cancel') return // User dismissed the credential prompt: return quietly
     msg.error(e?.message || t('packetcap.remoteIfaceFailed'))
   } finally {
     loadingRemoteInterfaces.value = false
@@ -407,7 +409,7 @@ const filter = ref('')
 const capturing = ref(false)
 const busy = ref(false)
 const captureId = ref('')
-const packets = ref<Packet[]>([])
+const packets = shallowRef<Packet[]>([])
 const selectedPacket = ref<Packet | null>(null)
 const stopReason = ref('')
 const MAX_BUFFER = 5000
@@ -462,7 +464,8 @@ async function startRemoteCapture() {
     msg.warning(t('packetcap.noRemoteIface'))
     return
   }
-  // 取账密（本会话已缓存则跳过弹框、输错自动清缓存重弹）；用户取消则中止。
+  // Fetch credentials (skip the prompt if cached this session; clear the cache
+  // and re-prompt on a wrong password); abort if the user cancels.
   let id: string
   try {
     id = await withSshAuthRetry(connId, (cred) =>
@@ -481,7 +484,7 @@ async function startRemoteCapture() {
       )
     )
   } catch (e: any) {
-    if (e?.message === 'cancel') return // 用户取消账密弹框，静默返回
+    if (e?.message === 'cancel') return // User dismissed the credential prompt: return quietly
     if (e?.message === 'auth-retry-exhausted') {
       msg.error(t('packetcap.remoteAuthFailed'))
       return
@@ -506,7 +509,7 @@ function stopCapture() {
   forcedStop.value = false
   capturing.value = false
   captureId.value = ''
-  pendingPackets.length = 0 // 丢弃停止前仍积压在缓冲里的包，避免停止后表格继续增长
+  pendingPackets.length = 0 // Drop packets still buffered before stop so the table does not keep growing
   StopCapture(id).catch(() => {})
 }
 
@@ -530,41 +533,62 @@ function handleDialogClose() {
 const forcedStop = ref(false)
 
 // ── Live packet handling ──
-// 高频逐包渲染是界面卡死 / 停止按钮失效的根源：每来一包都对 el-table 做一次
-// 全量重渲染 + 滚底。这里把收包与渲染解耦——事件回调只把包塞进 pending 缓冲，
-// 再由一个 ~60ms 的定时器批量 flush，把每包的 DOM 工作摊平成低频批量更新。
-// 这样即使后端瞬时涌入上千包，主线程也不会被逐包重渲染卡住，停止/关闭按钮
-// 始终能响应。
+// Rendering each packet as it arrives is what froze the UI and broke the Stop
+// button: every packet triggered a full el-table re-render plus scroll-to-bottom.
+// Packet intake and rendering are decoupled here — the event callback only pushes
+// into the pending buffer, and a ~60ms timer flushes it in one batch, spreading
+// per-packet DOM work over low-frequency updates. Even when the backend bursts
+// thousands of packets, the main thread is never stuck re-rendering per packet,
+// so Stop and Close stay responsive.
 const pendingPackets: Packet[] = []
 let flushTimer: ReturnType<typeof setInterval> | null = null
+// Bounds for rendering under heavy traffic: pending packets are capped by
+// MAX_BUFFER in enqueuePackets, and a single flush appends at most
+// MAX_FLUSH_PER_TICK newest packets so a burst cannot make the table re-render
+// thousands of rows at once and stall the UI.
+const MAX_FLUSH_PER_TICK = 400
 
-// flushPendingPackets 把 pending 缓冲一口气写入响应式 packets，并执行缓冲截断，
-// 然后（节流地）滚底。stop 后清空 pending 缓冲，避免残留包继续填充表格。
+// flushPendingPackets writes the pending buffer into the packets list in one
+// go, trims the buffer, then (throttled) scrolls to the bottom. Stop clears the
+// pending buffer so leftover packets do not keep filling the table.
 function flushPendingPackets() {
   if (pendingPackets.length === 0) return
-  const batch = pendingPackets.splice(0, pendingPackets.length)
-  // 维护“需要显示的总顺序”，先追加再统一截断，保证 MAX_BUFFER 语义不变。
-  packets.value.push(...batch)
-  if (packets.value.length > MAX_BUFFER) {
-    packets.value.splice(0, packets.value.length - MAX_BUFFER)
+  if (pendingPackets.length > MAX_FLUSH_PER_TICK) {
+    // Keep the newest packets; drop the oldest ones the UI could not render.
+    pendingPackets.splice(0, pendingPackets.length - MAX_FLUSH_PER_TICK)
   }
+  const batch = pendingPackets.splice(0, pendingPackets.length)
+  // Preserve the display order: append first, then trim in one go to keep the
+  // MAX_BUFFER semantics unchanged. Replace the shallowRef array instead of
+  // mutating it, and keep per-packet nested fields trees out of deep reactivity.
+  const next = packets.value.concat(batch)
+  packets.value = next.length > MAX_BUFFER ? next.slice(next.length - MAX_BUFFER) : next
   autoScrollToBottom()
+}
+
+function enqueuePackets(list: Packet[]) {
+  for (const p of list) {
+    if (p) pendingPackets.push(markRaw(p))
+  }
+  if (pendingPackets.length > MAX_BUFFER) {
+    pendingPackets.splice(0, pendingPackets.length - MAX_BUFFER)
+  }
 }
 
 function onPacketEvent(ev: any) {
   const d = ev?.data
   if (!d || !owned.has(d.captureId)) return
-  const p: Packet = d.packet
-  if (!p) return
   // Drop packets that arrive after we stopped / for a capture that is no longer
   // active. On stop, captureId is cleared, so the many packet events that were
   // already queued in the event channel while the capture ran get discarded
   // here instead of continuing to fill the table after the UI shows "stopped".
   if (d.captureId !== captureId.value) return
-  pendingPackets.push(p)
-  // 仅当蜂拥时批量 flush；单个事件不立刻触发 DOM 更新，交由定时器汇总。
-  if (pendingPackets.length >= 200) {
-    flushPendingPackets()
+  if (Array.isArray(d.packets)) {
+    enqueuePackets(d.packets)
+    return
+  }
+  if (d.packet) {
+    enqueuePackets([d.packet])
   }
 }
 
@@ -592,7 +616,8 @@ function onStoppedEvent(ev: any) {
   forcedStop.value = false
   capturing.value = false
   captureId.value = ''
-  // 抓包结束后，把缓冲里最后一批包刷进表格再清空，保证计数完整且无残留。
+  // After the capture ends, flush the last buffered batch into the table before
+  // clearing, so the count is complete and no residue remains.
   flushPendingPackets()
   pendingPackets.length = 0
 }
@@ -621,11 +646,13 @@ function onRowClick(row: Packet) {
 }
 
 // ── Hex panel: resizable width + hover full info ──
-// 面板宽度钳制常量。CSS 中 .hex-panel 为 width:22rem; min-width:16rem
-// （根字号 16px → 352px / 256px），JS 与其保持一致，避免单位换算死区。
+// Hex panel width clamp constants. CSS .hex-panel is width:22rem; min-width:16rem
+// (root font-size 16px -> 352px / 256px); JS matches those values to avoid a
+// dead zone from unit conversion.
 const DEFAULT_HEX_W_PX = 352
 const MIN_HEX_W_PX = 256
-// 默认值用 px；若用户机器上残留旧的 rem 值，startDrag 会改用 DOM 实测宽度兜底。
+// Default is px; if the machine still has an old rem value, startDrag falls
+// back to the measured DOM width.
 const hexPanelW = ref(localStorage.getItem('pktcap.hexPanelWidth') || DEFAULT_HEX_W_PX + 'px')
 const metaFull = computed(() => {
   const p = selectedPacket.value
@@ -646,19 +673,23 @@ function checkMetaOverflow() {
 }
 
 // Drag the divider between the table and the hex panel to resize the width.
-// 流畅 + 跟手：mousemove 只记录最新 x，由下一帧的 requestAnimationFrame 用最新值
-// 渲染一次（不丢弃事件、每帧只渲染一次）；localStorage 仅在 mouseup 时写一次。
-// 起始宽度取 DOM 实测像素（而非解析 localStorage 字符串），避免坏值/单位混淆
-// 与钳制下限叠加造成「拖一段/完全不动」的非线性死区。
+// Smooth and lag-free: mousemove only records the latest x, and the next
+// requestAnimationFrame renders once with the latest value (no dropped events,
+// one render per frame); localStorage is written only on mouseup.
+// The starting width uses the measured DOM pixels (rather than parsing the
+// localStorage string) to avoid a non-linear dead zone from bad values or unit
+// confusion combined with the lower clamp.
 function startDrag(e: MouseEvent) {
   e.preventDefault()
   const body = document.body
   const startX = e.clientX
-  // 同步阶段缓存 DOM 引用（rAF 异步回调里 e.currentTarget 已失效，故不可用）
+  // Cache DOM references synchronously (e.currentTarget is invalid inside the
+  // async rAF callback, so it cannot be used there)
   const container = (e.currentTarget as HTMLElement).parentElement
   const panel = (e.currentTarget as HTMLElement).nextElementSibling as HTMLElement | null
-  // 起始宽度取 DOM 实测像素（而非解析 localStorage 字符串），避免坏值/单位混淆
-  // 与钳制下限叠加造成「拖一段/完全不动」的非线性死区。
+  // The starting width uses the measured DOM pixels (rather than parsing the
+  // localStorage string) to avoid a non-linear dead zone from bad values or the
+  // combined lower clamp.
   const startW =
     (panel && panel.getBoundingClientRect().width) || parseFloat(hexPanelW.value) || MIN_HEX_W_PX
   let latestX = e.clientX
@@ -667,7 +698,8 @@ function startDrag(e: MouseEvent) {
     raf = 0
     const delta = startX - latestX
     let w = startW + delta // px
-    // 钳制范围与 CSS `.hex-panel` 的 min-width 对齐；上限相对容器取 80%。
+    // Clamp range matches CSS `.hex-panel` min-width; the upper bound is 80% of
+    // the container.
     const maxW = container ? Math.max(MIN_HEX_W_PX, Math.floor(container.clientWidth * 0.8)) : 1200
     w = Math.max(MIN_HEX_W_PX, Math.min(Math.round(w), maxW))
     hexPanelW.value = `${w}px`
@@ -684,7 +716,7 @@ function startDrag(e: MouseEvent) {
     body.style.cursor = ''
     document.removeEventListener('mousemove', onMove)
     document.removeEventListener('mouseup', onUp)
-    // 拖动结束才落盘，避免每帧写 localStorage
+    // Write to localStorage only when the drag ends, not every frame
     try { localStorage.setItem('pktcap.hexPanelWidth', hexPanelW.value) } catch {}
   }
   body.style.cursor = 'col-resize'
@@ -700,7 +732,8 @@ function autoScrollToBottom() {
 }
 
 // ── Protocol-tree / hex split within the side panel ──
-// 协议详情默认折叠（在底部），点击头部标题展开。hex 区占满剩余空间。
+// Protocol details start collapsed at the bottom; clicking the header expands
+// them. The hex area fills the remaining space.
 const treeVisible = ref(false)
 const treeRatio = ref(parseFloat(localStorage.getItem('pktcap.treeRatio') || '0.5'))
 function toggleTree() {
@@ -712,8 +745,9 @@ const hexFlex = computed(() => (treeVisible.value ? `${1 - treeRatio.value} 1 0`
 const hexDumpEl = ref<HTMLElement | null>(null)
 
 // Drag the divider inside the side panel to resize tree vs hex heights.
-// 与 startDrag 同理：mousemove 只记录最新 y，rAF 每帧用最新值渲染一次，
-// 既流畅（每帧一次）又跟手（不滞后）；localStorage 改为 mouseup 时写一次。
+// Same approach as startDrag: mousemove only records the latest y, rAF renders
+// once per frame with the latest value (smooth and lag-free); localStorage is
+// written only on mouseup.
 function startTreeDrag(e: MouseEvent) {
   e.preventDefault()
   const startY = e.clientY
@@ -754,7 +788,8 @@ watch([selectedPacket, hexPanelW, treeVisible], () => {
 })
 
 // ── Raw hex decoding ──
-// Wireshark 风格单块显示：每一行显示 偏移量 + hex 字节 + 同行 ASCII，合并为一块。
+// Wireshark-style single block: each line shows offset + hex bytes + ASCII on
+// the same line, merged into one block.
 function buildHexDump(): string {
   const bytes = hexToBytes(selectedPacket.value?.data)
   const lines: string[] = []
@@ -932,14 +967,16 @@ onMounted(() => {
   loadInterfaces()
   window.addEventListener('resize', checkMetaOverflow)
   unsubs = [
+    Events.On('packetcap:packets', (ev: any) => onPacketEvent(ev)),
     Events.On('packetcap:packet', (ev: any) => onPacketEvent(ev)),
     Events.On('packetcap:stopped', (ev: any) => onStoppedEvent(ev)),
     Events.On('packetcap:error', (ev: any) => onErrorEvent(ev)),
-    Events.On('packetcap:interface-error', (ev: any) => onInterfaceErrorEvent(ev))
+    Events.On('packetcap:iface-error', (ev: any) => onInterfaceErrorEvent(ev))
   ]
-  // 批量渲染定时器：每 60ms 把积压的包一次性写入表格。始终运行，但无包时
-  // flushPendingPackets 立即返回，开销可忽略；不被“是否在抓包”直接耦合，
-  // 避免停止瞬间的残留包卡在缓冲里。
+  // Batch render timer: writes buffered packets into the table once every 60ms.
+  // Always running, but flushPendingPackets returns immediately when empty so
+  // the cost is negligible; decoupled from "is capturing" so packets left over
+  // at the moment of stop do not get stuck in the buffer.
   flushTimer = setInterval(flushPendingPackets, 60)
 })
 
@@ -972,8 +1009,7 @@ watch(() => props.visible, (v) => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: calc(90vh - 7.5rem);
-  max-height: calc(90vh - 7.5rem);
+  height: 100%;
   overflow: hidden;
 }
 
@@ -989,27 +1025,6 @@ watch(() => props.visible, (v) => {
   flex-shrink: 0;
   flex-wrap: wrap;
 }
-.packet-toolbar .el-input,
-.packet-toolbar .el-select {
-  --el-input-bg-color: var(--bg-base);
-  --el-input-border-color: var(--border-subtle);
-  --el-input-hover-border-color: var(--accent);
-  --el-input-focus-border-color: var(--accent);
-  --el-input-text-color: var(--text-primary);
-  --el-input-placeholder-color: var(--text-muted);
-  --el-input-height: 1.875rem;
-  --el-input-border-radius: var(--radius-sm);
-}
-.packet-toolbar .el-input__wrapper {
-  background: var(--bg-base);
-  box-shadow: 0 0 0 1px var(--border-subtle) inset;
-}
-.packet-toolbar .el-input__wrapper:hover {
-  box-shadow: 0 0 0 1px var(--bg-hover) inset;
-}
-.packet-toolbar .el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 1px var(--accent) inset;
-}
 .iface-select { width: 12.5rem; flex-shrink: 0; }
 .filter-input { width: 11rem; flex-shrink: 0; }
 .mode-seg {
@@ -1019,15 +1034,6 @@ watch(() => props.visible, (v) => {
 .remote-host-select { width: 12.5rem; flex-shrink: 0; }
 .remote-iface-select { width: 10rem; flex-shrink: 0; }
 
-.ctl-label {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--text-secondary);
-  font-family: var(--font-ui);
-  flex-shrink: 0;
-}
 .filter-ctl-label {
   margin-left: 0.75rem;
 }
@@ -1045,39 +1051,7 @@ watch(() => props.visible, (v) => {
   cursor: help;
   flex-shrink: 0;
 }
-.export-caret {
-  margin-left: 0.25rem;
-  font-size: 0.625rem;
-  color: var(--text-secondary);
-}
 .spacer { flex: 1; }
-.packet-toolbar .el-button {
-  --el-button-border-radius: var(--radius-sm);
-  font-family: var(--font-ui);
-}
-.go-btn.el-button--primary {
-  --el-button-bg-color: var(--accent);
-  --el-button-border-color: var(--accent);
-  --el-button-text-color: #fff;
-  --el-button-hover-bg-color: color-mix(in srgb, var(--accent) 85%, #000);
-  --el-button-hover-border-color: color-mix(in srgb, var(--accent) 85%, #000);
-  --el-button-active-bg-color: color-mix(in srgb, var(--accent) 70%, #000);
-  --el-button-active-border-color: color-mix(in srgb, var(--accent) 70%, #000);
-}
-.go-btn.el-button--danger {
-  --el-button-bg-color: transparent;
-  --el-button-border-color: var(--el-color-danger);
-  --el-button-text-color: var(--el-color-danger);
-  --el-button-hover-bg-color: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
-}
-.flat-btn.el-button {
-  --el-button-bg-color: transparent;
-  --el-button-border-color: var(--border-subtle);
-  --el-button-text-color: var(--text-secondary);
-  --el-button-hover-bg-color: var(--bg-hover);
-  --el-button-hover-border-color: var(--border-subtle);
-  --el-button-hover-text-color: var(--text-primary);
-}
 
 /* ── Option metadata ── */
 .iface-opt {
@@ -1103,20 +1077,7 @@ watch(() => props.visible, (v) => {
   flex-shrink: 0;
   font-size: 0.75rem;
 }
-.status-count { color: var(--text-secondary); font-family: var(--font-mono); }
-.status-capturing { color: var(--success); display: inline-flex; align-items: center; gap: 0.4rem; }
-.status-stopped { color: var(--text-muted); }
-.pulse-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--success);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
-}
+.status-capturing { color: var(--success); }
 
 /* ── Body: table + hex panel ── */
 .packet-body {
@@ -1135,70 +1096,11 @@ watch(() => props.visible, (v) => {
   overflow: hidden;
 }
 
-.packet-table {
-  width: 100%;
-  --el-table-border-color: var(--border-subtle);
-}
-.packet-table :deep(.el-table__inner-wrapper::before),
-.packet-table :deep(.el-table__border-left-patch),
-.packet-table :deep(.el-table::after),
-.packet-table :deep(.el-table__inner-wrapper::after) { background: var(--border-subtle); }
-.packet-table :deep(.el-table__body td.el-table__cell),
-.packet-table :deep(.el-table__header-wrapper th.el-table__cell) {
-  user-select: text;
-  -webkit-user-select: text;
-}
-.packet-table :deep(.el-table__header-wrapper th.el-table__cell) {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--border-subtle);
-  padding: 0.375rem 0.25rem;
-}
-.packet-table :deep(.el-table__header-wrapper th.el-table__cell .cell) { padding: 0; }
-.packet-table :deep(.el-table__body td.el-table__cell) {
-  padding: 0.3125rem 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text-primary);
-  border-bottom: 1px solid var(--border-subtle);
-}
-.packet-table :deep(.el-table__body td.el-table__cell .cell) { padding: 0; }
-.packet-table :deep(.el-table__row) { transition: background 0.1s ease; cursor: pointer; }
-.packet-table :deep(.el-table__row:hover > td.el-table__cell) { background: var(--bg-hover); }
-.packet-table :deep(.el-table__row.current-row > td.el-table__cell) { background: var(--accent-subtle); }
-.packet-table :deep(.el-table__empty-block) { background: var(--bg-elevated); }
-.packet-table :deep(.el-table__empty-text) { color: var(--text-muted); font-size: 0.75rem; }
-.packet-table :deep(.el-tag) {
-  border: none;
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-.packet-table :deep(.el-tag--success) { background: var(--success-subtle); color: var(--success); }
-.packet-table :deep(.el-tag--warning) { background: var(--warning-subtle); color: var(--warning); }
-.packet-table :deep(.el-tag--danger) { background: var(--danger-subtle); color: var(--danger); }
-.packet-table :deep(.el-tag--info) { background: var(--accent-subtle); color: var(--text-muted); }
-
 .mono-nowrap {
   font-family: var(--font-mono);
   white-space: nowrap;
 }
 .flags-text { color: var(--accent); font-weight: 600; }
-
-.empty-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 1rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  pointer-events: none;
-}
 
 /* ── Raw hex side panel ── */
 .hex-panel {
@@ -1213,8 +1115,9 @@ watch(() => props.visible, (v) => {
   flex-shrink: 0;
 }
 /* Draggable divider between table and hex panel.
-   加宽抓取区域(8px)以提升 mousedown 命中率，视觉分隔线仍为细线居中显示，
-   避免拖动条过窄导致“要移一段距离才触发/跟手”。 */
+   Widen the grab area to 8px for a better mousedown hit rate; the visible
+   divider stays a thin centered line so dragging does not require moving a
+   long distance before it reacts. */
 .split-drag {
   flex-shrink: 0;
   width: 0.5rem;
@@ -1249,10 +1152,7 @@ watch(() => props.visible, (v) => {
 .hex-title {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
 }
-.hex-close { padding: 0.2rem 0.4rem; }
 .hex-meta {
   padding: 0.375rem 0.625rem;
   border-bottom: 1px solid var(--border-subtle);
@@ -1309,8 +1209,6 @@ watch(() => props.visible, (v) => {
 .tree-title {
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
 }
 .tree-count { font-size: 0.6875rem; color: var(--text-muted); }
 .tree-body {

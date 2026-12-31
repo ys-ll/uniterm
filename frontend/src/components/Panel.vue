@@ -182,6 +182,7 @@ import { msg } from '../services/message'
 import { useI18n } from '../i18n'
 import type { Panel } from '../types/workspace'
 import { waitForTerminalSize } from '../services/terminalManager'
+import { PREPARE_TERMINAL_FOR_RECONNECT } from '../utils/reconnectTerminalReset'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { isMobilePlatform } from '../utils/platform'
 import type { ConnectionConfig } from '../types/session'
@@ -189,15 +190,9 @@ import type { CredentialResult } from './CredentialPrompt.vue'
 import { applyRetryCredentials } from '../composables/applyRetryCredentials'
 import { Clipboard } from '@wailsio/runtime'
 
-// Escape sequences to disable all xterm mouse tracking modes.
-// When a terminal app (e.g. opencode, vim, tmux) enables mouse tracking
-// and then exits/crashes without disabling it, the xterm.js terminal
-// is left in tracking mode — mouse events are captured as escape
-// sequences and text selection stops working. Writing these reset
-// sequences to the terminal before reconnecting restores normal
-// selection behaviour without clearing the screen.
-const RESET_MOUSE_MODES = '\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1005l\x1b[?1006l\x1b[?1015l'
-
+// PREPARE_TERMINAL_FOR_RECONNECT also disables mouse tracking: when a
+// terminal app (e.g. opencode, vim, tmux) exits without restoring it,
+// xterm keeps capturing mouse events and text selection stops working.
 const { t } = useI18n()
 // Session logs and recordings live on the worker's disk — hide the
 // 日志与录制 menu group in web deployments.
@@ -520,10 +515,33 @@ async function repromptCredentials() {
   await retryConnection()
 }
 
+async function waitForReconnectedTerminalSize(sessionId: string) {
+  // bindSession updates panel.sessionId; BaseTerminal's watch then
+  // transferTerminal()s the reused xterm onto the new id. Wait a tick so
+  // waitForTerminalSize looks up the transferred instance rather than
+  // timing out on an id that has no terminal yet.
+  await nextTick()
+  baseTerminalRef.value?.resize()
+  return waitForTerminalSize(sessionId)
+}
+
+// Guards against a second Enter/menu retry racing an in-flight reconnect.
+let retryInFlight = false
+
 async function retryConnection() {
+  if (retryInFlight) return
+  retryInFlight = true
+  try {
+    await runRetryConnection()
+  } finally {
+    retryInFlight = false
+  }
+}
+
+async function runRetryConnection() {
   retryAttempt++
   if (props.panel.type === 'local') {
-    baseTerminalRef.value?.write(RESET_MOUSE_MODES + '\r\n\x1b[33mRestarting local shell...\x1b[0m\r\n')
+    baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + '\r\n\x1b[33mRestarting local shell...\x1b[0m\r\n')
     try {
       const shellPath = props.panel.config?.shellPath || ''
       const config: ConnectionConfig = {
@@ -536,19 +554,21 @@ async function retryConnection() {
       const info = await CreateSession('local', config)
       panelStore.bindSession(props.panel.id, info.id)
       sessionStore.initSession(info.id)
-      const size = await waitForTerminalSize(info.id)
+      const size = await waitForReconnectedTerminalSize(info.id)
       if (size.cols > 0 && size.rows > 0) {
         config.initialCols = size.cols
         config.initialRows = size.rows
       }
       await SessionStart(info.id, config).catch((e) => {
         baseTerminalRef.value?.write(`\r\n\x1b[31mFailed to start local shell: ${e}\x1b[0m\r\n`)
+        // Mark the new session ended so Enter-to-retry (derived from the
+        // session store) stays available after a failed start.
+        sessionStore.updateStatus(info.id, 'error')
         CloseSession(info.id).catch(() => {})
       })
       retryAttempt = 0
     } catch (e: any) {
       baseTerminalRef.value?.write(`\r\n\x1b[31mFailed to start local shell: ${e}\x1b[0m\r\n`)
-      baseTerminalRef.value?.setRetryOnEnter(true)
     }
     return
   }
@@ -562,7 +582,7 @@ async function retryConnection() {
     const now = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')
     const at = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-    baseTerminalRef.value?.write(RESET_MOUSE_MODES + `\r\n\x1b[33mReconnecting... (${at})\x1b[0m\r\n`)
+    baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + `\r\n\x1b[33mReconnecting... (${at})\x1b[0m\r\n`)
     try {
       let info
       if (c.containerExecNamespace) {
@@ -578,14 +598,13 @@ async function retryConnection() {
       sessionStore.updateStatus(info.id, 'connected')
     } catch (e: any) {
       baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e?.message || e}\x1b[0m\r\n`)
-      baseTerminalRef.value?.setRetryOnEnter(true)
     }
     return
   }
 
   // On first retry, try with existing credentials; on subsequent retries, re-prompt
   const credTypes = ['ssh', 'mosh', 'sftp', 'scp', 'ftp', 'telnet', 'winrm']
-  if (credTypes.includes(props.panel.type) && !['key', 'keyText', 'kerberos'].includes(props.panel.config.authType) && retryAttempt > 1) {
+  if (credTypes.includes(props.panel.type) && !['key', 'keyText', 'kerberos', 'agent', 'identity'].includes(props.panel.config.authType) && retryAttempt > 1) {
     const result = await showCredentialDialog(
       t('credential.title'),
       props.panel.config.user || props.panel.config.host ? `${props.panel.config.user}@${props.panel.config.host}` : '',
@@ -595,7 +614,6 @@ async function retryConnection() {
     )
     if (!result) {
       baseTerminalRef.value?.write('\r\n\x1b[33mRetry cancelled.\x1b[0m\r\n')
-      baseTerminalRef.value?.setRetryOnEnter(true)
       return
     }
     props.panel.config = await applyRetryCredentials(props.panel.config, result)
@@ -604,7 +622,7 @@ async function retryConnection() {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
   const reconnectAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-  baseTerminalRef.value?.write(RESET_MOUSE_MODES + `\r\n\x1b[33mReconnecting... (${reconnectAt})\x1b[0m\r\n`)
+  baseTerminalRef.value?.write(PREPARE_TERMINAL_FOR_RECONNECT + `\r\n\x1b[33mReconnecting... (${reconnectAt})\x1b[0m\r\n`)
   try {
     const config: ConnectionConfig = {
       ...props.panel.config,
@@ -614,18 +632,19 @@ async function retryConnection() {
     const info = await CreateSession(props.panel.config.type, config)
     panelStore.bindSession(props.panel.id, info.id)
     sessionStore.initSession(info.id)
-    const size = await waitForTerminalSize(info.id)
+    const size = await waitForReconnectedTerminalSize(info.id)
     if (size.cols > 0 && size.rows > 0) {
       config.initialCols = size.cols
       config.initialRows = size.rows
     }
     await SessionStart(info.id, config).catch((e) => {
       baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e}\x1b[0m\r\n`)
+      // Mark the new session ended so Enter-to-retry stays available.
+      sessionStore.updateStatus(info.id, 'error')
       CloseSession(info.id).catch(() => {})
     })
   } catch (e: any) {
     baseTerminalRef.value?.write(`\r\n\x1b[31mReconnect failed: ${e}\x1b[0m\r\n`)
-    baseTerminalRef.value?.setRetryOnEnter(true)
   }
 }
 
@@ -635,7 +654,6 @@ async function retryConnection() {
 // "connecting" session can't linger in the backend.
 async function forceReconnect() {
   if (!props.panel.config) return
-  baseTerminalRef.value?.setRetryOnEnter(false)
   const oldId = props.panel.sessionId
   if (oldId) {
     try { await CloseSession(oldId) } catch (_) {}

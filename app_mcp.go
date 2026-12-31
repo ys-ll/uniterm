@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
 	"github.com/ys-ll/uniterm/backend/log"
@@ -65,7 +66,10 @@ func (a *App) ensureMCPServer() *mcp.Server {
 			Commands:         a.mcpCommandOwner,
 			ListSessions:     a.mcpListSessions,
 			ListConnections:  a.mcpListConnections,
+			ListIdentities:   a.mcpListIdentities,
+			CreateConnection: a.mcpCreateConnection,
 			Connect:          a.mcpConnect,
+			ConnectTemporary: a.mcpConnectTemporary,
 			OpenTerminal:     a.mcpOpenTerminal,
 			Approve:          a.mcpApprove,
 			ApprovalScope:    a.mcpApprovalScope,
@@ -78,9 +82,11 @@ func (a *App) ensureMCPServer() *mcp.Server {
 			FileSession:      a.mcpFileSession,
 			Foreground:       a,
 			ExecMode:         a.mcpExecMode,
-			Capture:          a.CaptureScreen,
-			SendKey:          a.SendKey,
-			Collect:          a.StartForegroundCapture,
+			Capture:                a.CaptureScreen,
+			SendKey:                a.SendKey,
+			Collect:                a.StartForegroundCapture,
+			OnSessionControl:       a.mcpOnSessionControl,
+			CancelSessionApprovals: a.mcpCancelSessionApprovals,
 		}
 		a.mcpServer = mcp.NewServer(env)
 	})
@@ -710,15 +716,211 @@ func (a *App) mcpListConnections() []mcp.ConnectionSummary {
 			continue
 		}
 		out = append(out, mcp.ConnectionSummary{
-			ID:   c.ID,
-			Name: c.Name,
-			Type: c.Type,
-			Host: c.Host,
-			Port: c.Port,
-			User: c.User,
+			ID:         c.ID,
+			Name:       c.Name,
+			Type:       c.Type,
+			Host:       c.Host,
+			Port:       c.Port,
+			User:       c.User,
+			IdentityID: c.IdentityId,
 		})
 	}
 	return out
+}
+
+func (a *App) mcpListIdentities() []mcp.IdentitySummary {
+	if a.identityStore == nil {
+		return []mcp.IdentitySummary{}
+	}
+	data, err := a.identityStore.Load()
+	if err != nil {
+		return []mcp.IdentitySummary{}
+	}
+	out := make([]mcp.IdentitySummary, 0, len(data.Identities))
+	for _, id := range data.Identities {
+		out = append(out, mcp.IdentitySummary{
+			ID:       id.ID,
+			Name:     id.Name,
+			Username: id.Username,
+			AuthType: id.AuthType,
+		})
+	}
+	return out
+}
+
+// resolveMCPIdentity matches an identity reference by exact ID, exact name, or
+// case-insensitive name without ever leaking secret fields in error messages.
+func (a *App) resolveMCPIdentity(ref string) (session.Identity, error) {
+	key := strings.TrimSpace(ref)
+	if key == "" {
+		return session.Identity{}, fmt.Errorf("empty identity reference")
+	}
+	if a.identityStore == nil {
+		return session.Identity{}, fmt.Errorf("identity store not initialized")
+	}
+	data, err := a.identityStore.Load()
+	if err != nil {
+		return session.Identity{}, fmt.Errorf("load identity store: %w", err)
+	}
+	for _, id := range data.Identities {
+		if id.ID == key {
+			return id, nil
+		}
+	}
+	for _, id := range data.Identities {
+		if id.Name == key {
+			return id, nil
+		}
+	}
+	for _, id := range data.Identities {
+		if strings.EqualFold(id.Name, key) {
+			return id, nil
+		}
+	}
+	return session.Identity{}, fmt.Errorf("identity %q not found (use list_identities)", key)
+}
+
+func (a *App) mcpCreateConnection(params mcp.CreateConnectionParams) (mcp.ConnectionSummary, error) {
+	if a.connectionStore == nil {
+		return mcp.ConnectionSummary{}, fmt.Errorf("connection store not initialized")
+	}
+	proto := strings.ToLower(strings.TrimSpace(params.Type))
+	if proto != "local" && proto != "wsl" && !isSupportedDeepLinkConnType(proto) {
+		return mcp.ConnectionSummary{}, fmt.Errorf("unsupported connection type %q", params.Type)
+	}
+	host := strings.TrimSpace(params.Host)
+	port := params.Port
+	if proto != "local" && proto != "wsl" {
+		if !validConsoleHost(host) {
+			return mcp.ConnectionSummary{}, fmt.Errorf("invalid host %q", host)
+		}
+		if port == 0 {
+			port = defaultPortForProtocol(proto)
+		}
+		if port < 1 || port > 65535 {
+			return mcp.ConnectionSummary{}, fmt.Errorf("invalid port %d", port)
+		}
+	}
+	user := sanitizeDeepLinkField(params.User, 64)
+	authType := "password"
+	identityID := ""
+	if ref := strings.TrimSpace(params.IdentityID); ref != "" {
+		id, err := a.resolveMCPIdentity(ref)
+		if err != nil {
+			return mcp.ConnectionSummary{}, err
+		}
+		authType = "identity"
+		identityID = id.ID
+		if user == "" {
+			user = id.Username
+		}
+	}
+	data, err := a.connectionStore.Load()
+	if err != nil {
+		return mcp.ConnectionSummary{}, err
+	}
+	var groupIDPtr *string
+	if gRef := strings.TrimSpace(params.GroupID); gRef != "" {
+		for _, g := range data.Groups {
+			if g.ID == gRef || g.Name == gRef || strings.EqualFold(g.Name, gRef) {
+				id := g.ID
+				groupIDPtr = &id
+				break
+			}
+		}
+		if groupIDPtr == nil {
+			return mcp.ConnectionSummary{}, fmt.Errorf("group %q not found", gRef)
+		}
+	}
+	name := sanitizeConsoleName(params.Name)
+	if name == "" {
+		if host != "" {
+			name = host
+		} else {
+			name = proto
+		}
+	}
+	cfg := session.ConnectionConfig{
+		ID:         uuid.NewString(),
+		Name:       name,
+		Type:       proto,
+		Host:       host,
+		Port:       port,
+		User:       user,
+		AuthType:   authType,
+		IdentityId: identityID,
+		GroupId:    groupIDPtr,
+		ShellPath:  strings.TrimSpace(params.ShellPath),
+	}
+	data.Connections = append(data.Connections, cfg)
+	if err := a.connectionStore.Save(data); err != nil {
+		return mcp.ConnectionSummary{}, err
+	}
+	a.emit("store:connections:changed", data)
+	return mcp.ConnectionSummary{
+		ID:         cfg.ID,
+		Name:       cfg.Name,
+		Type:       cfg.Type,
+		Host:       cfg.Host,
+		Port:       cfg.Port,
+		User:       cfg.User,
+		IdentityID: cfg.IdentityId,
+	}, nil
+}
+
+func (a *App) mcpConnectTemporary(params mcp.TempConnectParams) (string, error) {
+	proto := strings.ToLower(strings.TrimSpace(params.Type))
+	if proto == "" {
+		proto = "ssh"
+	}
+	mode := a.mcpExecMode()
+	if !mcpTerminalAllowed(mode, proto) {
+		return "", fmt.Errorf("terminal type %s is unavailable in this execution mode", proto)
+	}
+	host := strings.TrimSpace(params.Host)
+	if !validConsoleHost(host) {
+		return "", fmt.Errorf("invalid host %q", host)
+	}
+	port := params.Port
+	if port == 0 {
+		port = defaultPortForProtocol(proto)
+	}
+	if port < 1 || port > 65535 {
+		return "", fmt.Errorf("invalid port %d", port)
+	}
+	user := sanitizeDeepLinkField(params.User, 64)
+	authType := "password"
+	identityID := ""
+	if ref := strings.TrimSpace(params.IdentityID); ref != "" {
+		id, err := a.resolveMCPIdentity(ref)
+		if err != nil {
+			return "", err
+		}
+		authType = "identity"
+		identityID = id.ID
+		if user == "" {
+			user = id.Username
+		}
+	}
+	name := sanitizeConsoleName(params.Name)
+	if name == "" {
+		if strings.Contains(host, ":") {
+			name = fmt.Sprintf("[%s]:%d", host, port)
+		} else {
+			name = fmt.Sprintf("%s:%d", host, port)
+		}
+	}
+	config := session.ConnectionConfig{
+		ID:         "mcp-temp-" + uuid.NewString(),
+		Name:       name,
+		Type:       proto,
+		Host:       host,
+		Port:       port,
+		User:       user,
+		AuthType:   authType,
+		IdentityId: identityID,
+	}
+	return a.mcpStartTerminalSession(proto, config)
 }
 
 func mcpTerminalAllowed(mode, kind string) bool {
@@ -776,6 +978,11 @@ func (a *App) mcpOpenTerminal(connectionID, terminalType, shellPath string) (str
 	if !mcpTerminalAllowed(mode, terminalType) {
 		return "", fmt.Errorf("terminal type %s is unavailable in this execution mode", terminalType)
 	}
+	return a.mcpStartTerminalSession(terminalType, config)
+}
+
+func (a *App) mcpStartTerminalSession(terminalType string, config session.ConnectionConfig) (string, error) {
+	mode := a.mcpExecMode()
 	// Background SSH sessions and silent foreground tabs have no mounted xterm
 	// yet, so start them in the backend at an explicit default PTY size.
 	// Opening/focusing the tab later resizes the same session to fit the window.
@@ -820,15 +1027,17 @@ func (a *App) mcpConnectionLabel(target string) string {
 		return ""
 	}
 	// Session target: tab title plus the host recorded at creation.
-	if s, ok := a.sessionManager.Get(target); ok {
-		title := s.Title()
-		label := title
-		if li, ok := s.(interface{ LogIdentity() (name, host string) }); ok {
-			if _, host := li.LogIdentity(); host != "" && host != title {
-				label = title + " · " + host
+	if a.sessionManager != nil {
+		if s, ok := a.sessionManager.Get(target); ok {
+			title := s.Title()
+			label := title
+			if li, ok := s.(interface{ LogIdentity() (name, host string) }); ok {
+				if _, host := li.LogIdentity(); host != "" && host != title {
+					label = title + " · " + host
+				}
 			}
+			return label
 		}
-		return label
 	}
 	// Connection-profile target (connect tool): profile name + host:port.
 	if a.connectionStore != nil {
@@ -876,36 +1085,39 @@ func (a *App) mcpApprovalScope(sessionID string) string {
 	return "sess:" + sessionID
 }
 
+// MCPApprovalPayload is the dialog model shared by the
+// mcp:approval-request event and the GetPendingMCPApprovals snapshot.
+// TimeoutMs tells the frontend the authoritative approval timeout so the
+// countdown can be derived from CreatedAt instead of running its own clock.
+type MCPApprovalPayload struct {
+	ID         string              `json:"id"`
+	Kind       string              `json:"kind"`
+	Client     string              `json:"client"`
+	Connection string              `json:"connection"`
+	Command    string              `json:"command"`
+	Target     *mcp.ApprovalTarget `json:"target,omitempty"`
+	Purpose    string              `json:"purpose"`
+	Risk       string              `json:"risk"`
+	CreatedAt  int64               `json:"createdAt"`
+	TimeoutMs  int64               `json:"timeoutMs"`
+	Cacheable  bool                `json:"cacheable"`
+}
+
 // mcpApprove emits mcp:approval-request and blocks for the verdict via
 // ResolveMCPApproval (frontend dialog) or the timeout.
 func (a *App) mcpApprove(req mcp.ApprovalRequest) (bool, error) {
 	ch := make(chan mcpApprovalVerdict, 1)
-	a.mcpApprovalsMu.Lock()
-	a.mcpApprovals[req.ID] = ch
-	a.mcpApprovalsMu.Unlock()
-	defer a.releaseApprovalTopmost(req.ID)
+	payload := a.registerMCPApproval(req, ch)
+	defer a.completeMCPApproval(req.ID)
 
-	a.emit("mcp:approval-request", map[string]interface{}{
-		"id":         req.ID,
-		"kind":       req.Kind,
-		"client":     req.Client,
-		"connection": a.mcpConnectionLabel(req.Connection),
-		"command":    req.Command,
-		"target":     req.Target,
-		"purpose":    req.Purpose,
-		"risk":       req.Risk,
-		"createdAt":  req.CreatedAt,
-		"cacheable":  req.Cacheable,
-	})
+	a.emit("mcp:approval-request", payload)
 
-	// High-priority surface: the dialog lives in the app window, but a
-	// pending request is easy to miss (another app focused, another tab
-	// active). Escalate to the OS on every request regardless of foreground
-	// state: system notification + window raise.
+	// Surface via OS notification + window raise only when the window is not
+	// already visible and focused; otherwise the in-app dialog is on screen.
 	a.notifyMCPApproval(req)
 
 	// No-window guard: if the frontend never answers (window closed), the
-	// timeout below denies. Frontend dialogs auto-dismiss on timeout too.
+	// timeout below denies and completeMCPApproval dismisses any stale dialog.
 	select {
 	case verdict := <-ch:
 		if !verdict.Approved {
@@ -915,6 +1127,65 @@ func (a *App) mcpApprove(req mcp.ApprovalRequest) (bool, error) {
 	case <-time.After(mcp.DefaultApprovalTimeout):
 		return false, fmt.Errorf("approval timed out after %s (user unavailable)", mcp.DefaultApprovalTimeout)
 	}
+}
+
+// registerMCPApproval stores a pending approval (channel, session scope and
+// dialog payload) atomically under mcpApprovalsMu and returns the payload.
+func (a *App) registerMCPApproval(req mcp.ApprovalRequest, ch chan mcpApprovalVerdict) MCPApprovalPayload {
+	payload := MCPApprovalPayload{
+		ID:         req.ID,
+		Kind:       req.Kind,
+		Client:     req.Client,
+		Connection: a.mcpConnectionLabel(req.Connection),
+		Command:    req.Command,
+		Target:     req.Target,
+		Purpose:    req.Purpose,
+		Risk:       req.Risk,
+		CreatedAt:  req.CreatedAt,
+		TimeoutMs:  int64(mcp.DefaultApprovalTimeout / time.Millisecond),
+		Cacheable:  req.Cacheable,
+	}
+	a.mcpApprovalsMu.Lock()
+	defer a.mcpApprovalsMu.Unlock()
+	if a.mcpApprovals == nil {
+		a.mcpApprovals = make(map[string]chan mcpApprovalVerdict)
+	}
+	if a.mcpApprovalSessions == nil {
+		a.mcpApprovalSessions = make(map[string]string)
+	}
+	if a.mcpApprovalPayloads == nil {
+		a.mcpApprovalPayloads = make(map[string]MCPApprovalPayload)
+	}
+	a.mcpApprovals[req.ID] = ch
+	if req.Connection != "" {
+		a.mcpApprovalSessions[req.ID] = req.Connection
+	}
+	a.mcpApprovalPayloads[req.ID] = payload
+	return payload
+}
+
+// completeMCPApproval removes a finished/timed-out approval from the pending
+// maps, releases any temporary topmost hold and notifies the frontend so the
+// dialog closes even when the backend timeout fired first.
+func (a *App) completeMCPApproval(id string) {
+	a.releaseApprovalTopmost(id)
+	a.mcpApprovalsMu.Lock()
+	delete(a.mcpApprovalPayloads, id)
+	a.mcpApprovalsMu.Unlock()
+	a.emit("mcp:approval-cancelled", map[string]interface{}{"id": id})
+}
+
+// GetPendingMCPApprovals returns every approval still awaiting a decision.
+// The frontend subscribes to mcp:approval-request during setup and also pulls
+// this snapshot on startup, so requests emitted before mount are never lost.
+func (a *App) GetPendingMCPApprovals() []MCPApprovalPayload {
+	a.mcpApprovalsMu.Lock()
+	defer a.mcpApprovalsMu.Unlock()
+	out := make([]MCPApprovalPayload, 0, len(a.mcpApprovalPayloads))
+	for _, p := range a.mcpApprovalPayloads {
+		out = append(out, p)
+	}
+	return out
 }
 
 // mcpApprovalVerdict is the frontend's answer.
@@ -1097,7 +1368,19 @@ func (a *App) mcpNotifyLanguage() string {
 // macOS, wintoast on Windows, D-Bus org.freedesktop.Notifications on Linux
 // (requires a running notification daemon). Strings come from
 // mcpNotifyLabels above.
+// shouldSurfaceApprovalOSNotification reports whether an approval needs an
+// OS toast + window raise. A window that is already visible and focused shows
+// the in-app dialog directly; raising or toasting on top of it only creates a
+// duplicate alert that cannot be retracted on Windows.
+func shouldSurfaceApprovalOSNotification(windowPresent, focused, minimised bool) bool {
+	return !windowPresent || minimised || !focused
+}
+
 func (a *App) notifyMCPApproval(req mcp.ApprovalRequest) {
+	w := a.win()
+	if w != nil && !shouldSurfaceApprovalOSNotification(true, w.IsFocused(), w.IsMinimised()) {
+		return
+	}
 	if a.notifier == nil {
 		log.Writef("mcp: notification skipped: notifications service unavailable")
 	} else {
@@ -1164,12 +1447,80 @@ func (a *App) raiseWindowForApproval(topmost bool) {
 func (a *App) releaseApprovalTopmost(id string) {
 	a.mcpApprovalsMu.Lock()
 	defer a.mcpApprovalsMu.Unlock()
+	delete(a.mcpApprovalSessions, id)
 	if releaseMCPApproval(a.mcpApprovals, id, a.mcpTopmostHeld) {
 		a.mcpTopmostHeld = false
 		if w := a.win(); w != nil {
 			w.SetAlwaysOnTop(false)
 		}
 	}
+}
+
+// mcpOnSessionControl forwards session-level agent attachment / takeover
+// changes to the frontend so the terminal tab can render the live banner.
+func (a *App) mcpOnSessionControl(state mcp.SessionControlState) {
+	a.emit("mcp:session-control", state)
+}
+
+// mcpCancelSessionApprovals immediately denies any open approval dialogs for
+// sessionID (e.g. when the user clicks Takeover) and tells the frontend to
+// dismiss the dialog.
+func (a *App) mcpCancelSessionApprovals(sessionID, reason string) {
+	if sessionID == "" {
+		return
+	}
+	type pending struct {
+		id string
+		ch chan mcpApprovalVerdict
+	}
+	var toCancel []pending
+	a.mcpApprovalsMu.Lock()
+	for id, sid := range a.mcpApprovalSessions {
+		if sid == sessionID {
+			if ch, ok := a.mcpApprovals[id]; ok {
+				toCancel = append(toCancel, pending{id: id, ch: ch})
+			}
+		}
+	}
+	a.mcpApprovalsMu.Unlock()
+
+	for _, p := range toCancel {
+		select {
+		case p.ch <- mcpApprovalVerdict{Approved: false, Reason: reason}:
+		default:
+		}
+		a.emit("mcp:approval-cancelled", map[string]interface{}{
+			"id":        p.id,
+			"sessionId": sessionID,
+			"reason":    reason,
+		})
+	}
+}
+
+// GetMCPSessionControls returns the current external MCP agent attachment
+// states across all live sessions.
+func (a *App) GetMCPSessionControls() []mcp.SessionControlState {
+	if a.mcpServer == nil {
+		return []mcp.SessionControlState{}
+	}
+	return a.mcpServer.ListSessionControls()
+}
+
+// SetMCPSessionAccess lets the user switch a session's MCP access level
+// between "none" (user-only), "read" (read-only view), and "write" (read+write).
+func (a *App) SetMCPSessionAccess(sessionID, mode string) (mcp.SessionControlState, error) {
+	srv := a.ensureMCPServer()
+	return srv.SetSessionAccess(sessionID, mode, "")
+}
+
+// TakeoverMCPSession immediately returns exclusive control of sessionID to the
+// user: revokes external agent access, bumps the control epoch, cancels any
+// pending approval dialogs for that session, and detaches any running
+// foreground job watcher.
+func (a *App) TakeoverMCPSession(sessionID string) mcp.SessionControlState {
+	srv := a.ensureMCPServer()
+	a.jobRegistry().UserInput(sessionID)
+	return srv.TakeoverSession(sessionID)
 }
 
 // Unified async-job bridge: implements mcp.ForegroundJobs over the app's live

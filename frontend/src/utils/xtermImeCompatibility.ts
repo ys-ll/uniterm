@@ -142,6 +142,10 @@ function installCompositionCommitGuard(
     return null
   }
 
+  const windows = /Windows/.test(navigator.userAgent)
+  let composing = false
+  let earlyText = ''
+  let candidate = ''
   let commitWindowUntil = 0
   let windowTimer: ReturnType<typeof setTimeout> | null = null
   const committedPayloads = new Set<string>()
@@ -152,17 +156,22 @@ function installCompositionCommitGuard(
       windowTimer = null
     }
     commitWindowUntil = 0
+    composing = false
+    earlyText = candidate = ''
     committedPayloads.clear()
   }
 
   const closeCommitWindow = () => {
     windowTimer = null
     commitWindowUntil = 0
+    composing = false
+    earlyText = candidate = ''
     committedPayloads.clear()
   }
 
   const onCompositionStart = () => {
     cancelCommitWindow()
+    composing = windows
     // xterm repositions the IME anchor on render and on compositionupdate
     // only. Doing it here keeps a textarea that a right-click parked under the
     // mouse from anchoring the candidate window at the mouse pointer.
@@ -180,7 +189,16 @@ function installCompositionCommitGuard(
     helper.compositionstart?.()
   }
 
-  const onCompositionEnd = () => {
+  const onCompositionEnd = (event: Event) => {
+    // WebView2 may deliver insertText before compositionend. Only carry
+    // forward a delivery matching this exact confirmed candidate.
+    const text = (event as CompositionEvent).data
+    if (composing && text && /\p{Script=Han}/u.test(text) && isPlainTextPayload(text)) {
+      candidate = text
+      if (earlyText === text) committedPayloads.add(text)
+    }
+    composing = false
+    earlyText = ''
     commitWindowUntil = Date.now() + COMMIT_DEDUPE_WINDOW_MS
     if (windowTimer !== null) clearTimeout(windowTimer)
     windowTimer = setTimeout(closeCommitWindow, COMMIT_DEDUPE_WINDOW_MS)
@@ -192,6 +210,7 @@ function installCompositionCommitGuard(
     data: string,
     wasUserInput?: boolean,
   ): void {
+    if (composing && wasUserInput && isPlainTextPayload(data)) earlyText = data
     if (
       commitWindowUntil > 0 &&
       Date.now() < commitWindowUntil &&
@@ -201,6 +220,9 @@ function installCompositionCommitGuard(
       // single characters alone and only collapse those.
       (data.length > 1 || NON_ASCII.test(data))
     ) {
+      // A deferred textarea diff can contain both copies in one callback.
+      // Never infer the intended length from repeated text alone.
+      if (candidate && wasUserInput && data === candidate + candidate) data = candidate
       // Both xterm commit paths send the same text; keep the first one.
       if (committedPayloads.has(data)) return
       committedPayloads.add(data)
@@ -209,6 +231,7 @@ function installCompositionCommitGuard(
   }
 
   coreService.triggerDataEvent = patchedTriggerDataEvent
+  if (windows) textarea.addEventListener('paste', cancelCommitWindow, true)
   textarea.addEventListener('beforeinput', onBeforeInput, true)
   textarea.addEventListener('compositionstart', onCompositionStart, true)
   textarea.addEventListener('compositionend', onCompositionEnd, true)
@@ -216,6 +239,7 @@ function installCompositionCommitGuard(
   return {
     dispose() {
       cancelCommitWindow()
+      if (windows) textarea.removeEventListener('paste', cancelCommitWindow, true)
       textarea.removeEventListener('beforeinput', onBeforeInput, true)
       textarea.removeEventListener('compositionstart', onCompositionStart, true)
       textarea.removeEventListener('compositionend', onCompositionEnd, true)

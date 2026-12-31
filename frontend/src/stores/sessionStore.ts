@@ -219,6 +219,16 @@ export const useSessionStore = defineStore('session', () => {
     return s ? s.status : 'disconnected'
   }
 
+  // True when a session exists and has ended (failed or disconnected), so
+  // Enter in its terminal should start a reconnect. This is the single source
+  // of truth for Enter-to-retry: deriving it from the store instead of a
+  // component-local flag keeps the state correct when the tab is cached
+  // (status events skipped while inactive) or remounted after a tab switch.
+  function isSessionRetryable(id: string): boolean {
+    const s = sessionState.sessions.get(id)
+    return !!s && (s.status === 'disconnected' || s.status === 'error')
+  }
+
   function getRemoteOS(id: string): string | undefined {
     const s = sessionState.sessions.get(id)
     return s ? s.remoteOS : undefined
@@ -240,14 +250,11 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  function getData(id: string): string {
-    const s = sessionState.sessions.get(id)
-    if (!s) return ''
-    const raw = s.data.join('')
-    // When the buffer is trimmed (2000→1000 chunks), the joined string may
-    // start mid-escape-sequence (e.g. DA2, OSC color queries). Those broken
-    // fragments lack the \x1b prefix and xterm.js renders them as garbled text.
-    // Find the first \n or \x1b to locate a safe restart boundary.
+  // When the buffer is trimmed from the front, the joined string may start
+  // mid-escape-sequence (e.g. DA2, OSC color queries, CSI SGR). Those broken
+  // fragments lack the \x1b prefix and xterm.js renders them as garbled text.
+  // Find the first \n or \x1b to locate a safe restart boundary.
+  function alignToSafeBoundary(raw: string): string {
     const nl = raw.indexOf('\n')
     const esc = raw.indexOf('\x1b')
     if (esc >= 0 && esc < 4096 && (nl < 0 || esc < nl)) {
@@ -259,6 +266,12 @@ export const useSessionStore = defineStore('session', () => {
     return raw
   }
 
+  function getData(id: string): string {
+    const s = sessionState.sessions.get(id)
+    if (!s) return ''
+    return alignToSafeBoundary(s.data.join(''))
+  }
+
   // Total number of chunks ever received for this session. This is a stable,
   // monotonically increasing sequence number — pass it to getDataFromChunk to
   // resume from a remembered position even after the buffer has been trimmed.
@@ -267,18 +280,31 @@ export const useSessionStore = defineStore('session', () => {
     return s ? s.seq : 0
   }
 
+  // True when chunks between `startSeq` and the current buffer head have
+  // already been evicted (so a gap replay cannot be seamless and may need
+  // parser/sync-state recovery).
+  function isChunkTrimmed(id: string, startSeq: number): boolean {
+    const s = sessionState.sessions.get(id)
+    if (!s) return false
+    const base = s.seq - s.data.length
+    return startSeq < base
+  }
+
   // Return all chunks with sequence number >= startSeq, joined. `startSeq` is a
   // value previously returned by getChunkCount. If the requested position has
-  // already been trimmed away, returns everything still buffered (best effort,
-  // so the most recent output — including the final prompt — is never dropped).
+  // already been trimmed away, returns everything still buffered aligned to a
+  // safe escape/newline boundary (best effort, so the most recent output —
+  // including the final prompt — is never dropped).
   function getDataFromChunk(id: string, startSeq: number): string {
     const s = sessionState.sessions.get(id)
     if (!s) return ''
     // Number of chunks already dropped from the front of `data`.
     const base = s.seq - s.data.length
-    let idx = startSeq - base
+    const idx = startSeq - base
     if (idx >= s.data.length) return ''
-    if (idx < 0) idx = 0
+    if (idx < 0) {
+      return alignToSafeBoundary(s.data.join(''))
+    }
     return s.data.slice(idx).join('')
   }
 
@@ -309,12 +335,14 @@ export const useSessionStore = defineStore('session', () => {
     initSession,
     updateStatus,
     getStatus,
+    isSessionRetryable,
     getRemoteOS,
     getRemoteDistro,
     getModifyOtherKeysLevel,
     appendData,
     getData,
     getChunkCount,
+    isChunkTrimmed,
     getDataFromChunk,
     clearData,
     removeSession

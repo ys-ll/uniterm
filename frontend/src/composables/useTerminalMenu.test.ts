@@ -351,3 +351,23 @@ describe('useTerminalMenu.copySelection re-reads selection at click time', () =>
     expect(writeText).not.toHaveBeenCalled()
   })
 })
+
+describe('useTerminalMenu.saveToNote', () => {
+  it('passes the fresh selection to onSaveToNote and closes the menu', () => {
+    const onSaveToNote = vi.fn()
+    const m = useTerminalMenu({ getSelection: () => 'selected-text', onPaste: vi.fn(), onSaveToNote })
+    m.onContextMenu(new FakeMouseEvent() as any)
+    m.saveToNote()
+    expect(onSaveToNote).toHaveBeenCalledWith('selected-text')
+    expect(m.menuVisible.value).toBe(false)
+  })
+
+  it('does nothing when there is no selection', () => {
+    const onSaveToNote = vi.fn()
+    const m = useTerminalMenu({ getSelection: () => '', onPaste: vi.fn(), onSaveToNote })
+    m.onContextMenu(new FakeMouseEvent() as any)
+    m.saveToNote()
+    expect(onSaveToNote).not.toHaveBeenCalled()
+    expect(m.menuVisible.value).toBe(false)
+  })
+})

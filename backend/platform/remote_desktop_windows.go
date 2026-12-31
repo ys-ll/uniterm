@@ -20,6 +20,7 @@ var rdpGetMessage = rdpKeyboardUser32.NewProc("GetMessageW")
 var rdpPeekMessage = rdpKeyboardUser32.NewProc("PeekMessageW")
 var rdpPostThreadMessage = rdpKeyboardUser32.NewProc("PostThreadMessageW")
 var rdpGetForegroundWindow = rdpKeyboardUser32.NewProc("GetForegroundWindow")
+var rdpGetAncestor = rdpKeyboardUser32.NewProc("GetAncestor")
 var rdpGetAsyncKeyState = rdpKeyboardUser32.NewProc("GetAsyncKeyState")
 var rdpSetTimer = rdpKeyboardUser32.NewProc("SetTimer")
 var rdpKillTimer = rdpKeyboardUser32.NewProc("KillTimer")
@@ -57,6 +58,7 @@ type winKeyboardHookOps struct {
 	setHook    func(callback uintptr) (uintptr, error)
 	unhook     func(hook uintptr)
 	foreground func() uintptr
+	rootOwner  func(hwnd uintptr) uintptr
 	setTimer   func(elapseMs uint32) uintptr
 	killTimer  func(timerID uintptr)
 }
@@ -76,6 +78,14 @@ func defaultWinKeyboardHookOps() winKeyboardHookOps {
 		foreground: func() uintptr {
 			fg, _, _ := rdpGetForegroundWindow.Call()
 			return fg
+		},
+		rootOwner: func(hwnd uintptr) uintptr {
+			if hwnd == 0 {
+				return 0
+			}
+			const gaRootOwner = 3
+			owner, _, _ := rdpGetAncestor.Call(hwnd, gaRootOwner)
+			return owner
 		},
 		setTimer: func(elapseMs uint32) uintptr {
 			id, _, _ := rdpSetTimer.Call(0, 0, uintptr(elapseMs), 0)
@@ -314,9 +324,20 @@ func (c *RDPKeyboardCapture) handleKey(vk, scanCode, flags uint32) bool {
 	} else {
 		foreground, _, _ = rdpGetForegroundWindow.Call()
 	}
+	isForeground := foreground != 0 && foreground == c.hwnd
+	if !isForeground && foreground != 0 && c.hwnd != 0 {
+		var owner uintptr
+		if c.ops.rootOwner != nil {
+			owner = c.ops.rootOwner(foreground)
+		} else {
+			const gaRootOwner = 3
+			owner, _, _ = rdpGetAncestor.Call(foreground, gaRootOwner)
+		}
+		isForeground = owner == c.hwnd
+	}
 
 	c.mu.Lock()
-	active := !c.closed && foreground == c.hwnd && time.Now().Before(c.expires)
+	active := !c.closed && isForeground && time.Now().Before(c.expires)
 	if !active {
 		c.reset()
 	}

@@ -15,7 +15,13 @@ import { usePanelStore } from '../stores/panelStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useSettingsStore } from '../stores/settingsStore'
-import { launchConnection } from './connectionLauncher'
+import {
+  launchConnection,
+  launchFileBrowser,
+  launchLocalFileBrowser,
+  launchMonitor,
+  launchWslFileBrowser,
+} from './connectionLauncher'
 import { openSavedWorkspace, serializeWorkspaceState } from './savedWorkspace'
 import type { ConnectionConfig, MemberConnectResult, MemberConnectStatus } from '../types/session'
 import type { SavedTabEntry, SavedTabsSnapshot } from '../types/tabSnapshot'
@@ -35,7 +41,7 @@ export function buildTabSnapshot(): SavedTabsSnapshot {
   const panelStore = usePanelStore()
   const tabs: SavedTabEntry[] = []
   for (const tab of tabStore.tabs) {
-    if (tab.type === 'start' || tab.type === 'settings' || tab.type === 'tools' || tab.type === 'netscan') continue
+    if (tab.type === 'start' || tab.type === 'settings' || tab.type === 'tools' || tab.type === 'netscan' || tab.type === 'note') continue
     if (tab.type === 'workspace') {
       const ws = tab as WorkspaceTab
       const serialized = serializeWorkspaceState(ws)
@@ -52,11 +58,14 @@ export function buildTabSnapshot(): SavedTabsSnapshot {
     if (!('panelId' in tab)) continue
     const panel = panelStore.getPanel((tab as any).panelId)
     if (!panel?.config) continue
+    const isFileBrowserVariant =
+      panel.type === 'sftp' &&
+      (panel.config.type === 'wsl-file' || panel.config.type === 'local-file' || panel.config.type === 'container-file')
     tabs.push({
       kind: tab.type,
       name: tab.name,
       connectionId: panel.config.id || '',
-      type: panel.type,
+      type: isFileBrowserVariant ? panel.config.type : panel.type,
       shellPath: panel.config.shellPath || '',
     })
   }
@@ -141,10 +150,36 @@ export async function restoreTabsSnapshot(snapshot: SavedTabsSnapshot, deps: Res
       if (host) {
         // Title the tab with the name the user renamed it to; the launcher
         // titles tabs from config.name (persist:false keeps the store untouched).
-        await launchConnection({ ...host, name: entry.name || host.name }, { persist: false, connectTerminal: deps.connectTerminal })
+        const cfg: ConnectionConfig = { ...host, name: entry.name || host.name }
+        // Companion tabs (SFTP / monitor / WSL-file / local-file) share the
+        // parent host's connectionId, so dispatching solely by host.type would
+        // reopen them as terminal sessions. Standalone file-transfer connections
+        // (sftp/scp/ftp/smb/webdav/s3) already match their own spec via
+        // launchConnection.
+        if (entry.kind === 'sftp') {
+          if (host.type === 'ssh') {
+            await launchFileBrowser(cfg, { persist: false })
+          } else if (host.type === 'wsl') {
+            await launchWslFileBrowser(cfg, { persist: false })
+          } else if (host.type === 'local') {
+            await launchLocalFileBrowser(cfg, { persist: false })
+          } else if (host.type === 'container') {
+            // Container file browsers require a runtime containerId not stored
+            // in the snapshot; skip rather than reopening a container list tab.
+          } else {
+            await launchConnection(cfg, { persist: false, connectTerminal: deps.connectTerminal })
+          }
+          continue
+        }
+        if (entry.kind === 'monitor' && host.type !== 'monitor') {
+          await launchMonitor(cfg, { persist: false })
+          continue
+        }
+        await launchConnection(cfg, { persist: false, connectTerminal: deps.connectTerminal })
         continue
       }
-      // Self-contained local/wsl panel: rebuild from type + shellPath.
+      // Self-contained local/wsl panels (and their companion file browsers):
+      // rebuild from type + shellPath.
       if (entry.type === 'local' || entry.type === 'wsl') {
         const cfg: ConnectionConfig = {
           id: '',
@@ -157,6 +192,22 @@ export async function restoreTabsSnapshot(snapshot: SavedTabsSnapshot, deps: Res
           shellPath: entry.shellPath,
         }
         await deps.connectTerminal(cfg, false)
+      } else if (entry.type === 'wsl-file' || entry.type === 'local-file') {
+        const cfg: ConnectionConfig = {
+          id: '',
+          name: entry.name,
+          type: entry.type,
+          host: '',
+          port: 0,
+          user: '',
+          authType: 'password',
+          shellPath: entry.shellPath,
+        }
+        if (entry.type === 'wsl-file') {
+          await launchWslFileBrowser(cfg, { persist: false })
+        } else {
+          await launchLocalFileBrowser(cfg, { persist: false })
+        }
       }
     } catch (e) {
       console.warn(`Failed to restore tab "${entry.name}":`, e)

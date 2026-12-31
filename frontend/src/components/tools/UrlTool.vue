@@ -36,10 +36,7 @@
         <span class="pane-label">{{ t('tools.urlResult') }}</span>
       </div>
       <div v-if="conversion.error" class="error-line">{{ t('tools.urlDecodeFailed') }}</div>
-      <div v-else class="hash-row single">
-        <span class="hash-value">{{ conversion.value || '—' }}</span>
-        <el-button size="small" :disabled="!conversion.value" @click="copy(conversion.value)">{{ t('common.copy') }}</el-button>
-      </div>
+      <ToolResultRow v-else :value="conversion.value || '—'" :copy-value="conversion.value" />
     </template>
 
     <template v-else-if="mode === 'inspect'">
@@ -53,11 +50,7 @@
       />
       <div v-if="!inspection.ok" class="error-line">{{ t('tools.urlInvalid') }}</div>
       <div v-else class="hash-list url-rows">
-        <div v-for="row in inspectRows" :key="row.label" class="hash-row">
-          <span class="hash-name">{{ row.label }}</span>
-          <span class="hash-value">{{ row.value || '—' }}</span>
-          <el-button size="small" :disabled="!row.value" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-        </div>
+        <ToolResultRow v-for="row in inspectRows" :key="row.label" :label="row.label" :value="row.value || '—'" :copy-value="row.value" />
       </div>
     </template>
 
@@ -86,10 +79,7 @@
         <div class="url-result-head">
           <span class="pane-label">{{ t('tools.urlQueryString') }}</span>
         </div>
-        <div class="hash-row single">
-          <span class="hash-value">{{ queryString || '—' }}</span>
-          <el-button size="small" :disabled="!queryString" @click="copy(queryString)">{{ t('common.copy') }}</el-button>
-        </div>
+        <ToolResultRow :value="queryString || '—'" :copy-value="queryString" />
       </template>
     </template>
 
@@ -124,10 +114,7 @@
       <div class="url-result-head">
         <span class="pane-label">{{ t('tools.urlResult') }}</span>
       </div>
-      <div class="hash-row single">
-        <span class="hash-value">{{ builtUrl || '—' }}</span>
-        <el-button size="small" :disabled="!builtUrl" @click="copy(builtUrl)">{{ t('common.copy') }}</el-button>
-      </div>
+      <ToolResultRow :value="builtUrl || '—'" :copy-value="builtUrl" />
     </template>
   </div>
 </template>
@@ -208,58 +195,3 @@ const copyText = computed(() => {
   }
 })
 </script>
-
-<style scoped>
-.url-root {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-height: 0;
-  overflow: auto;
-}
-.url-toolbar {
-  flex-wrap: wrap;
-  row-gap: 0.375rem;
-}
-.url-spacer {
-  flex: 1;
-}
-.url-inline-label {
-  color: var(--text-muted, #888);
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-.url-input-bar,
-.url-actions {
-  flex-wrap: wrap;
-  row-gap: 0.375rem;
-}
-.url-rows {
-  overflow: auto;
-}
-.url-result-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 0.25rem;
-}
-.url-param-row {
-  gap: 0.5rem;
-}
-.url-build-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-.url-build-grid label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-}
-.url-hint,
-.url-empty {
-  color: var(--text-muted, #888);
-  font-size: 0.75rem;
-}
-</style>

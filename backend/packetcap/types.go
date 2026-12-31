@@ -79,6 +79,7 @@ type Emitter func(name string, payload any)
 const (
 	EventInterfaceError = "packetcap:iface-error" // {captureId, message} fatal: cannot start on this interface
 	EventPacket         = "packetcap:packet"      // {captureId, packet: Packet}
+	EventPackets        = "packetcap:packets"     // {captureId, packets: []*Packet} batched delivery
 	EventStopped        = "packetcap:stopped"     // {captureId, reason, count}
 	EventError          = "packetcap:error"       // {captureId, message} non-fatal stream error
 )

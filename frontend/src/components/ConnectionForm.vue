@@ -207,17 +207,25 @@
                 <el-button @click="selectSqliteFile">{{ t('db.sqliteBrowse') }}</el-button>
               </div>
             </el-form-item>
-            <el-form-item v-if="supportsIdentityAuth" :label="t('conn.authType')">
-              <el-radio-group v-model="form.authType">
-                <el-radio-button v-if="supportsIdentityAuth" value="identity">{{ t('conn.identity') }}</el-radio-button>
-                <el-radio-button value="password">{{ t('conn.password') }}</el-radio-button>
-                <el-radio-button v-if="!webServerMode && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" value="key">{{ t('conn.keyPath') }}</el-radio-button>
-                <el-radio-button v-if="form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop'" value="keyText">{{ t('conn.keyText') }}</el-radio-button>
-                <el-radio-button v-if="((form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop') || form.type === 'winrm') && !isMobilePlatform() && !webServerMode" value="kerberos">{{ t('conn.kerberos') }}</el-radio-button>
-                <el-radio-button v-if="(isWindows || isMac) && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" value="agent">{{ t('conn.sshAgent') }}</el-radio-button>
-                <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
-              </el-radio-group>
-            </el-form-item>
+            <div v-if="supportsIdentityAuth" class="auth-type-row">
+              <el-form-item :label="t('conn.authType')" class="auth-type-item">
+                <el-radio-group v-model="form.authType">
+                  <el-radio-button v-if="supportsIdentityAuth" value="identity">{{ t('conn.identity') }}</el-radio-button>
+                  <el-radio-button value="password">{{ t('conn.password') }}</el-radio-button>
+                  <el-radio-button v-if="!webServerMode && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" value="key">{{ t('conn.keyPath') }}</el-radio-button>
+                  <el-radio-button v-if="form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop'" value="keyText">{{ t('conn.keyText') }}</el-radio-button>
+                  <el-radio-button v-if="((form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop') || form.type === 'winrm') && !isMobilePlatform() && !webServerMode" value="kerberos">{{ t('conn.kerberos') }}</el-radio-button>
+                  <el-radio-button v-if="(isWindows || isMac) && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" value="agent">{{ t('conn.sshAgent') }}</el-radio-button>
+                  <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item v-if="isSSHAlgoType && form.authType !== 'kerberos'" :label="t('conn.otp')" class="totp-toggle-item">
+                <el-switch v-model="otpEnabled" />
+              </el-form-item>
+            </div>
+            <div v-if="form.authType === 'identity' && !otpEnabled && selectedIdentityHasOTP" class="field-hint otp-inherit-hint">
+              {{ t('conn.otpFromIdentity') }}
+            </div>
             <div v-if="form.authType === 'identity' && supportsIdentityAuth" class="field-row">
               <el-form-item :label="t('conn.identity')">
                 <el-select v-model="form.identityId" filterable style="width: 100%" @change="onIdentitySelect">
@@ -313,9 +321,20 @@
             <el-form-item v-if="(form.authType === 'key' || form.authType === 'keyText') && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyPassphrase')">
               <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.keyPassphrasePlaceholder')" />
             </el-form-item>
-            <template v-if="isSSHAlgoType && form.authType !== 'kerberos'">
-              <el-form-item :label="t('conn.totpEnabled')">
-                <el-switch v-model="form.totpEnabled" />
+            <template v-if="isSSHAlgoType && form.authType !== 'kerberos' && otpEnabled">
+              <el-form-item :label="t('conn.otpType')">
+                <el-select v-model="otpType">
+                  <el-option value="separate" :label="t('conn.otpSeparate')" />
+                  <template v-if="canAppendOTP">
+                    <el-option value="append" :label="t('conn.otpAppend')" />
+                    <el-option value="append-ask" :label="t('conn.otpAppendAsk')" />
+                  </template>
+                </el-select>
+                <div v-if="form.totpMode === 'append'" class="field-hint">{{ t('conn.otpAppendHint') }}</div>
+              </el-form-item>
+              <el-form-item v-if="form.totpMode === 'append'" :label="t('conn.otpReuse')">
+                <el-input-number v-model="form.totpReuseMinutes" :min="0" :max="1440" :step="1" />
+                <div class="field-hint">{{ t('conn.otpReuseHint') }}</div>
               </el-form-item>
               <el-form-item v-if="form.totpEnabled" :label="t('conn.totpSecret')" required>
                 <el-input v-model="form.totpSecret" type="password" show-password :key="passwordInputKey" autocomplete="new-password" :placeholder="t('conn.totpSecretPlaceholder')" />
@@ -554,6 +573,19 @@
                 <div class="field-hint">{{ t('conn.x11DesktopCustomCmdHint') }}</div>
               </el-form-item>
             </template>
+            <!-- Scene preset sits in the basic section: it fills terminal and
+                 protocol-related options that live across advanced groups. -->
+            <el-form-item v-if="supportsTerminalScene" :label="t('conn.scenePreset')">
+              <el-select v-model="scenePreset" class="scene-preset-select">
+                <el-option :label="t('conn.scenePresetDefault')" value="default" />
+                <el-option :label="t('conn.scenePresetBbs')" value="bbs" />
+                <el-option :label="t('conn.scenePresetLegacy')" value="legacy-network" />
+                <el-option :label="t('conn.scenePresetLegacyUnix')" value="legacy-unix" />
+                <el-option :label="t('conn.scenePresetGbk')" value="gbk-console" />
+                <el-option v-if="scenePreset === 'custom'" :label="t('conn.scenePresetCustom')" value="custom" disabled />
+              </el-select>
+              <div class="field-hint">{{ t('conn.scenePresetHint') }}</div>
+            </el-form-item>
             <el-form-item :label="t('conn.remark')">
               <el-input v-model="form.remark" type="textarea" :rows="3" />
             </el-form-item>
@@ -561,10 +593,21 @@
               <el-icon size="0.875rem" class="advanced-arrow" :class="{ expanded: showAdvanced }"><ChevronRight /></el-icon>
               <span>{{ t('conn.advanced') }}</span>
             </div>
-            <template v-if="showAdvanced">
-            <template v-if="advGroupProtocol">
+            <div v-if="showAdvanced" class="adv-tabs">
+              <div class="adv-tab-bar" role="tablist">
+                <button
+                  v-for="tab in visibleAdvancedTabs"
+                  :key="tab.key"
+                  type="button"
+                  role="tab"
+                  class="adv-tab"
+                  :class="{ active: advancedTab === tab.key }"
+                  :aria-selected="advancedTab === tab.key"
+                  @click="advancedTab = tab.key"
+                >{{ t(tab.labelKey) }}</button>
+              </div>
+              <div v-if="advancedTab === 'protocol' && advGroupProtocol" class="adv-tab-pane" role="tabpanel">
               <div class="adv-grid">
-              <div class="adv-group-title">{{ t('conn.advGroupProtocol') }}</div>
                 <div v-if="form.type === 'local' || form.type === 'wsl'" class="field-row">
                   <el-form-item :label="t('conn.shellArgs')">
                     <el-input v-model="form.shellArgs" :placeholder="t('conn.shellArgsPlaceholder')" clearable />
@@ -623,6 +666,14 @@
                     <el-form-item :label="t('conn.rdpDomain')">
                       <el-input v-model="form.rdpDomain" placeholder="e.g. WORKGROUP or WIN-ABC123" />
                     </el-form-item>
+                    <el-form-item :label="t('conn.rdpAdminSession')">
+                      <el-select v-model="form.rdpAdminSession" style="width: 100%">
+                        <el-option :value="false" :label="t('conn.rdpAdminSessionOff')" />
+                        <el-option :value="true" :label="t('conn.rdpAdminSessionOn')" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+                  <div class="field-row">
                     <el-form-item :label="t('remoteDesktop.resolution')">
                       <el-select v-model="rdpResolution" placeholder="1280×720">
                         <el-option
@@ -633,21 +684,6 @@
                         />
                       </el-select>
                     </el-form-item>
-                  </div>
-                  <el-form-item v-if="rdpResolution === RDP_CUSTOM_RESOLUTION" :label="t('rdp.customResolution')">
-                    <div class="rdp-custom-resolution">
-                      <el-input-number v-model="rdpCustomWidth" :min="320" :max="7680" :step="8" controls-position="right" />
-                      <span class="rdp-custom-resolution-x">×</span>
-                      <el-input-number v-model="rdpCustomHeight" :min="240" :max="4320" :step="8" controls-position="right" />
-                    </div>
-                  </el-form-item>
-                  <div class="field-row">
-                    <el-form-item :label="t('conn.rdpAdminSession')">
-                      <el-select v-model="form.rdpAdminSession" style="width: 100%">
-                        <el-option :value="false" :label="t('conn.rdpAdminSessionOff')" />
-                        <el-option :value="true" :label="t('conn.rdpAdminSessionOn')" />
-                      </el-select>
-                    </el-form-item>
                     <el-form-item :label="t('conn.rdpQuality')">
                       <el-select v-model="form.rdpQuality" style="width: 100%">
                         <el-option value="high" :label="t('conn.rdpQualityHigh')" />
@@ -656,6 +692,13 @@
                       </el-select>
                     </el-form-item>
                   </div>
+                  <el-form-item v-if="rdpResolution === RDP_CUSTOM_RESOLUTION" :label="t('rdp.customResolution')">
+                    <div class="rdp-custom-resolution">
+                      <el-input-number v-model="rdpCustomWidth" :min="320" :max="7680" :step="8" controls-position="right" />
+                      <span class="rdp-custom-resolution-x">×</span>
+                      <el-input-number v-model="rdpCustomHeight" :min="240" :max="4320" :step="8" controls-position="right" />
+                    </div>
+                  </el-form-item>
                   <div class="field-row">
                     <el-form-item :label="t('conn.rdpSecurityMode')">
                       <el-select v-model="form.rdpSecurityMode" style="width: 100%">
@@ -704,6 +747,23 @@
                     <el-switch v-model="form.ftpSkipVerify" />
                     <span class="field-hint hint-after-switch">{{ t('conn.ftpSkipVerifyDesc') }}</span>
                   </el-form-item>
+                  <el-form-item
+                    v-if="form.type === 'ftp'"
+                    :label="t('conn.encoding')"
+                  >
+                    <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
+                      <el-option label="Unicode (UTF-8)" value="utf-8" />
+                      <el-option label="Simplified Chinese (GBK)" value="gbk" />
+                      <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
+                      <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
+                      <el-option label="Traditional Chinese (Big5)" value="big5" />
+                      <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
+                      <el-option label="Japanese (EUC-JP)" value="euc-jp" />
+                      <el-option label="Korean (EUC-KR)" value="euc-kr" />
+                      <el-option label="Latin-1" value="latin-1" />
+                    </el-select>
+                  </el-form-item>
+
                 </template>
                 <template v-if="form.type === 'vnc'">
                   <el-form-item :label="t('conn.vncShared')">
@@ -776,66 +836,10 @@
                   </el-form-item>
                 </div>
               </div>
-            </template>
-            <template v-if="advGroupTerminal">
+              </div>
+              <div v-if="advancedTab === 'postLogin' && advGroupPostLogin" class="adv-tab-pane" role="tabpanel">
               <div class="adv-grid">
-              <div class="adv-group-title">{{ t('conn.advGroupTerminal') }}</div>
-                <div class="field-row">
-                  <el-form-item
-                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'tcp' || form.type === 'ftp'"
-                    :label="t('conn.encoding')"
-                  >
-                    <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
-                      <el-option label="Unicode (UTF-8)" value="utf-8" />
-                      <el-option label="Simplified Chinese (GBK)" value="gbk" />
-                      <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
-                      <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
-                      <el-option label="Traditional Chinese (Big5)" value="big5" />
-                      <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
-                      <el-option label="Japanese (EUC-JP)" value="euc-jp" />
-                      <el-option label="Korean (EUC-KR)" value="euc-kr" />
-                      <el-option label="Latin-1" value="latin-1" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item
-                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'local'"
-                    :label="t('conn.termType')"
-                  >
-                    <el-select v-model="form.termType">
-                      <el-option label="xterm-256color" value="xterm-256color" />
-                      <el-option label="xterm" value="xterm" />
-                      <el-option label="vt100" value="vt100" />
-                      <el-option label="vt220" value="vt220" />
-                      <el-option label="vt320" value="vt320" />
-                      <el-option label="ansi" value="ansi" />
-                      <el-option label="linux" value="linux" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item
-                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'tcp'"
-                    :label="t('conn.backspaceKey')"
-                  >
-                    <el-select v-model="form.backspaceKey">
-                      <el-option label="Backspace (Ctrl+H)" value="bs" />
-                      <el-option label="ASCII 127 (Ctrl+?)" value="del" />
-                      <el-option label="VT220 Del (Esc[3~)" value="vt220" />
-                    </el-select>
-                  </el-form-item>
-                </div>
-                <template v-if="form.type === 'telnet' || form.type === 'serial' || form.type === 'tcp'">
-                  <div class="field-row">
-                    <el-form-item :label="t('conn.localEcho')">
-                      <el-switch v-model="form.localEcho" />
-                    </el-form-item>
-                    <el-form-item :label="t('conn.newlineMode')">
-                      <el-select v-model="form.newlineMode">
-                        <el-option label="CR" value="cr" />
-                        <el-option label="CR+LF" value="crlf" />
-                      </el-select>
-                    </el-form-item>
-                  </div>
-                </template>
-              <el-form-item v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl'" :label="t('conn.postLoginScript')">
+              <el-form-item :label="t('conn.postLoginScript')">
                 <div class="post-login-config">
                   <el-radio-group v-if="form.type === 'ssh'" v-model="postLoginMode" size="small">
                     <el-radio-button value="script">{{ t('conn.postLoginModeScript') }}</el-radio-button>
@@ -901,18 +905,137 @@
                   </div>
                 </div>
               </el-form-item>
-                <el-form-item
-                  v-if="!webServerMode && ['ssh','telnet','serial','mosh','local','wsl','tcp'].includes(form.type)"
-                  :label="t('conn.logOnConnect')"
-                >
-                  <el-switch v-model="form.logOnConnect" />
-                  <span class="field-hint hint-after-switch">{{ t('conn.logOnConnectDesc') }}</span>
+              <el-form-item
+                v-if="!webServerMode && ['ssh','telnet','serial','mosh','local','wsl','tcp'].includes(form.type)"
+                :label="t('conn.logOnConnect')"
+              >
+                <el-switch v-model="form.logOnConnect" />
+                <span class="field-hint hint-after-switch">{{ t('conn.logOnConnectDesc') }}</span>
+              </el-form-item>
+              </div>
+              </div>
+              <div v-if="advancedTab === 'terminal' && advGroupTerminal" class="adv-tab-pane" role="tabpanel">
+              <div class="adv-grid">
+                <div class="field-row">
+                  <el-form-item
+                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'tcp'"
+                    :label="canSetSendEncoding ? t('conn.receiveEncoding') : t('conn.encoding')"
+                  >
+                    <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
+                      <el-option v-for="c in terminalCodecs" :key="c.value" :label="c.label" :value="c.value" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item v-if="canSetSendEncoding" :label="t('conn.sendEncoding')">
+                    <el-select v-model="form.sendEncoding" :placeholder="t('conn.sameEncoding')">
+                      <el-option :label="t('conn.sameEncoding')" value="" />
+                      <el-option v-for="c in terminalCodecs" :key="c.value" :label="c.label" :value="c.value" />
+                    </el-select>
+                  </el-form-item>
+
+                  <el-form-item
+                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'local'"
+                    :label="t('conn.termType')"
+                  >
+                    <el-select v-model="form.termType">
+                      <el-option label="xterm-256color" value="xterm-256color" />
+                      <el-option label="xterm" value="xterm" />
+                      <el-option label="vt100" value="vt100" />
+                      <el-option label="vt220" value="vt220" />
+                      <el-option label="vt320" value="vt320" />
+                      <el-option label="ansi" value="ansi" />
+                      <el-option label="linux" value="linux" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item
+                    v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'tcp'"
+                    :label="t('conn.backspaceKey')"
+                  >
+                    <el-select v-model="form.backspaceKey">
+                      <el-option label="Backspace (Ctrl+H)" value="bs" />
+                      <el-option label="ASCII 127 (Ctrl+?)" value="del" />
+                      <el-option label="VT220 Del (Esc[3~)" value="vt220" />
+                    </el-select>
+                  </el-form-item>
+                </div>
+                <template v-if="form.type === 'telnet' || form.type === 'serial' || form.type === 'tcp'">
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.localEcho')">
+                      <el-switch v-model="form.localEcho" />
+                    </el-form-item>
+                    <el-form-item :label="t('conn.newlineMode')">
+                      <el-select v-model="form.newlineMode">
+                        <el-option label="CR" value="cr" />
+                        <el-option label="CR+LF" value="crlf" />
+                        <el-option label="LF" value="lf" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+                </template>
+                <template v-if="supportsTerminalScene">
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.fixedGrid')">
+                      <el-select v-model="gridSizeModel">
+                        <el-option
+                          v-for="p in GRID_PRESETS"
+                          :key="p.value"
+                          :label="p.value ? `${p.cols} × ${p.rows} · ${t(p.labelKey)}` : t('conn.gridAuto')"
+                          :value="p.value"
+                        />
+                        <el-option
+                          v-if="customGridSize"
+                          :label="`${form.gridCols} × ${form.gridRows}`"
+                          :value="customGridSize"
+                        />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item :label="t('conn.symbolWidth')">
+                      <el-select v-model="form.symbolWidth">
+                        <el-option :label="t('conn.symbolWidthUnicode')" value="" />
+                        <el-option :label="t('conn.symbolWidthLegacy')" value="legacy-double" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.inputAssist')">
+                      <el-select v-model="form.inputAssist">
+                        <el-option :label="t('conn.inputAssistDefault')" value="" />
+                        <el-option :label="t('conn.inputAssistRaw')" value="raw" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item :label="t('settings.clearToScrollback')">
+                      <el-select v-model="clearToScrollbackModel">
+                        <el-option :label="t('conn.followGlobal')" value="" />
+                        <el-option :label="t('conn.optionOn')" value="true" />
+                        <el-option :label="t('conn.optionOff')" value="false" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+                  <div class="field-row scene-option-wide">
+                    <el-form-item :label="t('conn.shortcutMode')">
+                      <el-select v-model="form.shortcutMode">
+                        <el-option :label="t('conn.shortcutModeDefault')" value="" />
+                        <el-option :label="t('conn.shortcutModeTerminalOnly')" value="terminal-only" />
+                      </el-select>
+                      <div class="field-hint">{{ t('conn.shortcutModeHint') }}</div>
+                    </el-form-item>
+                  </div>
+                  <div v-if="form.type === 'ssh' || form.type === 'telnet'" class="field-row scene-option-wide">
+                    <el-form-item label="BBS">
+                      <el-checkbox v-model="bbsEnabled">{{ t('conn.bbsControls') }}</el-checkbox>
+                      <el-checkbox v-if="bbsEnabled" v-model="form.bbsKeepAlive">{{ t('conn.bbsKeepAlive') }}</el-checkbox>
+                    </el-form-item>
+                  </div>
+                </template>
+                <el-form-item v-if="supportsTerminalScene" :label="t('conn.terminalFont')">
+                  <el-select v-model="form.fontFamily" filterable allow-create default-first-option clearable :placeholder="t('conn.followGlobal')">
+                    <el-option :label="t('conn.followGlobal')" value="" />
+                    <el-option v-for="name in terminalFontOptions" :key="name" :label="name" :value="name" />
+                  </el-select>
                 </el-form-item>
               </div>
-            </template>
-            <template v-if="advGroupNetwork">
+              </div>
+              <div v-if="advancedTab === 'network' && advGroupNetwork" class="adv-tab-pane" role="tabpanel">
               <div class="adv-grid">
-              <div class="adv-group-title">{{ t('conn.advGroupNetwork') }}</div>
                 <div class="field-row">
                   <el-form-item v-if="showTunnel" :label="t('conn.tunnel')">
                     <el-select
@@ -931,6 +1054,8 @@
                     </el-select>
                     <div class="field-hint">{{ t('conn.tunnelChainHint') }}</div>
                   </el-form-item>
+                </div>
+                <div class="field-row">
                   <el-form-item v-if="showProxy" :label="t('conn.proxy')">
                     <el-select v-model="form.proxyId" :placeholder="t('conn.proxyPlaceholder')" clearable filterable style="width: 100%" @change="onProxySelect">
                       <el-option :label="`+ ${t('conn.newProxy')}`" value="__new__" />
@@ -946,8 +1071,8 @@
                   </el-form-item>
                 </div>
               </div>
-            </template>
-            </template>
+              </div>
+            </div>
           </el-form>
         </div>
       </div>
@@ -990,9 +1115,10 @@ import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useProxyStore } from '../stores/proxyStore'
+import { isBbs } from '../services/bbs'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
-import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, GetAllFonts, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
 import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, SquareTerminal } from '@lucide/vue'
@@ -1005,6 +1131,7 @@ import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
 import IconPickerDialog from './IconPickerDialog.vue'
+import { setOtpEnabled, setOtpType, normalizeTotpSecret, otpEnabledOf, otpTypeOf, type OtpType } from '../utils/otpSettings'
 import { isSqlDbType } from '../utils/quickConnect'
 import {
   isWebServerMode,
@@ -1045,6 +1172,7 @@ const k8sConfigRevealed = ref(false)
 onMounted(() => {
   identityStore.load()
   proxyStore.load()
+  void loadTerminalFonts()
 })
 
 // ── Platform detection (before allSubTypes so it's available in computed closures) ──
@@ -1533,6 +1661,8 @@ const form = reactive<ConnectionConfig>({
   keyContent: '',
   totpEnabled: false,
   totpSecret: '',
+  totpMode: '',
+  totpReuseMinutes: 0,
   groupId: undefined,
   rdpFixedWidth: -2,
   rdpFixedHeight: -2,
@@ -1575,7 +1705,14 @@ const form = reactive<ConnectionConfig>({
   vncClipboardEncoding: 'auto',
   encoding: 'utf-8',
   termType: 'xterm-256color',
+  fontFamily: '',
   backspaceKey: 'del',
+  gridCols: 0,
+  gridRows: 0,
+  symbolWidth: '',
+  inputAssist: '',
+  shortcutMode: '',
+  clearToScrollback: undefined,
   moshPort: '',
   moshLang: '',
   telnetNegotiationMode: 'active' as 'active' | 'passive',
@@ -1584,7 +1721,7 @@ const form = reactive<ConnectionConfig>({
   winrmSkipVerify: false,
   winrmAuthType: 'ntlm' as 'ntlm' | 'basic',
   localEcho: false,
-  newlineMode: 'cr' as 'cr' | 'crlf',
+  newlineMode: 'cr' as 'cr' | 'crlf' | 'lf',
   shellPath: '',
   shellArgs: '',
   cwd: '',
@@ -1609,6 +1746,163 @@ const form = reactive<ConnectionConfig>({
   sshAlgorithms: undefined,
 })
 
+// ── Terminal scene presets ──
+// A preset only fills the explicit terminal options below; it is never
+// persisted or read at runtime. Editing any option turns the selection into
+// "custom" automatically.
+const TERMINAL_SCENE_TYPES = ['ssh', 'telnet', 'mosh', 'local', 'wsl', 'serial', 'tcp']
+const supportsTerminalScene = computed(() => TERMINAL_SCENE_TYPES.includes(form.type))
+
+interface ScenePresetState {
+  gridCols: number
+  gridRows: number
+  symbolWidth: string
+  inputAssist: string
+  shortcutMode: string
+  clearToScrollback: boolean | undefined
+  encoding: string
+  termType: string
+  backspaceKey: string
+  fontFamily: string
+}
+type ScenePresetId = 'default' | 'bbs' | 'legacy-network' | 'legacy-unix' | 'gbk-console' | 'custom'
+const SCENE_PRESETS: Record<Exclude<ScenePresetId, 'custom'>, ScenePresetState> = {
+  default: {
+    gridCols: 0, gridRows: 0, symbolWidth: '', inputAssist: '', shortcutMode: '',
+    clearToScrollback: undefined, encoding: 'utf-8', termType: 'xterm-256color', backspaceKey: 'del', fontFamily: '',
+  },
+  bbs: {
+    gridCols: 80, gridRows: 24, symbolWidth: 'legacy-double', inputAssist: 'raw', shortcutMode: 'terminal-only',
+    clearToScrollback: false, encoding: 'gbk', termType: 'xterm-256color', backspaceKey: 'del', fontFamily: 'NSimSun',
+  },
+  'legacy-network': {
+    gridCols: 0, gridRows: 0, symbolWidth: '', inputAssist: 'raw', shortcutMode: 'normal',
+    clearToScrollback: undefined, encoding: 'utf-8', termType: 'vt100', backspaceKey: 'bs', fontFamily: '',
+  },
+  'legacy-unix': {
+    gridCols: 80, gridRows: 24, symbolWidth: '', inputAssist: 'raw', shortcutMode: 'normal',
+    clearToScrollback: undefined, encoding: 'utf-8', termType: 'vt100', backspaceKey: 'del', fontFamily: '',
+  },
+  'gbk-console': {
+    gridCols: 0, gridRows: 0, symbolWidth: 'legacy-double', inputAssist: '', shortcutMode: '',
+    clearToScrollback: undefined, encoding: 'gbk', termType: 'xterm-256color', backspaceKey: 'del', fontFamily: '',
+  },
+}
+
+function currentSceneState(): ScenePresetState {
+  return {
+    gridCols: form.gridCols || 0,
+    gridRows: form.gridRows || 0,
+    symbolWidth: form.symbolWidth || '',
+    inputAssist: form.inputAssist || '',
+    shortcutMode: form.shortcutMode || '',
+    clearToScrollback: form.clearToScrollback ?? undefined,
+    encoding: form.encoding || 'utf-8',
+    termType: form.termType || 'xterm-256color',
+    backspaceKey: form.backspaceKey || 'del',
+    fontFamily: form.fontFamily || '',
+  }
+}
+
+const bbsEnabled = computed({
+  get: () => isBbs(form),
+  set: (on: boolean) => {
+    form.bbsMode = on ? 'on' : 'off'
+    if (!on) form.bbsKeepAlive = undefined
+  },
+})
+
+const canSetSendEncoding = computed(() => form.type === 'ssh' || form.type === 'telnet')
+const terminalCodecs = [
+  { label: 'Unicode (UTF-8)', value: 'utf-8' },
+  { label: 'Simplified Chinese (GBK)', value: 'gbk' },
+  { label: 'Simplified Chinese (GB2312)', value: 'gb2312' },
+  { label: 'Simplified Chinese (GB18030)', value: 'gb18030' },
+  { label: 'Traditional Chinese (Big5)', value: 'big5' },
+  { label: 'Japanese (Shift-JIS)', value: 'shift-jis' },
+  { label: 'Japanese (EUC-JP)', value: 'euc-jp' },
+  { label: 'Korean (EUC-KR)', value: 'euc-kr' },
+  { label: 'Latin-1', value: 'latin-1' },
+]
+const scenePreset = computed<ScenePresetId>({
+  get: () => {
+    const state = currentSceneState()
+    for (const id of Object.keys(SCENE_PRESETS) as Array<Exclude<ScenePresetId, 'custom'>>) {
+      const preset = SCENE_PRESETS[id]
+      if ((Object.keys(preset) as Array<keyof ScenePresetState>).every(k => state[k] === preset[k])) return id
+    }
+    return 'custom'
+  },
+  set: (id) => {
+    if (id === 'custom') return
+    form.bbsMode = id === 'bbs' ? 'on' : undefined
+    if (id !== 'bbs') form.bbsKeepAlive = undefined
+    const preset = SCENE_PRESETS[id]
+    form.gridCols = preset.gridCols
+    form.gridRows = preset.gridRows
+    form.symbolWidth = preset.symbolWidth as ConnectionConfig['symbolWidth']
+    form.inputAssist = preset.inputAssist as ConnectionConfig['inputAssist']
+    form.shortcutMode = preset.shortcutMode as ConnectionConfig['shortcutMode']
+    form.clearToScrollback = preset.clearToScrollback
+    form.sendEncoding = undefined
+    form.encoding = preset.encoding
+    form.termType = preset.termType
+    form.backspaceKey = preset.backspaceKey as ConnectionConfig['backspaceKey']
+    form.fontFamily = preset.fontFamily
+  },
+})
+
+// Per-connection terminal font. Installed families come from the backend;
+// an arbitrary family can still be typed via allow-create.
+const installedFonts = ref<string[]>([])
+const terminalFontOptions = computed(() =>
+  installedFonts.value.length > 0 ? installedFonts.value : ['JetBrains Mono Variable']
+)
+async function loadTerminalFonts() {
+  try {
+    const fonts = await GetAllFonts()
+    installedFonts.value = (fonts || [])
+      .map(f => f?.Name)
+      .filter((name): name is string => !!name)
+      .sort((a, b) => a.localeCompare(b))
+  } catch {
+    installedFonts.value = []
+  }
+}
+
+// Fixed terminal grid presets. The server owns the grid (e.g. 80x24 for
+// traditional BBS); 0x0 means fit the pane.
+const GRID_PRESETS = [
+  { value: '', cols: 0, rows: 0, labelKey: '' },
+  { value: '80x24', cols: 80, rows: 24, labelKey: 'conn.grid80x24' },
+  { value: '80x25', cols: 80, rows: 25, labelKey: 'conn.grid80x25' },
+  { value: '132x24', cols: 132, rows: 24, labelKey: 'conn.grid132x24' },
+]
+const gridSizeModel = computed({
+  get: () => {
+    const cols = form.gridCols || 0
+    const rows = form.gridRows || 0
+    return cols > 0 && rows > 0 ? `${cols}x${rows}` : ''
+  },
+  set: (value: string) => {
+    const preset = GRID_PRESETS.find(p => p.value === value)
+    if (!preset) return
+    form.gridCols = preset.cols
+    form.gridRows = preset.rows
+  },
+})
+const customGridSize = computed(() => {
+  const value = gridSizeModel.value
+  return value && !GRID_PRESETS.some(p => p.value === value) ? value : ''
+})
+
+const clearToScrollbackModel = computed({
+  get: () => form.clearToScrollback === undefined ? '' : String(form.clearToScrollback),
+  set: (value: string) => {
+    form.clearToScrollback = value === '' ? undefined : value === 'true'
+  },
+})
+
 const iconPickerVisible = ref(false)
 const tabColorPopoverVisible = ref(false)
 // Current tab tint, shown as the square swatch on the tab-color button.
@@ -1631,6 +1925,21 @@ const iconPreviewColor = computed(() =>
 // mode opens the algorithm editor to fill the four preference lists.
 const isSSHAlgoType = computed(() => ['ssh', 'scp', 'sftp', 'mosh', 'x11-desktop'].includes(form.type))
 
+// One-time password: totpEnabled = uniTerm generates the code from a secret,
+// totpMode 'append' = password+code go out as one password (RHEL IdM).
+// Appending needs a password login, so key/agent logins don't offer it.
+const canAppendOTP = computed(() => form.authType === 'password' || form.authType === 'identity')
+const otpEnabled = computed({
+  get: () => otpEnabledOf(form),
+  set: (v: boolean) => setOtpEnabled(form, v),
+})
+const otpType = computed({
+  get: () => otpTypeOf(form),
+  set: (v: OtpType) => setOtpType(form, v),
+})
+watch(canAppendOTP, (ok) => {
+  if (!ok && form.totpMode === 'append') setOtpType(form, 'separate')
+})
 // SSH keepalive (issue #1696): the switch maps to a tri-state field where
 // null/undefined = enabled (the historical default) and false = explicitly
 // off, so old saved connections keep the keepalive without a stored value.
@@ -1671,12 +1980,18 @@ const selectableIdentities = computed(() =>
     ? identityStore.identities
     : identityStore.identities.filter(i => i.authType === 'password')
 )
+// Identity login with the OTP switch off inherits the identity's OTP; tell
+// the user only when that identity actually has OTP configured.
+const selectedIdentityHasOTP = computed(() => {
+  const id = selectableIdentities.value.find(i => i.id === form.identityId)
+  return !!id && otpEnabledOf(id)
+})
 
 // Advanced tabs: a pane renders only when at least one of its fields applies
 // to the selected type. Individual fields keep their own v-if conditions —
 // these only gate whole panes.
 const advGroupTerminal = computed(() =>
-  ['ssh', 'telnet', 'serial', 'mosh', 'local', 'wsl', 'tcp', 'ftp'].includes(form.type)
+  ['ssh', 'telnet', 'serial', 'mosh', 'local', 'wsl', 'tcp'].includes(form.type)
 )
 const advGroupNetwork = computed(() =>
   showProxy.value || showTunnel.value
@@ -1686,6 +2001,24 @@ const advGroupProtocol = computed(() =>
    's3', 'smb', 'webdav', 'container', 'local-file', 'wsl-file'].includes(form.type) ||
   isSSHAlgoType.value
 )
+
+type AdvancedTab = 'protocol' | 'terminal' | 'postLogin' | 'network'
+interface AdvancedTabItem { key: AdvancedTab; labelKey: string }
+const advancedTab = ref<AdvancedTab>('protocol')
+const advGroupPostLogin = computed(() =>
+  ['ssh', 'telnet', 'serial', 'mosh', 'local', 'wsl', 'tcp'].includes(form.type)
+)
+const visibleAdvancedTabs = computed<AdvancedTabItem[]>(() => {
+  const tabs: AdvancedTabItem[] = []
+  if (advGroupProtocol.value) tabs.push({ key: 'protocol', labelKey: 'conn.advGroupProtocol' })
+  if (advGroupPostLogin.value) tabs.push({ key: 'postLogin', labelKey: 'conn.advGroupLogin' })
+  if (advGroupTerminal.value) tabs.push({ key: 'terminal', labelKey: 'conn.advGroupTerminal' })
+  if (advGroupNetwork.value) tabs.push({ key: 'network', labelKey: 'conn.advGroupNetwork' })
+  return tabs
+})
+watch(visibleAdvancedTabs, (tabs) => {
+  if (tabs.length > 0 && !tabs.some(tab => tab.key === advancedTab.value)) advancedTab.value = tabs[0].key
+}, { immediate: true })
 const sshAlgoDialogVisible = ref(false)
 const sshAlgoMode = computed<'compatible' | 'secure' | 'custom'>({
   get: () => form.sshAlgorithms?.mode ?? 'compatible',
@@ -1895,6 +2228,11 @@ watch(() => props.editConfig, (config) => {
     resetForm()
     hydrating.value = true
     Object.assign(form, { ...config, postLoginExpectSteps: cloneExpectSteps(config.postLoginExpectSteps || []) })
+    // Legacy BBS profile fields from earlier builds are superseded by the
+    // explicit terminal scene options.
+    delete (form as unknown as Record<string, unknown>).bbs
+    delete (form as unknown as Record<string, unknown>).bbsFont
+    delete (form as unknown as Record<string, unknown>).bbsRatio
     if (!form.termType) form.termType = 'xterm-256color'
     // Configs saved before the auth-type radio covered the identity-capable
     // types (rdp/telnet/ftp/...) carry authType: "" — the backends treat empty
@@ -2109,6 +2447,8 @@ function resetForm() {
   form.keyContent = ''
   form.totpEnabled = false
   form.totpSecret = ''
+  form.totpMode = ''
+  form.totpReuseMinutes = 0
   form.identityId = ''
   form.groupId = undefined
   form.rdpFixedWidth = -2
@@ -2150,8 +2490,18 @@ function resetForm() {
   form.desktopView = undefined
   form.vncRepeaterID = ''
   form.vncClipboardEncoding = 'auto'
+  form.gridCols = 0
+  form.gridRows = 0
+  form.symbolWidth = ''
+  form.inputAssist = ''
+  form.bbsMode = undefined
+  form.bbsKeepAlive = undefined
+  form.shortcutMode = ''
+  form.clearToScrollback = undefined
+  form.sendEncoding = undefined
   form.encoding = 'utf-8'
   form.termType = 'xterm-256color'
+  form.fontFamily = ''
   form.backspaceKey = 'del'
   form.moshPort = ''
   form.moshLang = ''
@@ -2386,6 +2736,25 @@ function normalizeForm(): ConnectionConfig {
     form.serialParity = serialParityValue.value
   }
   const normalized = { ...form }
+  if (!canSetSendEncoding.value || !normalized.sendEncoding) normalized.sendEncoding = undefined
+  if (bbsEnabled.value) normalized.bbsMode = 'on'
+  else {
+    normalized.bbsKeepAlive = undefined
+    if (normalized.type !== 'ssh' && normalized.type !== 'telnet') normalized.bbsMode = undefined
+  }
+  // Drop superseded BBS profile fields if they lingered from an import.
+  delete (normalized as unknown as Record<string, unknown>).bbs
+  delete (normalized as unknown as Record<string, unknown>).bbsFont
+  delete (normalized as unknown as Record<string, unknown>).bbsRatio
+  if (!normalized.gridCols || !normalized.gridRows || !supportsTerminalScene.value) {
+    normalized.gridCols = undefined
+    normalized.gridRows = undefined
+  }
+  if (!normalized.fontFamily || !supportsTerminalScene.value) normalized.fontFamily = undefined
+  if (!normalized.symbolWidth || !supportsTerminalScene.value) normalized.symbolWidth = undefined
+  if (!normalized.inputAssist || !supportsTerminalScene.value) normalized.inputAssist = undefined
+  if (!normalized.shortcutMode || !supportsTerminalScene.value) normalized.shortcutMode = undefined
+  if (!supportsTerminalScene.value) normalized.clearToScrollback = undefined
   normalized.customIcon = normalized.customIcon?.trim() || undefined
   if (!isIconColorKey(normalized.customIconColor)) normalized.customIconColor = undefined
   // Terminal type only applies to ssh/telnet/local; strip it elsewhere so
@@ -2415,14 +2784,23 @@ function normalizeForm(): ConnectionConfig {
       throw new Error(t('conn.sshAlgoEmptyList'))
     }
   }
+  if (!isSSHAlgoType.value || !canAppendOTP.value || normalized.totpMode !== 'append') {
+    normalized.totpMode = undefined
+    normalized.totpReuseMinutes = undefined
+  }
   if (!isSSHAlgoType.value || normalized.authType === 'kerberos') {
     normalized.totpEnabled = false
     normalized.totpSecret = ''
+    normalized.totpMode = undefined
+    normalized.totpReuseMinutes = undefined
   } else if (normalized.totpEnabled) {
-    normalized.totpSecret = normalized.totpSecret?.replace(/\s/g, '').toUpperCase().replace(/=+$/, '') || ''
-    if (!/^[A-Z2-7]+$/.test(normalized.totpSecret) || normalized.totpSecret.length < 16) {
+    normalized.totpSecret = normalizeTotpSecret(normalized.totpSecret)
+    if (!normalized.totpSecret) {
       throw new Error(t('conn.totpSecretInvalid'))
     }
+  } else if (normalized.totpMode === 'append') {
+    // "Ask me" type: the code is typed at the prompt, no secret is used.
+    normalized.totpSecret = ''
   }
   // Identity (密钥库) 的凭据完全由所引用的 identity 提供，连接时
   // MaterializeIdentity 会以 identity 的 password 覆盖本字段。
@@ -3136,6 +3514,40 @@ function onConnect() {
   margin-bottom: 0.75rem;
 }
 
+.adv-tabs {
+  margin-bottom: 0.75rem;
+}
+
+.adv-tab-bar {
+  display: flex;
+  gap: 0.125rem;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 0.625rem;
+}
+
+.adv-tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 0.375rem 0.75rem;
+  margin-bottom: -1px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.adv-tab:hover {
+  color: var(--text-primary);
+}
+
+.adv-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 500;
+}
+
 /* ── Post-login config ── */
 .post-login-config {
   display: flex;
@@ -3226,5 +3638,47 @@ function onConnect() {
   color: var(--text-muted);
   font-size: 0.75rem;
   line-height: 1.4;
+}
+
+/* Long-hint scene options take a full row instead of sharing three columns. */
+.scene-option-wide {
+  grid-template-columns: 1fr;
+}
+
+.scene-preset-select {
+  width: 100%;
+}
+
+.auth-type-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.auth-type-row .auth-type-item {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Same as the tab-color field: keep only the control's width in the row;
+   the label is pulled out of flow, right-aligned with the switch, and long
+   text overflows left over the preceding auth-type field. */
+.auth-type-row .totp-toggle-item {
+  position: relative;
+  flex-shrink: 0;
+  padding-top: calc(0.75rem * 1.3 + 0.375rem);
+}
+.auth-type-row .totp-toggle-item :deep(.el-form-item__label) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  margin-bottom: 0 !important;
+  white-space: nowrap !important;
+  pointer-events: none;
+}
+
+.otp-inherit-hint {
+  margin: -0.25rem 0 0.5rem;
 }
 </style>

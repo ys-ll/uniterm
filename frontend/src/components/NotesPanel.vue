@@ -77,6 +77,7 @@
             @click="moveCtxNote(c)"
           >{{ c }}</MenuItem>
         </MenuSubmenu>
+        <MenuItem iconic :icon="ExternalLink" @click="openCtxNoteInTab">{{ t('notes.openInTab') }}</MenuItem>
         <MenuItem iconic :icon="Trash2" class="danger" @click="deleteCtxNote">{{ t('notes.delete') }}</MenuItem>
       </Menu>
     </div>
@@ -95,21 +96,29 @@
         <div class="editor-header">
           <el-input v-model="editTitle" class="title-input" :placeholder="t('notes.titlePlaceholder')" />
           <div class="view-toggle">
-            <button class="toggle-btn" :class="{ active: !previewing }" :title="t('common.edit')" @click="setPreviewMode(false)">
+            <button class="toggle-btn" :class="{ active: editorMode.mode.value === 'edit' }" :title="t('common.edit')" @click="editorMode.setMode('edit')">
               <Pencil :size="'0.75rem'" />
             </button>
-            <button class="toggle-btn" :class="{ active: previewing }" :title="t('notes.preview')" @click="setPreviewMode(true)">
+            <button class="toggle-btn" :class="{ active: editorMode.mode.value === 'preview' }" :title="t('notes.preview')" @click="editorMode.setMode('preview')">
               <Eye :size="'0.75rem'" />
             </button>
+            <button class="toggle-btn" :class="{ active: editorMode.mode.value === 'split' }" :title="t('notes.splitView')" @click="editorMode.setMode('split')">
+              <Columns2 :size="'0.75rem'" />
+            </button>
           </div>
+          <button class="sb-icon-btn" :title="t('notes.openInTab')" @click="openInTab(current)">
+            <ExternalLink :size="'0.875rem'" />
+          </button>
           <button class="sb-icon-btn danger" :title="t('notes.delete')" @click="onDelete(current)">
             <Trash2 :size="'0.875rem'" />
           </button>
         </div>
-        <SyntaxEditor v-show="!previewing" v-model="editContent" class="notes-editor" lang="md" compact />
-        <!-- Markdown preview (shared renderer, same as AI messages); selectable
-             + right-click copy via the global .copyable-text menu -->
-        <div v-show="previewing" class="notes-preview markdown-body copyable-text" v-html="previewHtml" @click="onPreviewClick" />
+        <div class="editor-body" :class="{ split: editorMode.mode.value === 'split' }">
+          <SyntaxEditor ref="editorRef" v-show="editorMode.mode.value !== 'preview'" v-model="editContent" class="notes-editor" lang="md" compact @scroll="onEditorScroll" />
+          <!-- Markdown preview (shared renderer, same as AI messages); selectable
+               + right-click copy via the global .copyable-text menu -->
+          <div v-show="editorMode.mode.value !== 'edit'" ref="previewRef" class="notes-preview markdown-body copyable-text" v-html="previewHtml" @click="onPreviewClick" @scroll.passive="onPreviewScroll" />
+        </div>
       </template>
       <div v-else class="empty-state editor-empty">{{ t('notes.noNoteSelected') }}</div>
     </div>
@@ -123,19 +132,27 @@
         </button>
         <el-input v-model="editTitle" class="title-input" :placeholder="t('notes.titlePlaceholder')" />
         <div class="view-toggle">
-          <button class="toggle-btn" :class="{ active: !previewing }" :title="t('common.edit')" @click="setPreviewMode(false)">
+          <button class="toggle-btn" :class="{ active: editorMode.mode.value === 'edit' }" :title="t('common.edit')" @click="editorMode.setMode('edit')">
             <Pencil :size="'0.75rem'" />
           </button>
-          <button class="toggle-btn" :class="{ active: previewing }" :title="t('notes.preview')" @click="setPreviewMode(true)">
+          <button class="toggle-btn" :class="{ active: editorMode.mode.value === 'preview' }" :title="t('notes.preview')" @click="editorMode.setMode('preview')">
             <Eye :size="'0.75rem'" />
           </button>
+          <button class="toggle-btn" :class="{ active: editorMode.mode.value === 'split' }" :title="t('notes.splitView')" @click="editorMode.setMode('split')">
+            <Columns2 :size="'0.75rem'" />
+          </button>
         </div>
+        <button class="sb-icon-btn" :title="t('notes.openInTab')" @click="openInTab(current)">
+          <ExternalLink :size="'0.875rem'" />
+        </button>
         <button class="sb-icon-btn danger" :title="t('notes.delete')" @click="onDelete(current)">
           <Trash2 :size="'0.875rem'" />
         </button>
       </div>
-      <SyntaxEditor v-show="!previewing" v-model="editContent" class="notes-editor" lang="md" compact />
-      <div v-show="previewing" class="notes-preview markdown-body copyable-text" v-html="previewHtml" @click="onPreviewClick" />
+      <div class="editor-body" :class="{ split: editorMode.mode.value === 'split' }">
+        <SyntaxEditor ref="editorRef" v-show="editorMode.mode.value !== 'preview'" v-model="editContent" class="notes-editor" lang="md" compact @scroll="onEditorScroll" />
+        <div v-show="editorMode.mode.value !== 'edit'" ref="previewRef" class="notes-preview markdown-body copyable-text" v-html="previewHtml" @click="onPreviewClick" @scroll.passive="onPreviewScroll" />
+      </div>
     </div>
 
     <!-- New-category dialog (both layouts, opened from the "+" menu) -->
@@ -161,9 +178,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Eye, Pencil, Plus, Trash2, FolderInput } from '@lucide/vue'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Columns2, ExternalLink, Eye, Pencil, Plus, Trash2, FolderInput } from '@lucide/vue'
 import { useI18n } from '../i18n'
 import { useNotesStore, type Note } from '../stores/notesStore'
+import { useTabStore } from '../stores/tabStore'
+import { useNoteViewMode } from '../composables/useNoteViewMode'
+import { useNoteScrollSync, type ScrollSyncEditor } from '../composables/useNoteScrollSync'
+import { noteDisplayTitle } from '../utils/noteTitle'
 import { matchesSearchText } from '../utils/pinyinSearch'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import { useLocalStateStore } from '../stores/localStateStore'
@@ -176,6 +197,7 @@ import MenuSubmenu from './MenuSubmenu.vue'
 
 const { t } = useI18n()
 const notesStore = useNotesStore()
+const tabStore = useTabStore()
 const uiLayout = useUiLayoutStore()
 
 // Wide = docked to the bottom panel (list + editor side by side). The left
@@ -220,7 +242,7 @@ onMounted(async () => {
     if (!ls.loaded) await ls.init()
     const w = ls.state.notesListWidth
     if (w > 0) listWidth.value = Math.min(Math.max(w, NOTES_LIST_MIN_WIDTH), NOTES_LIST_MAX_WIDTH)
-    previewing.value = !!ls.state.notesPreviewMode
+    await editorMode.restore()
     catRowCollapsed.value = !!ls.state.notesCategoriesCollapsed
   } catch {
     // keep the defaults
@@ -329,17 +351,19 @@ async function onDeleteCategory() {
 const editTitle = ref('')
 const editCategory = ref<string | undefined>(undefined)
 const editContent = ref('')
-// Edit vs markdown-preview mode. Sticky across note switches and restarts
-// (persisted in LocalState.notesPreviewMode) — it is a viewing preference,
-// not per-note state.
-const previewing = ref(false)
+// Edit / preview / split view mode. Sticky across note switches and restarts
+// (persisted in LocalState) — it is a viewing preference, not per-note state.
+const editorMode = useNoteViewMode()
+// Split-view scroll sync: editor <-> markdown preview.
+const editorRef = ref<ScrollSyncEditor | null>(null)
+const previewRef = ref<HTMLElement | null>(null)
+const { onEditorScroll, onPreviewScroll, dispose: disposeScrollSync } = useNoteScrollSync({
+  active: () => editorMode.mode.value === 'split',
+  editor: editorRef,
+  preview: previewRef,
+})
 // Category chip row collapsed to one line (persisted in LocalState).
 const catRowCollapsed = ref(false)
-
-function setPreviewMode(v: boolean) {
-  previewing.value = v
-  useLocalStateStore().update({ notesPreviewMode: v })
-}
 
 function setCatRowCollapsed(v: boolean) {
   catRowCollapsed.value = v
@@ -421,6 +445,23 @@ function onSelect(n: Note) {
   if (!wide.value) viewMode.value = 'editor'
 }
 
+// Another surface asked to open a specific note ("Save to Note"): select it,
+// clear any list filter that would hide it and open the editor.
+watch(
+  () => notesStore.pendingOpenNoteId,
+  (id) => {
+    if (!id) return
+    notesStore.pendingOpenNoteId = null
+    const note = notesStore.get(id)
+    if (!note) return
+    search.value = ''
+    categoryFilter.value = 'all'
+    selectedNoteId.value = note.id
+    if (!wide.value) viewMode.value = 'editor'
+  },
+  { immediate: true }
+)
+
 // ── Note context menu: move to category / delete ──
 const noteMenuVisible = ref(false)
 const noteMenuRef = ref<InstanceType<typeof Menu> | null>(null)
@@ -443,6 +484,18 @@ async function deleteCtxNote() {
   noteMenuVisible.value = false
   const n = ctxNoteId.value ? notesStore.get(ctxNoteId.value) : undefined
   if (n) await onDelete(n)
+}
+
+function openCtxNoteInTab() {
+  noteMenuVisible.value = false
+  const n = ctxNoteId.value ? notesStore.get(ctxNoteId.value) : undefined
+  if (n) openInTab(n)
+}
+
+// Open the note in a standalone tab (or focus its existing tab).
+function openInTab(n: Note | undefined) {
+  if (!n) return
+  tabStore.createNoteTab(n.id, noteDisplayTitle(n) || t('notes.untitled'))
 }
 
 function backToList() {
@@ -477,18 +530,7 @@ async function onDelete(n: Note) {
   }
 }
 
-// List-title fallback: an untitled note shows its first non-empty content
-// line (light markdown markers stripped). Nothing is written back — the
-// stored title stays empty until the user names it.
-function noteDisplayTitle(n: Note): string {
-  const title = (n.title || '').trim()
-  if (title) return title
-  const line = (n.content || '')
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .find(l => !!l) || ''
-  return line.replace(/^(#{1,6}\s+|[-*]\s+|>\s*|\d+\.\s+|`+)/, '').trim()
-}
+// List-title fallback lives in utils/noteTitle.ts (shared with note tabs).
 
 function formatDate(iso: string): string {
   const d = new Date(iso)
@@ -497,6 +539,7 @@ function formatDate(iso: string): string {
 }
 
 onBeforeUnmount(flushPending)
+onBeforeUnmount(disposeScrollSync)
 
 defineExpose({ flushPending })
 </script>
@@ -789,6 +832,34 @@ defineExpose({ flushPending })
 .toggle-btn.active {
   color: var(--accent);
   background: var(--accent-subtle);
+}
+
+.editor-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-body .notes-editor,
+.editor-body .notes-preview {
+  flex: 1;
+}
+
+/* Split view: editor left, markdown preview right, side by side. */
+.editor-body.split {
+  flex-direction: row;
+}
+
+.editor-body.split .notes-editor,
+.editor-body.split .notes-preview {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.editor-body.split .notes-preview {
+  border-left: 1px solid var(--border-subtle);
 }
 
 .notes-editor {

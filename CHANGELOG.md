@@ -1,5 +1,107 @@
 # Changelog
 
+## v2.3.1
+
+### What's Changed
+
+**Improvements**
+
+- Terminal: BBS and legacy terminal support — scene presets fill the right settings for traditional BBS (80×24 grid, legacy double-width symbols), legacy network devices, legacy UNIX terminals and GBK consoles; individual options cover a fixed grid (80×24, 80×25, 132×24), raw input, terminal-only shortcut capture, clear-to-scrollback and a per-connection font. (@urbigleaf)
+- Terminal: added IBM Carbon Dark and IBM Carbon Light themes. (@rtrexmass)
+- Terminal: serial, telnet and TCP connections support an LF-only newline mode. (@surenwuyuwuqiu)
+- Connections: custom icons and colors — choose an icon from general and brand icon sets and a custom or automatic brand color for each connection and group; groups can be edited with name, parent, color and icon in a unified dialog, and connections and groups can be renamed inline on the start page. (@liuheo)
+- Connections: all connection icons use their brand color — detected SSH distributions, OS types, local shells, containers, databases and protocol types are colored automatically unless a custom color is chosen. (@liuheo)
+- RDP: server redirection is now supported — connections follow redirects issued by the server (such as connection brokers and session host farms) to the target host, including redirected credentials. (@surenwuyuwuqiu)
+- AI: the assistant treats every attached terminal panel as a separate live terminal it can target directly, shows the target panel on each command tool call, and asks which panel to use when targeting is ambiguous. (@Anshieee)
+- AI: real token usage per session — input / output tokens, request count, cache hit rate and context occupancy, with a warning when approaching the compaction threshold; values are marked as estimated when the provider does not return usage. (@surenwuyuwuqiu)
+- AI: WinRM panels can now be targeted by the assistant, which adapts commands to each panel's PowerShell version; command results report the completion status and exit code. (@urbigleaf)
+- Notes: save text to notes and work with notes in tabs — save terminal selections and AI replies to a new note, save an entire AI session to a note, open notes in their own tabs, and use a split editor / preview view with synchronized scrolling.
+- MCP: external agents can attach to live terminal sessions in read-only or interactive mode — the terminal shows an attachment banner where you can switch the mode or take over (taking over cancels the agent's pending approvals); read-only attachments can view output but never send input or resize the terminal. (@surenwuyuwuqiu)
+- CLI: launch flags for scripting and external tools — `-newtab`, `-exec`, `-bookmark`, `-exitwhendone` and `-hideterm`; ssh and telnet command lines open as native sessions, other commands run in a local terminal tab, and passwords passed on the command line are rejected. (@surenwuyuwuqiu)
+- Header: right-clicking anywhere in the header opens a quick settings menu for panel toggle layout, tab close button side, new tab action and tab shortcut hints; the panel toggle layout setting is also available in Settings → Appearance.
+- Sidebar: re-showing a hidden panel from the strip menu brings it to the foreground and opens its dock.
+- Files: download records in the transfer list and files in the local file pane can be revealed in the system file manager. (@surenwuyuwuqiu)
+- Deeplink and MCP: `uniterm://quick` opens a temporary session and `uniterm://new` opens a pre-filled connection form, both able to reference an Identity Vault entry by id or name (secrets are never accepted from URLs); MCP clients can list identities, create saved connections and open temporary sessions. (@surenwuyuwuqiu)
+- Packet capture: the capture filter from the UI is now applied on the remote host when capturing over SSH, reducing traffic sent back; network tool and local service dialogs share a consistent layout, with hints for every local service.
+- UI: dialog forms use consistent top labels and required marks, connections and tunnels group related fields into rows, and the connection form's icon and color controls are more compact; the hover tooltip follows the cursor.
+- Tools: file hash panel for batch multi-algorithm hashing (with progress, cancel and retry), and a Base64 / Hex tool with text and file encode/decode modes (large results can be saved to a file).
+- Tools: cron expression generator with a five-field editor and two-way expression sync.
+- Tools: the JSON and YAML tools are merged into one JSON / YAML formatter with JSON tree, JSON text and YAML views and editor search.
+
+**Bug Fixes**
+
+- Terminal: device query replies and input from a failed session no longer leak into other terminals after switching or reconnecting. (@surenwuyuwuqiu)
+- Terminal: text from full-screen apps is no longer swallowed after switching tabs. (@surenwuyuwuqiu)
+- Terminal: reconnecting a session resets the terminal state so stale size and styling no longer corrupt the first prompt. (@caibingxin666)
+- Terminal: reconnecting a failed session is now reliable — Enter-to-reconnect stays available after a failed start or tab switch, repeated Enter presses no longer start overlapping reconnects, the new session receives the current terminal size, and identity or SSH agent connections no longer re-prompt for a password.
+- Terminal: reconnecting no longer jumps the cursor and overwrites the previous output — new session output continues below the old content. (@lutzr400)
+- Terminal: lazily loaded tabs stay alive across switches, so RDP sessions no longer reconnect and SSH tabs keep their reconnect state on every tab switch. (@lutzr400)
+- Terminal: pasting now works in web deployments served over plain HTTP, where the browser blocks direct clipboard access (a manual paste dialog appears). (@surenwuyuwuqiu)
+- RDP: ordinary packets under TLS / NLA are no longer mistaken for server redirections, fixing spurious "server redirection failed" errors. (@lutzr400)
+- RDP (Windows): keyboard capture is re-armed reliably on connect, on focus and after switching windows. (@surenwuyuwuqiu)
+- RDP (macOS): window dragging works reliably again. (@surenwuyuwuqiu)
+- Monitor: Windows monitoring returns data again on Windows 11 and older Windows Server hosts, and the system clock, time zone and epoch display correctly on localized systems. (@etanman)
+- Packet capture: remote capture over SSH no longer captures its own connection traffic, and stopping a capture no longer hangs. (@surenwuyuwuqiu)
+- AI: recent conversation changes are no longer lost when quitting, relaunching or updating right after a message. (@urbigleaf)
+- AI: the max-turns notice follows the active UI language, and tool call headers no longer truncate long names.
+- Settings: fixed a race when settings are loaded and saved at the same time. (@viftode4)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @surenwuyuwuqiu, @liuheo, @Anshieee, @urbigleaf, @rtrexmass, @etanman, @lutzr400, @caibingxin666 and @viftode4 for their contributions to this release.
+
+### 更新内容
+
+**改进**
+
+- 终端：支持传统 BBS 等场景——新增场景预设，可一键填入传统 BBS（80×24 固定网格、双字节占 2 列）、老旧网络设备、老式 UNIX 终端与 GBK 中文终端所需设置；终端选项支持固定网格（80×24、80×25、132×24）、原始输入、终端独占快捷键捕获、清屏转滚动缓冲与按连接字体。(@urbigleaf)
+- 终端：新增 IBM Carbon Dark 与 IBM Carbon Light 主题。(@rtrexmass)
+- 终端：串口、Telnet 与 TCP 连接新增仅 LF 换行模式。(@surenwuyuwuqiu)
+- 连接：自定义图标与配色——可为连接和分组从通用与品牌图标集中挑选图标，并设置自定义或自动品牌配色；分组可在统一对话框中编辑名称、父分组、颜色与图标，连接和分组还可在启动页行内重命名。(@liuheo)
+- 连接：所有连接图标均采用品牌色——探测到的 SSH 发行版、操作系统、本地 Shell、容器、数据库与协议类型都会自动使用对应的品牌色，手动设置颜色时优先使用自定义颜色。(@liuheo)
+- RDP：支持服务器重定向——连接会跟随服务器下发的重定向（如连接代理与会话主机群集）到目标主机，并可使用重定向后的凭据。(@surenwuyuwuqiu)
+- AI：助手会把每个已附加的终端面板视为可独立操作的终端并直接指定面板执行命令，命令工具调用会显示目标面板；存在多个面板且无法判断目标时会先询问。(@Anshieee)
+- AI：支持真实 Token 用量统计——显示会话的输入 / 输出 Token、请求次数、缓存命中率与上下文占用，接近压缩阈值时给出提示；服务商未返回用量时标记为估算值。(@surenwuyuwuqiu)
+- AI：现在可以操作 WinRM 面板，并按各面板的 PowerShell 版本调整命令；命令结果会显示完成状态与退出码。(@urbigleaf)
+- 笔记：支持保存到笔记并以标签页使用笔记——可将终端选中内容和 AI 回复保存为新建笔记、将整个 AI 会话保存为笔记、在独立标签页中打开笔记，并在分屏视图下同步滚动编辑区与预览。
+- MCP：外部 Agent 可附加到正在运行的终端会话，支持只读或交互两种模式——终端顶部会显示附加横幅，可随时切换模式或「接管」（接管会使该 Agent 的在途审批作废）；只读模式下仅能查看输出，不能输入或调整终端大小。(@surenwuyuwuqiu)
+- 命令行：新增供脚本与外部工具调用的启动参数——`-newtab`、`-exec`、`-bookmark`、`-exitwhendone` 与 `-hideterm`；ssh 与 telnet 命令行会以原生会话打开，其他命令在本地终端标签页中运行，命令行中携带密码会被拒绝。(@surenwuyuwuqiu)
+- 顶栏：在顶栏任意位置右键可打开快捷设置菜单，包含面板开关布局、标签关闭按钮位置、新建标签动作与标签快捷键提示；面板开关布局设置同时可在「设置 → 外观」中修改。
+- 侧栏：从隐藏面板列表重新显示面板时会将其带到前台并打开所在停靠区。
+- 文件：传输记录中的下载记录以及本地文件列表可在系统文件管理器中打开。(@surenwuyuwuqiu)
+- 深链接与 MCP：`uniterm://quick` 可打开临时会话，`uniterm://new` 可打开预填的连接表单，两者都可通过 id 或名称引用身份库条目（URL 中不接受任何密钥）；MCP 客户端可列出身份、创建保存的连接并打开临时会话。(@surenwuyuwuqiu)
+- 抓包：通过 SSH 远程抓包时，界面中的过滤条件现在会应用到远端，减少回传流量；网络工具与本地服务对话框统一样式，并为每种本地服务补充说明。
+- 界面：对话框表单统一为顶部标签与右侧必填标记，连接与隧道表单将相关字段合并成行，连接表单中的图标与配色控件更加紧凑；悬停提示会跟随鼠标。
+- 工具箱：新增文件哈希面板（多算法批量计算，带进度、取消与重试），以及支持文本与文件编解码的 Base64 / Hex 工具（大结果可保存到文件）。
+- 工具箱：新增 Cron 表达式生成器，提供五段式编辑器与表达式双向同步。
+- 工具箱：合并 JSON 与 YAML 工具为「JSON / YAML」格式化工具，提供 JSON 树、JSON 文本与 YAML 三种输出视图，并支持编辑器内搜索。
+
+**问题修复**
+
+- 终端：切换或重连后，设备查询应答与失败会话的输入不再串到其他终端。(@surenwuyuwuqiu)
+- 终端：切换标签后全屏应用的文字不再丢失。(@surenwuyuwuqiu)
+- 终端：重连会话时会重置终端状态，旧尺寸与样式不再污染首个提示符。(@caibingxin666)
+- 终端：修复会话失败后重连不可靠的问题——启动失败或切换标签后仍可按 Enter 重连，重复按 Enter 不再并发重连，新会话也能收到当前终端尺寸，使用身份或 SSH Agent 认证时不再重复弹出密码框。
+- 终端：重连后光标不再跳回旧位置覆盖之前的内容，新会话输出会正常接在旧输出下方。(@lutzr400)
+- 终端：按需加载的标签在切换时保持存活，RDP 会话不再每次切换标签都重连，SSH 标签也会保留重连状态。(@lutzr400)
+- 终端：通过纯 HTTP 访问的 Web 部署中（浏览器会阻止直接读取剪贴板）也可粘贴，此时会弹出手动粘贴对话框。(@surenwuyuwuqiu)
+- RDP：TLS / NLA 下的普通数据包不再被误判为服务器重定向，修复了误报「服务器重定向失败」的问题。(@lutzr400)
+- RDP（Windows）：连接、悬停及切换窗口后键盘捕获可可靠恢复。(@surenwuyuwuqiu)
+- RDP（macOS）：修复窗口拖动失效的问题。(@surenwuyuwuqiu)
+- 监控：修复 Windows 11 与旧版 Windows Server 主机上 Windows 监控无数据的问题；本地化系统上的系统时间、时区与时间戳也能正确显示。(@etanman)
+- 抓包：SSH 远程抓包不再把自身连接流量也抓进去，停止抓包时不再卡住。(@surenwuyuwuqiu)
+- AI：发送消息后立即退出、重启或更新时，最近的对话记录不再丢失。(@urbigleaf)
+- AI：达到最大轮数的提示会跟随当前界面语言，工具调用标题不再过早截断长名称。
+- 设置：修复设置加载与保存同时进行时的并发竞争问题。(@viftode4)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @surenwuyuwuqiu、@liuheo、@Anshieee、@urbigleaf、@rtrexmass、@etanman、@lutzr400、@caibingxin666、@viftode4 对本版本发布的贡献。
+
 ## v2.3.0
 
 ### What's Changed

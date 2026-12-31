@@ -1130,3 +1130,134 @@ describe('RDPTabContent keyboard capture opt-out', () => {
     expect(captureCalls().filter(call => call[2] === true)).toEqual([])
   })
 })
+
+describe('RDPTabContent macOS pointer drag (#1823)', () => {
+  function makePointerEvent(type: string, init: Record<string, any> = {}): Event {
+    const ev = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    }) as any
+    ev.pointerId = init.pointerId ?? 1
+    ev.pointerType = init.pointerType ?? 'mouse'
+    return ev
+  }
+
+  it('captures pointer on pointerdown, forwards continuous drag moves, deduplicates mouse events, and releases on pointerup', async () => {
+    const { container } = await connectRdp('panel-drag-1', 'sess-drag-1', MAC_UA)
+    const viewport = container.querySelector('.rdp-viewport') as HTMLElement
+    const canvas = container.querySelector('canvas.rdp-area') as HTMLCanvasElement
+    const captured = new Set<number>()
+    const setPointerCapture = vi.fn((id: number) => { captured.add(id) })
+    const releasePointerCapture = vi.fn((id: number) => { captured.delete(id) })
+    const hasPointerCapture = vi.fn((id: number) => captured.has(id))
+    viewport.setPointerCapture = setPointerCapture
+    viewport.releasePointerCapture = releasePointerCapture
+    viewport.hasPointerCapture = hasPointerCapture
+
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 200,
+      right: 400,
+      bottom: 200,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+
+    clearApplied()
+
+    // Pointer down + paired synthetic mousedown should only press once.
+    canvas.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 7, button: 0, buttons: 1, clientX: 40, clientY: 30 }))
+    canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: 40, clientY: 30 }))
+    await flush()
+
+    expect(setPointerCapture).toHaveBeenCalledWith(7)
+    const downs = appliedEvents.filter(e => e.kind === 'mouse' && e.down === true)
+    expect(downs).toHaveLength(1)
+
+    // Drag moves across canvas (including paired mousemove which must be deduplicated).
+    canvas.dispatchEvent(makePointerEvent('pointermove', { pointerId: 7, buttons: 1, clientX: 120, clientY: 80 }))
+    canvas.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, cancelable: true, buttons: 1, clientX: 120, clientY: 80 }))
+    canvas.dispatchEvent(makePointerEvent('pointermove', { pointerId: 7, buttons: 1, clientX: 200, clientY: 110 }))
+    await flush()
+
+    // Release via pointerup + paired window mouseup should only release once.
+    canvas.dispatchEvent(makePointerEvent('pointerup', { pointerId: 7, button: 0, buttons: 0, clientX: 200, clientY: 110 }))
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, buttons: 0, clientX: 200, clientY: 110 }))
+    await flush()
+
+    expect(releasePointerCapture).toHaveBeenCalledWith(7)
+    const ups = appliedEvents.filter(e => e.kind === 'mouse' && e.down === false)
+    expect(ups).toHaveLength(1)
+  })
+
+  it('releases stuck mouse buttons on pointercancel', async () => {
+    const { container } = await connectRdp('panel-drag-2', 'sess-drag-2', MAC_UA)
+    const viewport = container.querySelector('.rdp-viewport') as HTMLElement
+    const canvas = container.querySelector('canvas.rdp-area') as HTMLCanvasElement
+    viewport.setPointerCapture = vi.fn()
+    viewport.releasePointerCapture = vi.fn()
+    viewport.hasPointerCapture = vi.fn(() => true)
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect)
+
+    clearApplied()
+    canvas.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 9, button: 0, buttons: 1, clientX: 20, clientY: 20 }))
+    canvas.dispatchEvent(makePointerEvent('pointercancel', { pointerId: 9, button: 0, buttons: 0, clientX: 25, clientY: 25 }))
+    await flush()
+
+    expect(appliedEvents.filter(e => e.kind === 'mouse' && e.down === true)).toHaveLength(1)
+    expect(appliedEvents.filter(e => e.kind === 'mouse' && e.down === false)).toHaveLength(1)
+  })
+})
+
+describe('RDPTabContent Windows hotkey capture recovery (#2023)', () => {
+  const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+  it('auto-focuses and arms native keyboard capture on mouseenter over the viewport', async () => {
+    const { container, sessionId } = await connectRdp('panel-hk-1', 'sess-hk-1', WIN_UA)
+    const viewport = container.querySelector('.rdp-viewport') as HTMLElement
+
+    // Simulate focus moving to a non-input element (e.g. tab strip / toolbar button).
+    const other = document.createElement('button')
+    document.body.appendChild(other)
+    other.focus()
+    await flush()
+    expect(document.activeElement).toBe(other)
+
+    SetRDPKeyboardCapture.mockClear()
+    viewport.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    await flush()
+
+    expect(document.activeElement).toBe(container)
+    await vi.waitFor(() => {
+      expect(SetRDPKeyboardCapture).toHaveBeenCalledWith(sessionId, expect.any(String), true)
+    })
+    other.remove()
+  })
+
+  it('retries native keyboard capture after an initial SetRDPKeyboardCapture failure', async () => {
+    let attempts = 0
+    SetRDPKeyboardCapture.mockImplementation(async (_sid: string, _cid: string, enabled: boolean) => {
+      if (!enabled) return false
+      attempts += 1
+      if (attempts === 1) return false
+      return true
+    })
+
+    const { container } = await connectRdp('panel-hk-2', 'sess-hk-2', WIN_UA, { expectCapture: false })
+    await flush()
+    const viewport = container.querySelector('.rdp-viewport') as HTMLElement
+
+    // First attempt returned false; moving mouse over the viewport must retry and succeed.
+    viewport.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+    await flush()
+
+    await vi.waitFor(() => {
+      expect(attempts).toBeGreaterThanOrEqual(2)
+    })
+  })
+})

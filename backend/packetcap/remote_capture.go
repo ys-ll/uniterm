@@ -30,6 +30,37 @@ func remoteDialConfig(r *ResolvedSSH) session.ConnectionConfig {
 	}
 }
 
+var remoteStopGrace = 500 * time.Millisecond
+
+// remoteTcpdumpCommand builds the remote shell command that runs tcpdump over
+// SSH. It excludes the capture session's own SSH 4-tuple (via $SSH_CONNECTION,
+// falling back to the SSH port) to prevent a self-capturing positive feedback
+// loop where every captured packet sent over SSH generates another SSH packet
+// that tcpdump immediately captures again. Using `exec` replaces the shell
+// process with tcpdump so SIGINT / channel closure terminates tcpdump directly.
+//
+// An optional filter expression (already rendered from the parsed UI filter)
+// is pushed down to tcpdump so non-matching traffic never crosses SSH. It is
+// combined with the self-exclusion through a shell variable so the user
+// expression stays a single pre-quoted prefix next to the dynamic exclusion.
+func remoteTcpdumpCommand(iface string, sshPort int, filterBPF ...string) string {
+	if iface == "" {
+		iface = "any"
+	}
+	if sshPort <= 0 {
+		sshPort = 22
+	}
+	prefix := ""
+	if len(filterBPF) > 0 && filterBPF[0] != "" {
+		prefix = "(" + filterBPF[0] + ") and "
+	}
+	quotedIface := shellQuote(iface)
+	return fmt.Sprintf(
+		`set -- $SSH_CONNECTION; if [ $# -ge 4 ]; then c=${1%%%%%%*}; s=${3%%%%%%*}; self="not (host $c and port $2 and host $s and port $4)"; else self="not port %d"; fi; exec tcpdump -i %s -s 0 -U -w - %s"$self"`,
+		sshPort, quotedIface, shellQuote(prefix),
+	)
+}
+
 // remoteCapture connects to the remote Linux/macOS host over SSH and runs
 // tcpdump, streaming raw pcap records (tcpdump -w -) back over stdout. Each
 // captured frame is fed through the shared onPacket pipeline (parse + filter +
@@ -52,6 +83,10 @@ func remoteCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*Packet
 	}
 	defer client.Close()
 
+	if ctx.Err() != nil {
+		return errStopped
+	}
+
 	sess, err := client.NewSession()
 	if err != nil {
 		return fmt.Errorf("remote ssh session: %w", err)
@@ -61,11 +96,7 @@ func remoteCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*Packet
 	// tcpdump writes the raw pcap stream to stdout with -U (unbuffered: each
 	// captured packet is flushed immediately, keeping the stream near-real-time
 	// instead of buffering many packets in kernel/stdio).
-	iface := cfg.RemoteIface
-	if iface == "" {
-		iface = "any"
-	}
-	command := fmt.Sprintf("tcpdump -i %s -s 0 -U -w -", shellQuote(iface))
+	command := remoteTcpdumpCommand(cfg.RemoteIface, cfg.SSHConfig.Port, ParseFilter(cfg.Filter).BPF())
 	stdout, err := sess.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("remote stdout pipe: %w", err)
@@ -77,6 +108,34 @@ func remoteCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*Packet
 	if err := sess.Start(command); err != nil {
 		return fmt.Errorf("remote capture start: %w", err)
 	}
+
+	// Watch ctx cancellation so Stop() immediately interrupts blocking stdout
+	// reads and terminates remote tcpdump. First send SIGINT for a clean exit;
+	// if tcpdump/sshd does not exit within grace, force-close the session and
+	// SSH client so neither io.ReadFull nor sess.Wait can hang.
+	grace := remoteStopGrace
+	stopDone := make(chan struct{})
+	watcherDone := make(chan struct{})
+	defer func() {
+		close(stopDone)
+		<-watcherDone
+	}()
+	go func() {
+		defer close(watcherDone)
+		select {
+		case <-ctx.Done():
+			_ = sess.Signal(ssh.SIGINT)
+			timer := time.NewTimer(grace)
+			defer timer.Stop()
+			select {
+			case <-stopDone:
+			case <-timer.C:
+				_ = sess.Close()
+				_ = client.Close()
+			}
+		case <-stopDone:
+		}
+	}()
 
 	// Surface tcpdump's stderr (e.g. "Operation not permitted", "no suitable
 	// device") to the frontend as a friendly error, and to a terminal log.
@@ -94,30 +153,39 @@ func remoteCapture(ctx context.Context, cfg CaptureConfig, onPacket func(*Packet
 	// until ctx is cancelled (Stop) or tcpdump exits.
 	streamErr := streamPcap(ctx, stdout, onPacket)
 
-	// Tell tcpdump to stop cleanly, then reap the process so no orphan remains.
-	if ctx.Err() == nil {
-		_ = sess.Signal(ssh.SIGINT)
+	// Tell tcpdump to stop cleanly, then reap the process with a bounded wait
+	// so no orphan remains and shutdown can never hang indefinitely.
+	_ = sess.Signal(ssh.SIGINT)
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- sess.Wait()
+	}()
+	select {
+	case <-waitDone:
+	case <-time.After(grace):
+		_ = sess.Close()
+		_ = client.Close()
+		<-waitDone
 	}
-	// Wait for tcpdump exit and the stderr reader; the Wait must complete before
-	// Close so the remote session is reaped.
-	_ = sess.Wait()
+
+	if ctx.Err() != nil {
+		// User cancelled: a stream error during shutdown is expected.
+		return errStopped
+	}
+
 	select {
 	case se := <-errCh:
 		if se != nil {
 			if streamErr == nil {
 				streamErr = se
-			} else if ctx.Err() == nil {
+			} else {
 				// Attach stderr detail to the stream error.
 				streamErr = fmt.Errorf("%v; %w", se, streamErr)
 			}
 		}
-	default:
+	case <-time.After(200 * time.Millisecond):
 	}
 
-	if streamErr != nil && ctx.Err() != nil {
-		// User cancelled: a stream error during shutdown is expected.
-		return errStopped
-	}
 	if streamErr != nil {
 		return streamErr
 	}
@@ -133,6 +201,9 @@ func streamPcap(ctx context.Context, r io.Reader, onPacket func(*Packet)) error 
 	// pcap global header: 24 bytes. Magic 0xa1b2c3d4 (linktype at offset 20).
 	var gh [24]byte
 	if _, err := io.ReadFull(br, gh[:]); err != nil {
+		if ctx.Err() != nil {
+			return errStopped
+		}
 		return fmt.Errorf("remote pcap global header: %w", err)
 	}
 	// Endianness: little-endian magic (d4 c3 b2 a1) is the common case; check
@@ -142,6 +213,7 @@ func streamPcap(ctx context.Context, r io.Reader, onPacket func(*Packet)) error 
 		bo = binary.BigEndian
 	}
 	snaplen := bo.Uint32(gh[16:20])
+	linktype := bo.Uint32(gh[20:24])
 
 	var prev []byte
 	for {
@@ -176,10 +248,75 @@ func streamPcap(ctx context.Context, r io.Reader, onPacket func(*Packet)) error 
 			}
 			return fmt.Errorf("remote pcap frame: %w", err)
 		}
+		frame := normalizePcapFrame(buf, linktype)
+		if len(frame) == 0 {
+			continue
+		}
 		ts := time.Unix(int64(sec), int64(usec)*1000)
-		if p := ParseFrame(buf, ts); p != nil {
+		if p := ParseFrame(frame, ts); p != nil {
 			onPacket(p)
 		}
+	}
+}
+
+// normalizePcapFrame converts non-Ethernet pcap link-layer encodings (such as
+// Linux cooked capture from `tcpdump -i any` or BSD loopback) into a frame
+// shape ParseFrame understands (Ethernet or raw IP).
+func normalizePcapFrame(buf []byte, linktype uint32) []byte {
+	const (
+		dltNull      = 0   // BSD/macOS loopback (4-byte AF header)
+		dltEn10mb    = 1   // Ethernet (14-byte header)
+		dltRawOpenBS = 12  // OpenBSD raw IP
+		dltRaw       = 101 // Raw IPv4/IPv6
+		dltLoop      = 108 // OpenBSD loopback (4-byte AF header)
+		dltLinuxSLL  = 113 // Linux cooked capture v1 (16-byte header, proto at 14..15)
+		dltLinuxSLL2 = 276 // Linux cooked capture v2 (20-byte header, proto at 0..1)
+	)
+	switch linktype {
+	case dltEn10mb, dltRaw, dltRawOpenBS:
+		return buf
+	case dltNull, dltLoop:
+		if len(buf) <= 4 {
+			return nil
+		}
+		return buf[4:]
+	case dltLinuxSLL:
+		if len(buf) <= 16 {
+			return nil
+		}
+		return extractCookedPayload(buf[14:16], buf[16:])
+	case dltLinuxSLL2:
+		if len(buf) <= 20 {
+			return nil
+		}
+		return extractCookedPayload(buf[0:2], buf[20:])
+	default:
+		return buf
+	}
+}
+
+func extractCookedPayload(protoBytes, payload []byte) []byte {
+	if len(protoBytes) < 2 || len(payload) == 0 {
+		return nil
+	}
+	proto := uint16(protoBytes[0])<<8 | uint16(protoBytes[1])
+	// Strip a single 802.1Q / 802.1ad VLAN tag if present.
+	if (proto == 0x8100 || proto == 0x88a8) && len(payload) > 4 {
+		proto = uint16(payload[2])<<8 | uint16(payload[3])
+		payload = payload[4:]
+	}
+	switch proto {
+	case 0x0800, 0x86dd:
+		return payload
+	case 0x0806:
+		// Prepend a synthetic 14-byte Ethernet header so ParseFrame decodes ARP.
+		eth := make([]byte, 14+len(payload))
+		eth[12] = 0x08
+		eth[13] = 0x06
+		copy(eth[14:], payload)
+		return eth
+	default:
+		return nil
 	}
 }
 
@@ -208,8 +345,14 @@ func ListRemoteInterfaces(r *ResolvedSSH) ([]Interface, error) {
 	script := "for i in /sys/class/net/*; do n=${i##*/}; t=$(cat $i/type 2>/dev/null); ips=$(ip -4 -o addr show $n 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | paste -sd, -); echo \"$n|$t|$ips\"; done 2>/dev/null"
 	out, err := sess.Output(script)
 	if err != nil {
-		// Output conflates stdout/stderr; fall back to a simpler listing.
-		out, err2 := sess.Output("ls /sys/class/net/ 2>/dev/null")
+		// Output conflates stdout/stderr; fall back to a simpler listing on a
+		// fresh session (an ssh.Session can only run one command).
+		sess2, err2 := client.NewSession()
+		if err2 != nil {
+			return nil, fmt.Errorf("remote interface list: %v", err)
+		}
+		defer sess2.Close()
+		out, err2 = sess2.Output("ls /sys/class/net/ 2>/dev/null")
 		if err2 != nil {
 			return nil, fmt.Errorf("remote interface list: %v", err)
 		}

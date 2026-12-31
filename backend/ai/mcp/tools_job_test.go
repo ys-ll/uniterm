@@ -42,10 +42,14 @@ func TestForegroundToolSchemaUsesUnifiedParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string][]string{
-		"connect":                {"connection_id", "type", "shell_path"},
+		"connect":                {"connection_id", "type", "shell_path", "host", "port", "user", "identity_id", "name"},
+		"create_connection":      {"name", "type", "host", "port", "user", "identity_id", "group_id", "shell_path"},
+		"list_identities":        {},
 		"uniterm_exec":           {"session_id", "command", "purpose", "timeout_ms", "head_lines", "tail_lines"},
 		"uniterm_collect_output": {"session_id", "timeout_ms", "head_lines", "tail_lines"},
 		"uniterm_capture":        {"session_id", "tail_lines"},
+		"uniterm_attach_session": {"session_id", "access", "purpose"},
+		"uniterm_detach_session": {"session_id"},
 		"uniterm_send_key":       {"session_id", "input", "control", "send_enter"},
 		"uniterm_exec_result":    {"job_id", "offset", "max_bytes", "head_lines", "tail_lines"},
 		"uniterm_interrupt":      {"job_id", "signal"},

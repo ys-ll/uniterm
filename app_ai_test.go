@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -2523,4 +2524,337 @@ func TestAIRequestRetryMetadataAndObservation(t *testing.T) {
 	if !strings.Contains(aiTimeoutError{}.Error(), "AI_REQUEST_TIMEOUT") {
 		t.Fatal("timeout display contract changed")
 	}
+}
+
+func TestBuildModelFetchURLs(t *testing.T) {
+	cases := []struct {
+		name     string
+		base     string
+		protocol string
+		want     []string
+	}{
+		{
+			name:     "origin only",
+			base:     "https://api.siliconflow.cn",
+			protocol: "openai",
+			want:     []string{"https://api.siliconflow.cn/v1/models"},
+		},
+		{
+			name:     "v1 suffix",
+			base:     "https://api.openai.com/v1",
+			protocol: "openai",
+			want:     []string{"https://api.openai.com/v1/models"},
+		},
+		{
+			name:     "non-v1 version segment",
+			base:     "https://open.bigmodel.cn/api/coding/paas/v4",
+			protocol: "openai",
+			want: []string{
+				"https://open.bigmodel.cn/api/coding/paas/v4/models",
+				"https://open.bigmodel.cn/api/coding/paas/v4/v1/models",
+			},
+		},
+		{
+			name:     "baidu qianfan payg",
+			base:     "https://qianfan.baidubce.com/v2",
+			protocol: "openai",
+			want: []string{
+				"https://qianfan.baidubce.com/v2/models",
+				"https://qianfan.baidubce.com/v2/v1/models",
+				"https://qianfan.baidubce.com/v1/models",
+			},
+		},
+		{
+			name:     "baidu qianfan token plan",
+			base:     "https://qianfan.baidubce.com/v2/tokenplan/personal",
+			protocol: "openai",
+			want: []string{
+				"https://qianfan.baidubce.com/v2/tokenplan/personal/v1/models",
+				"https://qianfan.baidubce.com/v2/tokenplan/personal/models",
+				"https://qianfan.baidubce.com/v1/models",
+			},
+		},
+		{
+			name:     "baidu qianfan anthropic plan alias",
+			base:     "https://qianfan.baidubce.com/anthropic/tokenplan/personal",
+			protocol: "anthropic",
+			want: []string{
+				"https://qianfan.baidubce.com/anthropic/tokenplan/personal/v1/models",
+				"https://qianfan.baidubce.com/anthropic/tokenplan/personal/models",
+				"https://qianfan.baidubce.com/v2/tokenplan/personal/models",
+				"https://qianfan.baidubce.com/v1/models",
+			},
+		},
+		{
+			name:     "ark coding plan does not probe payg root",
+			base:     "https://ark.cn-beijing.volces.com/api/coding",
+			protocol: "anthropic",
+			want: []string{
+				"https://ark.cn-beijing.volces.com/api/coding/v1/models",
+				"https://ark.cn-beijing.volces.com/api/coding/models",
+			},
+		},
+		{
+			name:     "ark agent plan openai",
+			base:     "https://ark.cn-beijing.volces.com/api/plan/v3",
+			protocol: "openai",
+			want: []string{
+				"https://ark.cn-beijing.volces.com/api/plan/v3/models",
+				"https://ark.cn-beijing.volces.com/api/plan/v3/v1/models",
+			},
+		},
+		{
+			name:     "ark agent plan anthropic",
+			base:     "https://ark.cn-beijing.volces.com/api/plan",
+			protocol: "anthropic",
+			want: []string{
+				"https://ark.cn-beijing.volces.com/api/plan/v1/models",
+				"https://ark.cn-beijing.volces.com/api/plan/models",
+			},
+		},
+		{
+			name:     "anthropic compat suffix",
+			base:     "https://api.minimax.cn/anthropic",
+			protocol: "anthropic",
+			want: []string{
+				"https://api.minimax.cn/anthropic/v1/models",
+				"https://api.minimax.cn/v1/models",
+				"https://api.minimax.cn/models",
+			},
+		},
+		{
+			name:     "full endpoint url",
+			base:     "https://proxy.example.com/v1/chat/completions",
+			protocol: "openai",
+			want:     []string{"https://proxy.example.com/v1/models"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := buildModelFetchURLs(tc.base, tc.protocol)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("buildModelFetchURLs(%q) = %v, want %v", tc.base, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFetchModelListFallsBackAcrossCandidates(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/anthropic/v1/models":
+			http.NotFound(w, r)
+		case "/v1/models":
+			if r.Header.Get("x-api-key") != "secret" || r.Header.Get("anthropic-version") == "" {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			writeJSONResponse(w, map[string]any{
+				"data": []map[string]string{{"id": "claude-x", "display_name": "Claude X"}},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	models, err := fetchModelList(context.Background(), srv.Client(), "secret", srv.URL+"/anthropic", "anthropic")
+	if err != nil {
+		t.Fatalf("fetchModelList: %v", err)
+	}
+	if len(models) != 1 || models[0].ID != "claude-x" || models[0].DisplayName != "Claude X" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+	if len(paths) < 2 || paths[0] != "/anthropic/v1/models" || paths[1] != "/v1/models" {
+		t.Fatalf("unexpected probe order: %v", paths)
+	}
+}
+
+func TestFetchModelListAnthropicRetriesWithBearer(t *testing.T) {
+	var auths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/coding/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("x-api-key") != "" {
+			auths = append(auths, "x-api-key")
+			http.Error(w, "invalid api key", http.StatusUnauthorized)
+			return
+		}
+		if r.Header.Get("Authorization") == "Bearer tok" {
+			auths = append(auths, "bearer")
+			writeJSONResponse(w, map[string]any{
+				"data": []map[string]string{{"id": "ark-code-latest"}},
+			})
+			return
+		}
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	models, err := fetchModelList(context.Background(), srv.Client(), "tok", srv.URL+"/api/coding", "anthropic")
+	if err != nil {
+		t.Fatalf("fetchModelList: %v", err)
+	}
+	if len(models) != 1 || models[0].ID != "ark-code-latest" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+	if !reflect.DeepEqual(auths, []string{"x-api-key", "bearer"}) {
+		t.Fatalf("auth sequence = %v", auths)
+	}
+}
+
+func TestFetchModelListParsesCatalogModels(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSONResponse(w, map[string]any{
+			"models": []map[string]any{
+				{"slug": "glm-4.7"},
+				{"id": "qwen", "name": "Qwen"},
+				{"name": "models/gemini-x"},
+				{"name": "not-a-model-id"},
+				{"slug": 12, "id": nil},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	models, err := fetchModelList(context.Background(), srv.Client(), "key", srv.URL, "openai")
+	if err != nil {
+		t.Fatalf("fetchModelList: %v", err)
+	}
+	gotIDs := make([]string, 0, len(models))
+	for _, model := range models {
+		gotIDs = append(gotIDs, model.ID)
+	}
+	wantIDs := []string{"gemini-x", "glm-4.7", "qwen"}
+	if !reflect.DeepEqual(gotIDs, wantIDs) {
+		t.Fatalf("ids = %v, want %v", gotIDs, wantIDs)
+	}
+	for _, model := range models {
+		if model.ID == "qwen" && model.DisplayName != "Qwen" {
+			t.Fatalf("qwen display name = %q", model.DisplayName)
+		}
+	}
+}
+
+func TestFetchModelListPaginatesAnthropic(t *testing.T) {
+	var queries []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			http.NotFound(w, r)
+			return
+		}
+		queries = append(queries, r.URL.RawQuery)
+		switch r.URL.Query().Get("after_id") {
+		case "":
+			writeJSONResponse(w, map[string]any{
+				"data":     []map[string]string{{"id": "model-00"}, {"id": "model-01"}},
+				"has_more": true,
+				"last_id":  "model-01",
+			})
+		case "model-01":
+			if r.URL.Query().Get("limit") == "1000" {
+				http.Error(w, "limit too large", http.StatusBadRequest)
+				return
+			}
+			writeJSONResponse(w, map[string]any{
+				"data":     []map[string]string{{"id": "model-02"}, {"id": "model-01"}},
+				"has_more": false,
+				"last_id":  "model-02",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	models, err := fetchModelList(context.Background(), srv.Client(), "key", srv.URL, "anthropic")
+	if err != nil {
+		t.Fatalf("fetchModelList: %v", err)
+	}
+	if len(models) != 3 || models[0].ID != "model-00" || models[2].ID != "model-02" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+	if len(queries) != 3 ||
+		queries[0] != "" ||
+		queries[1] != "after_id=model-01&limit=1000" ||
+		queries[2] != "after_id=model-01&limit=100" {
+		t.Fatalf("unexpected page queries: %v", queries)
+	}
+}
+
+func TestFetchModelListBaiduPaygUsesV1Catalog(t *testing.T) {
+	var paths []string
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		paths = append(paths, r.URL.Path)
+		switch r.URL.Path {
+		case "/v2/models":
+			return textResponse(r, http.StatusForbidden, `{"code":"AccessDenied"}`), nil
+		case "/v2/v1/models":
+			return textResponse(r, http.StatusNotFound, `not found`), nil
+		case "/v1/models":
+			return textResponse(r, http.StatusOK, `{"data":[{"id":"deepseek-v4-flash","name":"Baidu Qianfan: DeepSeek-V4-Flash"}]}`), nil
+		default:
+			return textResponse(r, http.StatusNotFound, `not found`), nil
+		}
+	})}
+
+	models, err := fetchModelList(context.Background(), client, "key", "https://qianfan.baidubce.com/v2", "openai")
+	if err != nil {
+		t.Fatalf("fetchModelList: %v", err)
+	}
+	if len(models) != 1 || models[0].ID != "deepseek-v4-flash" || models[0].DisplayName != "Baidu Qianfan: DeepSeek-V4-Flash" {
+		t.Fatalf("unexpected models: %+v", models)
+	}
+	wantPaths := []string{"/v2/models", "/v2/v1/models", "/v1/models"}
+	if !reflect.DeepEqual(paths, wantPaths) {
+		t.Fatalf("paths = %v, want %v", paths, wantPaths)
+	}
+}
+
+func TestFetchModelListArkAgentPlanDoesNotProbeOtherPlans(t *testing.T) {
+	var requested []string
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requested = append(requested, r.URL.String())
+		return textResponse(r, http.StatusNotFound, `not found`), nil
+	})}
+
+	if _, err := fetchModelList(context.Background(), client, "key", "https://ark.cn-beijing.volces.com/api/plan/v3", "openai"); err == nil {
+		t.Fatal("expected Agent Plan fetch to fail without a models endpoint")
+	}
+	for _, endpoint := range requested {
+		if strings.Contains(endpoint, "/api/coding") || strings.Contains(endpoint, "/api/v3") {
+			t.Fatalf("Agent Plan must not probe other billing endpoints: %v", requested)
+		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func textResponse(req *http.Request, status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status,
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Header:     make(http.Header),
+		Request:    req,
+	}
+}
+
+func writeJSONResponse(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(value)
 }

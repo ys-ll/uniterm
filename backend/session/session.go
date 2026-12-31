@@ -115,7 +115,20 @@ type ConnectionConfig struct {
 	Password    string `json:"password,omitempty"`
 	TOTPEnabled bool   `json:"totpEnabled,omitempty"`
 	TOTPSecret  string `json:"totpSecret,omitempty"`
-	KeyPath     string `json:"keyPath,omitempty"`
+	// TOTPMode "append" sends password and code as one password (see
+	// otp_append.go). With TOTPEnabled off the code is asked in the terminal.
+	TOTPMode string `json:"totpMode,omitempty"`
+	// TOTPReuseMinutes: how long the server accepts the same password+code
+	// again after its first use. 0 = every login needs a new code.
+	TOTPReuseMinutes int `json:"totpReuseMinutes,omitempty"`
+	// otpBasePassword is the password without code on a resolved config
+	// whose Password holds the combination. Runtime-only.
+	otpBasePassword string
+	// otpSent is set once the "password" method has sent the combination, so
+	// keyboard-interactive does not send the same refused one again (servers
+	// count both towards an account lockout). Runtime-only.
+	otpSent *atomic.Bool
+	KeyPath string `json:"keyPath,omitempty"`
 	// KeyContent holds the inline private-key text (PEM) for authType "keyText".
 	// When set, the connection authenticates from the text directly instead of
 	// reading KeyPath from disk. Encrypted at rest and normalized across cloud
@@ -284,11 +297,26 @@ type ConnectionConfig struct {
 	S3URLStyle string `json:"s3UrlStyle,omitempty"`
 	// Terminal character encoding for ssh/telnet, filename charset for ftp:
 	// "" / "utf-8"(default) | "gbk" | "gb2312" | "gb18030" | "big5" | "shift-jis" | "euc-jp" | "euc-kr" | "latin-1"
-	Encoding string `json:"encoding,omitempty"`
+	Encoding     string `json:"encoding,omitempty"`
+	SendEncoding string `json:"sendEncoding,omitempty"`
 	// TermType is the terminal type reported to the remote host (SSH
 	// pty-req / telnet TTYPE / local TERM env). "" falls back to
 	// DefaultTermType; see EffectiveTermType for the whitelist.
 	TermType string `json:"termType,omitempty"`
+	// FontFamily overrides the terminal font family for this connection.
+	// Empty follows the global terminal font setting.
+	FontFamily string `json:"fontFamily,omitempty"`
+	// Terminal scene options for terminal-stream connections. Empty/zero
+	// values mean defaults: fit the pane, Unicode 11 widths, shell input
+	// assistance, normal shortcut routing, and the global clear mode.
+	GridCols          int    `json:"gridCols,omitempty"`
+	GridRows          int    `json:"gridRows,omitempty"`
+	SymbolWidth       string `json:"symbolWidth,omitempty"`
+	InputAssist       string `json:"inputAssist,omitempty"`
+	ShortcutMode      string `json:"shortcutMode,omitempty"`
+	BBSMode           string `json:"bbsMode,omitempty"`
+	BBSKeepAlive      bool   `json:"bbsKeepAlive,omitempty"`
+	ClearToScrollback *bool  `json:"clearToScrollback,omitempty"`
 	// X11Forwarding enables SSH X11 forwarding (ssh -X semantics). Sends an
 	// "x11-req" global request after RequestPty; accepts "x11" channels from
 	// the server and bridges them to the local X server at $DISPLAY. If
@@ -345,6 +373,7 @@ type ConnectionConfig struct {
 	// "line" — buffer until Enter, send the whole line.
 	TelnetSendMode string `json:"telnetSendMode,omitempty"`
 	// NewlineMode: "cr" (default) — Enter sends \r. "crlf" — Enter sends \r\n.
+	// "lf" — Enter sends \n and bare \n in device output is rendered as \r\n.
 	NewlineMode string `json:"newlineMode,omitempty"`
 	// WinRM-specific fields
 	// WinRMUseHTTPS selects HTTPS transport. The default port follows the

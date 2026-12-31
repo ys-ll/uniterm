@@ -43,12 +43,11 @@
       </div>
       <div v-if="convertError" class="error-line">{{ convertError }}</div>
       <div v-else-if="resultRows.length" class="hash-list ts-rows">
-        <div v-for="row in resultRows" :key="row.label" class="hash-row" >
-          <span class="hash-name">{{ row.label }}</span>
-          <span class="hash-value">{{ row.value }}</span>
-          <el-button size="small" :title="t('tools.reuse')" @click="reuse(row.reuse)">{{ t('tools.reuse') }}</el-button>
-          <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-        </div>
+        <ToolResultRow v-for="row in resultRows" :key="row.label" :label="row.label" :value="row.value">
+          <template #actions>
+            <el-button size="small" :title="t('tools.reuse')" @click="reuse(row.reuse)">{{ t('tools.reuse') }}</el-button>
+          </template>
+        </ToolResultRow>
       </div>
       <div v-else class="ts-empty">{{ t('tools.tsEmptyHint') }}</div>
     </template>
@@ -64,12 +63,11 @@
         <div class="ts-clock-meta">{{ nowRows.utc }} · {{ zoneLabel }}</div>
       </div>
       <div class="hash-list ts-rows">
-        <div v-for="row in rowsFor(nowRows)" :key="row.label" class="hash-row" >
-          <span class="hash-name">{{ row.label }}</span>
-          <span class="hash-value">{{ row.value }}</span>
-          <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
-          <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-        </div>
+        <ToolResultRow v-for="row in rowsFor(nowRows)" :key="row.label" :label="row.label" :value="row.value">
+          <template #actions>
+            <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
+          </template>
+        </ToolResultRow>
       </div>
     </template>
 
@@ -98,12 +96,11 @@
       </div>
       <div v-if="calcError" class="error-line">{{ calcError }}</div>
       <div v-else class="hash-list ts-rows">
-        <div v-for="row in rowsFor(calcRows)" :key="row.label" class="hash-row" >
-          <span class="hash-name">{{ row.label }}</span>
-          <span class="hash-value">{{ row.value }}</span>
-          <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
-          <el-button size="small" @click="copy(row.value)">{{ t('common.copy') }}</el-button>
-        </div>
+        <ToolResultRow v-for="row in rowsFor(calcRows)" :key="row.label" :label="row.label" :value="row.value">
+          <template #actions>
+            <el-button size="small" :title="t('tools.tsUseAsInput')" @click="reuse(row.reuse)">{{ t('tools.tsUseAsInput') }}</el-button>
+          </template>
+        </ToolResultRow>
       </div>
     </template>
 
@@ -139,6 +136,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from '../../i18n'
 import { useCopyText } from '../../composables/useCopyText'
 import DateTimePicker from '../DateTimePicker.vue'
+import ToolResultRow from './common/ToolResultRow.vue'
 import {
   addDuration,
   buildTimeZoneOptions,
@@ -277,100 +275,3 @@ function onPickDate(v: string | null) {
 }
 
 </script>
-
-<style scoped>
-.ts-root {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-height: 0;
-  overflow: auto;
-}
-.ts-toolbar {
-  flex-wrap: wrap;
-  row-gap: 0.375rem;
-}
-.ts-spacer {
-  flex: 1;
-}
-.ts-field-label {
-  color: var(--text-muted, #888);
-  font-size: 0.75rem;
-  white-space: nowrap;
-}
-.ts-zone {
-  width: 14rem;
-}
-.ts-input-bar {
-  flex-wrap: wrap;
-  row-gap: 0.375rem;
-}
-.ts-date-picker {
-  width: 11.5rem;
-}
-.ts-delta-field {
-  width: 5.5rem;
-}
-.ts-rows {
-  overflow: auto;
-}
-.ts-empty {
-  color: var(--text-muted, #888);
-  font-size: 0.8rem;
-  padding: 0.75rem 0.25rem;
-}
-.ts-clock-card {
-  border: 1px solid var(--border, #e4e7ed);
-  border-radius: 0.5rem;
-  padding: 0.75rem 1rem;
-}
-.ts-clock-caption {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  color: var(--text-muted, #888);
-  font-size: 0.75rem;
-}
-.ts-live-dot {
-  width: 0.4rem;
-  height: 0.4rem;
-  border-radius: 50%;
-  background: var(--success, #67c23a);
-}
-.ts-clock {
-  font-size: 1.5rem;
-  margin-top: 0.25rem;
-}
-.ts-clock-meta {
-  color: var(--text-muted, #888);
-  font-size: 0.75rem;
-  margin-top: 0.25rem;
-}
-.ts-pattern-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-.ts-pattern-input {
-  width: 18rem;
-}
-.ts-token-hint {
-  color: var(--text-muted, #888);
-  font-size: 0.75rem;
-}
-.ts-format-preview {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  border: 1px solid var(--border, #e4e7ed);
-  border-radius: 0.5rem;
-  padding: 0.625rem 0.75rem;
-}
-.ts-preview-value {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

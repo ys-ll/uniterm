@@ -118,11 +118,15 @@ var Methods = map[string]Group{
 	"EnsureMCPRunning":          GroupMCPServer,
 	"GenerateMCPToken":          GroupMCPServer,
 	"GenerateMCPTokenWithScope": GroupMCPServer,
+	"GetMCPSessionControls":     GroupMCPServer,
 	"GetMCPStatus":              GroupMCPServer,
+	"GetPendingMCPApprovals":    GroupMCPServer,
 	"ListMCPTokens":             GroupMCPServer,
 	"ResolveMCPApproval":        GroupMCPServer,
 	"RevokeMCPToken":            GroupMCPServer,
+	"SetMCPSessionAccess":       GroupMCPServer,
 	"StartMCP":                  GroupMCPServer,
+	"TakeoverMCPSession":        GroupMCPServer,
 	// mcpClientProcess
 	"CallMCPTool":    GroupMCPClientProcess,
 	"StartMCPClient": GroupMCPClientProcess,
@@ -163,6 +167,8 @@ var Methods = map[string]Group{
 	"SetDataDir":       GroupAdmin,
 	// tenantFiles
 	"AppendFileBase64":        GroupTenantFiles,
+	"ComputeFileEncode":       GroupTenantFiles,
+	"ComputeFileHashes":       GroupTenantFiles,
 	"ContainerLoadImage":      GroupTenantFiles,
 	"EnableSessionOutputLog":  GroupTenantFiles,
 	"ExportConnections":       GroupTenantFiles,
@@ -178,6 +184,7 @@ var Methods = map[string]Group{
 	"RecorderGetContent":      GroupTenantFiles,
 	"RecorderStop":            GroupTenantFiles,
 	"RecorderWriteData":       GroupTenantFiles,
+	"SaveFileEncode":          GroupTenantFiles,
 	"SetBackgroundImage":      GroupTenantFiles,
 	"SftpChangeLocalDir":      GroupTenantFiles,
 	"SftpGet":                 GroupTenantFiles,
@@ -285,6 +292,8 @@ var Methods = map[string]Group{
 	// remote
 	// Stateless helpers added upstream; they take strings and touch no local state.
 	"ClassifyCommandRisk":               GroupRemote,
+	"CancelFileEncode":                  GroupRemote,
+	"CancelFileHash":                    GroupRemote,
 	"CronNextRuns":                      GroupRemote,
 	"EncodeString":                      GroupRemote,
 	"FormatJSON":                        GroupRemote,

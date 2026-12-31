@@ -160,6 +160,7 @@
             <!-- No external editor / system-app association in the mobile sandbox, none in a browser either -->
             <MenuItem v-if="!isMobilePlatform() && !webServerMode" iconic :icon="SquarePen" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
             <MenuItem v-if="!isMobilePlatform() && !webServerMode" iconic :icon="ExternalLink" @click="doOpenWithSystem">{{ t('sftp.openWithSystem') }}</MenuItem>
+            <MenuItem v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" iconic :icon="FolderOpen" @click="doOpenInExplorer">{{ t('sftp.revealInExplorer') }}</MenuItem>
           </MenuSubmenu>
           <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
             <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
@@ -192,6 +193,8 @@
           <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'dir'">
+          <MenuItem v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" iconic :icon="FolderOpen" @click="doOpenInExplorer">{{ t('sftp.revealInExplorer') }}</MenuItem>
+          <MenuDivider v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" />
           <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
             <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
             <MenuItem iconic :icon="FolderPlus" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
@@ -243,6 +246,8 @@
           <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'empty'">
+          <MenuItem v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" iconic :icon="FolderOpen" @click="doOpenInExplorer">{{ t('sftp.revealInExplorer') }}</MenuItem>
+          <MenuDivider v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" />
           <MenuSubmenu :label="t('sftp.newMenu')" :icon="FolderPlus">
             <MenuItem iconic :icon="FilePlus2" @click="doNewFile">{{ t('sftp.newFile') }}</MenuItem>
             <MenuItem iconic :icon="FolderPlus" @click="doMkdir">{{ t('sftp.newDirectory') }}</MenuItem>
@@ -383,6 +388,7 @@ const emit = defineEmits<{
   edit: [item: FileItem]
   editExternal: [item: FileItem]
   openWithSystem: [item: FileItem]
+  openInExplorer: [item?: FileItem]
   newFile: []
   copyToClipboard: [items: FileItem[]]
   cutToClipboard: [items: FileItem[]]
@@ -896,6 +902,10 @@ function doShareLink() { emit('shareLink', selectedItems.value[0]); ctxMenuVisib
 function doEdit() { emit('edit', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doEditExternal() { emit('editExternal', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doOpenWithSystem() { emit('openWithSystem', selectedItems.value[0]); ctxMenuVisible.value = false }
+function doOpenInExplorer() {
+  emit('openInExplorer', menuType.value === 'empty' ? undefined : selectedItems.value[0])
+  ctxMenuVisible.value = false
+}
 function doNewFile() { emit('newFile'); ctxMenuVisible.value = false; moreMenuVisible.value = false }
 function doMkdir() { emit('mkdir'); ctxMenuVisible.value = false; moreMenuVisible.value = false }
 function doSymlink() { emit('symlink'); ctxMenuVisible.value = false; moreMenuVisible.value = false }

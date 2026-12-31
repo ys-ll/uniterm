@@ -9,6 +9,33 @@
     @dragleave="onDragLeave"
     @drop="onDragDrop"
   >
+    <div v-if="mcpControl" class="mcp-agent-banner" :class="{ 'is-write': mcpControl.mode === 'write' }">
+      <div class="mcp-agent-banner-info">
+        <Bot :size="'0.875rem'" class="mcp-agent-icon" />
+        <span class="mcp-agent-label">
+          {{ t('mcp.agentBannerTitle', { client: mcpControl.client || 'MCP Agent' }) }}
+        </span>
+        <span class="mcp-agent-mode-badge">
+          {{ mcpControl.mode === 'write' ? t('mcp.agentModeWrite') : t('mcp.agentModeRead') }}
+        </span>
+      </div>
+      <div class="mcp-agent-banner-actions">
+        <button
+          class="mcp-agent-btn"
+          @click.stop="toggleMcpAccessMode"
+          :title="mcpControl.mode === 'write' ? t('mcp.agentSwitchRead') : t('mcp.agentSwitchWrite')"
+        >
+          {{ mcpControl.mode === 'write' ? t('mcp.agentSwitchRead') : t('mcp.agentSwitchWrite') }}
+        </button>
+        <button
+          class="mcp-agent-btn mcp-agent-takeover-btn"
+          @click.stop="onMcpTakeover"
+        >
+          {{ t('mcp.agentTakeover') }}
+        </button>
+      </div>
+    </div>
+
     <div class="terminal-area" @contextmenu="onTerminalContextMenu">
       <TerminalGutter
         ref="gutterRef"
@@ -17,7 +44,9 @@
         :show-timestamps="showTimestamps"
         :get-host="getTerminalHost"
       />
-      <div ref="terminalRef" class="terminal-host"></div>
+      <div ref="terminalRef" class="terminal-host"
+        @mousemove.capture="updateBbsCursor" @mouseleave="updateBbsCursor"
+        @wheel.capture="onBbsMouse" @click.capture="onBbsMouse" :class="{ 'bbs-host': bbs, 'fixed-grid-host': fixedGrid, 'terminal-only-shortcuts': terminalOnlyShortcuts }"></div>
     </div>
 
     <div v-if="dragOver" class="drop-overlay">
@@ -63,6 +92,14 @@
       <MenuItem iconic :icon="Copy" :class="{ disabled: !menu.hasSelection.value }" :shortcut="menuShortcut('copy')" @click="menu.copySelection">
         {{ t('common.copy') }}
       </MenuItem>
+      <MenuSubmenu :label="t('terminal.copyTextTo')" :icon="Send">
+        <MenuItem iconic :icon="Sparkles" :class="{ disabled: !menu.hasSelection.value }" @click="menu.askAI">
+          {{ t('terminal.askAI') }}
+        </MenuItem>
+        <MenuItem iconic :icon="NotebookPen" :class="{ disabled: !menu.hasSelection.value }" @click="menu.saveToNote">
+          {{ t('notes.saveToNote') }}
+        </MenuItem>
+      </MenuSubmenu>
       <MenuItem iconic :icon="TextSelect" :class="{ disabled: !menu.hasSelection.value }" @click="menu.copySingleLine">{{ t('terminal.copySingleLine') }}</MenuItem>
       <MenuItem iconic :icon="ClipboardCopy" :class="{ disabled: !menu.hasSelection.value }" @click="menu.copyAndPaste">
         {{ t('terminal.copyAndPaste') }}
@@ -75,9 +112,6 @@
       </MenuItem>
       <MenuItem iconic :icon="BoxSelect" @click="menu.selectAll">
         {{ t('terminal.selectAll') }}
-      </MenuItem>
-      <MenuItem iconic :icon="Sparkles" :class="{ disabled: !menu.hasSelection.value }" @click="menu.askAI">
-        {{ t('terminal.askAI') }}
       </MenuItem>
 
       <!-- ② 查找 / 视图 / 记录 -->
@@ -180,7 +214,8 @@ import { ref, computed, onMounted, onBeforeUnmount, onUnmounted, onActivated, on
 import type { Terminal } from '@xterm/xterm'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import '@xterm/xterm/css/xterm.css'
-import { SessionResize, SessionEndZmodem, PasteClipboardImage } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { SessionResize, SessionEndZmodem, PasteClipboardImage, TakeoverMCPSession, SetMCPSessionAccess } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { isBbs, bbsKey, bbsHit, mouseAction } from '../services/bbs'
 import { queuedSessionWrite as queueRawSessionWrite } from '../services/sessionWriter'
 import { recordTerminalInput } from '../services/macroRuntime'
 import { observeCommandInput, updateCommandWraps, getTerminalSelection } from '../services/terminalCommandWrap'
@@ -200,9 +235,11 @@ import { attachOverlayHighlighter, notifyOverlayHighlightThemeChanged } from '..
 import { onTerminalKey, formatKeyBinding } from '../composables/useKeyboardShortcuts'
 import type { ShortcutAction } from '../types/settings'
 import { useSessionStore } from '../stores/sessionStore'
+import { useMcpSessionStore } from '../stores/mcpSessionStore'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTerminalMenu } from '../composables/useTerminalMenu'
+import { saveTextToNote } from '../composables/useSaveToNote'
 import { useOutputLog } from '../composables/useOutputLog'
 import { writeClipboard, readClipboardTextWithStatus, canReadBrowserClipboard } from '../composables/useClipboardWrite'
 import { filterTerminalInput, stripDeviceReplies } from '../utils/terminalInputFilter'
@@ -237,6 +274,7 @@ import { confirmMultilinePaste, requestManualPaste } from '../composables/multil
 import {
   sanitizeTerminalOutput,
   sanitizeLiveTerminalOutput,
+  stripDeviceQueries,
 } from '../utils/terminalSanitize'
 import { useTerminalInput } from '../composables/useTerminalInput'
 import { useSuggestions, type SuggestionItem } from '../composables/useSuggestions'
@@ -254,7 +292,7 @@ import { commandFromScreenLine } from '../services/passwordPrompt'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { Events } from '@wailsio/runtime'
 import type { ISearchOptions } from '@xterm/addon-search'
-import { CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
+import { Bot, CaseSensitive, ChevronUp, ChevronDown, Regex, WholeWord, X, Copy, TextSelect, ClipboardCopy, ClipboardPaste, ImagePlus, BoxSelect, Sparkles, NotebookPen, Send, Search, Eye, ListOrdered, Clock, Eraser, RotateCcw, Trash2, Download, FileText, FolderOpen, Upload, ArrowLeftRight, Activity, CirclePlay, CircleStop, ListVideo } from '@lucide/vue'
 
 const props = defineProps<{
   mode: 'ssh' | 'sftp' | 'local'
@@ -264,6 +302,39 @@ const props = defineProps<{
   workspaceId?: string
   panelId?: string
 }>()
+
+const mcpSessionStore = useMcpSessionStore()
+const mcpControl = computed(() => {
+  const sid = props.sessionId || ''
+  const c = mcpSessionStore.getControl(sid)
+  return c && c.mode !== 'none' ? c : null
+})
+
+async function onMcpTakeover() {
+  const sid = props.sessionId
+  if (!sid) return
+  try {
+    const st = await TakeoverMCPSession(sid)
+    if (st) mcpSessionStore.onControl(st as any)
+    else mcpSessionStore.clearControl(sid)
+    msg.info(t('mcp.agentTakenOver'))
+  } catch (e: any) {
+    msg.error(backendErrorText(e))
+  }
+}
+
+async function toggleMcpAccessMode() {
+  const sid = props.sessionId
+  const cur = mcpControl.value
+  if (!sid || !cur) return
+  const nextMode = cur.mode === 'write' ? 'read' : 'write'
+  try {
+    const st = await SetMCPSessionAccess(sid, nextMode)
+    if (st) mcpSessionStore.onControl(st as any)
+  } catch (e: any) {
+    msg.error(backendErrorText(e))
+  }
+}
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 
@@ -287,6 +358,18 @@ function menuShortcut(action: ShortcutAction): string {
 const sessionStore = useSessionStore()
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
+const terminalConfig = computed(() => panelStore.getPanel(props.panelId || '')?.config)
+// Input left raw (no shell line editing, history or hints).
+const bbs = computed(() => isBbs(terminalConfig.value))
+const rawInput = computed(() => terminalConfig.value?.inputAssist === 'raw')
+// Scene profiles that need a fixed grid (e.g. 80x24 for traditional BBS).
+const fixedGrid = computed(() => {
+  const cols = terminalConfig.value?.gridCols ?? 0
+  const rows = terminalConfig.value?.gridRows ?? 0
+  return cols > 0 && rows > 0
+})
+// Keys belong to the remote: only terminal clipboard shortcuts stay local.
+const terminalOnlyShortcuts = computed(() => terminalConfig.value?.shortcutMode === 'terminal-only')
 // Session logs and recordings live on the worker's disk — meaningless to a
 // browser user; hide the whole 日志与录制 submenu in web deployments.
 const webServerMode = ref(false)
@@ -310,9 +393,9 @@ const terminalInstanceRef = crypto.randomUUID?.() ||
 const terminalRef = ref<HTMLDivElement>()
 
 // Whether the line-number gutter is enabled (from the persistent setting).
-const showLineNumbers = computed(() => settingsStore.settings.terminal.showLineNumbers ?? false)
+const showLineNumbers = computed(() => !!settingsStore.settings.terminal.showLineNumbers)
 // Whether the timestamp column is enabled (from the persistent setting).
-const showTimestamps = computed(() => settingsStore.settings.terminal.showTimestamps ?? false)
+const showTimestamps = computed(() => !!settingsStore.settings.terminal.showTimestamps)
 
 // Write terminal data and fold it into the logical-line registry for the
 // gutter's number/time columns: lines that just received characters get the
@@ -386,7 +469,20 @@ let writtenChunks = 0
 // timed out leaks its tail into the shell (the "0R" artifact).
 // Timestamp cap in case a parse callback never fires; cleared early
 // once the last replayed chunk reports parsed.
+let replaySuppressDepth = 0
 let replySuppressUntil = 0
+
+function beginReplaySuppress(): () => void {
+  replaySuppressDepth++
+  replySuppressUntil = Date.now() + 10000
+  let ended = false
+  return () => {
+    if (ended) return
+    ended = true
+    if (replaySuppressDepth > 0) replaySuppressDepth--
+    if (replaySuppressDepth === 0) replySuppressUntil = 0
+  }
+}
 // Viewport position (top line in the buffer) captured on KeepAlive
 // deactivation so reactivation can restore the user's scroll position
 // instead of jumping to the bottom. baseY at deactivation is also kept so
@@ -469,7 +565,6 @@ let unsubNativeResizeEnd: (() => void) | null = null
 let isResizing = false
 let splitResizing = false
 let suppressResizeUntil = 0
-let retryOnEnter = false
 let zmodemService: ReturnType<typeof startZmodemService> | null = null
 let isZmodemStarting = false
 let zmodemStartTimer: ReturnType<typeof setTimeout> | null = null
@@ -499,7 +594,9 @@ function renderTerminalData(rawData: string, countChunk = true) {
   // ED2 passes through natively and only wipes the screen, and ED3 passes
   // through too, so e.g. a `clear && printf '\e[3J'` alias wipes both the
   // screen and the scrollback (issue #1549).
-  const preserveHistory = settingsStore.settings.terminal.clearToScrollback ?? true
+  const preserveHistory = terminalConfig.value?.clearToScrollback
+    ?? settingsStore.settings.terminal.clearToScrollback
+    ?? true
   let data = stripCursorBlink(rawData, settingsStore.settings.terminal.cursorBlink ?? true)
   if (preserveHistory) {
     data = data.replace(/\x1b\[3J/g, '')
@@ -747,7 +844,9 @@ function sanitizeTerminalHistory(text: string): string {
     FrontendLog('sanitizeTerminalHistory', `raw last 400: ${JSON.stringify(text.slice(-400))}`)
     FrontendLog('sanitizeTerminalHistory', `cleaned last 400: ${JSON.stringify(cleaned.slice(-400))}`)
   }
-  return cleaned
+  // Historical device queries would be answered again by the fresh xterm's
+  // parser and emitted as input; drop them before replaying.
+  return stripDeviceQueries(cleaned)
 }
 
 // SFTP line buffer
@@ -756,8 +855,12 @@ let inputBuffer = ''
 function getTerminalOptions() {
   const ts = settingsStore.settings.terminal
   return {
+    bbs: bbs.value,
+    gridCols: terminalConfig.value?.gridCols,
+    gridRows: terminalConfig.value?.gridRows,
+    symbolWidth: terminalConfig.value?.symbolWidth,
     fontSize: ts.fontSize || 13,
-    fontFamily: ts.fontFamily,
+    fontFamily: terminalConfig.value?.fontFamily || ts.fontFamily,
     fallbackFont: ts.fallbackFont || '',
     fontWeight: ts.fontWeight || 400,
     themeName: ts.theme || 'dark',
@@ -804,6 +907,7 @@ function ghostSuggestion(): SuggestionItem | null {
 // Re-created per attach: the overlay lives inside the terminal's own screen
 // element, so switching this panel to another session needs a new one.
 function mountGhostText() {
+  if (rawInput.value) return
   clearGhostText()
   ghostText?.dispose()
   ghostText = terminal ? installGhostText(terminal) : null
@@ -856,15 +960,22 @@ watch(() => suggestions.state.value.items, (items) => {
 
 // One keystroke stream out, whether this panel is alone or broadcasting.
 function writeToSessions(data: string) {
+  const sid = props.sessionId
+  if (!sid) return
+  const ownStatus = sessionStore.getStatus(sid)
+  if (ownStatus === 'disconnected' || ownStatus === 'error') return
+
   if (props.broadcastActive) {
     for (const pid of tabStore.getAllBroadcastPanelIds()) {
       const p = panelStore.getPanel(pid)
       if (p?.sessionId && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl')) {
+        const st = sessionStore.getStatus(p.sessionId)
+        if (st === 'disconnected' || st === 'error') continue
         queuedSessionWrite(p.sessionId, data)
       }
     }
-  } else if (props.sessionId) {
-    queuedSessionWrite(props.sessionId, data)
+  } else {
+    queuedSessionWrite(sid, data)
   }
 }
 
@@ -1159,10 +1270,6 @@ function clearScrollback() {
   if (props.sessionId) clearRegistry(props.sessionId)
 }
 
-function setRetryOnEnter(value: boolean) {
-  retryOnEnter = value
-}
-
 function onWindowResize() {
   const el = terminalRef.value
   if (!el) return
@@ -1223,12 +1330,44 @@ function writeTerminalInput(data: string, inAlternateScreen: boolean) {
   // Don't send empty input - avoids extra blank line when pressing Enter with no command
   if (!sid || !filtered) return
 
+  // Drop input typed into a disconnected/failed terminal (retry-on-Enter is
+  // handled earlier in processTerminalData) so dead sessions never queue writes
+  // or leak keystrokes into a broadcast group.
+  const ownStatus = sessionStore.getStatus(sid)
+  if (ownStatus === 'disconnected' || ownStatus === 'error') return
+
   if (props.broadcastActive) {
     const targets = tabStore.getAllBroadcastPanelIds()
     if (targets.length > 0) {
+      // xterm auto-generated device replies (DA1/DA2/CPR/DSR) belong strictly
+      // to the session whose parser emitted them — never broadcast them to
+      // sibling panes, or they leak as literal "62;4;9;22c;80R" into idle shells.
+      const broadcastPayload = stripDeviceReplies(filtered)
+      if (broadcastPayload !== filtered) {
+        const selfPanel = props.panelId ? panelStore.getPanel(props.panelId) : undefined
+        queuedSessionWrite(
+          sid,
+          applyBackspaceKey(filtered, selfPanel?.config?.backspaceKey, selfPanel?.config?.type),
+        )
+        if (!broadcastPayload) return
+        for (const pid of targets) {
+          const p = panelStore.getPanel(pid)
+          if (p?.sessionId && p.sessionId !== sid && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl')) {
+            const st = sessionStore.getStatus(p.sessionId)
+            if (st === 'disconnected' || st === 'error') continue
+            queuedSessionWrite(
+              p.sessionId,
+              applyBackspaceKey(broadcastPayload, p.config?.backspaceKey, p.config?.type),
+            )
+          }
+        }
+        return
+      }
       for (const pid of targets) {
         const p = panelStore.getPanel(pid)
         if (p?.sessionId && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl')) {
+          const st = sessionStore.getStatus(p.sessionId)
+          if (st === 'disconnected' || st === 'error') continue
           const translated = applyBackspaceKey(
             filtered,
             p.config?.backspaceKey,
@@ -1258,10 +1397,36 @@ function isNativeBrowserPasteKey(e: KeyboardEvent): boolean {
   return e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey
 }
 
+function updateBbsCursor(e: MouseEvent) {
+  const host = e.currentTarget as HTMLElement
+  const back = bbs.value && e.type !== 'mouseleave' && !e.buttons && terminal &&
+    props.sessionId && sessionStore.getStatus(props.sessionId) === 'connected' &&
+    bbsHit(terminal, e)?.back
+  host.classList.toggle('bbs-back', !!back)
+}
+
+function onBbsMouse(e: MouseEvent | WheelEvent) {
+  const sid = props.sessionId
+  if (!bbs.value || !terminal || !sid || sessionStore.getStatus(sid) !== 'connected') return
+  const data = mouseAction(terminal, e)
+  if (!data) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (e.type === 'click') terminal.focus()
+  queueRawSessionWrite(sid, data)
+}
+
 function handleTerminalKey(e: KeyboardEvent): boolean {
+  if (bbs.value && bbsKey(e)) {
+    if (e.type === 'keydown') {
+      e.preventDefault()
+      writeTerminalInput(bbsKey(e), true)
+    }
+    return false
+  }
   // Password offer first: its fill shortcut / Esc must not reach global
   // shortcuts or the remote while a password prompt is waiting.
-  if (passwordOffer.handleKey(e) === false) return false
+  if (!rawInput.value && passwordOffer.handleKey(e) === false) return false
 
   // Web/Docker deployment over plain HTTP (issue #2022): browsers forbid
   // programmatic navigator.clipboard.readText(). Letting native browser paste
@@ -1379,6 +1544,7 @@ function handleTerminalKey(e: KeyboardEvent): boolean {
   }
 
   // Suggestion navigation (only on keydown, ignore keyup)
+  if (rawInput.value) return true
   if (suggestions.isVisible() && e.type === 'keydown') {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -1543,7 +1709,7 @@ onMounted(() => {
   // Keyword highlighting scans the parsed buffer and overlays decorations;
   // the enable switch is re-read on every refresh, so toggling the setting
   // takes effect live. Applies to every terminal type.
-  attachOverlayHighlighter(terminal)
+  if (!bbs.value) attachOverlayHighlighter(terminal)
 
   // Load WebLinksAddon per-component (has custom callbacks)
   let hoverEl: HTMLDivElement | null = null
@@ -1641,8 +1807,10 @@ onMounted(() => {
       if (history) {
         // Highlighting is applied by the overlay renderer scanning the
         // buffer, so restored history is decorated the same way as
-        // newly arriving lines after a tab switch.
-        writeStamped(history)
+        // newly arriving lines after a tab switch. Suppress auto-generated
+        // DA/CPR/DSR replies while historical escape queries are re-parsed.
+        const endSuppress = beginReplaySuppress()
+        writeStamped(history, endSuppress)
       }
     }
     // Always sync writtenChunks to prevent onActivated from replaying
@@ -1699,10 +1867,16 @@ onMounted(() => {
       // terminalManager); a second reply reaches the remote after its read
       // timed out and leaks into the shell. Keystrokes can never match these
       // escape shapes, so real input is untouched.
-      if (Date.now() < replySuppressUntil) {
-        const cleaned = stripDeviceReplies(data)
-        if (!cleaned) return
-        data = cleaned
+      if (replaySuppressDepth > 0) {
+        if (Date.now() < replySuppressUntil) {
+          const cleaned = stripDeviceReplies(data)
+          if (!cleaned) return
+          data = cleaned
+        } else {
+          // Safety cap expired without the parse callback firing.
+          replaySuppressDepth = 0
+          replySuppressUntil = 0
+        }
       }
 
       // Mobile sticky Ctrl: transform the next soft-keyboard character into
@@ -1734,11 +1908,21 @@ onMounted(() => {
       if (isEnter && terminalInput && !terminalInput.isInAlternateScreen()) {
         submittedCommand = terminalInput.getSubmittedCommand()
       }
-      if (retryOnEnter && isEnter) {
-        retryOnEnter = false
+      // Enter on a dead/failed session reconnects. The session store is the
+      // single source of truth, so this stays correct when the tab was cached
+      // while the failure arrived or was remounted after a tab switch.
+      if (isEnter && props.sessionId && sessionStore.isSessionRetryable(props.sessionId)) {
         if (props.onSessionStatus) {
           props.onSessionStatus('retry')
         }
+        return
+      }
+
+      // Keep IME ordering, reconnect and transport guards, but never treat
+      // raw-input navigation, private messages or article text as shell
+      // commands.
+      if (rawInput.value) {
+        writeTerminalInput(data, true)
         return
       }
 
@@ -2092,13 +2276,11 @@ onMounted(() => {
 
   // SSH/Local: session status events
   if (props.mode === 'ssh' || props.mode === 'local') {
-    retryOnEnter = false
     statusUnsubscribe = Events.On('session:status', (ev) => {
       const payload = ev.data as { id: string; status: string; errorMessage?: string }
       if (!isActive.value) return
       if (payload.id !== props.sessionId) return
       if (payload.status === 'connected') {
-        retryOnEnter = false
         if (props.onSessionStatus) {
           props.onSessionStatus(payload.status)
         }
@@ -2109,7 +2291,6 @@ onMounted(() => {
         }
         resize()
       } else if (payload.status === 'error') {
-        retryOnEnter = true
         if (props.onSessionStatus) {
           // 认证类失败（密码被拒）单独上报，让面板立即弹重新认证对话框，
           // 而不是让用户按回车再全量重连两次（issue #949）。
@@ -2117,7 +2298,6 @@ onMounted(() => {
         }
         terminal?.write('\r\n\x1b[31mConnection failed. Press Enter to retry.\x1b[0m\r\n')
       } else if (payload.status === 'disconnected') {
-        retryOnEnter = true
         // Session gone: finalize the recording so the cast file is closed
         // cleanly instead of dangling until the terminal is disposed.
         if (props.sessionId) {
@@ -2310,31 +2490,31 @@ onActivated(() => {
   if (props.sessionId) {
     const total = sessionStore.getChunkCount(props.sessionId)
     if (total > writtenChunks) {
-      const tail = sessionStore.getDataFromChunk(props.sessionId, writtenChunks)
+      const gapTrimmed = sessionStore.isChunkTrimmed(props.sessionId, writtenChunks)
+      // Drop device queries from the replayed stream so the parser does not
+      // re-answer old queries through onData (see stripDeviceQueries).
+      const tail = stripDeviceQueries(sessionStore.getDataFromChunk(props.sessionId, writtenChunks))
       // Route the gap replay through the DCS reassembler like the live
       // path — a sixel sequence may span the deactivation boundary.
       // Suppress auto device replies for the whole replay (see
       // replySuppressUntil): the replayed gap contains the same queries the
       // mirror answered while this panel was frozen.
-      replySuppressUntil = Date.now() + 10000
-      const segs = dcsReassembler.feed(tail)
-      for (let i = 0; i < segs.length; i++) {
-        writeStamped(segs[i].text, i === segs.length - 1 ? () => { replySuppressUntil = 0 } : undefined)
+      if (gapTrimmed) {
+        // Chunks between writtenChunks and the surviving buffer were evicted
+        // while this tab was inactive. Drop any half-buffered DCS from before
+        // deactivation and close any open OSC/DCS/DEC-2026 synchronized-output
+        // block so xterm resumes rendering cleanly.
+        dcsReassembler.reset()
+        writeStamped('\x1b\\\x1b[?2026l')
       }
-      if (segs.length === 0) replySuppressUntil = 0
+      const segs = dcsReassembler.feed(tail)
+      if (segs.length > 0) {
+        const endSuppress = beginReplaySuppress()
+        for (let i = 0; i < segs.length; i++) {
+          writeStamped(segs[i].text, i === segs.length - 1 ? endSuppress : undefined)
+        }
+      }
       writtenChunks = total
-    }
-  }
-
-  // Sync retryOnEnter from stored session status. The session:status
-  // event is guarded by isActive (which was false during deactivation),
-  // so if the session disconnected while we were cached, retryOnEnter
-  // was never set and Enter would do nothing despite the reconnect
-  // message being replayed above.
-  if (props.sessionId) {
-    const st = sessionStore.getStatus(props.sessionId)
-    if (st === 'disconnected' || st === 'error') {
-      retryOnEnter = true
     }
   }
 
@@ -2344,7 +2524,15 @@ onActivated(() => {
   // reuses the cached BaseTerminal, but the terminal is in holding).
   if (terminalRef.value && props.sessionId) {
     attachTerminal(props.sessionId, terminalRef.value)
-    nextTick(() => getFitAddon()?.fit())
+    nextTick(() => {
+      getFitAddon()?.fit()
+      // Force a single full-viewport repaint on activation even when container
+      // dimensions are unchanged (in which case resize() returns early to avoid
+      // redundant SessionResize IPCs).
+      if (terminal && terminal.rows > 0) {
+        terminal.refresh(0, terminal.rows - 1)
+      }
+    })
   }
   // Re-register onData/keyHandler listeners that were disposed in onDeactivated.
   bindListeners?.()
@@ -2432,6 +2620,15 @@ watch(() => props.sessionId, (newId, oldId) => {
   // Reset write tracking when session changes so onActivated replay
   // starts from the correct offset for the new session.
   writtenChunks = 0
+  // The new session's PTY has never received a size: clear the resize dedup
+  // cache so the first resize() after a reconnect actually pushes SessionResize.
+  lastResizeRectW = 0
+  lastResizeRectH = 0
+  lastResizeCols = 0
+  lastResizeRows = 0
+  // Clear any in-flight replay suppression belonging to the previous session.
+  replaySuppressDepth = 0
+  replySuppressUntil = 0
   // Reset saved scroll position — the new sessionId has a different buffer.
   savedViewportY = null
   savedBaseY = null
@@ -2569,7 +2766,7 @@ function toggleSearchOption(key: 'caseSensitive' | 'regex' | 'wholeWord') {
 }
 
 function applyXtermTheme(themeName: string) {
-  if (!terminal) return
+  if (!terminal || bbs.value) return
   const theme = resolveXtermBackground(
     getXtermTheme(resolveTerminalThemeName(themeName, settingsStore.rawAppTheme), settingsStore.settings.customTerminalThemes),
     localStateStore.state.backgroundEnabled,
@@ -2586,7 +2783,8 @@ function applyXtermTheme(themeName: string) {
 watch(() => settingsStore.settings.terminal, (ts) => {
   if (!terminal) return
   if (ts.fontSize) terminal.options.fontSize = ts.fontSize
-  if (ts.fontFamily) terminal.options.fontFamily = formatFontFamily(ts.fontFamily, ts.fallbackFont)
+  const fontFamily = terminalConfig.value?.fontFamily || ts.fontFamily
+  if (fontFamily) terminal.options.fontFamily = formatFontFamily(fontFamily, ts.fallbackFont)
   if (ts.fontWeight) terminal.options.fontWeight = ts.fontWeight
   if (ts.maxHistoryLines) terminal.options.scrollback = ts.maxHistoryLines
   if (ts.theme) applyXtermTheme(ts.theme)
@@ -2606,7 +2804,7 @@ watch(() => settingsStore.settings.terminal, (ts) => {
   }
   // Live minimum-contrast (F-039): xterm reads it on each render, so a plain
   // assignment re-evaluates the atlas without recreating the terminal.
-  if (typeof ts.minimumContrast === 'number') {
+  if (!bbs.value && typeof ts.minimumContrast === 'number') {
     terminal.options.minimumContrastRatio = ts.minimumContrast
   }
   // Live cursorStyle is applied by xterm on the next cursor render.
@@ -2805,6 +3003,11 @@ async function pasteToTerminal(text: string) {
 
 async function pasteToSession(text: string, skipMultilineConfirm = false) {
   if (props.mode === 'ssh' || props.mode === 'local') {
+    const sid = props.sessionId
+    if (!sid) return
+    const ownStatus = sessionStore.getStatus(sid)
+    if (ownStatus === 'disconnected' || ownStatus === 'error') return
+
     // Normalize line endings (CRLF -> LF, drop stray CR) so pasting into
     // editors like vim doesn't double newlines (Windows clipboard has \r\n).
     const normalized = normalizePastedText(text)
@@ -2825,6 +3028,8 @@ async function pasteToSession(text: string, skipMultilineConfirm = false) {
           const p = panelStore.getPanel(pid)
           const managed = p?.sessionId ? getManagedTerminal(p.sessionId) : undefined
           if (p?.sessionId && (p.type === 'ssh' || p.type === 'local' || p.type === 'wsl') && managed) {
+            const st = sessionStore.getStatus(p.sessionId)
+            if (st === 'disconnected' || st === 'error') continue
             // Bracket per target session — each has its own paste mode.
             // Scroll each target's viewport to the bottom too, so broadcast
             // paste behaves like keyboard input everywhere (issue 629).
@@ -2842,18 +3047,15 @@ async function pasteToSession(text: string, skipMultilineConfirm = false) {
       }
     }
 
-    const sid = props.sessionId
-    if (sid) {
-      const managed = getManagedTerminal(sid)
-      pasteWithScroll(
-        {
-          bracketedPasteMode: managed?.terminal.modes.bracketedPasteMode ?? false,
-          write: (payload) => queuedSessionWrite(sid, payload),
-          scrollToBottom: () => terminal?.scrollToBottom(),
-        },
-        confirmed,
-      )
-    }
+    const managed = getManagedTerminal(sid)
+    pasteWithScroll(
+      {
+        bracketedPasteMode: managed?.terminal.modes.bracketedPasteMode ?? false,
+        write: (payload) => queuedSessionWrite(sid, payload),
+        scrollToBottom: () => terminal?.scrollToBottom(),
+      },
+      confirmed,
+    )
   }
 }
 
@@ -3011,6 +3213,9 @@ const menu = useTerminalMenu({
   onAskAI: (text) => {
     window.dispatchEvent(new CustomEvent('ai:ask', { detail: text }))
   },
+  onSaveToNote: (text) => {
+    void saveTextToNote(text)
+  },
 })
 
 // `menu.menuVisible` is a ref nested in a plain object, so the template would
@@ -3032,7 +3237,6 @@ defineExpose({
   resize,
   focus,
   write,
-  setRetryOnEnter,
 })
 </script>
 
@@ -3052,6 +3256,22 @@ defineExpose({
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+}
+.bbs-host { background: #000; }
+.bbs-host.bbs-back :deep(.xterm),
+.bbs-host.bbs-back :deep(.xterm *) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24' viewBox='0 0 28 24'%3E%3Cpath d='M2 12 L13 2 V9 H26 V15 H13 V22 Z' fill='white' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 2 12, w-resize !important;
+}
+.fixed-grid-host {
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.terminal-area .fixed-grid-host :deep(.xterm) {
+  padding: 0;
+  width: max-content;
+  height: max-content;
 }
 .terminal-host {
   flex: 1;
@@ -3179,6 +3399,74 @@ defineExpose({
   padding: 0.75rem 1.5rem;
   border: 0.125rem dashed var(--border-hover);
   border-radius: var(--radius-sm);
+}
+.mcp-agent-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  user-select: none;
+}
+.mcp-agent-banner.is-write {
+  border-bottom-color: var(--accent);
+}
+.mcp-agent-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.mcp-agent-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.mcp-agent-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-agent-mode-badge {
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-xs, 4px);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  flex-shrink: 0;
+}
+.mcp-agent-banner.is-write .mcp-agent-mode-badge {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.mcp-agent-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+.mcp-agent-btn {
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs, 4px);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: 0.6875rem;
+  cursor: pointer;
+}
+.mcp-agent-btn:hover {
+  background: var(--bg-hover);
+}
+.mcp-agent-takeover-btn {
+  border-color: var(--danger, #e5484d);
+  color: var(--danger, #e5484d);
+}
+.mcp-agent-takeover-btn:hover {
+  background: color-mix(in srgb, var(--danger, #e5484d) 14%, transparent);
 }
 .rec-badge {
   position: absolute;

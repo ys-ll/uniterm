@@ -1221,3 +1221,28 @@ it('distinguishes failed, successful, unknown and timed out jobs', async () => {
   expect(formatExecuteResult({ ...result, exitCode: -1 })).toContain('Exit Code: unknown')
   expect(formatExecuteResult({ ...result, completed: false, timedOut: true, exitCode: -1 })).toContain('[COMMAND TIMED OUT]')
 })
+
+describe('max turns reached prompt', () => {
+  beforeEach(() => {
+    settings.ai.maxTurns = 1
+    setupActiveTerminalPanel()
+    useTabStore().clearAILockedPanels()
+  })
+
+  it('stores a language-neutral placeholder translated at render time', async () => {
+    const store = useAIStore()
+    store.mode = 'bypass'
+    store.createSession()
+    mockExecuteCommand.mockResolvedValue({ output: 'ok', exitCode: 0, timedOut: false })
+    vi.mocked(chat).mockImplementation(async (opts: any) => {
+      opts.onToolUse({ id: 'tu-1', name: 'execute_command', input: { command: 'ls', risk: 'read' } })
+    })
+
+    await runAgent('inspect')
+
+    const last = store.messages[store.messages.length - 1]
+    expect(last.role).toBe('assistant')
+    expect(last.needsContinue).toBe(true)
+    expect(last.content).toBe('[MAX_TURNS_REACHED:1]')
+  })
+})

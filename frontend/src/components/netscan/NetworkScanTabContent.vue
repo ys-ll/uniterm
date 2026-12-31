@@ -7,7 +7,6 @@
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     destroy-on-close
-    class="dialog-flat"
     style="height:90vh; max-height:90vh;"
     @update:model-value="(v: boolean) => emit('update:visible', v)"
   >
@@ -43,7 +42,7 @@
               @keydown="onIpSegmentKey"
               @keyup.enter="startIPScan"
             />
-            <span class="toolbar-sep">.</span>
+            <span>.</span>
             <el-input
               v-model="octet2"
               :placeholder="'0'"
@@ -55,7 +54,7 @@
               @keydown="onIpSegmentKey"
               @keyup.enter="startIPScan"
             />
-            <span class="toolbar-sep">.</span>
+            <span>.</span>
             <el-input
               v-model="octet3"
               :placeholder="'0'"
@@ -67,7 +66,7 @@
               @keydown="onIpSegmentKey"
               @keyup.enter="startIPScan"
             />
-            <span class="toolbar-sep">.</span>
+            <span>.</span>
             <el-input-number
               v-model="lastStart"
               :min="1"
@@ -78,7 +77,7 @@
               @focus="$event.target.select()"
               @keydown="onIpSegmentKey"
             />
-            <span class="toolbar-sep">→</span>
+            <span>→</span>
             <el-input-number
               v-model="lastEnd"
               :min="1"
@@ -89,10 +88,10 @@
               @focus="$event.target.select()"
               @keydown="onIpSegmentKey"
             />
-            <el-button v-if="!ipScanning" type="primary" class="go-btn" @click="startIPScan">
+            <el-button v-if="!ipScanning" type="primary" @click="startIPScan">
               {{ t('netscan.ipScan.start') }}
             </el-button>
-            <el-button v-else type="danger" class="go-btn" @click="stopIPScan">
+            <el-button v-else type="danger" @click="stopIPScan">
               {{ t('netscan.common.stop') }}
             </el-button>
           </div>
@@ -102,7 +101,6 @@
               size="small"
               border
               height="100%"
-              class="scan-table"
               @row-contextmenu="onIpCtxMenu"
             >
               <el-table-column prop="ip" :label="t('netscan.ipScan.columns.ip')" :width="uiPx(120)" align="center" sortable :sort-method="compareIp">
@@ -135,13 +133,12 @@
                   >
                     <CircleCheck :size="16" />
                   </button>
-                  <span v-else class="svc-closed">--</span>
+                  <span v-else>--</span>
                 </template>
               </el-table-column>
               <el-table-column :label="t('netscan.ipScan.deepScan')" :width="uiPx(96)" align="center" :sortable="false">
                 <template #default="{ row }">
                   <el-button
-                    class="deep-scan-btn"
                     size="small"
                     :disabled="portScanning"
                     @click.stop="deepScan(row)"
@@ -152,10 +149,10 @@
                 </template>
               </el-table-column>
             </el-table>
-            <div v-if="!ipScanning && ipHosts.length === 0 && !ipStarted" class="scan-hint">
+            <div v-if="!ipScanning && ipHosts.length === 0 && !ipStarted" class="table-hint">
               {{ t('netscan.ipScan.ipHint') }}
             </div>
-            <div v-if="!ipScanning && ipHosts.length === 0 && ipStarted" class="scan-hint">
+            <div v-if="!ipScanning && ipHosts.length === 0 && ipStarted" class="table-hint">
               {{ t('netscan.ipScan.noHosts') }}
             </div>
           </div>
@@ -185,7 +182,7 @@
               @focus="$event.target.select()"
               @keyup.enter="startPortScan"
             />
-            <el-radio-group v-model="portMode" :disabled="portScanning" class="port-mode">
+            <el-radio-group v-model="portMode" :disabled="portScanning">
               <el-radio-button :value="'common'">{{ t('netscan.portScan.common') }}</el-radio-button>
               <el-radio-button :value="'range'">{{ t('netscan.portScan.range') }}</el-radio-button>
             </el-radio-group>
@@ -200,7 +197,7 @@
                 @focus="$event.target.select()"
                 @keydown="onNumericKey"
               />
-              <span class="toolbar-sep">→</span>
+              <span>→</span>
               <el-input-number
                 v-model="portEnd"
                 :min="1"
@@ -223,10 +220,10 @@
               @focus="$event.target.select()"
               @keydown="onNumericKey"
             />
-            <el-button v-if="!portScanning" type="primary" class="go-btn" @click="startPortScan">
+            <el-button v-if="!portScanning" type="primary" @click="startPortScan">
               {{ t('netscan.portScan.start') }}
             </el-button>
-            <el-button v-else type="danger" class="go-btn" @click="stopPortScan">
+            <el-button v-else type="danger" @click="stopPortScan">
               {{ t('netscan.common.stop') }}
             </el-button>
           </div>
@@ -236,7 +233,7 @@
               size="small"
               border
               height="100%"
-              class="scan-table port-table"
+              class="port-table"
               @row-click="onPortRowClick"
               @row-contextmenu="onPortCtxMenu"
             >
@@ -259,7 +256,7 @@
                 </template>
               </el-table-column>
             </el-table>
-            <div v-if="!portScanning && portResults.length === 0" class="scan-hint">
+            <div v-if="!portScanning && portResults.length === 0" class="table-hint">
               {{ t('netscan.portScan.portHint') }}
             </div>
           </div>
@@ -857,16 +854,13 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* Fixed-height content root ensures the two sections always have room to lay
-   out, independent of el-dialog's internal header/body/footer sizing. Keep the
-   explicit height here: relying on flex:1 against el-dialog__body collapses to
-   zero height when the :deep body selector fails to match (append-to-body). */
+/* Fill the dialog body; the body is a flex item with a definite height, so
+   percentage height gives the two sections room to lay out inside. */
 .netscan-content {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: calc(90vh - 7.5rem);
-  max-height: calc(90vh - 7.5rem);
+  height: 100%;
   overflow: hidden;
 }
 /* ── Results region: two stacked scan sections, each locked to exactly half
@@ -900,104 +894,19 @@ onUnmounted(() => {
   flex-shrink: 0;
   flex-wrap: wrap;
 }
-.toolbar-sep {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-}
-
-/* ── Flat inputs: drop Element's default chrome for a slim underlying field
-       that reads like the SFTP filter input. ── */
-.scan-controls .el-input,
-.scan-controls .el-input-number {
-  --el-input-bg-color: var(--bg-base);
-  --el-input-border-color: var(--border-subtle);
-  --el-input-hover-border-color: var(--accent);
-  --el-input-focus-border-color: var(--accent);
-  --el-input-text-color: var(--text-primary);
-  --el-input-placeholder-color: var(--text-muted);
-  --el-input-height: 1.875rem;
-  --el-input-border-radius: var(--radius-sm);
-}
-.scan-controls .el-input__wrapper,
-.scan-controls .el-input-number .el-input__wrapper {
-  background: var(--bg-base);
-  box-shadow: 0 0 0 1px var(--border-subtle) inset;
-  transition: box-shadow 0.12s ease;
-}
-.scan-controls .el-input__wrapper:hover {
-  box-shadow: 0 0 0 1px var(--bg-hover) inset;
-}
-.scan-controls .el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 1px var(--accent) inset;
-}
-
 .octet-input { width: 2.75rem; }
-.octet-input :deep(.el-input__inner) { text-align: center; font-family: var(--font-mono); }
 /* Wide enough for 3 digits next to the right-side up/down controls. */
 .octet-range { width: 5.5rem; }
-.octet-range :deep(.el-input__inner) { text-align: center; font-family: var(--font-mono); }
+.octet-input :deep(.el-input__inner),
+.octet-range :deep(.el-input__inner) {
+  text-align: center;
+  font-family: var(--font-mono);
+}
 .port-host-input { width: 9.5rem; }
 .port-num { width: 6.25rem; }
-/* Inline label for the concurrency option. */
-.ctl-label {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--text-secondary);
-  font-family: var(--font-ui);
-}
 .workers-num { width: 5rem; }
 
-/* ── Mode toggle as a flat segmented control ── */
-.scan-controls .el-radio-group.port-mode {
-  display: inline-flex;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.scan-controls .port-mode .el-radio-button__inner {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: var(--font-ui);
-  font-size: 0.75rem;
-  padding: 0.3rem 0.625rem;
-  box-shadow: none;
-  transition: all 0.12s ease;
-}
-.scan-controls .port-mode .el-radio-button__original-radio:checked + .el-radio-button__inner {
-  background: var(--accent-subtle);
-  color: var(--accent);
-}
-
-/* ── Buttons: flat, accent-primary / danger-secondary ── */
-.scan-controls .el-button {
-  --el-button-border-radius: var(--radius-sm);
-  font-family: var(--font-ui);
-}
-.go-btn.el-button--primary {
-  --el-button-bg-color: var(--accent);
-  --el-button-border-color: var(--accent);
-  --el-button-text-color: #fff;
-  --el-button-hover-bg-color: color-mix(in srgb, var(--accent) 85%, #000);
-  --el-button-hover-border-color: color-mix(in srgb, var(--accent) 85%, #000);
-  --el-button-active-bg-color: color-mix(in srgb, var(--accent) 70%, #000);
-  --el-button-active-border-color: color-mix(in srgb, var(--accent) 70%, #000);
-}
-.go-btn.el-button--danger {
-  --el-button-bg-color: transparent;
-  --el-button-border-color: var(--el-color-danger);
-  --el-button-text-color: var(--el-color-danger);
-  --el-button-hover-bg-color: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
-}
-
 /* ── Deep scan per-row button ── */
-.deep-scan-btn {
-  font-size: 0.6875rem;
-  padding: 0.25rem 0.5rem;
-}
 .deep-scan-icon { margin-right: 0.2rem; }
 
 /* Each table lives in its own well. The el-table inside uses height="100%"
@@ -1020,12 +929,8 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 .scan-title {
-  font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
   flex-shrink: 0;
-  letter-spacing: 0.01em;
 }
 
 /* ── Progress bar fits the flat header ── */
@@ -1039,135 +944,35 @@ onUnmounted(() => {
 .scan-progress .simple-progress { flex: 1; margin: 0; }
 .progress-label {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--text-secondary);
   white-space: nowrap;
 }
 
-/* ── Result tables: compact, hairline rows, mono numerals — mirrors the
-   SFTP file list instead of Element's boxy default grid.
-   user-select: text lets cell contents be mouse-selected and copied. ── */
-.scan-table {
-  width: 100%;
-  --el-table-border-color: var(--border-subtle);
-}
-.scan-table :deep(.el-table__inner-wrapper::before),
-.scan-table :deep(.el-table__border-left-patch),
-.scan-table :deep(.el-table::after),
-.scan-table :deep(.el-table__inner-wrapper::after) { background: var(--border-subtle); }
-
-.scan-table :deep(.el-table__body td.el-table__cell),
-.scan-table :deep(.el-table__header-wrapper th.el-table__cell) {
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.scan-table :deep(.el-table__header-wrapper th.el-table__cell) {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--border-subtle);
-  padding: 0.375rem 0.25rem;
-}
-.scan-table :deep(.el-table__header-wrapper th.el-table__cell .cell) {
-  padding: 0;
-}
-.scan-table :deep(.el-table__body td.el-table__cell) {
-  padding: 0.3125rem 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text-primary);
-  border-bottom: 1px solid var(--border-subtle);
-}
-.scan-table :deep(.el-table__body td.el-table__cell .cell) {
-  padding: 0;
-}
 /* Only genuinely clickable things get the hand cursor: the IP text, the
-   open-service tags (.clickable below) and — since clicking anywhere on a
-   port-scan result row opens the connection form — every port-table row. */
-.scan-table :deep(.el-table__row) {
-  transition: background 0.1s ease;
-}
+   open-service button and every port-scan result row (click opens the form). */
 .port-table :deep(.el-table__row) {
   cursor: pointer;
-}
-.scan-table :deep(.el-table__row:hover > td.el-table__cell) {
-  background: var(--bg-hover);
-}
-.scan-table :deep(.el-table__row.current-row > td.el-table__cell) {
-  background: var(--accent-subtle);
 }
 
 .host-ip,
 .port-num-text {
   font-family: var(--font-mono);
-  font-weight: 600;
 }
-.host-ip { color: var(--accent); user-select: text; }
-.port-num-text { color: var(--success); }
 
-/* Clickable cells (IP text, open-service checks) invite a click. */
 .clickable { cursor: pointer; }
-.clickable:hover { filter: brightness(1.2); }
 
 /* Service cells: a green circle-check icon = port open (click to open the
    connection form); dim dash pair = closed. */
 .svc-open-btn {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--success);
-  cursor: pointer;
-  vertical-align: middle;
-  transition: filter 0.12s ease;
-}
-.svc-open-btn:hover {
-  filter: brightness(1.25);
 }
 /* style.css normalises all buttons to the arrow cursor (native-style cursors,
    !important); this one acts as a link-like affordance, so beat it explicitly. */
-.scan-table :deep(.svc-open-btn:not(:disabled)) {
+.svc-open-btn:not(:disabled) {
   cursor: pointer !important;
-}
-.svc-closed {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-}
-
-.scan-table :deep(.el-table__empty-block) { background: var(--bg-elevated); }
-.scan-table :deep(.el-table__empty-text) { color: var(--text-muted); font-size: 0.75rem; }
-
-/* Open/closed status tags: subtle, tinted like the editor's status colors. */
-.scan-table :deep(.el-tag) {
-  border: none;
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
-.scan-table :deep(.el-tag--success) {
-  background: var(--success-subtle);
-  color: var(--success);
-}
-.scan-table :deep(.el-tag--info) {
-  background: var(--accent-subtle);
-  color: var(--text-muted);
-}
-
-.scan-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 1rem;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  pointer-events: none;
 }
 
 /* ── Right-click export context menu (teleported to <body>) ── */

@@ -57,6 +57,7 @@
       :class="{
         active: selected.has(conn.id),
         'has-session': openConns.has(conn.id),
+        'current-session': activeTabConnId === conn.id,
         'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
         'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
       }"
@@ -131,6 +132,7 @@ const selected = inject<Set<string>>('selectedIds')!
 // Keyboard focus ref; group headers use `group:<id>` pseudo-ids (#1717).
 const focusedId = inject<Ref<string>>('focusedId')!
 const openConns = inject<Set<string>>('openPanelConnIds')!
+const activeTabConnId = inject<Ref<string | null>>('activeTabConnId')!
 const dragOverId = inject<any>('dragOverGroupId')!
 const dropIndicator = inject<any>('dropIndicator')!
 const handlers = inject<any>('groupHandlers')!
@@ -338,6 +340,23 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   background: var(--accent-subtle);
 }
 .connection-item.active .name {
+  color: var(--accent);
+}
+
+:global(.connection-list:not(:focus-within)) .connection-item.active:not(.current-session) {
+  background: var(--bg-hover);
+}
+
+:global(.connection-list:not(:focus-within)) .connection-item.active:not(.current-session) .name {
+  color: var(--text-primary);
+}
+
+.connection-item.current-session {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--accent-subtle);
+}
+
+.connection-item.current-session .name {
   color: var(--accent);
 }
 

@@ -137,7 +137,9 @@ type App struct {
 	chatCancel        atomic.Pointer[context.CancelFunc] // F-308: active stream cancellation, per-call swap so overlap is safe
 	aiRequests        stdsync.Map                        // request ID -> *aiRequestState (chat, including retry waits)
 	compactionCancels stdsync.Map                        // request ID -> context.CancelFunc; independent of chat streams
-	moveResizeCh      chan string                        // defer EventsEmit from WndProc
+	fileHashJobsMu    stdsync.Mutex
+	fileHashJobs      map[string]context.CancelFunc // job ID -> active file hash cancellation
+	moveResizeCh      chan string                   // defer EventsEmit from WndProc
 	// F-043: foreground flag — true while the window is visible and the
 	// user is interacting; background goroutines (keepalive, output_log
 	// flush, k8s watches, auto-sync) should consult IsForeground before
@@ -181,8 +183,13 @@ type App struct {
 	mcpServer *mcp.Server
 	mcpOnce   stdsync.Once
 	// mcpApprovals maps pending approval request ids to their answer channels.
-	mcpApprovals   map[string]chan mcpApprovalVerdict
-	mcpApprovalsMu stdsync.Mutex
+	mcpApprovals        map[string]chan mcpApprovalVerdict
+	mcpApprovalSessions map[string]string
+	// mcpApprovalPayloads keeps the dialog payload for each pending approval
+	// so a late-mounting or reloaded frontend can reconcile via
+	// GetPendingMCPApprovals. Guarded by mcpApprovalsMu.
+	mcpApprovalPayloads map[string]MCPApprovalPayload
+	mcpApprovalsMu      stdsync.Mutex
 	// mcpTopmostHeld is true while approval handling holds temporary window
 	// topmost; guarded by mcpApprovalsMu.
 	mcpTopmostHeld bool
@@ -648,6 +655,8 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	// External-agent MCP server: auto-start when enabled in settings, or when
 	// explicitly requested via CLI (--start-mcp) / deep link (uniterm://mcp/start).
 	a.mcpApprovals = make(map[string]chan mcpApprovalVerdict)
+	a.mcpApprovalSessions = make(map[string]string)
+	a.mcpApprovalPayloads = make(map[string]MCPApprovalPayload)
 	var mcpErr error
 	if a.forceStartMCP {
 		mcpErr = a.EnsureMCPRunning()
@@ -2922,21 +2931,39 @@ func (a *App) FrontendLog(tag string, message string) {
 	log.Writef("[%s] %s", tag, message)
 }
 
-// OpenPathInExplorer reveals the given file in the platform file
-// manager. On Windows uses `explorer /select,<path>`; macOS uses
-// `open -R`; Linux uses `xdg-open <dir>` (no selection semantic in
-// xdg-open, so the parent directory is opened).
-func (a *App) OpenPathInExplorer(path string) error {
-	if path == "" {
-		return fmt.Errorf("empty path")
+// resolveExplorerTarget normalizes `path` and determines whether to open a
+// directory directly or reveal a file. If the target no longer exists (for
+// example, a downloaded file moved or deleted after completion), it falls back
+// to the parent directory when that directory still exists.
+func resolveExplorerTarget(path string) (string, bool, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", false, fmt.Errorf("empty path")
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		abs = path
 	}
-	isDir := false
-	if info, err := os.Stat(abs); err == nil {
-		isDir = info.IsDir()
+	info, err := os.Stat(abs)
+	if err == nil {
+		return abs, info.IsDir(), nil
+	}
+	parent := filepath.Dir(abs)
+	if parent != abs {
+		if pinfo, perr := os.Stat(parent); perr == nil && pinfo.IsDir() {
+			return parent, true, nil
+		}
+	}
+	return "", false, err
+}
+
+// OpenPathInExplorer reveals the given file in the platform file
+// manager. On Windows uses `explorer /select,<path>`; macOS uses
+// `open -R`; Linux uses `xdg-open <dir>` (no selection semantic in
+// xdg-open, so the parent directory is opened).
+func (a *App) OpenPathInExplorer(path string) error {
+	abs, isDir, err := resolveExplorerTarget(path)
+	if err != nil {
+		return err
 	}
 	switch goruntime.GOOS {
 	case "windows":

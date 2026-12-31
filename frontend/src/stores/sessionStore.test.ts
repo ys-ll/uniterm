@@ -113,6 +113,27 @@ describe('sessionStore replay tracking', () => {
     expect(store.getDataFromChunk(id, total)).toBe('')
   })
 
+  it('isSessionRetryable is true only for existing ended sessions', () => {
+    const store = useSessionStore()
+    expect(store.isSessionRetryable('missing')).toBe(false)
+
+    const id = 'retry-state'
+    store.initSession(id)
+    expect(store.isSessionRetryable(id)).toBe(false) // connecting
+
+    store.updateStatus(id, 'connected')
+    expect(store.isSessionRetryable(id)).toBe(false)
+
+    store.updateStatus(id, 'error')
+    expect(store.isSessionRetryable(id)).toBe(true)
+
+    store.updateStatus(id, 'disconnected')
+    expect(store.isSessionRetryable(id)).toBe(true)
+
+    store.updateStatus(id, 'connecting')
+    expect(store.isSessionRetryable(id)).toBe(false)
+  })
+
   // F-019 behavior-parity: the 256 KB byte cap must keep the most recent
   // output intact even after it has evicted earlier chunks. Regressing this
   // would re-introduce #288 (background-tab output truncation): when the
@@ -166,6 +187,32 @@ describe('sessionStore replay tracking', () => {
     const replayed = store.getDataFromChunk(id, cursor)
     expect(replayed.length).toBeGreaterThan(0)
     expect(replayed.includes(`post-199-`)).toBe(true)
+  })
+
+  it('isChunkTrimmed reports eviction and getDataFromChunk aligns evicted gaps to safe boundaries', () => {
+    const store = useSessionStore()
+    const id = 'evicted-boundary'
+    store.initSession(id)
+
+    store.appendData(id, 'pre\n')
+    const cursor = store.getChunkCount(id)
+    expect(store.isChunkTrimmed(id, cursor)).toBe(false)
+
+    // Flood past the 256 KB byte cap so `cursor` is evicted, with a leading
+    // broken CSI fragment before the first ESC on every chunk.
+    for (let i = 0; i < 80; i++) {
+      store.appendData(id, `;38;2;255;0;0m\x1b[0mline-${i}-${'z'.repeat(4000)}\n`)
+    }
+
+    expect(store.isChunkTrimmed(id, cursor)).toBe(true)
+    const replayed = store.getDataFromChunk(id, cursor)
+    // Must start at the ESC boundary rather than the truncated `;38;2;255;0;0m` fragment.
+    expect(replayed.startsWith('\x1b[0mline-')).toBe(true)
+
+    // Continuous reads (not trimmed) must NOT drop leading bytes.
+    const latestCursor = store.getChunkCount(id) - 1
+    expect(store.isChunkTrimmed(id, latestCursor)).toBe(false)
+    expect(store.getDataFromChunk(id, latestCursor).startsWith(';38;2;255;0;0m')).toBe(true)
   })
 })
 

@@ -23,6 +23,9 @@ type sshAuthFallbackError struct {
 func (e *sshAuthFallbackError) Error() string { return e.err.Error() }
 func (e *sshAuthFallbackError) Unwrap() error { return e.err }
 
+// savedPasswordRefused marks the unattended "wrong password" error.
+const savedPasswordRefused = "authentication failed (wrong password?)"
+
 // savedPasswordChallenge answers a keyboard-interactive challenge with the
 // saved password. A password login asks exactly one hidden question, but the
 // server advertises the "password" method name separately from the prompt
@@ -44,10 +47,10 @@ func savedPasswordChallenge(config ConnectionConfig) ssh.KeyboardInteractiveChal
 			// password stays available for a later real prompt.
 			return nil, nil
 		}
-		if answered {
+		if answered || config.otpAlreadySent() {
 			// The server came back with another prompt: the saved password
 			// was rejected and there is nobody to retype it unattended.
-			return nil, fmt.Errorf("ssh: authentication failed (wrong password?)")
+			return nil, fmt.Errorf("ssh: %s", savedPasswordRefused)
 		}
 		if config.Password == "" || credentials.IsEncrypted(config.Password) ||
 			len(questions) != 1 || len(echos) != 1 || echos[0] || otpPrompt.MatchString(questions[0]) {
@@ -77,7 +80,9 @@ func makeSSHAuthMethodsForAttemptWithCallback(config ConnectionConfig, kbCallbac
 	var methods []ssh.AuthMethod
 	cleanup := func() {}
 
-	if config.TOTPEnabled && config.AuthType != "kerberos" {
+	if appendsOTP(config) {
+		kbCallback = appendedOTPChallenge(config, kbCallback)
+	} else if config.TOTPEnabled && config.AuthType != "kerberos" {
 		kbCallback = automaticTOTPChallenge(config, kbCallback)
 	}
 
@@ -121,7 +126,13 @@ func makeSSHAuthMethodsForAttemptWithCallback(config ConnectionConfig, kbCallbac
 	// both methods available for servers that only advertise "password".
 	kbAppended := false
 	if config.AuthType == "password" && kbCallback != nil {
-		methods = append(methods, ssh.KeyboardInteractive(kbCallback))
+		kb := ssh.KeyboardInteractive(kbCallback)
+		if appendsOTP(config) {
+			// A refused password+code is not repeated by the "password"
+			// method, so give the user one chance to type it here.
+			kb = ssh.RetryableAuthMethod(kb, 2)
+		}
+		methods = append(methods, kb)
 		kbAppended = true
 	}
 
@@ -132,7 +143,7 @@ func makeSSHAuthMethodsForAttemptWithCallback(config ConnectionConfig, kbCallbac
 		// server as a password. The keyboard-interactive fallback below still
 		// gives the user a real prompt.
 		if !credentials.IsEncrypted(config.Password) {
-			methods = append(methods, ssh.Password(config.Password))
+			methods = append(methods, passwordMethod(config))
 		}
 	case "key", "keyText":
 		if signer, ok := parseAuthKeySigner(config); ok {
@@ -186,7 +197,7 @@ func buildAuthMethods(config ConnectionConfig) ([]ssh.AuthMethod, error) {
 
 func buildAuthMethodsWithCleanup(config ConnectionConfig) ([]ssh.AuthMethod, func(), error) {
 	methods, cleanup, err := buildPrimaryAuthMethods(config)
-	if err == nil && config.TOTPEnabled && config.AuthType != "kerberos" {
+	if err == nil && config.TOTPEnabled && !appendsOTP(config) && config.AuthType != "kerberos" {
 		kb := ssh.KeyboardInteractive(automaticTOTPChallenge(config, nil))
 		if isPasswordAuthType(config.AuthType) {
 			methods = append([]ssh.AuthMethod{kb}, methods...)
@@ -254,10 +265,10 @@ func buildPrimaryAuthMethods(config ConnectionConfig) ([]ssh.AuthMethod, func(),
 		// methods would make only the first one run). Ordering it first also
 		// avoids OpenSSH's PAM setcred failure after a failed "password" method
 		// on servers with both methods — see makeSSHAuthMethodsForAttempt.
-		if config.Password != "" && !config.TOTPEnabled {
-			methods = append(methods, ssh.KeyboardInteractive(savedPasswordChallenge(config)))
+		if config.Password != "" && (!config.TOTPEnabled || appendsOTP(config)) {
+			methods = append(methods, ssh.KeyboardInteractive(appendedOTPChallenge(config, savedPasswordChallenge(config))))
 		}
-		methods = append(methods, ssh.Password(config.Password))
+		methods = append(methods, passwordMethod(config))
 		return methods, cleanup, nil
 	}
 }

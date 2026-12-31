@@ -183,6 +183,28 @@ type unitermSendKeyOut struct {
 	Sent bool `json:"sent"`
 }
 
+type unitermAttachIn struct {
+	SessionID string `json:"session_id" jsonschema:"session id from list_sessions"`
+	Access    string `json:"access" jsonschema:"read (view screen/output only, never resizes PTY) or write (read + send input/commands)"`
+	Purpose   string `json:"purpose,omitempty" jsonschema:"short reason shown in the approval dialog"`
+}
+
+type unitermAttachOut struct {
+	SessionID string `json:"session_id"`
+	Access    string `json:"access"`
+	Epoch     uint64 `json:"epoch"`
+	Attached  bool   `json:"attached"`
+}
+
+type unitermDetachIn struct {
+	SessionID string `json:"session_id" jsonschema:"session id from list_sessions"`
+}
+
+type unitermDetachOut struct {
+	SessionID string `json:"session_id"`
+	Detached  bool   `json:"detached"`
+}
+
 // execMode resolves the configured execution mode; unknown/empty falls back to
 // background so hand-edited settings never strand the agent with a mode the
 // app can't honor.
@@ -227,6 +249,15 @@ func (s *Server) registerJobTools(srv *mcp.Server) {
 			Description: "Wait for further output from a live terminal without sending a command. " +
 				"Returns the original job_id when available, preserving buffered output. Waits for completion or timeout, never silence.",
 		}, s.toolUnitermCollect)
+		mcp.AddTool(srv, &mcp.Tool{
+			Name: "uniterm_attach_session",
+			Description: "Attach to an existing live interactive terminal session with explicit read-only (access=read) or interactive read+write (access=write) permission. " +
+				"Read-only attachment never resizes the PTY. The user can see the active attachment banner and take over at any time.",
+		}, s.toolUnitermAttach)
+		mcp.AddTool(srv, &mcp.Tool{
+			Name:        "uniterm_detach_session",
+			Description: "Detach from a live interactive terminal session and return exclusive control to the user.",
+		}, s.toolUnitermDetach)
 		mcp.AddTool(srv, &mcp.Tool{
 			Name: "uniterm_send_key",
 			Description: "Type text or send a control key into a live session's terminal. ONLY send keys when you can SEE the prompt via uniterm_capture first — never blind-type. " +
@@ -286,11 +317,20 @@ func (s *Server) toolUnitermExecFg(ctx context.Context, req *mcp.CallToolRequest
 	if err := validateExec(in.SessionID, in.Command); err != nil {
 		return nil, unitermExecOut{}, err
 	}
+	epoch, err := s.checkSessionAccess(in.SessionID, SessionAccessWrite, s.clientLabel(ctx, req))
+	if err != nil {
+		s.audit(ctx, req, "uniterm_exec", in.SessionID, in.Command, nil, err)
+		return nil, unitermExecOut{}, err
+	}
 	risk := classifyCommand(in.Command)
 	if classifyDownloadPipe(in.Command) {
 		risk = RiskDangerous
 	}
 	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_exec:foreground", in.Command), in.Command, risk, in.Purpose); err != nil {
+		return nil, unitermExecOut{}, err
+	}
+	if err := s.verifySessionEpoch(in.SessionID, epoch, SessionAccessWrite); err != nil {
+		s.audit(ctx, req, "uniterm_exec", in.SessionID, in.Command, nil, err)
 		return nil, unitermExecOut{}, err
 	}
 	if err := validateLineLimits(in.HeadLines, in.TailLines); err != nil {
@@ -465,9 +505,18 @@ func (s *Server) toolUnitermCapture(ctx context.Context, req *mcp.CallToolReques
 	if s.env.Capture == nil {
 		return nil, unitermCaptureOut{}, fmt.Errorf("capture is not available on this build")
 	}
+	epoch, err := s.checkSessionAccess(in.SessionID, SessionAccessRead, s.clientLabel(ctx, req))
+	if err != nil {
+		s.audit(ctx, req, "uniterm_capture", in.SessionID, "", nil, err)
+		return nil, unitermCaptureOut{}, err
+	}
 	// Read-only, but still gated: confirm_all users want to see every access,
 	// and the screen may hold secrets.
 	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_capture"), "uniterm_capture", RiskRead, ""); err != nil {
+		return nil, unitermCaptureOut{}, err
+	}
+	if err := s.verifySessionEpoch(in.SessionID, epoch, SessionAccessRead); err != nil {
+		s.audit(ctx, req, "uniterm_capture", in.SessionID, "", nil, err)
 		return nil, unitermCaptureOut{}, err
 	}
 	if in.TailLines <= 0 {
@@ -505,17 +554,102 @@ func (s *Server) toolUnitermSendKey(ctx context.Context, req *mcp.CallToolReques
 	if in.Control != "" {
 		desc = fmt.Sprintf("[control:%s]", in.Control)
 	}
+	epoch, err := s.checkSessionAccess(in.SessionID, SessionAccessWrite, s.clientLabel(ctx, req))
+	if err != nil {
+		s.audit(ctx, req, "uniterm_send_key", in.SessionID, desc, nil, err)
+		return nil, unitermSendKeyOut{}, err
+	}
 	sendEnter := in.SendEnter == nil || *in.SendEnter
 	op := newApprovalCacheOp("uniterm_send_key", in.Input, in.Control, fmt.Sprintf("%t", sendEnter))
 	if err := s.gateExecOp(ctx, req, in.SessionID, op, "send-key: "+desc, RiskWrite, ""); err != nil {
 		return nil, unitermSendKeyOut{}, err
 	}
-	err := s.env.SendKey(in.SessionID, in.Input, in.Control, sendEnter)
+	if err := s.verifySessionEpoch(in.SessionID, epoch, SessionAccessWrite); err != nil {
+		s.audit(ctx, req, "uniterm_send_key", in.SessionID, desc, nil, err)
+		return nil, unitermSendKeyOut{}, err
+	}
+	err = s.env.SendKey(in.SessionID, in.Input, in.Control, sendEnter)
 	s.audit(ctx, req, "uniterm_send_key", in.SessionID, desc, nil, err)
 	if err != nil {
 		return nil, unitermSendKeyOut{}, err
 	}
 	return nil, unitermSendKeyOut{Sent: true}, nil
+}
+
+func (s *Server) toolUnitermAttach(ctx context.Context, req *mcp.CallToolRequest, in unitermAttachIn) (*mcp.CallToolResult, unitermAttachOut, error) {
+	if strings.TrimSpace(in.SessionID) == "" {
+		return nil, unitermAttachOut{}, fmt.Errorf("session_id is required")
+	}
+	access := strings.TrimSpace(in.Access)
+	if access == "" {
+		access = SessionAccessRead
+	}
+	var (
+		scope string
+		risk  RiskClass
+	)
+	switch access {
+	case SessionAccessRead:
+		scope = "read"
+		risk = RiskRead
+	case SessionAccessWrite:
+		scope = "write"
+		risk = RiskWrite
+	default:
+		return nil, unitermAttachOut{}, fmt.Errorf("invalid access %q (want read|write)", access)
+	}
+	if err := s.requireScope(ctx, scope); err != nil {
+		return nil, unitermAttachOut{}, err
+	}
+	if s.env.ListSessions != nil {
+		found := false
+		for _, sess := range s.env.ListSessions() {
+			if sess.ID == in.SessionID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, unitermAttachOut{}, fmt.Errorf("session %s not found (use list_sessions)", in.SessionID)
+		}
+	}
+	beforeEpoch := s.SessionControl(in.SessionID).Epoch
+	label := fmt.Sprintf("attach(%s)", access)
+	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_attach_session", access), label, risk, in.Purpose); err != nil {
+		s.audit(ctx, req, "uniterm_attach_session", in.SessionID, label, nil, err)
+		return nil, unitermAttachOut{}, err
+	}
+	if cur := s.SessionControl(in.SessionID).Epoch; cur != beforeEpoch {
+		err := fmt.Errorf("operation invalidated: session %s control changed during attach approval", in.SessionID)
+		s.audit(ctx, req, "uniterm_attach_session", in.SessionID, label, nil, err)
+		return nil, unitermAttachOut{}, err
+	}
+	st, err := s.SetSessionAccess(in.SessionID, access, s.clientLabel(ctx, req))
+	s.audit(ctx, req, "uniterm_attach_session", in.SessionID, label, nil, err)
+	if err != nil {
+		return nil, unitermAttachOut{}, err
+	}
+	return nil, unitermAttachOut{
+		SessionID: st.SessionID,
+		Access:    st.Mode,
+		Epoch:     st.Epoch,
+		Attached:  true,
+	}, nil
+}
+
+func (s *Server) toolUnitermDetach(ctx context.Context, req *mcp.CallToolRequest, in unitermDetachIn) (*mcp.CallToolResult, unitermDetachOut, error) {
+	if err := s.requireScope(ctx, "read"); err != nil {
+		return nil, unitermDetachOut{}, err
+	}
+	if strings.TrimSpace(in.SessionID) == "" {
+		return nil, unitermDetachOut{}, fmt.Errorf("session_id is required")
+	}
+	_, err := s.SetSessionAccess(in.SessionID, SessionAccessNone, "")
+	s.audit(ctx, req, "uniterm_detach_session", in.SessionID, "detach", nil, err)
+	if err != nil {
+		return nil, unitermDetachOut{}, err
+	}
+	return nil, unitermDetachOut{SessionID: in.SessionID, Detached: true}, nil
 }
 
 type unitermCollectIn struct {
@@ -535,7 +669,16 @@ func (s *Server) toolUnitermCollect(ctx context.Context, req *mcp.CallToolReques
 	if s.env.Collect == nil {
 		return nil, unitermExecOut{}, fmt.Errorf("output collection is unavailable")
 	}
+	epoch, err := s.checkSessionAccess(in.SessionID, SessionAccessRead, s.clientLabel(ctx, req))
+	if err != nil {
+		s.audit(ctx, req, "uniterm_collect_output", in.SessionID, "", nil, err)
+		return nil, unitermExecOut{}, err
+	}
 	if err := s.gateExecOp(ctx, req, in.SessionID, newApprovalCacheOp("uniterm_collect_output"), "uniterm_collect_output", RiskRead, ""); err != nil {
+		return nil, unitermExecOut{}, err
+	}
+	if err := s.verifySessionEpoch(in.SessionID, epoch, SessionAccessRead); err != nil {
+		s.audit(ctx, req, "uniterm_collect_output", in.SessionID, "", nil, err)
 		return nil, unitermExecOut{}, err
 	}
 	if in.TimeoutMs <= 0 {

@@ -78,6 +78,7 @@
             :class="{
               active: selectedIds.has(conn.id),
               'has-session': openPanelConnIds.has(conn.id),
+              'current-session': activeTabConnId === conn.id,
               'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
               'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
             }"
@@ -144,6 +145,7 @@
             :class="{
               active: selectedIds.has(conn.id),
               'has-session': openPanelConnIds.has(conn.id),
+              'current-session': activeTabConnId === conn.id,
               'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
               'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
             }"
@@ -180,6 +182,7 @@
           :class="{
             active: selectedIds.has(conn.id),
             'has-session': openPanelConnIds.has(conn.id),
+            'current-session': activeTabConnId === conn.id,
             'drop-before': dropIndicator?.id === conn.id && dropIndicator?.position === 'before',
             'drop-after': dropIndicator?.id === conn.id && dropIndicator?.position === 'after',
           }"
@@ -435,6 +438,22 @@ const openPanelConnIds = computed<Set<string>>(() => {
     if (tb.type === 'workspace' && tb.savedWorkspaceId) s.add(tb.savedWorkspaceId)
   }
   return s
+})
+// Connection id of the currently active tab / focused workspace panel (or
+// saved workspace). Highlighted distinctly from list selection so users can
+// immediately see which host the active terminal belongs to (#2018).
+const activeTabConnId = computed<string | null>(() => {
+  const tab = tabStore.activeTab
+  if (!tab) return null
+  if (tab.type === 'workspace') {
+    const activePid = tabStore.getActivePanelId()
+    const panelConnId = activePid ? panelStore.getPanel(activePid)?.config?.id : undefined
+    return panelConnId || tab.savedWorkspaceId || null
+  }
+  if ('panelId' in tab && tab.panelId) {
+    return panelStore.getPanel(tab.panelId)?.config?.id || null
+  }
+  return null
 })
 const showForm = ref(false)
 const showExportDialog = ref(false)
@@ -1770,6 +1789,7 @@ provide('selectedIds', selectedIds)
 // Keyboard focus participates in group headers too (issue #1717 #3/#4).
 provide('focusedId', focusedId)
 provide('openPanelConnIds', openPanelConnIds)
+provide('activeTabConnId', activeTabConnId)
 provide('dragOverGroupId', dragOverGroupId)
 provide('dropIndicator', dropIndicator)
 provide('groupHandlers', {
@@ -2022,6 +2042,29 @@ defineExpose({
 }
 
 .connection-item.active .name {
+  color: var(--accent);
+}
+
+/* When focus leaves the connection list (e.g. while typing in a terminal),
+   soften the list selection highlight so a previously clicked host is not
+   mistaken for the currently active terminal session (#2018). */
+.connection-list:not(:focus-within) .connection-item.active:not(.current-session) {
+  background: var(--bg-hover);
+}
+
+.connection-list:not(:focus-within) .connection-item.active:not(.current-session) .name {
+  color: var(--text-primary);
+}
+
+/* Connection backing the currently active tab / focused workspace panel.
+   Uses inset box-shadow instead of ::before so it never collides with drag
+   drop-before/drop-after indicators. */
+.connection-item.current-session {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--accent-subtle);
+}
+
+.connection-item.current-session .name {
   color: var(--accent);
 }
 

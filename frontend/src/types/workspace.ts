@@ -55,7 +55,17 @@ export type LayoutNode =
 
 // ── Tab types ──
 
-export type Tab = TerminalTab | SettingsTab | WorkspaceTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | StartTab | K8sTab | ContainerTab | X11DesktopTab | NetscanTab | WebTab | ToolsTab
+export type Tab = TerminalTab | SettingsTab | WorkspaceTab | SFTPTab | RDPTab | VNCTab | SPICETab | DBTab | MonitorTab | StartTab | K8sTab | ContainerTab | X11DesktopTab | NetscanTab | WebTab | ToolsTab | NoteTab
+
+// Standalone note tab: edits one note in the main tab area. Pure UI tab with
+// no backing panel/session; closed tabs leave the note itself untouched.
+export interface NoteTab {
+  type: 'note'
+  id: string
+  noteId: string
+  name: string
+  locked?: boolean
+}
 
 export interface ToolsTab {
   type: 'tools'

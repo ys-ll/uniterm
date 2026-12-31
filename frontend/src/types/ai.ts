@@ -108,6 +108,17 @@ export interface AIMessage {
   }
 }
 
+// UI-only placeholder stored in an assistant message's content when the
+// autonomous turn limit is reached. It follows the same pattern as
+// [INTERRUPTED] / [TIMEOUT]: the store keeps a stable token and the message
+// component translates it at render time, so the prompt follows the active
+// UI language instead of freezing at generation time.
+export const MAX_TURNS_REACHED_RE = /^\[MAX_TURNS_REACHED:(\d+)\]$/
+
+export function maxTurnsReachedPlaceholder(maxTurns: number): string {
+  return `[MAX_TURNS_REACHED:${maxTurns}]`
+}
+
 export type AISessionStatus = 'blank' | 'active' | 'running'
 
 export interface AISession {

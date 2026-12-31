@@ -15,6 +15,7 @@
     @execute="emit('execute')"
     @search-open="emit('search-open', $event)"
     @selection-contextmenu="(event, text) => emit('selection-contextmenu', event, text)"
+    @scroll="emit('scroll', $event)"
   />
 </template>
 
@@ -44,6 +45,7 @@ const emit = defineEmits<{
   execute: []
   'search-open': [open: boolean]
   'selection-contextmenu': [event: MouseEvent, text: string]
+  scroll: [ratio: number]
 }>()
 
 const coreRef = ref<InstanceType<typeof SyntaxEditorCoreComponent> | null>(null)
@@ -56,9 +58,12 @@ defineExpose({
   redo: () => coreRef.value?.redo(),
   toggleSearch: (): boolean => coreRef.value?.toggleSearch() ?? false,
   locateLine: (line: number) => { coreRef.value?.locateLine(line) },
+  selectAll: () => { coreRef.value?.selectAll() },
   copy: async (): Promise<boolean> => coreRef.value?.copy() ?? false,
   cut: async (): Promise<boolean> => coreRef.value?.cut() ?? false,
   paste: async (): Promise<boolean> => coreRef.value?.paste() ?? false,
   getSelectedOrAll: (): string => coreRef.value?.getSelectedOrAll() ?? props.modelValue,
+  getScrollRatio: (): number => coreRef.value?.getScrollRatio() ?? 0,
+  setScrollRatio: (ratio: number) => { coreRef.value?.setScrollRatio(ratio) },
 })
 </script>

@@ -183,6 +183,16 @@
               @update:model-value="(v: boolean) => onToggleSystemTitleBar(v)"
             />
           </SettingCard>
+
+          <SettingCard :title="t('settings.panelToggleLayout')" :description="t('settings.panelToggleLayoutDesc')">
+            <el-select
+              :model-value="localStateStore.state.panelToggleLayout"
+              @update:model-value="(v: string) => localStateStore.update({ panelToggleLayout: v })"
+            >
+              <el-option :label="t('sidebar.togglesAllRight')" value="right" />
+              <el-option :label="t('sidebar.togglesSplit')" value="split" />
+            </el-select>
+          </SettingCard>
         </SettingGroup>
 
         <h2 class="section-title">{{ t('settings.backgroundSection') }}</h2>
@@ -245,6 +255,7 @@
         <SettingGroup>
           <SettingCard :title="t('settings.tabCloseButton')" :description="t('settings.tabCloseButtonDesc')">
             <el-select v-model="settingsStore.settings.tabCloseButton" @change="settingsStore.save()">
+              <el-option :label="t('settings.tabCloseButtonAuto')" value="auto" />
               <el-option :label="t('settings.tabCloseButtonLeft')" value="left" />
               <el-option :label="t('settings.tabCloseButtonRight')" value="right" />
             </el-select>
@@ -270,16 +281,6 @@
             <el-select v-model="settingsStore.settings.newTabAction" @change="settingsStore.save()">
               <el-option :label="t('settings.newTabActionStartPage')" value="startPage" />
               <el-option :label="t('settings.newTabActionLocalTerminal')" value="localTerminal" />
-            </el-select>
-          </SettingCard>
-
-          <SettingCard :title="t('settings.panelToggleLayout')" :description="t('settings.panelToggleLayoutDesc')">
-            <el-select
-              :model-value="localStateStore.state.panelToggleLayout"
-              @update:model-value="(v: string) => localStateStore.update({ panelToggleLayout: v })"
-            >
-              <el-option :label="t('sidebar.togglesAllRight')" value="right" />
-              <el-option :label="t('sidebar.togglesSplit')" value="split" />
             </el-select>
           </SettingCard>
 
@@ -717,6 +718,10 @@
 
           <SettingCard :title="t('settings.followTerminalPath')" :description="t('settings.followTerminalPathDesc')">
             <el-switch :model-value="settingsStore.settings.terminal.followTerminalPath ?? false" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.followTerminalPath = v; settingsStore.save() }" />
+          </SettingCard>
+
+          <SettingCard :title="t('settings.autoSwitchToFilesOnConnect')" :description="t('settings.autoSwitchToFilesOnConnectDesc')">
+            <el-switch v-model="settingsStore.settings.autoSwitchToFilesOnConnect" @change="settingsStore.save()" />
           </SettingCard>
 
           <SettingCard v-if="!isMobile && !webServerMode" :title="t('settings.sftpDownloadDir')" :description="t('settings.sftpDownloadDirDesc')">

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   sanitizeTerminalOutput,
   sanitizeLiveTerminalOutput,
+  stripDeviceQueries,
 } from './terminalSanitize'
 
 describe('sanitizeTerminalOutput()', () => {
@@ -112,6 +113,50 @@ describe('sanitizeTerminalOutput()', () => {
     const input = '──��──\x07──\n\n\n\n│ a │ b │\n'
     const expected = '──────\n\n│ a │ b │\n'
     expect(sanitizeTerminalOutput(input)).toBe(expected)
+  })
+
+  it('rewrites BEL-terminated OSC sequences to ST so xterm does not swallow text', () => {
+    // Vim / shells emit BEL-terminated OSC sequences (window title, OSC 133).
+    // Stripping the BEL would leave the OSC open and swallow text until the
+    // next ESC; rewriting it to ST (\x1b\\) closes the OSC silently.
+    const input = '\x1b]2;vim /etc/hosts\x07[agent]\n\x1b]133;A\x07$ '
+    expect(sanitizeTerminalOutput(input)).toBe(
+      '\x1b]2;vim /etc/hosts\x1b\\[agent]\n\x1b]133;A\x1b\\$ '
+    )
+  })
+
+  it('still strips standalone BEL and does not span newlines for unterminated OSC', () => {
+    const input = '\x1b]2;unterminated\nhello\x07world'
+    expect(sanitizeTerminalOutput(input)).toBe('\x1b]2;unterminated\nhelloworld')
+  })
+})
+
+describe('stripDeviceQueries()', () => {
+  it('drops device queries so replay cannot trigger xterm replies', () => {
+    expect(stripDeviceQueries('\x1b[c')).toBe('')
+    expect(stripDeviceQueries('\x1b[0c')).toBe('')
+    expect(stripDeviceQueries('\x1b[>c')).toBe('')
+    expect(stripDeviceQueries('\x1b[>0c')).toBe('')
+    expect(stripDeviceQueries('\x1b[6n')).toBe('')
+    expect(stripDeviceQueries('\x1b[?6n')).toBe('')
+    expect(stripDeviceQueries('\x1b[?12$p')).toBe('')
+    expect(stripDeviceQueries('\x1b[4$p')).toBe('')
+    expect(stripDeviceQueries('\x1b[18t')).toBe('')
+    expect(stripDeviceQueries('\x1b[14;2t')).toBe('')
+    expect(stripDeviceQueries('\x1b[>q')).toBe('')
+    expect(stripDeviceQueries('\x1bP$qm\x1b\\')).toBe('')
+    expect(stripDeviceQueries('\x1b]11;?\x07')).toBe('')
+  })
+
+  it('keeps ordinary output, SGR, cursor moves and device replies', () => {
+    const output = '\x1b[31mred\x1b[0m\x1b[2J\x1b[Hhello\n'
+    expect(stripDeviceQueries(output)).toBe(output)
+    const replies = '\x1b[?1;2c\x1b[>0;276;0c\x1b[?12;2$y\x1b[24;80R'
+    expect(stripDeviceQueries(replies)).toBe(replies)
+  })
+
+  it('removes queries embedded in mixed output without touching the text', () => {
+    expect(stripDeviceQueries('a\x1b[6nb\x1b[?12$pc')).toBe('abc')
   })
 })
 

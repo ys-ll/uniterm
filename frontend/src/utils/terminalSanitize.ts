@@ -39,9 +39,32 @@ const FFFD_RE = /�/g
 const SANITIZE_STRIP_RE =
   /\*{2,}(?:\x18)?[ABC][0-9a-fA-F]{10,}|\x18+|\x08+|[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]|�|[^\x09\x0a\x0d\x1b\p{L}\p{N}\p{P}\p{S}\p{Z}\p{M}]|\n{3,}/gu
 
+// BEL (\x07) is the legacy terminator for OSC sequences (\x1b]...\x07) used
+// by vim, shells, and TUI apps (window title, color queries, OSC 133).
+// Rewriting the OSC terminator to ST (\x1b\\) before stripping control chars
+// keeps xterm's OSC parser from hanging and swallowing subsequent text,
+// while standalone BEL bytes are still dropped so history replay stays silent.
+const OSC_BEL_RE = /(\x1b\][^\x07\x1b\x18\x1a\r\n]*)\x07/g
+
 export function sanitizeTerminalOutput(text: string): string {
   if (!text) return text
-  return text.replace(SANITIZE_STRIP_RE, (m) => (m.charCodeAt(0) === 0x0a ? '\n\n' : ''))
+  const normalized = text.includes('\x1b]') ? text.replace(OSC_BEL_RE, '$1\x1b\\') : text
+  return normalized.replace(SANITIZE_STRIP_RE, (m) => (m.charCodeAt(0) === 0x0a ? '\n\n' : ''))
+}
+
+// Device queries in historical output: primary/secondary DA, DSR/CPR, DECRQM,
+// window size reports, XTVERSION, DECRQSS and OSC color queries. They render
+// nothing, but when old session output is replayed through a fresh xterm its
+// parser answers them again and emits the replies through onData, injecting
+// stale report sequences into a live session. Dropping the queries on the
+// replay path removes the source instead of relying on stripping the replies
+// afterwards (which only covers the reply shapes known today).
+const DEVICE_QUERY_RE =
+  /\x1b\[(?:0*c|>\d*c|5n|\??6n|\??\d+\$p|(?:14|16|18)(?:;\d+)?t|>\d*q)|\x1bP\$q[^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\](?:10|11|12);\?(?:\x07|\x1b\\)/g
+
+export function stripDeviceQueries(text: string): string {
+  if (!text) return text
+  return text.replace(DEVICE_QUERY_RE, '')
 }
 
 // Live path: U+FFFD only. See FFFD_RE for why the control-character and

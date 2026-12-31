@@ -17,7 +17,7 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useSkillStore } from '../stores/skillStore'
 import { loadRemoteMCPTools, toAgentToolEntry, callRemoteMCPTool, isRemoteMCPTool } from './mcpTools'
 import { GetSkillFile, ListSkillFiles } from '../../bindings/github.com/ys-ll/uniterm/app'
-import type { AIAttachment, AIMessage } from '../types/ai'
+import { maxTurnsReachedPlaceholder, type AIAttachment, type AIMessage } from '../types/ai'
 import { Events } from '@wailsio/runtime'
 import { watch } from 'vue'
 import { normalizeAIRetryCount, normalizeAIRetryInterval } from '../types/settings'
@@ -1421,7 +1421,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
     addSessionMessage({
       id: `msg-${Date.now()}`,
       role: 'assistant',
-      content: `已达到最大对话轮次限制（${maxTurns}轮）。点击"继续"或发送任意消息以继续。`,
+      content: maxTurnsReachedPlaceholder(maxTurns),
       needsContinue: true
     })
   }

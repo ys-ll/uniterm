@@ -50,6 +50,11 @@ const probeTimeout = 10 * time.Second
 // the first hidden prompt with the saved password so hosts that only
 // advertise keyboard-interactive can pass the test too.
 func dialSSHProbe(config ConnectionConfig) (*ssh.Client, error) {
+	client, _, err := withAppendedOTP(config, otpInteraction{}, dialSSHProbeOnce)
+	return client, err
+}
+
+func dialSSHProbeOnce(config ConnectionConfig, _ bool) (*ssh.Client, error) {
 	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
 	reject := func(user, instruction string, questions []string, echos []bool) ([]string, error) {
 		return nil, fmt.Errorf("interactive auth not allowed during connection test")

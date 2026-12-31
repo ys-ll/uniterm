@@ -78,9 +78,18 @@ type Env struct {
 	// ListConnections returns saved SSH connection profiles with safe
 	// metadata only — never credentials.
 	ListConnections func() []ConnectionSummary
+	// ListIdentities returns saved Identity Vault entries with safe metadata
+	// only (id, name, username, authType) — never passwords or private keys.
+	ListIdentities func() []IdentitySummary
+	// CreateConnection persists a new connection profile (optionally bound to
+	// an Identity Vault entry) and returns its safe summary.
+	CreateConnection func(params CreateConnectionParams) (ConnectionSummary, error)
 	// Connect opens a new SSH session for a saved connection id and returns
 	// the session id. The approval gate runs before dialing.
 	Connect func(connectionID string) (sessionID string, err error)
+	// ConnectTemporary opens a transient (unsaved) remote session using
+	// validated host/port/user and an optional Identity Vault reference.
+	ConnectTemporary func(params TempConnectParams) (sessionID string, err error)
 	// OpenTerminal opens a saved terminal profile, or an ad hoc local/WSL terminal.
 	OpenTerminal func(connectionID, terminalType, shellPath string) (string, error)
 	// Approve surfaces a confirmation request to the user and waits for the
@@ -140,6 +149,15 @@ type Env struct {
 	SendKey func(sessionID, text, control string, sendEnter bool) error
 	// Collect starts read-only output observation using the foreground job engine.
 	Collect func(sessionID string, hardLimitMs int) (string, error)
+	// RequireAttach, when returning true, requires external agents to call
+	// uniterm_attach_session before reading or writing an interactive session.
+	RequireAttach func() bool
+	// OnSessionControl notifies the UI whenever a session's external agent
+	// attachment or read/write access changes (including user takeover).
+	OnSessionControl func(state SessionControlState)
+	// CancelSessionApprovals immediately cancels any pending approval dialogs
+	// belonging to sessionID (e.g. when the user clicks Takeover).
+	CancelSessionApprovals func(sessionID, reason string)
 }
 
 // ForegroundJobs is the unified async-job surface for the live-PTY (foreground)
@@ -169,12 +187,44 @@ type SessionSummary struct {
 // ConnectionSummary is one saved connection for list_connections. Deliberately
 // free of credential fields.
 type ConnectionSummary struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
-	Host string `json:"host"`
-	Port int    `json:"port"`
-	User string `json:"user"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	User       string `json:"user"`
+	IdentityID string `json:"identityId,omitempty"`
+}
+
+// IdentitySummary is one Identity Vault entry returned by list_identities.
+// Secret fields (password, private key, passphrase) are intentionally omitted.
+type IdentitySummary struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	AuthType string `json:"authType"`
+}
+
+// TempConnectParams describes an unsaved remote connection opened by MCP.
+type TempConnectParams struct {
+	Type       string `json:"type"`
+	Host       string `json:"host"`
+	Port       int    `json:"port,omitempty"`
+	User       string `json:"user,omitempty"`
+	IdentityID string `json:"identityId,omitempty"`
+	Name       string `json:"name,omitempty"`
+}
+
+// CreateConnectionParams describes a new saved connection created by MCP.
+type CreateConnectionParams struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Host       string `json:"host,omitempty"`
+	Port       int    `json:"port,omitempty"`
+	User       string `json:"user,omitempty"`
+	IdentityID string `json:"identityId,omitempty"`
+	GroupID    string `json:"groupId,omitempty"`
+	ShellPath  string `json:"shellPath,omitempty"`
 }
 
 // SSHExecutor runs one command on an authenticated SSH connection and
@@ -309,6 +359,7 @@ type Server struct {
 	// uniterm_exec_result poll path (keyed by bg- jobId).
 	finishedBg       map[string]finishedBackground
 	foregroundOutput map[string]terminalOutputOptions
+	sessionControls  map[string]SessionControlState
 	// lastErr holds the most recent listener start failure so the settings UI
 	// can show why the endpoint is down (port in use, permission, ...).
 	lastErr string

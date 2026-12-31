@@ -60,7 +60,7 @@ import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 import { ArrowLeftRight, LayoutGrid, Type, PanelLeft, PanelRight, PanelBottom, EyeOff, CircleDot, List, Plug, FolderOpen, Activity, Waypoints, SquareSlash, Clock, Send, StickyNote, Sparkles, SquareTerminal } from '@lucide/vue'
 import { useI18n } from '../i18n'
-import { useUiLayoutStore, type PanelLocation } from '../stores/uiLayoutStore'
+import { useUiLayoutStore, type PanelLocation, type SidebarView } from '../stores/uiLayoutStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { SIDEBAR_TAB_DEFAULTS, SIDEBAR_TAB_ORDER } from '../types/settings'
 import { isWebServerMode } from '../services/webSftpBridge'
@@ -121,6 +121,10 @@ const LOCATION_LABELS: Record<PanelLocation, string> = {
 
 const visible = ref(false)
 const menuRef = ref<InstanceType<typeof Menu> | null>(null)
+const emit = defineEmits<{
+  /** A previously hidden view was re-shown and brought to the foreground. */
+  (e: 'show', view: string): void
+}>()
 
 // The tab the menu's "move to" acts on: set by the host when the user
 // right-clicks a specific tab button (undefined → submenu hidden, e.g.
@@ -146,9 +150,16 @@ function tabVisible(key: string): boolean {
 }
 
 // Show/hide the view's tab everywhere; the store handles active-view
-// fallbacks when hiding.
+// fallbacks when hiding. Re-showing a hidden view brings it to the foreground:
+// showView() marks it visible, activates it in its dock and opens that dock;
+// the host then reveals the left sidebar if needed and runs companion setup.
 function onTabVisibilityClick(key: string) {
-  uiLayout.setViewVisible(key, !tabVisible(key))
+  if (tabVisible(key)) {
+    uiLayout.setViewVisible(key, false)
+    return
+  }
+  uiLayout.showView(key as SidebarView)
+  emit('show', key)
 }
 
 defineExpose({ openAt })

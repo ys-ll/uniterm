@@ -1,5 +1,24 @@
 
 import type { HighlightCategory, HighlightColorKey } from '../composables/highlightRules'
+import { detectPlatformSync, type UiPlatform } from '../utils/platform'
+
+export type TabCloseButtonPosition = 'auto' | 'left' | 'right'
+
+export function normalizeTabCloseButton(value?: string | null): TabCloseButtonPosition {
+  if (value === 'left' || value === 'right' || value === 'auto') return value
+  return 'auto'
+}
+
+// Resolve 'auto' to a concrete side per OS: macOS defaults to left (matching
+// Safari/native macOS style), while Windows, Linux, and mobile default to right.
+export function resolveTabCloseButtonPosition(
+  value?: string | null,
+  platform: UiPlatform = detectPlatformSync(),
+): 'left' | 'right' {
+  const normalized = normalizeTabCloseButton(value)
+  if (normalized === 'left' || normalized === 'right') return normalized
+  return platform === 'darwin' ? 'left' : 'right'
+}
 
 export const SUPPORTED_LOCALES = [
   'zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'de', 'es', 'fr', 'ru', 'pt', 'vi', 'tr'
@@ -489,8 +508,8 @@ export interface AppSettings {
   customTerminalThemes: CustomTerminalTheme[]
   defaultLocalShell: string
   gitBashPath: string
-  // Which side of the tab the close (X) button sits on.
-  tabCloseButton: 'left' | 'right'
+  // Which side of the tab the close (X) button sits on ('auto' follows the OS).
+  tabCloseButton: TabCloseButtonPosition
   // Whether the per-tab numeric shortcut hint (e.g. Ctrl+1) is drawn on the
   // tab itself; the hover tooltips elsewhere are unaffected.
   showTabShortcutHints: boolean
@@ -522,6 +541,9 @@ export interface AppSettings {
   // the start page ("startPage", default) or a local terminal with the
   // default shell ("localTerminal").
   newTabAction: 'startPage' | 'localTerminal'
+  // Automatically switch the left sidebar to the Files view when opening a
+  // file-capable connection (SSH with file transfer enabled, WSL, local).
+  autoSwitchToFilesOnConnect: boolean
   // Which connection-sidebar tab icons are visible, keyed by view id.
   // Missing keys fall back to SIDEBAR_TAB_DEFAULTS.
   sidebarTabs: Record<string, boolean>
@@ -724,7 +746,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customTerminalThemes: [],
   defaultLocalShell: '',
   gitBashPath: '',
-  tabCloseButton: 'left',
+  tabCloseButton: 'auto',
   showTabShortcutHints: true,
   showTrayIcon: true,
   minimizeToTray: false,
@@ -734,6 +756,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quickCommandsDisplayMode: 'buttons',
   monitorSections: { ...MONITOR_SECTION_DEFAULTS },
   newTabAction: 'startPage',
+  autoSwitchToFilesOnConnect: false,
   sidebarTabs: { ...SIDEBAR_TAB_DEFAULTS },
   panelLocations: { ...PANEL_LOCATION_DEFAULTS },
   panelOrder: [],
