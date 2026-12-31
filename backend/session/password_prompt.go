@@ -119,7 +119,8 @@ var (
 	// "Passwort für alice:", "密码：". Anything else that asks for a secret
 	// ("Enter password:", "Bind password for uid=…:", "Password for user
 	// postgres:") belongs to some program, not to the login account.
-	barePasswordRe = regexp.MustCompile(`(?i)^(?:pass(?:word|wort)|kennwort|mot de passe|contraseña|senha|wachtwoord|lösenord|hasło|heslo|şifre|пароль|密码|密碼|口令|パスワード|비밀번호)(?:\s+(?:for|für|pour|para|per|voor)\s+[A-Za-z0-9._@-]+)?\s*[:：]$`)
+	// "First Factor:" is SSSD's (RHEL IdM) password field when OTP is on.
+	barePasswordRe = regexp.MustCompile(`(?i)^(?:first factor|pass(?:word|wort)|kennwort|mot de passe|contraseña|senha|wachtwoord|lösenord|hasło|heslo|şifre|пароль|密码|密碼|口令|パスワード|비밀번호)(?:\s+(?:for|für|pour|para|per|voor)\s+[A-Za-z0-9._@-]+)?\s*[:：]$`)
 	// Prompts never offered at all: setting or confirming a password, and
 	// one-time codes — no saved secret is the right answer there.
 	neverOfferRe = regexp.MustCompile(`(?i)(\bnew\b|retype|re-enter|again|confirm|\bold\b|verify|\botp\b|one[- ]time|token|\bcode\b|\bpin\b|新密码|确认|再次|重复|验证码|動態|动态)`)
@@ -415,11 +416,18 @@ type passwordPromptFill struct {
 // from the read loop; Fill from the App layer; the settle timer from its own
 // goroutine — all under mu.
 type passwordPromptWatcher struct {
-	mu        sync.Mutex
-	tracker   screenLineTracker
-	emit      func(PasswordPromptEvent)
-	write     func([]byte) error
-	password  func() (string, PasswordPromptSource)
+	mu       sync.Mutex
+	tracker  screenLineTracker
+	emit     func(PasswordPromptEvent)
+	write    func([]byte) error
+	password func() (string, PasswordPromptSource)
+	// fresh is set for password+one-time-code logins that can make a new
+	// code: a fill is possible even when password() has nothing left.
+	fresh func() (string, error)
+	// onRefused is set when the password changes with every code. It drops
+	// the refused one; the next offer then carries a different password, so
+	// it is not flagged as "already rejected".
+	onRefused func(password string)
 	loginUser string
 	now       func() time.Time
 	settle    time.Duration
@@ -530,7 +538,7 @@ func (w *passwordPromptWatcher) publish(id string) {
 		UserMatches:      userMatches,
 		Source:           source,
 		PreviouslyFailed: w.rejected,
-		HasPassword:      pw != "" && cp.kind != PasswordPromptOther,
+		HasPassword:      (pw != "" || w.fresh != nil) && cp.kind != PasswordPromptOther,
 	}
 	w.mu.Unlock()
 	w.emitAll([]PasswordPromptEvent{ev})
@@ -561,7 +569,39 @@ func (errPasswordOfferStale) Error() string {
 // Fill types the password for offerID, only if that offer is still current
 // and the prompt is still the last thing on screen.
 func (w *passwordPromptWatcher) Fill(offerID string) error {
-	return w.fillWith(offerID, "", true)
+	if w == nil {
+		return errPasswordOfferStale{}
+	}
+	pw := ""
+	if w.fresh != nil {
+		w.mu.Lock()
+		stale := w.offer == nil || w.offer.id != offerID
+		w.mu.Unlock()
+		if stale {
+			return errPasswordOfferStale{} // don't spend a code on it
+		}
+		if pw, _ = w.password(); pw == "" {
+			// May wait for the next code, so not under the lock; fillWith
+			// checks again that the prompt is still waiting.
+			var err error
+			if pw, err = w.fresh(); err != nil {
+				return err
+			}
+		}
+	}
+	return w.fillWith(offerID, pw, true)
+}
+
+// refusedLocked records that the remote refused the connection's password.
+func (w *passwordPromptWatcher) refusedLocked(f *passwordPromptFill) {
+	if !f.fromConnection {
+		return
+	}
+	if w.onRefused != nil {
+		w.onRefused(f.password)
+		return
+	}
+	w.rejected = true
 }
 
 // FillWith types secret (a saved credential the user picked) at the prompt
@@ -587,7 +627,9 @@ func (w *passwordPromptWatcher) fillWith(offerID, secret string, fromConnection 
 		if w.offer.kind == PasswordPromptOther {
 			return errors.New("this prompt is not for the connection's password")
 		}
-		pw, _ = w.password()
+		if pw == "" {
+			pw, _ = w.password()
+		}
 	}
 	if pw == "" {
 		return errPasswordOfferStale{}
@@ -634,7 +676,7 @@ func (w *passwordPromptWatcher) checkVerdictLocked(events []PasswordPromptEvent)
 		// there, while the output of the command sudo then runs (a log
 		// grep, say) may legitimately mention "authentication failure".
 		events = append(events, PasswordPromptEvent{Type: "rejected", OfferID: f.offerID})
-		w.rejected = w.rejected || f.fromConnection
+		w.refusedLocked(f)
 		w.fill = nil
 	case strings.Contains(tail, "\n"):
 		// The prompt line was answered and output moved past it without a
@@ -647,7 +689,7 @@ func (w *passwordPromptWatcher) checkVerdictLocked(events []PasswordPromptEvent)
 			if _, ok := classifyPasswordPrompt(line); ok {
 				if line == f.line {
 					events = append(events, PasswordPromptEvent{Type: "rejected", OfferID: f.offerID})
-					w.rejected = w.rejected || f.fromConnection
+					w.refusedLocked(f)
 				}
 				w.fill = nil
 			}

@@ -46,6 +46,10 @@ func NewMoshSession(id string) *MoshSession {
 }
 
 func (s *MoshSession) Connect(config ConnectionConfig) error {
+	return connectWithAppendedOTP(config, s.connect)
+}
+
+func (s *MoshSession) connect(config ConnectionConfig) error {
 	s.SetLogOnConnect(config.LogOnConnect)
 	s.setStatus(StatusConnecting)
 	if config.Name != "" {
