@@ -616,6 +616,7 @@
   "settings.tabCloseButtonDesc": "Escolha se o botão de fechar (×) da aba fica no lado esquerdo ou direito da aba",
   "settings.sidebarTabs": "Abas da barra lateral",
   "settings.sidebarTabsDesc": "Escolha quais abas aparecem no topo da barra lateral (clique com o botão direito na faixa de abas para alternar)",
+  "settings.tabCloseButtonAuto": "Seguir sistema",
   "settings.tabCloseButtonLeft": "Esquerda",
   "settings.tabCloseButtonRight": "Direita",
   "settings.showTabShortcutHints": "Mostrar dicas de atalhos de abas",

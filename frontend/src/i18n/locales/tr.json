@@ -634,6 +634,7 @@
   "settings.tabCloseButtonDesc": "Sekme kapatma (×) düğmesinin sekmenin solunda mı sağında mı yer alacağını seçin",
   "settings.sidebarTabs": "Kenar çubuğu sekmeleri",
   "settings.sidebarTabsDesc": "Kenar çubuğunun üstünde hangi sekmelerin görüneceğini seçin (açıp kapatmak için sekme şeridine sağ tıklayın)",
+  "settings.tabCloseButtonAuto": "Sisteme uy",
   "settings.tabCloseButtonLeft": "Sol",
   "settings.tabCloseButtonRight": "Sağ",
   "settings.showTabShortcutHints": "Sekme kısayolu ipuçlarını göster",

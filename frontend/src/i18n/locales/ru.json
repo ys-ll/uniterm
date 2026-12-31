@@ -616,6 +616,7 @@
   "settings.tabCloseButtonDesc": "Выберите, где находится кнопка закрытия вкладки (×): слева или справа",
   "settings.sidebarTabs": "Вкладки боковой панели",
   "settings.sidebarTabsDesc": "Выберите вкладки вверху боковой панели (переключение правым кликом по панели вкладок)",
+  "settings.tabCloseButtonAuto": "Как в системе",
   "settings.tabCloseButtonLeft": "Слева",
   "settings.tabCloseButtonRight": "Справа",
   "settings.showTabShortcutHints": "Показывать подсказки ярлыков вкладок",

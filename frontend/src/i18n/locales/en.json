@@ -634,6 +634,7 @@
   "settings.tabCloseButtonDesc": "Choose whether the tab close (×) button sits on the left or right side of the tab",
   "settings.sidebarTabs": "Sidebar Tabs",
   "settings.sidebarTabsDesc": "Choose which tabs show at the top of the sidebar (right-click the tab strip to toggle)",
+  "settings.tabCloseButtonAuto": "Follow System",
   "settings.tabCloseButtonLeft": "Left",
   "settings.tabCloseButtonRight": "Right",
   "settings.showTabShortcutHints": "Show Tab Shortcut Hints",

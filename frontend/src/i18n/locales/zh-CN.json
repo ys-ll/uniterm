@@ -634,6 +634,7 @@
   "settings.tabCloseButtonDesc": "选择标签的关闭按钮（×）显示在左侧还是右侧",
   "settings.sidebarTabs": "边栏标签",
   "settings.sidebarTabsDesc": "选择在边栏顶部显示哪些标签页（可在标签栏右键切换）",
+  "settings.tabCloseButtonAuto": "跟随系统",
   "settings.tabCloseButtonLeft": "左边",
   "settings.tabCloseButtonRight": "右边",
   "settings.showTabShortcutHints": "显示标签页快捷键提示",
