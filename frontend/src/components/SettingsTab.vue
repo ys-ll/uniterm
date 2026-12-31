@@ -719,6 +719,10 @@
             <el-switch :model-value="settingsStore.settings.terminal.followTerminalPath ?? false" @update:model-value="(v: boolean) => { settingsStore.settings.terminal.followTerminalPath = v; settingsStore.save() }" />
           </SettingCard>
 
+          <SettingCard :title="t('settings.autoSwitchToFilesOnConnect')" :description="t('settings.autoSwitchToFilesOnConnectDesc')">
+            <el-switch v-model="settingsStore.settings.autoSwitchToFilesOnConnect" @change="settingsStore.save()" />
+          </SettingCard>
+
           <SettingCard v-if="!isMobile && !webServerMode" :title="t('settings.sftpDownloadDir')" :description="t('settings.sftpDownloadDirDesc')">
             <el-input
               v-model="settingsStore.settings.terminal.sftpDownloadDir"

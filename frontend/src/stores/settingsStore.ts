@@ -646,6 +646,7 @@ function mergeSettings(loaded: AppSettings): AppSettings {
       ...(loaded.monitorSections || {})
     },
     newTabAction: loaded.newTabAction || DEFAULT_SETTINGS.newTabAction,
+    autoSwitchToFilesOnConnect: loaded.autoSwitchToFilesOnConnect ?? DEFAULT_SETTINGS.autoSwitchToFilesOnConnect,
     // Per-key merge so a settings.json written before a view existed (or
     // with a key dropped) still gets the default for that view. Keys for
     // removed views are dropped rather than carried along.

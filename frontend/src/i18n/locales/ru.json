@@ -673,6 +673,8 @@
   "settings.languageDesc": "Переключить язык интерфейса",
   "settings.colorSchemeDesc": "Цветовая схема терминала",
   "settings.followAppTheme": "Следовать теме приложения",
+  "settings.autoSwitchToFilesOnConnect": "Автопереключение на файлы при подключении",
+  "settings.autoSwitchToFilesOnConnectDesc": "Автоматически переключает левую боковую панель на список файлов при открытии совместимого подключения (SSH/WSL/локальный терминал)",
   "settings.followTerminalPath": "Следовать за путём терминала по умолчанию",
   "settings.followTerminalPathDesc": "Автоматически синхронизировать боковую панель файлов с текущим каталогом терминала. Отдельный переключатель для каждого терминала по-прежнему доступен на боковой панели.",
   "settings.localTerminalSection": "Локальный терминал",

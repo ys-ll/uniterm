@@ -429,6 +429,11 @@ type AppSettings struct {
 	// loads; a nil value means "use the frontend defaults" (everything
 	// visible, search → favorites → recent → groups).
 	StartPage *StartPageSettings `json:"startPage,omitempty"`
+	// AutoSwitchToFilesOnConnect automatically switches the left sidebar to
+	// the Files view after opening a file-capable connection (SSH/WSL/local).
+	// Pointer + omitempty so older settings.json files still load; the
+	// frontend defaults to false when nil.
+	AutoSwitchToFilesOnConnect *bool `json:"autoSwitchToFilesOnConnect,omitempty"`
 }
 
 type SFTPBookmarks struct {

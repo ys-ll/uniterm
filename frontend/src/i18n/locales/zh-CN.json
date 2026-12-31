@@ -691,6 +691,8 @@
   "settings.languageDesc": "切换界面显示语言",
   "settings.colorSchemeDesc": "终端窗口的配色方案",
   "settings.followAppTheme": "跟随应用主题",
+  "settings.autoSwitchToFilesOnConnect": "打开连接后自动切换到文件列表",
+  "settings.autoSwitchToFilesOnConnectDesc": "打开支持文件传输的连接（SSH/WSL/本地终端）时，自动将左侧边栏切换到文件视图",
   "settings.followTerminalPath": "默认启用跟随终端路径",
   "settings.followTerminalPathDesc": "文件侧栏自动跟随终端当前目录。仍可在侧栏工具栏中单独切换某个终端的跟随状态。",
   "settings.localTerminalSection": "本地终端",
