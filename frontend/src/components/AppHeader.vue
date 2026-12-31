@@ -146,6 +146,11 @@
       <MenuSubmenu :label="t('settings.tabCloseButton')" :icon="CircleX">
         <MenuItem
           iconic
+          :icon="settingsStore.settings.tabCloseButton === 'auto' ? Check : undefined"
+          @click="setTabCloseButton('auto')"
+        >{{ t('settings.tabCloseButtonAuto') }}</MenuItem>
+        <MenuItem
+          iconic
           :icon="settingsStore.settings.tabCloseButton === 'left' ? Check : undefined"
           @click="setTabCloseButton('left')"
         >{{ t('settings.tabCloseButtonLeft') }}</MenuItem>
@@ -375,7 +380,7 @@ import { useLocalStateStore } from '../stores/localStateStore'
 import { useUiLayoutStore } from '../stores/uiLayoutStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { LANGUAGE_OPTIONS, TERMINAL_THEMES, FOLLOW_APP_THEME } from '../types/settings'
-import type { AppSettings, ShortcutAction, ThemeColorPreset } from '../types/settings'
+import type { AppSettings, ShortcutAction, TabCloseButtonPosition, ThemeColorPreset } from '../types/settings'
 import { THEME_COLOR_PRESETS, getPresetSwatchColor, colorToHue, hueToColor } from '../utils/themePresets'
 import { detectPlatformSync, isMobilePlatform, isPhoneLayout } from '../utils/platform'
 import WindowControls from './WindowControls.vue'
@@ -480,7 +485,7 @@ const togglesSplit = computed(() => localStateStore.state.panelToggleLayout === 
 function setToggleLayout(v: 'right' | 'split') {
   localStateStore.update({ panelToggleLayout: v })
 }
-function setTabCloseButton(v: 'left' | 'right') {
+function setTabCloseButton(v: TabCloseButtonPosition) {
   if (settingsStore.settings.tabCloseButton === v) return
   settingsStore.settings.tabCloseButton = v
   settingsStore.save()

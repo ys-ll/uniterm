@@ -625,6 +625,7 @@
   "settings.tabCloseButtonDesc": "Chọn vị trí nút đóng thẻ (×) ở bên trái hay bên phải của thẻ",
   "settings.sidebarTabs": "Thẻ thanh bên",
   "settings.sidebarTabsDesc": "Chọn các thẻ hiển thị ở đầu thanh bên (chuột phải vào dải thẻ để bật/tắt)",
+  "settings.tabCloseButtonAuto": "Theo hệ thống",
   "settings.tabCloseButtonLeft": "Trái",
   "settings.tabCloseButtonRight": "Phải",
   "settings.showTabShortcutHints": "Hiện gợi ý phím tắt thẻ",
