@@ -179,7 +179,9 @@ func (s *LocalSession) Connect(config ConnectionConfig) error {
 		s.setStatus(StatusError)
 		return fmt.Errorf("start pty: %w", err)
 	}
+	s.mu.Lock()
 	s.pty = ptyFile
+	s.mu.Unlock()
 	s.waitDone = make(chan struct{})
 
 	// Run cmd.Wait in its own goroutine; the defer-close of waitDone lets
@@ -367,10 +369,13 @@ func (s *LocalSession) Disconnect() error {
 
 func (s *LocalSession) Resize(cols, rows int) error {
 	s.SetPendingSize(cols, rows)
-	if s.pty == nil {
+	s.mu.RLock()
+	file := s.pty
+	s.mu.RUnlock()
+	if file == nil {
 		return fmt.Errorf("session not connected")
 	}
-	return pty.Setsize(s.pty, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
+	return pty.Setsize(file, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 }
 
 func (s *LocalSession) IsConnected() bool {

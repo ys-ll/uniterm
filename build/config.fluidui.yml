@@ -1,0 +1,38 @@
+version: '3'
+
+info:
+  companyName: "uniTerm"
+  productName: "uniTerm"
+  productIdentifier: "net.uniterm.uniterm"
+  description: "uniTerm - FluidUI Preview Dev"
+  copyright: "(c) uniTerm"
+  comments: "uniTerm"
+  version: "0.1.0"
+
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    - cmd: node frontend/node_modules/vite/bin/vite.js build frontend
+      type: blocking
+    - cmd: go run -mod=readonly -modfile=fluidui.mod ./scripts/fluidgo build -tags fluidui,fluidpreview -buildvcs=false -gcflags=all="-l" -o bin/uniTerm .
+      type: blocking
+    - cmd: wails3 task common:dev:frontend
+      type: background
+    - cmd: wails3 task run
+      type: primary

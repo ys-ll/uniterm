@@ -35,6 +35,11 @@ import (
 // SessionManager methods
 
 func (a *App) CreateSession(sessionType string, config session.ConnectionConfig) (*session.SessionInfo, error) {
+	return a.createSession(sessionType, config, false)
+}
+
+// Native TCP must register the terminal sink before dialing to preserve the server greeting.
+func (a *App) createSession(sessionType string, config session.ConnectionConfig, deferTCP bool) (*session.SessionInfo, error) {
 	if a.sessionManager == nil {
 		return nil, fmt.Errorf("session manager not initialized")
 	}
@@ -248,6 +253,7 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 
 	// Database, Redis, and MongoDB sessions connect synchronously so
 	// errors are returned to the frontend try/catch.
+	startAsync := false
 	if sessionType == "database" || sessionType == "redis" || sessionType == "mongodb" {
 		// Set up jump-host tunnel before connecting, so database/redis/mongo
 		// sessions ride the tunnel just like other session types.
@@ -269,7 +275,7 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	} else if sessionType == "x11-desktop" {
 		// x11-desktop uses its own X11DesktopConnect entry point; the
 		// generic Connect goroutine must never call s.Connect() here.
-	} else if sessionType == "ssh" || sessionType == "local" || sessionType == "wsl" || sessionType == "telnet" || sessionType == "winrm" || sessionType == "mosh" || sessionType == "serial" {
+	} else if (deferTCP && sessionType == "tcp") || sessionType == "ssh" || sessionType == "local" || sessionType == "wsl" || sessionType == "telnet" || sessionType == "winrm" || sessionType == "mosh" || sessionType == "serial" {
 		// Terminal session types that mount xterm: defer Connect until
 		// SessionStart is called after the frontend measures real cols/rows.
 		// Without this gap Claude Code draws tables at the 80x24 default
@@ -294,7 +300,7 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	} else {
 		// Non-terminal sessions (sftp, monitor, ftp, smb, webdav, s3)
 		// connect immediately.
-		a.launchConnectGoroutine(s, sessionType, config)
+		startAsync = true
 	}
 
 	info := &session.SessionInfo{
@@ -316,6 +322,10 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	}
 	if spice, ok := s.(*session.SPICESession); ok {
 		info.ProxyAddr = spice.ProxyAddr()
+	}
+	// Snapshot the initial title before asynchronous Connect can change it.
+	if startAsync {
+		a.launchConnectGoroutine(s, sessionType, config)
 	}
 	return info, nil
 }

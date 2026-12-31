@@ -1,5 +1,6 @@
 # Build output (only NSIS installer template is tracked)
 build/*
+!build/config.fluidui.yml
 !build/windows/
 build/windows/*
 !build/windows/installer/

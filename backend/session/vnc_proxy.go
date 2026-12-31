@@ -57,7 +57,13 @@ func (p *VNCProxy) Start() (string, error) {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	// Desktop clients use a private path, as in the SPICE proxy. Server
+	// routing already authenticates the session token at the gateway.
+	path := "/"
+	if !ServeSessionProxiesOverHTTP {
+		path += p.authToken
+	}
+	mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
 		ws, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			log.Writef("[VNCProxy] WebSocket upgrade failed: %v", err)
@@ -78,7 +84,7 @@ func (p *VNCProxy) Start() (string, error) {
 	}()
 
 	log.Writef("[VNCProxy] Listening on ws://127.0.0.1:%d, target: %s", addr.Port, p.target)
-	return sessionProxyAddress(p.authToken, fmt.Sprintf("ws://127.0.0.1:%d", addr.Port)), nil
+	return sessionProxyAddress(p.authToken, fmt.Sprintf("ws://127.0.0.1:%d%s", addr.Port, path)), nil
 }
 
 func (p *VNCProxy) handleWebSocket(ws *websocket.Conn) {

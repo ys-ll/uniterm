@@ -129,7 +129,9 @@ func (s *AIConfigStore) Load() (AIStoreData, error) {
 		// content, so the hash-skip would swallow the lazy encryption.
 		_ = s.ForceSave(cfg)
 	} else {
+		s.mu.Lock()
 		s.lastSavedHash = hash
+		s.mu.Unlock()
 	}
 	return cfg, nil
 }

@@ -215,3 +215,23 @@ func TestLocalStateLocalServiceDirs(t *testing.T) {
 		t.Fatalf("LocalServiceDirs not persisted: got %v", again.LocalServiceDirs)
 	}
 }
+
+func TestLocalStateNativeMonitorPreference(t *testing.T) {
+	dir := t.TempDir()
+	s := NewLocalStateStore(dir)
+	state, err := s.Load()
+	if err != nil || state.NativeDockVisible != nil {
+		t.Fatal("expected automatic SSH monitor", err)
+	}
+	state.BottomPanelVisible = true
+	for _, visible := range []bool{false, true} {
+		state.NativeDockVisible = &visible
+		if err := s.Save(state); err != nil {
+			t.Fatal(err)
+		}
+		got, err := NewLocalStateStore(dir).Load()
+		if err != nil || got.NativeDockVisible == nil || *got.NativeDockVisible != visible || !got.BottomPanelVisible {
+			t.Fatal("native preference changed Vue layout or failed to persist", err)
+		}
+	}
+}

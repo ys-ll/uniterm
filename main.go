@@ -10,6 +10,7 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -277,6 +278,12 @@ func main() {
 		clearWebview2HSTS()
 	}
 
+	if previewBuild {
+		if err := preparePreview(); err != nil {
+			fmt.Fprintf(os.Stderr, "Cannot initialize isolated preview: %v\n", err)
+			return
+		}
+	}
 	app := NewApp(webviewDataPath)
 	app.standaloneInstance = standaloneInstance
 	app.exitWhenDone = launchOpts.ExitWhenDone && standaloneInstance
@@ -318,7 +325,7 @@ func main() {
 	// geometry next to the data dir, while a fixed config-dir read would
 	// silently restore the geometry of a differently-located install (or the
 	// defaults) on every launch.
-	if dd, err := store.ResolveDataDir(); err == nil && dd.Path != "" {
+	if dd, err := appDataDir(); err == nil && dd.Path != "" {
 		ls := store.NewLocalStateStore(dd.Path)
 		done := make(chan store.LocalState, 1)
 		go func() {
@@ -494,31 +501,7 @@ func main() {
 		w3app.Menu.SetApplicationMenu(appMenu)
 	}
 
-	window = w3app.Window.NewWithOptions(additionalWindowOptions(application.WebviewWindowOptions{
-		Title:           "uniTerm",
-		Width:           winW,
-		Height:          winH,
-		X:               savedX,
-		Y:               savedY,
-		InitialPosition: startPos,
-		StartState:      startState,
-		MinWidth:        500,
-		MinHeight:       450,
-		// Headless update autotest and --tray/--minimized launches start hidden.
-		Hidden:           startHidden,
-		Frameless:        !systemTitleBar,
-		BackgroundColour: windowBackgroundColour(savedTheme),
-		EnableFileDrop:   true,
-		// Open the WebView2 inspector when the window is first shown. Wails
-		// disables browser accelerator keys on Windows (F12 / Ctrl+Shift+I
-		// never reach us), and the app's custom context menus hide the
-		// default "Inspect" entry — without this there is NO way to open
-		// DevTools, even in dev builds. Inert in production: the wails
-		// runtime only honors it when built without the `production` tag.
-		// (Deliberately NOT a window KeyBinding for F12: that would be
-		// window-global and could swallow F12 from TUI apps.)
-		OpenInspectorOnStartup: true,
-	}))
+	window = createMainWindow(w3app, app, savedSettings, winW, winH, savedX, savedY, startPos, startState, startHidden, systemTitleBar)
 
 	// The screen list is empty until Run() populates it (see #1335), so the
 	// saved rect can only be validated here, on first show: a window restored
@@ -650,7 +633,15 @@ func main() {
 	// WebView stuck on a blank wails.localhost error page. notifyMCPApproval
 	// already handles a nil notifier.
 	var mcpNotifier *notifications.NotificationService
-	if runtime.GOOS != "android" && !serverMode {
+	canNotify := runtime.GOOS != "android" && !serverMode
+	if canNotify && runtime.GOOS == "darwin" {
+		// On macOS, UNUserNotificationCenter requires running inside a signed/bundled .app;
+		// raw dev binaries (`go run .` / `/tmp/uniterm-fluid`) have no bundle identifier.
+		if exe, err := os.Executable(); err != nil || !strings.Contains(exe, ".app/Contents/MacOS") {
+			canNotify = false
+		}
+	}
+	if canNotify {
 		mcpNotifier = notifications.New()
 		w3app.RegisterService(application.NewService(mcpNotifier))
 	}
@@ -755,7 +746,7 @@ func windowGeometryVisible(x, y, w, h int, screens []*application.Screen) bool {
 // bootstrap directly. Returns the zero value when unavailable (first run /
 // read error) — the caller maps that to the dark theme default and Ctrl+M.
 func loadSavedSettings() store.AppSettings {
-	dd, err := store.ResolveDataDir()
+	dd, err := appDataDir()
 	if err != nil || dd.FirstRun || dd.Path == "" {
 		return store.AppSettings{}
 	}

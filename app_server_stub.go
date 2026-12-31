@@ -44,10 +44,9 @@ func (a *App) checkContainerTransport(transport string) error {
 	return serverpolicy.CheckContainerTransport(currentServerPolicy(), transport)
 }
 
-// serverMCPClientProcessEnabled is always true on desktop: the local user may
-// start MCP client processes freely.
+// Never launch copied external MCP commands or dial services from the isolated preview.
 func serverMCPClientProcessEnabled() bool {
-	return true
+	return !previewBuild && previewDir == ""
 }
 
 // serverStagingDir has no tenant staging area on desktop; the call site is

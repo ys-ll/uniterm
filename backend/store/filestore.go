@@ -447,7 +447,8 @@ func loadEncryptedFileBase[T any](file, path string, base T, ps PasswordStore) (
 		if os.IsNotExist(err) {
 			return zero, DecryptResult{}, "", false, nil
 		}
-		return zero, DecryptResult{}, "", false, err
+		// Only ENOENT may be treated as a fresh profile by the caller.
+		return zero, DecryptResult{}, "", true, err
 	}
 	out := base
 	if err := json.Unmarshal(raw, &out); err != nil {

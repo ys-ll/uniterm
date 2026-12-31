@@ -264,7 +264,23 @@ func TestRemoteLocalPathMethodsCallGuard(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"CreateSession", "TestConnection"} {
+	// CreateSession delegates to createSession; verify the delegation and that
+	// both createSession and TestConnection enforce confineSQLiteHost.
+	if cs := discovered["CreateSession"]; cs == nil {
+		t.Fatal("CreateSession not found")
+	} else {
+		delegated := false
+		for _, decl := range cs.decls {
+			if callsIdentifier(cs, decl, "createSession") || callsIdentifier(cs, decl, "confineSQLiteHost") {
+				delegated = true
+			}
+		}
+		if !delegated {
+			t.Fatal("CreateSession must call a.createSession or a.confineSQLiteHost")
+		}
+	}
+
+	for _, name := range []string{"createSession", "TestConnection"} {
 		entry := discovered[name]
 		if entry == nil {
 			t.Fatalf("%s not found", name)
@@ -315,9 +331,17 @@ func TestMCPClientProcessGuardsAreWired(t *testing.T) {
 func TestLocalTerminalDenialRemains(t *testing.T) {
 	root := repoRoot(t)
 	discovered := parseAppMethods(t, root)
-	entry := discovered["CreateSession"]
-	if entry == nil || len(entry.decls) == 0 {
+	cs := discovered["CreateSession"]
+	if cs == nil || len(cs.decls) == 0 {
 		t.Fatal("CreateSession not found")
+	}
+	entry := cs
+	if callsIdentifier(cs, cs.decls[0], "createSession") {
+		impl := discovered["createSession"]
+		if impl == nil || len(impl.decls) == 0 {
+			t.Fatal("createSession not found")
+		}
+		entry = impl
 	}
 	source := renderDecl(entry, entry.decls[0])
 	for _, want := range []string{

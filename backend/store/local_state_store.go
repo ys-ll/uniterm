@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"path/filepath"
+	"sync"
 )
 
 const localStateFileName = "local_state.json"
@@ -14,6 +15,9 @@ type LocalState struct {
 	// Bottom panel (docked panel under the tab area) visibility. Local-only
 	// UI state, never synced.
 	BottomPanelVisible bool `json:"bottomPanelVisible"`
+	// Older previews persisted false even before the user touched the dock.
+	// Keep explicit native visibility independent of the legacy layout.
+	NativeDockVisible *bool `json:"nativeDockVisible,omitempty"`
 	// PanelTabLabels controls the dock-strip tabs' text labels: "" or
 	// "active" (default) shows the active tab's panel name, "all" labels
 	// every tab, "none" is icon-only. Local-only UI preference, never synced.
@@ -126,6 +130,7 @@ type AIReasoningPreference struct {
 }
 
 type LocalStateStore struct {
+	mu            sync.Mutex
 	configDir     string
 	lastSavedHash string // F-105 skip state (pre-encryption content hash)
 }
@@ -140,6 +145,8 @@ func (s *LocalStateStore) filePath() string {
 
 // Shared Save envelope (filestore.go): hash-skip, encrypt, atomic write.
 func (s *LocalStateStore) Save(state LocalState) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	h, err := saveEncryptedFile(localStateFileName, s.filePath(), &state, nil, s.lastSavedHash)
 	s.lastSavedHash = h
 	return err
@@ -188,9 +195,14 @@ func defaultLocalState() LocalState {
 
 func (s *LocalStateStore) Load() (LocalState, error) {
 	out, _, hash, existed, err := loadEncryptedFileBase[LocalState](localStateFileName, s.filePath(), defaultLocalState(), nil)
-	if !existed || err != nil {
+	if err != nil {
+		return defaultLocalState(), err
+	}
+	if !existed {
 		return defaultLocalState(), nil
 	}
+	s.mu.Lock()
 	s.lastSavedHash = hash
+	s.mu.Unlock()
 	return out, nil
 }

@@ -3,6 +3,7 @@
   <div class="app-container" :class="{ 'has-bg': bgVisible }">
     <div v-if="bgVisible" class="app-bg" :style="bgStyle"></div>
     <AppHeader
+      ref="fluidHeader"
       :sidebar-visible="sidebarVisible"
       @toggle-right-panel="onToggleRightPanel"
       @toggle-sidebar="sidebarVisible = !sidebarVisible"
@@ -605,8 +606,14 @@ function onDataDirDone(restart: boolean) {
   tunnelStore.load()
   resolveCredentialDialog()
 }
-function onEncryptDone() { connectionStore.load() }
+const fluidHeader = ref<InstanceType<typeof AppHeader> | null>(null)
+const fluidCompanion = new URLSearchParams(location.search).has('fluidCompanion')
+function notifyNativeReady() {
+  if (fluidCompanion && credStore.status.unlocked) void Events.Emit('fluid:ready')
+}
+function onEncryptDone() { connectionStore.load(); notifyNativeReady() }
 function onUnlockDone() {
+  notifyNativeReady()
   connectionStore.load()
   settingsStore.reload()
 }
@@ -732,11 +739,19 @@ unsubMcpSessionStatus = Events.On('session:status', (ev) => {
   }
 })
 
+const pendingFluidApprovals: MCPApprovalRequest[] = []
 function onMcpApprovalResolve(approved: boolean, always: boolean, reason: string) {
   const req = mcpApprovalRequest.value
   mcpApprovalVisible.value = false
   mcpApprovalRequest.value = null
   if (req) ResolveMCPApproval(req.id, approved, always, reason).catch(() => {})
+  if (fluidCompanion && pendingFluidApprovals.length) {
+    void nextTick(() => {
+      if (mcpApprovalRequest.value) return
+      mcpApprovalRequest.value = pendingFluidApprovals.shift() ?? null
+      mcpApprovalVisible.value = !!mcpApprovalRequest.value
+    })
+  }
 }
 
 const connectionFormMounted = useLazyMount(showConnectionForm)
@@ -1201,7 +1216,7 @@ onMounted(async () => {
   // Reopen-last-session prompt (issue #937): ask before touching tabs, then
   // start recording so the snapshot always mirrors what's open. Not awaited —
   // the dialog must not block the rest of the mount sequence.
-  maybeRestoreLastTabs(
+  if (!fluidCompanion) maybeRestoreLastTabs(
     count => ElMessageBox.confirm(
       t('start.restoreTabsMessage', { count }),
       t('start.restoreTabsTitle'),
@@ -1216,7 +1231,7 @@ onMounted(async () => {
       connectMember: workspaceConnectMember
     }
   )
-  installTabSnapshotSaver()
+  if (!fluidCompanion) installTabSnapshotSaver()
   window.addEventListener('input:contextmenu', onInputContextMenu)
   // Capture phase: xterm v6's viewport stopPropagation()s wheel events it
   // scrolls, but bails on defaultPrevented — so we must preempt it.
@@ -1278,11 +1293,18 @@ onMounted(async () => {
     }
   })
   try {
-    Events.Emit('app:ui-ready')
-    Events.Emit('app:deeplink-ready')
+    // Only the primary Vue window owns the quit handshake and cold-start links.
+    if (!fluidCompanion) {
+      Events.Emit('app:ui-ready')
+      Events.Emit('app:deeplink-ready')
+    }
   } catch { /* non-Wails test environment */ }
   // MCP (external AI agents): approval dialogs + session takeover.
   unsubMcpApproval = Events.On('mcp:approval-request', (ev) => {
+    if (fluidCompanion && mcpApprovalRequest.value) {
+      pendingFluidApprovals.push(ev.data as MCPApprovalRequest)
+      return
+    }
     mcpApprovalRequest.value = ev.data as MCPApprovalRequest
     mcpApprovalVisible.value = true
   })
@@ -1382,7 +1404,20 @@ onMounted(async () => {
   // Terminal and desktop-protocol panels handle the same event themselves.
   window.addEventListener('panel:reconnect', onPanelReconnectEvent)
 
+  if (fluidCompanion) {
+    Events.On('fluid:header', ev => {
+      if (ev.data === 'import') fluidHeader.value?.openImport()
+      if (ev.data === 'export') fluidHeader.value?.openExport()
+      if (ev.data === 'update') fluidHeader.value?.checkUpdate()
+    })
+    Events.On('fluid:edit', ev => onEditConnection(ev.data as ConnectionConfig))
+    Events.On('fluid:connect', ev => {
+      const config = ev.data as ConnectionConfig
+      if (config?.type) void onConnect(config, false, false, false)
+    })
+  }
   await checkCredentials()
+  notifyNativeReady()
 })
 
 function navigatePanel(dir: number) {

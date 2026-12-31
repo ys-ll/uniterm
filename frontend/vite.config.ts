@@ -16,6 +16,12 @@ export default defineConfig({
   // top-level await (used by @novnc/novnc). `build.target` alone only affects
   // the production bundle; without this the `wails3 dev` Vite server crashes.
   build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        desktop: fileURLToPath(new URL('./desktop.html', import.meta.url))
+      }
+    },
     target: 'esnext'
   },
   esbuild: {

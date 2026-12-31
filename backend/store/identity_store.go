@@ -85,7 +85,9 @@ func (s *IdentityStore) Load() (session.IdentityStoreData, error) {
 	if out.Identities == nil {
 		out.Identities = []session.Identity{}
 	}
+	s.mu.Lock()
 	s.lastSavedHash = hash
+	s.mu.Unlock()
 	return out, nil
 }
 
