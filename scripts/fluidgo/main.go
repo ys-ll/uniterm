@@ -48,6 +48,9 @@ func run() error {
 	if err = os.CopyFS(local, os.DirFS(dir)); err != nil {
 		return err
 	}
+	if err = adaptTabInput(local); err != nil {
+		return err
+	}
 	if err = adaptRendering(local); err != nil {
 		return err
 	}

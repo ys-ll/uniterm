@@ -21,6 +21,8 @@ type Item struct {
 type Header struct {
 	*workspace.Context
 	Tabs                                                        []Item
+	Strip                                                       *StripState
+	MoveTab                                                     func(string, int)
 	Frameless, SidebarVisible, BottomVisible, RightPanelVisible bool
 	ActivateTab, CloseTab, OpenSettingsSection                  func(string)
 	OpenNewTab, OpenToolsTab                                    func()
@@ -59,22 +61,9 @@ func (n *Header) Build() fluidui.Element {
 		items = append(items, leftToggle)
 	}
 
-	// 2. Tab strip
-	var tabEls []fluidui.Element
-	for i, tab := range n.Tabs {
-		tabEls = append(tabEls, n.tabItem(tab, i))
-	}
-
-	// Put WindowDrag() ONLY on the trailing empty drag spacer so every tab pill,
-	// close icon, "+" button, and dock toggle receives clicks cleanly on macOS!
-	tabEls = append(tabEls,
-		n.Metrics().IconButton("header-new-tab", lucide.Plus, 14, components.HeaderButton, p.TextSecondary, n.OpenNewTab),
-		fluidui.FlexRow().ID("header-drag-spacer").Height(fluidui.Px(px(components.HeaderButton))).Grow(1).WindowDrag(),
-	)
-
-	items = append(items,
-		fluidui.FlexRow(tabEls...).ID("header-tab-strip").Gap(px(2)).Align(fluidui.AlignCenter).Grow(1),
-	)
+	// Reserve an insertion point until the widths of the fixed controls are known.
+	stripIndex := len(items)
+	items = append(items, fluidui.Element{})
 
 	// 3. Dock panel toggles
 	var toggles []fluidui.Element
@@ -94,7 +83,7 @@ func (n *Header) Build() fluidui.Element {
 		n.Metrics().IconButton("toggle-bottom-dock", lucide.PanelBottom, components.ToolbarIcon, components.ToolbarButton, botCol, n.ToggleBottomDock).WithTooltip(n.T("sidebar.locBottom")),
 		n.Metrics().IconButton("toggle-right-dock", lucide.PanelRight, components.ToolbarIcon, components.ToolbarButton, rightCol, n.ToggleRightDock).WithTooltip(n.T("sidebar.locRight")),
 	)
-	items = append(items, fluidui.FlexRow(toggles...).Gap(px(2)).Align(fluidui.AlignCenter).NoShrink())
+	items = append(items, fluidui.FlexRow(toggles...).Width(fluidui.Px(px(float64(len(toggles))*(components.ToolbarButton+2)-2))).Gap(px(2)).Align(fluidui.AlignCenter).NoShrink())
 
 	// 4. Main Menu Dropdown (1:1 matching original uniTerm ☰ menu)
 	items = append(items, n.buildHeaderMainMenu())
@@ -143,8 +132,16 @@ func (n *Header) Build() fluidui.Element {
 				}
 				n.App.Window().Close()
 			}),
-		).Gap(0).Align(fluidui.AlignCenter).NoShrink())
+		).Width(fluidui.Px(px(3*28))).Gap(0).Align(fluidui.AlignCenter).NoShrink())
 	}
+
+	fixed := px(16 + 2*float64(len(items)-1))
+	for i, el := range items {
+		if i != stripIndex {
+			fixed += el.Widget.Flex.Width.Value
+		}
+	}
+	items[stripIndex] = n.tabsList(fixed)
 
 	bar := fluidui.FlexRow(items...).
 		ID("app-header-bar").

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -116,5 +117,127 @@ func TestFluidUITabHoverAndClose(t *testing.T) {
 				t.Fatal("locked tab could be closed")
 			}
 		})
+	}
+}
+
+func TestFluidUITabOverflow(t *testing.T) {
+	n := auditUI(t)
+	first := n.activeTab()
+	for i := 1; i < 12; i++ {
+		n.createStartTab()
+		n.activeTab().Title = fmt.Sprintf("远程会话 #%d", i)
+	}
+	last := n.activeTab()
+	last.Title = "Long example 标题 for verifying that overflowing titles occupy only a single line in the tab strip"
+	n.RenderHeader()
+	layout := func(width float64) map[string]fluidui.Rect {
+		b := auditLayout(t, n, width, 900)
+		v := b["header-tab-viewport"]
+		r := b["tab-pill-"+n.ActiveTabID]
+		if r.X < v.X-.6 || r.X+r.W > v.X+v.W+.6 || b["win-close"].X+b["win-close"].W > width || b["header-new-tab"].X < v.X+v.W-.6 {
+			t.Fatalf("width %v viewport %v active %v plus %v right %v", width, v, r, b["header-new-tab"], b["win-close"])
+		}
+		return b
+	}
+	b := layout(870)
+	title, ok := n.UI.Lookup("tab-title-" + last.ID)
+	if !ok || !title.Truncate || title.Text != last.Title || title.Bounds.W > 300.5 {
+		t.Fatal("long tab title needs single-line truncation without losing its full value")
+	}
+	more, _ := n.UI.Lookup("header-tab-more")
+	if more.Hidden {
+		t.Fatal("missing tab list")
+	}
+	auditClick(t, n, b["header-tab-more"])
+	var row fluidui.Rect
+	for _, item := range n.UI.Inspect() {
+		if item.Kind == fluidui.MenuRowKind && !item.Hidden && item.Text == first.Title {
+			row = item.Bounds
+			break
+		}
+	}
+	auditClick(t, n, row)
+	if n.activeTab() != first {
+		t.Fatal("overflow menu did not activate first tab")
+	}
+	b = layout(870)
+	v := b["header-tab-viewport"]
+	n.UI.Wheel(v.X+50, v.Y+10, 150, 0)
+	b = auditLayout(t, n, 870, 900)
+	if b["tab-pill-"+first.ID].X >= v.X {
+		t.Fatal("tab strip did not scroll horizontally")
+	}
+	n.activateTab(last.ID)
+	layout(870)
+	layout(700)
+	layout(2800)
+	if more, _ := n.UI.Lookup("header-tab-more"); !more.Hidden {
+		t.Fatal("overflow button persisted when all tabs fit")
+	}
+}
+
+func TestFluidUITabPointerReorder(t *testing.T) {
+	n := auditUI(t)
+	first := n.activeTab()
+	n.createStartTab()
+	second := n.activeTab()
+	n.createStartTab()
+	last := n.activeTab()
+	b := auditLayout(t, n, 1400, 850)
+	a, c := b["tab-pill-"+first.ID], b["tab-pill-"+last.ID]
+	n.UI.PointerDown(a.X+50, a.Y+14)
+	n.UI.PointerMove(c.X+c.W-30, c.Y+14)
+	if drag, ok := n.UI.DragState(); !ok || drag.Data != first.ID || !drag.Accepted {
+		t.Fatalf("drag failed %+v hover=%s", drag, n.UI.Hovered())
+	}
+	if mark, ok := n.UI.Lookup("tab-insert-marker"); !ok || mark.Hidden {
+		t.Fatal("missing drop position marker")
+	}
+	n.UI.PointerUp(c.X+c.W-30, c.Y+14)
+	if n.tabs[0] != second || n.tabs[2] != first || n.activeTab() != last {
+		t.Fatal("wrong order or focus changed")
+	}
+	b = auditLayout(t, n, 1400, 850)
+	a, c = b["tab-pill-"+first.ID], b["tab-pill-"+last.ID]
+	n.UI.PointerDown(a.X+50, a.Y+14)
+	n.UI.PointerMove(c.X+25, c.Y+14)
+	n.UI.CancelDrag()
+	n.UI.PointerUp(c.X+25, c.Y+14)
+	if n.tabs[2] != first || n.activeTab() != last {
+		t.Fatal("cancelled drag changed order or active tab")
+	}
+	auditClick(t, n, a)
+	if n.activeTab() != first {
+		t.Fatal("normal click failed after drag")
+	}
+}
+
+func TestFluidUITabHostInput(t *testing.T) {
+	n := auditUI(t)
+	host, ok := any(n.UI).(interface{ UniTermMiddleButton(float64, float64, bool) })
+	if !ok {
+		t.Skip("requires the fluidgo host input adapter")
+	}
+	for i := 0; i < 7; i++ {
+		n.createStartTab()
+	}
+	first, second := n.tabs[0], n.tabs[1]
+	n.activateTab(first.ID)
+	b := auditLayout(t, n, 900, 800)
+	v := b["header-tab-viewport"]
+	n.UI.Wheel(v.X+20, v.Y+10, 0, 60)
+	if r, _ := n.UI.Bounds("tab-pill-" + first.ID); r.X >= v.X {
+		t.Fatal("vertical wheel did not move tabs")
+	}
+	a, _ := n.UI.Bounds("tab-pill-" + second.ID)
+	host.UniTermMiddleButton(a.X+32, a.Y+10, true)
+	host.UniTermMiddleButton(a.X+32, a.Y+70, false)
+	if second.Closed {
+		t.Fatal("release outside the pressed tab closed it")
+	}
+	host.UniTermMiddleButton(a.X+32, a.Y+10, true)
+	host.UniTermMiddleButton(a.X+32, a.Y+10, false)
+	if !second.Closed || n.activeTab() != first {
+		t.Fatal("middle-click did not close the correct background tab")
 	}
 }

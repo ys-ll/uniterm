@@ -25,6 +25,7 @@ import (
 	"github.com/ys-ll/uniterm/nativeui/components/database"
 	"github.com/ys-ll/uniterm/nativeui/components/desktop"
 	"github.com/ys-ll/uniterm/nativeui/components/files"
+	"github.com/ys-ll/uniterm/nativeui/components/header"
 	"github.com/ys-ll/uniterm/nativeui/components/monitor"
 	"github.com/ys-ll/uniterm/nativeui/components/settings"
 	"github.com/ys-ll/uniterm/nativeui/components/sidebar"
@@ -92,6 +93,7 @@ type NativeUI struct {
 
 	// Tabs & Sessions
 	tabs            []*uiTab
+	tabStrip        header.StripState
 	sessionToTab    map[string]*uiTab
 	terminalBySess  map[string]*terminal.Tab
 	companionBySess map[string]*files.Tab

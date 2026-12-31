@@ -21,7 +21,7 @@ func (n *NativeUI) RenderHeader() {
 		tabs = append(tabs, item)
 	}
 	bar := header.Header{
-		Context: &n.Context, Tabs: tabs, Frameless: n.frameless,
+		Context: &n.Context, Tabs: tabs, Strip: &n.tabStrip, MoveTab: n.moveTab, Frameless: n.frameless,
 		SidebarVisible: n.SidebarVisible, BottomVisible: n.dockShown(), RightPanelVisible: n.RightPanelVisible,
 		ActivateTab: n.activateTab, CloseTab: n.requestTabClose, OpenSettingsSection: n.openSettingsSection,
 		OpenNewTab: n.openNewTab, OpenToolsTab: n.openToolsTab, OpenWorkspaceTab: n.openWorkspaceTab,

@@ -139,6 +139,24 @@ func (n *NativeUI) closeTab(tabID string) {
 	}
 }
 
+// The drop position is a boundary in the original list, before removal.
+// Moving only the pointers preserves live terminal controllers and keyboard focus.
+func (n *NativeUI) moveTab(id string, boundary int) {
+	from := slices.IndexFunc(n.tabs, func(t *uiTab) bool { return t.ID == id })
+	if from < 0 || boundary < 0 || boundary > len(n.tabs) {
+		return
+	}
+	if from < boundary {
+		boundary--
+	}
+	if from == boundary {
+		return
+	}
+	tab := n.tabs[from]
+	n.tabs = slices.Insert(slices.Delete(n.tabs, from, from+1), boundary, tab)
+	n.RenderHeader()
+}
+
 func (n *NativeUI) insertAfterActive(tab *uiTab) {
 	index := slices.IndexFunc(n.tabs, func(t *uiTab) bool { return t.ID == n.ActiveTabID })
 	if index < 0 {

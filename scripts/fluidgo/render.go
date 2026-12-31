@@ -94,11 +94,7 @@ func adaptRendering(local string) error {
 	if err := os.WriteFile(filepath.Join(root, "gpudraw", "uniterm_icon.go"), []byte(iconSource), 0600); err != nil {
 		return err
 	}
-	for _, file := range []struct {
-		name   string
-		edits  [][2]string
-		suffix string
-	}{
+	return applyAdaptations(root, []sourceEdit{
 		// Let the skin use the same logical font and icon sizes as the retained
 		// controls. Wails 3.2 otherwise paints every button at 13/16px.
 		{"borealis/paint.go", [][2]string{
@@ -172,7 +168,17 @@ func adaptRendering(local string) error {
  } else {out.glyf, _ = tables.ParseGlyf(raw, loca)}`}}, lazyGlyph},
 		{"typesetting/font/glyphs.go", [][2]string{{"f.glyf[gid]", "f.unitermGlyph(gid)"}}, ""},
 		{"typesetting/font/metrics.go", [][2]string{{"f.glyf[glyph]", "f.unitermGlyph(glyph)"}}, ""},
-	} {
+	})
+}
+
+type sourceEdit struct {
+	name   string
+	edits  [][2]string
+	suffix string
+}
+
+func applyAdaptations(root string, files []sourceEdit) error {
+	for _, file := range files {
 		path := filepath.Join(root, file.name)
 		src, err := os.ReadFile(path)
 		if err != nil {

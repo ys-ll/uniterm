@@ -113,7 +113,7 @@ func (n *Header) tabItem(tab Item, index int) fluidui.Element {
 	if hint != "" {
 		tooltip += " (" + hint + ")"
 	}
-	title := fluidui.Text(tab.Title).ID("tab-title-" + tab.ID).FontSize(components.Font(12)).Color(fg).MaxWidth(fluidui.Px(px(300))).WithTooltip(tooltip)
+	title := fluidui.Text(tab.Title).Truncate().ID("tab-title-" + tab.ID).FontSize(components.Font(12)).Color(fg).MaxWidth(fluidui.Px(px(300))).WithTooltip(tooltip)
 	parts = append(parts, title)
 	if hint != "" && (n.Settings.ShowTabShortcutHints == nil || *n.Settings.ShowTabShortcutHints) {
 		parts = append(parts, fluidui.Text(hint).ID("tab-hint-"+tab.ID).FontSize(components.Font(10)).Color(p.TextMuted).Padding(0, 0, 0, px(4)).NoShrink())
@@ -121,9 +121,29 @@ func (n *Header) tabItem(tab Item, index int) fluidui.Element {
 	if !left || tab.Broadcast {
 		parts = append(parts, slot(trailing))
 	}
-	row := components.Clickable(fluidui.FlexRow(parts...).ID("tab-pill-"+tab.ID).Gap(px(2)).Padding(0, px(12)).
+	row := fluidui.FlexRow(parts...).ID("tab-pill-"+tab.ID).Gap(px(2)).Padding(0, px(12)).
 		Height(fluidui.Px(px(28))).MinWidth(fluidui.Px(px(144))).Align(fluidui.AlignCenter).Radius(px(5)).
-		Background(fluidui.Solid(bg)).NoShrink(), func() { n.ActivateTab(tab.ID) })
+		Background(fluidui.Solid(bg)).NoShrink()
+	cursor := fluidui.CursorPointer
+	row.Widget.CursorOverride = &cursor
+	// Returning false on press lets FluidUI distinguish clicks from drags.
+	row.Widget.Draggable = true
+	row.Widget.DragType = tabDragType
+	row.Widget.DragData = tab.ID
+	row.Widget.OnEvent = func(e fluidui.Event) {
+		if e.Type == "uniterm-middle-click" && !tab.Closed {
+			n.CloseTab(tab.ID)
+		}
+	}
+	row.Widget.OnPointer = func(e fluidui.PointerEvent) bool {
+		if e.Phase != fluidui.PointerRelease {
+			return false
+		}
+		if e.Bounds.Contains(e.X, e.Y) && !tab.Closed {
+			n.ActivateTab(tab.ID)
+		}
+		return true
+	}
 	hovered := false
 	row.Widget.OnStepPending = func() bool { return false }
 	row.Widget.OnStep = func(ui *fluidui.UI, w *fluidui.Widget) bool {

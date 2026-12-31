@@ -26,6 +26,7 @@
 ## 分块进度
 
 - **A03–A05、L02–L03** 已接入标题栏快速设置、两种面板按钮布局、关闭键方向、数字快捷键、新建动作、标签色和锁定保护。[交互测试](../../nativeui/app/header_test.go) 覆盖右击空白区、持久化、悬停、关闭非活动页、锁定、新建、按键切换。完整视觉对照、MCP、录制和占用态仍待核。
+- **A05–A07** 增加标签溢出列表、活动项定位、横向滚动、拖动排序和取消。通过 `scripts/fluidgo` 构建时还支持纵向滚轮横移和中键关闭。Windows 125% 下以 11 个标签检查了单行省略、锁图标、更多与加号位置。连接拖入工作区和跨窗口拖放仍需核对。
 
 <a id="group-a"></a>
 
@@ -38,8 +39,8 @@
 | A03 | 标题栏状态 | [AppHeader](../../frontend/src/components/AppHeader.vue) | [header](../../nativeui/components/header/) | 部分 | 面板按钮左右分布、当前激活态、MCP 会话列表、刷新和断开；服务未启动时检查反馈 |
 | A04 | 标签外观 | [TabsList](../../frontend/src/components/TabsList.vue)、[TabBar](../../frontend/src/components/TabBar.vue)、[TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 部分 | 活动与悬停底色、字号、图标、状态点、色签、录制和占用态、数字提示、关闭键方向 |
 | A05 | 标签操作 | [TabsList](../../frontend/src/components/TabsList.vue)、[TabBar](../../frontend/src/components/TabBar.vue)、[TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 部分 | 加号和快捷键的新建行为、单击切换、中键关闭、双击改名、锁定、关闭后聚焦及最后一页 |
-| A06 | 标签溢出 | [TabsList](../../frontend/src/components/TabsList.vue)、[TabBar](../../frontend/src/components/TabBar.vue) | [header](../../nativeui/components/header/) | 待核 | 超长标题、省略、滚轮横移、溢出列表、激活后滚入视野、关闭后定位 |
-| A07 | 标签拖放 | [TabsList](../../frontend/src/components/TabsList.vue)、[TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 缺口 | 拖动排序、前后插入指示、取消、跨标签投递连接、悬停工作区切换、空白区接收 |
+| A06 | 标签溢出 | [TabsList](../../frontend/src/components/TabsList.vue)、[TabBar](../../frontend/src/components/TabBar.vue) | [header](../../nativeui/components/header/) | 部分 | 超长标题、省略、滚轮横移、溢出列表、激活后滚入视野、关闭后定位 |
+| A07 | 标签拖放 | [TabsList](../../frontend/src/components/TabsList.vue)、[TabItem](../../frontend/src/components/TabItem.vue) | [header](../../nativeui/components/header/) | 部分 | 拖动排序、前后插入指示、取消、跨标签投递连接、悬停工作区切换、空白区接收 |
 | A08 | 标签生命周期 | [TabBar](../../frontend/src/components/TabBar.vue)、[WorkspaceContent](../../frontend/src/components/WorkspaceContent.vue) | [app](../../nativeui/app/) | 部分 | 关闭传输及连接确认、关闭其他或右侧、会话释放、重启恢复、深链和多窗口行为 |
 
 <a id="group-b"></a>
