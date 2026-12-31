@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
 )
