@@ -3,6 +3,7 @@
 package terminal
 
 import (
+	"time"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
@@ -14,13 +15,15 @@ import (
 type Rows struct {
 	parser              *ansi.Parser
 	labels              []int
+	timestamps          []int64
+	chunkTime           int64
 	cols, rows, history int
 	x, y, last          int
 	wrapped, alternate  bool
 }
 
 func NewRows(cols, rows, history int) *Rows {
-	g := &Rows{cols: max(1, cols), rows: max(1, rows), history: history, labels: []int{0}}
+	g := &Rows{cols: max(1, cols), rows: max(1, rows), history: history, labels: []int{0}, timestamps: []int64{0}}
 	// No OSC/DCS payload is needed for the gutter.
 	g.parser = &ansi.Parser{}
 	g.parser.SetParamsSize(32)
@@ -30,6 +33,13 @@ func NewRows(cols, rows, history int) *Rows {
 }
 
 func (g *Rows) WriteChunk(data []byte) {
+	g.writeAt(data, time.Now().UnixMilli())
+}
+
+// Capture arrival once per read. Store only milliseconds for the retained
+// rows, and format just the visible range when the gutter is enabled.
+func (g *Rows) writeAt(data []byte, ms int64) {
+	g.chunkTime = ms
 	for _, b := range data {
 		g.parser.Advance(b)
 	}
@@ -44,6 +54,7 @@ func (g *Rows) Resize(cols, rows int) {
 func (g *Rows) trim() {
 	if drop := len(g.labels) - g.rows - g.history; drop > 0 {
 		g.labels = g.labels[drop:]
+		g.timestamps = g.timestamps[drop:]
 		g.y = max(0, g.y-drop)
 	}
 }
@@ -52,6 +63,7 @@ func (g *Rows) move(y int) {
 	g.y = max(0, y)
 	for len(g.labels) <= g.y {
 		g.labels = append(g.labels, 0)
+		g.timestamps = append(g.timestamps, 0)
 	}
 	g.trim()
 }
@@ -75,6 +87,7 @@ func (g *Rows) print(r rune) {
 	if !g.wrapped && g.labels[g.y] == 0 && !unicode.IsSpace(r) {
 		g.last++
 		g.labels[g.y] = g.last
+		g.timestamps[g.y] = g.chunkTime
 	}
 	g.x += width
 }
@@ -117,20 +130,23 @@ func (g *Rows) csi(cmd ansi.Cmd, params ansi.Params) {
 		switch value {
 		case 2:
 			clear(g.labels[top:])
+			clear(g.timestamps[top:])
 			g.last = 0
 			g.wrapped = false
 		case 3:
 			g.labels = g.labels[top:]
+			g.timestamps = g.timestamps[top:]
 			g.y = max(0, g.y-top)
 		case 0:
 			clear(g.labels[g.y+1:])
+			clear(g.timestamps[g.y+1:])
 			if g.x == 0 {
-				g.labels[g.y] = 0
+				g.labels[g.y], g.timestamps[g.y] = 0, 0
 			}
 		}
 	case 'K':
 		if value == 2 || value == 0 && g.x == 0 {
-			g.labels[g.y] = 0
+			g.labels[g.y], g.timestamps[g.y] = 0, 0
 		}
 	case 'H', 'f':
 		col, _, _ := params.Param(1, 1)

@@ -73,10 +73,6 @@ func (tc *Tab) displayFont() float64 {
 	return min(40, max(8, font+tc.Zoom))
 }
 
-func gutterWidth(font float64) float64 {
-	return math.Max(24, math.Ceil(5*fluidui.TerminalCellWidth(font))+8)
-}
-
 func (tc *Tab) ApplyMetrics() bool {
 	font := tc.displayFont()
 	metrics, ok := any(tc.Term).(terminalMetrics)
@@ -91,9 +87,7 @@ func (tc *Tab) ApplyMetrics() bool {
 		return false
 	}
 	tc.CellFont, tc.CellHeight = font, height
-	if w, ok := tc.nui.UI.Lookup("term-gutter-" + tc.Tab.ID); ok {
-		w.Flex.Width = fluidui.Px(gutterWidth(font))
-	}
+	tc.ApplyGutter()
 	return true
 }
 
@@ -108,7 +102,6 @@ func (tc *Tab) Build() fluidui.Element {
 	termTheme := uitheme.Terminal(tc.nui.Settings.Terminal.Theme, p)
 
 	tc.Mounted = false
-	tc.Gutter = nil
 	tc.MountID++
 	mountID := tc.MountID
 	resizeSession := func(cols, rows int) {
@@ -205,11 +198,12 @@ func (tc *Tab) Build() fluidui.Element {
 		)
 	}
 	// Track row history even when numbers are hidden so toggling is lossless.
-	numbers := tc.nui.Settings.Terminal.ShowLineNumbers
-	tc.Gutter = NewRows(tc.Cols, tc.Rows, scrollback)
-	tc.Gutter.WriteChunk(tc.ReplayBuf.Bytes())
-	gutter := tc.buildLineNumberGutter(fontSize, termTheme.Background)
-	gutter.Widget.Hidden = numbers == nil || !*numbers
+	if tc.Gutter == nil {
+		tc.Gutter = NewRows(tc.Cols, tc.Rows, scrollback)
+	}
+	tc.Gutter.history = scrollback
+	tc.Gutter.Resize(tc.Cols, tc.Rows)
+	gutter := tc.buildGutter(fontSize, termTheme.Background)
 	termBody := fluidui.FlexRow(gutter, termEl).ID("term-row-" + tc.Tab.ID).Grow(1).Fill()
 	termWithMenu := fluidui.NewContextMenu(fluidui.ContextMenuProps{
 		Options: ctxOpts,

@@ -98,10 +98,7 @@ func (n *NativeUI) switchTerminal(t *uiTab, next *terminalView) bool {
 			n.releaseTerminal(t)
 			return false
 		}
-		if gutter, ok := n.UI.Lookup("term-gutter-" + tc.Tab.ID); ok {
-			numbers := n.Settings.Terminal.ShowLineNumbers
-			gutter.Hidden = numbers == nil || !*numbers
-		}
+		tc.ApplyGutter()
 		if bar, ok := n.UI.Lookup("term-search-bar-" + tc.Tab.ID); ok && bar.Hidden == tc.SearchOpen {
 			bar.Hidden = !tc.SearchOpen
 			if tc.SearchOpen {

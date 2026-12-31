@@ -154,9 +154,14 @@ func (tc *Tab) WriteOutput(data []byte) {
 	tc.mu.Lock()
 	tc.outputRevision++
 	tc.ReplayBuf.Push(data)
-	if tc.Gutter != nil {
-		tc.Gutter.WriteChunk(data)
+	if tc.Gutter == nil {
+		history := tc.nui.Settings.Terminal.MaxHistoryLines
+		if history <= 0 {
+			history = 5000
+		}
+		tc.Gutter = NewRows(tc.Cols, tc.Rows, history)
 	}
+	tc.Gutter.WriteChunk(data)
 	for _, line := range strings.Split(string(data), "\n") {
 		clean := strings.TrimRight(line, "\r")
 		if clean != "" {

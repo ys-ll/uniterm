@@ -32,6 +32,10 @@ func (st *Tab) buildTerminal() fluidui.Element {
 		multilinePaste = "confirm"
 	}
 
+	timestampFormat := s.Terminal.TimestampFormat
+	if timestampFormat == "" {
+		timestampFormat = "HH:mm:ss"
+	}
 	appearanceCard := st.settingGroup(
 		st.settingRow(st.nui.T("settings.terminalTheme"), "",
 			fluidui.NewSelect(fluidui.SelectProps{
@@ -116,6 +120,17 @@ func (st *Tab) buildTerminal() fluidui.Element {
 					st.nui.SaveAndApplySettings()
 				},
 			}).ID("set-term-timestamps"),
+		),
+		st.settingRow(st.nui.T("settings.timestampFormat"), "",
+			fluidui.NewSelect(fluidui.SelectProps{
+				Value: timestampFormat,
+				Options: []fluidui.SelectOption{
+					{Value: "HH:mm:ss", Label: st.nui.T("settings.timestampFormatTime") + " (HH:mm:ss)"},
+					{Value: "HH:mm:ss.SSS", Label: st.nui.T("settings.timestampFormatTimeMs") + " (HH:mm:ss.SSS)"},
+					{Value: "YYYY-MM-DD HH:mm:ss", Label: st.nui.T("settings.timestampFormatDateTime") + " (YYYY-MM-DD HH:mm:ss)"},
+				},
+				OnChange: func(v string) { s.Terminal.TimestampFormat = v; st.nui.SaveAndApplySettings() },
+			}).ID("set-term-timestamp-format").Width(fluidui.Px(260)).Height(fluidui.Px(34)),
 		),
 		st.settingRow(st.nui.T("settings.highlightEnable"), st.nui.T("settings.highlightDesc"),
 			fluidui.NewSwitch(fluidui.SwitchProps{

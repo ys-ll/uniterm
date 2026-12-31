@@ -118,3 +118,38 @@ func TestFluidUIRetainedScrollback(t *testing.T) {
 		t.Fatal("terminal retained after close")
 	}
 }
+
+func TestFluidUITimestampOnlyGutter(t *testing.T) {
+	n := auditUI(t)
+	tab := &uiTab{Tab: workspace.Tab{Type: tabTypeTerminal, ID: "gutter", Conn: &session.ConnectionConfig{Type: "local"}}}
+	tc := newUITerminalTab(n, tab)
+	tab.termCtrl = tc
+	n.insertAfterActive(tab)
+	tc.WriteOutput([]byte("before mounting"))
+	n.activateTab(tab.ID)
+	n.UI.Flush()
+	auditLayout(t, n, 1400, 820)
+	original := tc.Term
+	on := true
+	n.Settings.Terminal.ShowTimestamps = &on
+	var prev float64
+	for _, format := range []string{"HH:mm:ss", "HH:mm:ss.SSS", "YYYY-MM-DD HH:mm:ss"} {
+		n.Settings.Terminal.TimestampFormat = format
+		n.RenderActiveTab()
+		r := auditLayout(t, n, 1400, 820)["term-gutter-"+tab.ID]
+		if !n.UI.Visible("term-gutter-"+tab.ID) || r.W <= prev || tc.Term != original || tc.Gutter.Last() != 1 {
+			t.Fatalf("timestamp-only format %s, width %v, previous %v", format, r.W, prev)
+		}
+		prev = r.W
+	}
+	n.Settings.Terminal.ShowLineNumbers = &on
+	n.RenderActiveTab()
+	if b := auditLayout(t, n, 1400, 820)["term-gutter-"+tab.ID]; b.W <= prev {
+		t.Fatal("both columns must fit")
+	}
+	on = false
+	n.RenderActiveTab()
+	if n.UI.Visible("term-gutter-"+tab.ID) || tc.Term != original {
+		t.Fatal("hiding gutter must keep terminal")
+	}
+}
