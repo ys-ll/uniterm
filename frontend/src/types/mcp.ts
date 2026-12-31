@@ -27,6 +27,9 @@ export interface MCPApprovalRequest {
   // always sends the key); the UI omits the badge when it is falsy.
   risk?: '' | 'read' | 'write' | 'dangerous'
   createdAt?: number
+  // Authoritative backend approval timeout in milliseconds; combined with
+  // createdAt it drives the dialog countdown clock.
+  timeoutMs?: number
   // Whether an "always allow" choice can be remembered for this request.
   // False for connection approvals and dangerous commands.
   cacheable?: boolean

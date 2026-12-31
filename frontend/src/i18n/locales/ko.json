@@ -2380,6 +2380,7 @@
   "mcp.approvalConnectNote": "에이전트가 이 호스트에 대한 새 연결을 요청합니다.",
   "mcp.approvalReasonPlaceholder": "거부 사유(선택 사항, 에이전트에 전달됨)",
   "mcp.approvalTimeoutHint": "{seconds}초 동안 응답이 없으면 자동으로 거부됩니다",
+  "mcp.approvalNoLongerPending": "이 승인 요청은 시간이 초과되었거나 이미 처리되었습니다.",
   "mcp.approve": "허용",
   "mcp.approveAlways": "항상 허용 (이 연결)",
   "mcp.deny": "거부",

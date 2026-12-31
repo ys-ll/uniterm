@@ -2380,6 +2380,7 @@
   "mcp.approvalConnectNote": "Агент запрашивает новое подключение к этому хосту.",
   "mcp.approvalReasonPlaceholder": "Причина отказа (необязательно, будет отправлена агенту)",
   "mcp.approvalTimeoutHint": "Будет автоматически отклонено через {seconds} с без ответа",
+  "mcp.approvalNoLongerPending": "Срок действия этого запроса на одобрение истёк или он уже обработан.",
   "mcp.approve": "Разрешить",
   "mcp.approveAlways": "Всегда разрешать (это подключение)",
   "mcp.deny": "Отклонить",

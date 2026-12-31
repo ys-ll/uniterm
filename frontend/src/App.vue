@@ -198,7 +198,7 @@
 
     <MCPApprovalDialog
       v-if="mcpApprovalMounted"
-      v-model:visible="mcpApprovalVisible"
+      :visible="mcpApprovalVisible"
       :request="mcpApprovalRequest"
       @resolve="onMcpApprovalResolve"
     />
@@ -246,6 +246,7 @@ import AppHeader from './components/AppHeader.vue'
 import Sidebar from './components/Sidebar.vue'
 import MobileKeyBar from './components/MobileKeyBar.vue'
 import { isMobilePlatform } from './utils/platform'
+import { mergeMcpApprovalQueue, removeMcpApprovalFromQueue } from './utils/mcpApprovalQueue'
 import { createNamedTabComponent, type TabComponent } from './utils/tabComponent'
 import { noteDisplayTitle } from './utils/noteTitle'
 import { startAndroidKeepAlive, stopAndroidKeepAlive } from './utils/androidKeepAlive'
@@ -329,7 +330,7 @@ import { useTunnelCredentials } from './composables/useTunnelCredentials'
 import type { ShortcutAction } from './types/settings'
 import { useI18n } from './i18n'
 import { flushAIForExit } from './services/quitGuard'
-import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBackgroundImage, SessionStart, RelaunchApp, ResolveMCPApproval, SessionGetCwd } from '../bindings/github.com/ys-ll/uniterm/app'
+import { CreateSession, CloseSession, RecordRecentConnection, GetPlatform, GetBackgroundImage, SessionStart, RelaunchApp, ResolveMCPApproval, GetPendingMCPApprovals, SessionGetCwd } from '../bindings/github.com/ys-ll/uniterm/app'
 import { waitForTerminalSize, followRemoteTitle, disposeTerminal } from './services/terminalManager'
 import { msg } from './services/message'
 import { unregisterTransferRoute } from './services/transferTaskCenter'
@@ -728,9 +729,16 @@ function onCredentialResolve(result: CredentialResult | null) {
 }
 
 // ── MCP approval bridge (external AI agents) ──────────────────────
-// backend mcp:approval-request event → dialog → ResolveMCPApproval binding.
-const mcpApprovalVisible = ref(false)
-const mcpApprovalRequest = ref<MCPApprovalRequest | null>(null)
+// backend mcp:approval-request event → queue → dialog → ResolveMCPApproval.
+// Concurrent approvals queue up instead of overwriting each other; the
+// backend's mcp:approval-cancelled closes items that timed out or were
+// cancelled elsewhere.
+const pendingMcpApprovals = ref<MCPApprovalRequest[]>([])
+// Tracks ids resolved locally or cancelled by the backend so a startup
+// snapshot arriving late cannot re-add a dialog the user already closed.
+const dismissedMcpApprovalIds = new Set<string>()
+const mcpApprovalVisible = computed(() => pendingMcpApprovals.value.length > 0)
+const mcpApprovalRequest = computed(() => pendingMcpApprovals.value[0] ?? null)
 let unsubMcpApproval: (() => void) | null = null
 let unsubMcpApprovalCancelled: (() => void) | null = null
 let unsubMcpSessionControl: (() => void) | null = null
@@ -740,6 +748,43 @@ let unsubMcpSessionStatus: (() => void) | null = null
 // Subscribe during setup, before any awaited startup work: the backend can
 // emit mcp:session-created / session:status while the shell is still loading,
 // and a late subscriber silently loses the header MCP sessions entry.
+// Subscribe to approval events during setup as well: requests emitted while
+// onMounted is awaiting startup stores would otherwise be missed forever
+// (backend emits once), leaving a Windows toast with no in-app dialog.
+unsubMcpApproval = Events.On('mcp:approval-request', (ev) => {
+  const item = ev.data as MCPApprovalRequest | null
+  if (!item?.id) return
+  dismissedMcpApprovalIds.delete(item.id)
+  pendingMcpApprovals.value = mergeMcpApprovalQueue(pendingMcpApprovals.value, [item])
+})
+unsubMcpApprovalCancelled = Events.On('mcp:approval-cancelled', (ev) => {
+  dismissMcpApprovalById(ev?.data?.id)
+})
+
+function dismissMcpApprovalById(id: unknown) {
+  if (typeof id !== 'string' || !id) return
+  if (!dismissedMcpApprovalIds.has(id)) {
+    dismissedMcpApprovalIds.add(id)
+    if (dismissedMcpApprovalIds.size > 500) {
+      const oldest = dismissedMcpApprovalIds.values().next().value
+      if (oldest !== undefined) dismissedMcpApprovalIds.delete(oldest)
+    }
+  }
+  pendingMcpApprovals.value = removeMcpApprovalFromQueue(pendingMcpApprovals.value, id)
+}
+
+async function syncPendingMcpApprovals() {
+  try {
+    const list = await GetPendingMCPApprovals()
+    if (!Array.isArray(list)) return
+    pendingMcpApprovals.value = mergeMcpApprovalQueue(
+      pendingMcpApprovals.value,
+      list as MCPApprovalRequest[],
+      id => dismissedMcpApprovalIds.has(id)
+    )
+  } catch { /* non-Wails environment or binding unavailable */ }
+}
+
 unsubMcpSessionCreated = Events.On('mcp:session-created', (ev) => {
   void onMcpSessionCreated(ev.data)
 })
@@ -767,9 +812,13 @@ unsubMcpSessionStatus = Events.On('session:status', (ev) => {
 
 function onMcpApprovalResolve(approved: boolean, always: boolean, reason: string) {
   const req = mcpApprovalRequest.value
-  mcpApprovalVisible.value = false
-  mcpApprovalRequest.value = null
-  if (req) ResolveMCPApproval(req.id, approved, always, reason).catch(() => {})
+  if (!req) return
+  dismissMcpApprovalById(req.id)
+  ResolveMCPApproval(req.id, approved, always, reason).catch(() => {
+    // Backend no longer has this request (timeout or cancelled elsewhere);
+    // never fail silently as if the click had taken effect.
+    ElMessage.warning(t('mcp.approvalNoLongerPending'))
+  })
 }
 
 const connectionFormMounted = useLazyMount(showConnectionForm)
@@ -1320,18 +1369,10 @@ onMounted(async () => {
     Events.Emit('app:ui-ready')
     Events.Emit('app:deeplink-ready')
   } catch { /* non-Wails test environment */ }
-  // MCP (external AI agents): approval dialogs + session takeover.
-  unsubMcpApproval = Events.On('mcp:approval-request', (ev) => {
-    mcpApprovalRequest.value = ev.data as MCPApprovalRequest
-    mcpApprovalVisible.value = true
-  })
-  unsubMcpApprovalCancelled = Events.On('mcp:approval-cancelled', (ev) => {
-    const id = ev?.data?.id
-    if (id && mcpApprovalRequest.value?.id === id) {
-      mcpApprovalVisible.value = false
-      mcpApprovalRequest.value = null
-    }
-  })
+  // MCP (external AI agents): approval events are subscribed in setup above;
+  // pull the authoritative pending snapshot now that the UI is up so any
+  // request emitted before mount is surfaced too.
+  void syncPendingMcpApprovals()
   // Remember every terminal session's last reported cwd (OSC 7) regardless of
   // the file sidebar's follow toggle — enabling follow or opening an SFTP view
   // jumps straight to this directory.

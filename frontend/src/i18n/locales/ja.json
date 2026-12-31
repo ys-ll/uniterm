@@ -2380,6 +2380,7 @@
   "mcp.approvalConnectNote": "エージェントがこのホストへの新しい接続を要求しています。",
   "mcp.approvalReasonPlaceholder": "拒否理由（省略可、エージェントに返送されます）",
   "mcp.approvalTimeoutHint": "{seconds} 秒間応答がない場合は自動的に拒否されます",
+  "mcp.approvalNoLongerPending": "この承認リクエストは期限切れか、すでに処理されています。",
   "mcp.approve": "許可",
   "mcp.approveAlways": "常に許可（この接続）",
   "mcp.deny": "拒否",
