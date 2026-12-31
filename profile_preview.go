@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/ys-ll/uniterm/backend/credentials"
 	"github.com/ys-ll/uniterm/backend/store"
@@ -101,7 +102,7 @@ func clonePreview(src, dst string) error {
 		return nil
 	}
 	if d, err := os.Lstat(dst); err == nil {
-		if !d.IsDir() || os.SameFile(info, d) || d.Mode().Perm()&0077 != 0 {
+		if !d.IsDir() || os.SameFile(info, d) || (runtime.GOOS != "windows" && d.Mode().Perm()&0077 != 0) {
 			return errPreview
 		}
 		marker, err := os.ReadFile(filepath.Join(dst, ".fluid-preview"))
