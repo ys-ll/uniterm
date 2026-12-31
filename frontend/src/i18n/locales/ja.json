@@ -683,6 +683,8 @@
   "settings.languageDesc": "表示言語を切り替え",
   "settings.colorSchemeDesc": "ターミナルのカラースキーム",
   "settings.followAppTheme": "アプリのテーマに従う",
+  "settings.autoSwitchToFilesOnConnect": "接続時にファイル一覧へ自動切替",
+  "settings.autoSwitchToFilesOnConnectDesc": "ファイル転送に対応した接続（SSH/WSL/ローカル端末）を開いたとき、左サイドバーを自動でファイル表示に切り替えます",
   "settings.followTerminalPath": "デフォルトでターミナルのパスに従う",
   "settings.followTerminalPathDesc": "ファイルサイドバーをターミナルの現在のディレクトリに自動で追従させます。ターミナルごとにサイドバーから個別に切り替えることもできます。",
   "settings.localTerminalSection": "ローカルターミナル",

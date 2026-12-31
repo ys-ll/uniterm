@@ -246,6 +246,7 @@ import AppHeader from './components/AppHeader.vue'
 import Sidebar from './components/Sidebar.vue'
 import MobileKeyBar from './components/MobileKeyBar.vue'
 import { isMobilePlatform } from './utils/platform'
+import { shouldAutoSwitchToFiles } from './utils/autoSwitchFiles'
 import { createNamedTabComponent, type TabComponent } from './utils/tabComponent'
 import { noteDisplayTitle } from './utils/noteTitle'
 import { startAndroidKeepAlive, stopAndroidKeepAlive } from './utils/androidKeepAlive'
@@ -2134,6 +2135,16 @@ async function connectTerminalSession(config: ConnectionConfig, persist: boolean
       : tabStore.createTerminalTab(panel.title, panel.id)
   panelStore.movePanelToTab(panel.id, tab.id)
   if (persist) RecordRecentConnection(config.id)
+  if (shouldAutoSwitchToFiles({
+    enabled: settingsStore.settings.autoSwitchToFilesOnConnect,
+    config,
+    filesTabVisible: settingsStore.settings.sidebarTabs?.files !== false,
+    filesDockLocation: uiLayout.effectiveLocation('files'),
+    sidebarVisible: sidebarVisible.value,
+    narrowLayout: uiLayout.narrowLayout,
+  })) {
+    sidebarRef.value?.openView('files')
+  }
 
   // Wait for BaseTerminal to mount + fitAddon.fit() to compute the real
   // xterm cols/rows (which itself waits for document.fonts.ready + 2 rAFs

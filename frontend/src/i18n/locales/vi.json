@@ -683,6 +683,8 @@
   "settings.languageDesc": "Chuyển đổi ngôn ngữ hiển thị",
   "settings.colorSchemeDesc": "Bảng màu terminal",
   "settings.followAppTheme": "Theo chủ đề ứng dụng",
+  "settings.autoSwitchToFilesOnConnect": "Tự động chuyển sang Tệp khi kết nối",
+  "settings.autoSwitchToFilesOnConnectDesc": "Tự động chuyển thanh bên trái sang chế độ xem Tệp khi mở kết nối hỗ trợ truyền tệp (SSH/WSL/terminal cục bộ)",
   "settings.followTerminalPath": "Mặc định theo đường dẫn terminal",
   "settings.followTerminalPathDesc": "Tự động đồng bộ thanh bên tệp với thư mục hiện tại của terminal. Bạn vẫn có thể bật/tắt riêng cho từng terminal từ thanh bên.",
   "settings.localTerminalSection": "Terminal cục bộ",

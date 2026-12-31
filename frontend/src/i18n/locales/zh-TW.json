@@ -701,6 +701,8 @@
   "settings.languageDesc": "切換介面顯示語言",
   "settings.colorSchemeDesc": "終端機視窗的配色方案",
   "settings.followAppTheme": "跟隨應用程式主題",
+  "settings.autoSwitchToFilesOnConnect": "開啟連線後自動切換到檔案列表",
+  "settings.autoSwitchToFilesOnConnectDesc": "開啟支援檔案傳輸的連線（SSH/WSL/本機終端）時，自動將左側邊欄切換到檔案檢視",
   "settings.followTerminalPath": "預設啟用跟隨終端機路徑",
   "settings.followTerminalPathDesc": "檔案側欄自動跟隨終端機目前目錄。仍可在側欄工具列中單獨切換某個終端機的跟隨狀態。",
   "settings.localTerminalSection": "本機終端機",

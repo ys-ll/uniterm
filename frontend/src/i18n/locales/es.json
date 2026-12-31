@@ -694,6 +694,8 @@
   "settings.languageDesc": "Cambiar el idioma de la interfaz",
   "settings.colorSchemeDesc": "Esquema de colores de la terminal",
   "settings.followAppTheme": "Seguir tema de la aplicación",
+  "settings.autoSwitchToFilesOnConnect": "Cambiar automáticamente a Archivos al conectar",
+  "settings.autoSwitchToFilesOnConnectDesc": "Cambia automáticamente la barra lateral izquierda a la vista de Archivos al abrir una conexión compatible (SSH/WSL/terminal local)",
   "settings.followTerminalPath": "Seguir la ruta de la terminal de forma predeterminada",
   "settings.followTerminalPathDesc": "Mantiene el panel lateral de archivos sincronizado automáticamente con el directorio actual de la terminal. También puedes cambiar esta opción por terminal desde el panel lateral.",
   "settings.localTerminalSection": "Terminal local",

@@ -701,6 +701,8 @@
   "settings.languageDesc": "Switch the display language",
   "settings.colorSchemeDesc": "Terminal color scheme",
   "settings.followAppTheme": "Follow app theme",
+  "settings.autoSwitchToFilesOnConnect": "Auto-switch to Files on connect",
+  "settings.autoSwitchToFilesOnConnectDesc": "Automatically switch the left sidebar to the Files view when opening a file-capable connection (SSH/WSL/local terminal)",
   "settings.followTerminalPath": "Follow terminal path by default",
   "settings.followTerminalPathDesc": "Automatically keep the file sidebar in sync with the terminal's current directory. You can still toggle this per terminal from the sidebar.",
   "settings.localTerminalSection": "Local Terminal",

@@ -701,6 +701,8 @@
   "settings.languageDesc": "Görüntüleme dilini değiştirin",
   "settings.colorSchemeDesc": "Terminal renk düzeni",
   "settings.followAppTheme": "Uygulama temasını izle",
+  "settings.autoSwitchToFilesOnConnect": "Bağlanınca otomatik olarak Dosyalar'a geç",
+  "settings.autoSwitchToFilesOnConnectDesc": "Dosya aktarımı destekleyen bir bağlantı (SSH/WSL/yerel terminal) açıldığında sol kenar çubuğunu otomatik olarak Dosyalar görünümüne geçirir",
   "settings.followTerminalPath": "Varsayılan olarak terminal yolunu izle",
   "settings.followTerminalPathDesc": "Dosya kenar çubuğunu terminalin geçerli diziniyle otomatik olarak eşitler. Bunu yine de her terminal için kenar çubuğundan açıp kapatabilirsiniz.",
   "settings.localTerminalSection": "Yerel terminal",

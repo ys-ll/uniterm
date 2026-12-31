@@ -541,6 +541,9 @@ export interface AppSettings {
   // the start page ("startPage", default) or a local terminal with the
   // default shell ("localTerminal").
   newTabAction: 'startPage' | 'localTerminal'
+  // Automatically switch the left sidebar to the Files view when opening a
+  // file-capable connection (SSH with file transfer enabled, WSL, local).
+  autoSwitchToFilesOnConnect: boolean
   // Which connection-sidebar tab icons are visible, keyed by view id.
   // Missing keys fall back to SIDEBAR_TAB_DEFAULTS.
   sidebarTabs: Record<string, boolean>
@@ -753,6 +756,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quickCommandsDisplayMode: 'buttons',
   monitorSections: { ...MONITOR_SECTION_DEFAULTS },
   newTabAction: 'startPage',
+  autoSwitchToFilesOnConnect: false,
   sidebarTabs: { ...SIDEBAR_TAB_DEFAULTS },
   panelLocations: { ...PANEL_LOCATION_DEFAULTS },
   panelOrder: [],
