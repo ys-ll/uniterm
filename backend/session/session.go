@@ -282,6 +282,24 @@ type ConnectionConfig struct {
 	VncRepeaterID string `json:"vncRepeaterID,omitempty"`
 
 	VncClipboardEncoding string `json:"vncClipboardEncoding,omitempty"`
+	// VncSecurity controls transport security negotiation for VNC (issue #2083):
+	// "" / "auto" (default) negotiates TLS/VeNCrypt when offered and falls back
+	// to standard RFB types; "tls" requires TLS via VeNCrypt; "none" disables TLS.
+	VncSecurity string `json:"vncSecurity,omitempty"`
+	// VncSkipVerify skips TLS certificate verification for VeNCrypt TLS/X509.
+	VncSkipVerify bool `json:"vncSkipVerify,omitempty"`
+	// VncAuthType constrains authentication negotiation: "" / "auto" (default),
+	// "none", "vnc" (VNC password), or "plain" (username + password).
+	VncAuthType string `json:"vncAuthType,omitempty"`
+	// VncQuality is the noVNC JPEG quality level (0-9). Nil uses noVNC default (6).
+	VncQuality *int `json:"vncQuality,omitempty"`
+	// VncCompression is the noVNC compression level (0-9). Nil uses noVNC default (2).
+	VncCompression *int `json:"vncCompression,omitempty"`
+	// VncEncoding selects the preferred RFB encoding: "" / "auto" (default),
+	// "tight", "zrle", "hextile", or "raw".
+	VncEncoding string `json:"vncEncoding,omitempty"`
+	// VncResizeSession forwards to noVNC's RFB.resizeSession option.
+	VncResizeSession bool `json:"vncResizeSession,omitempty"`
 	// SMB-specific fields
 	SmbDomain string `json:"smbDomain,omitempty"`
 	SmbShare  string `json:"smbShare,omitempty"`

@@ -766,12 +766,36 @@
 
                 </template>
                 <template v-if="form.type === 'vnc'">
-                  <el-form-item :label="t('conn.vncShared')">
-                    <el-switch v-model="form.vncShared" />
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.vncSecurity')">
+                      <el-select v-model="form.vncSecurity">
+                        <el-option :label="t('conn.vncSecurityAuto')" value="auto" />
+                        <el-option :label="t('conn.vncSecurityTls')" value="tls" />
+                        <el-option :label="t('conn.vncSecurityNone')" value="none" />
+                      </el-select>
+                    </el-form-item>
+                    <el-form-item :label="t('conn.vncAuthType')">
+                      <el-select v-model="form.vncAuthType">
+                        <el-option :label="t('conn.vncAuthAuto')" value="auto" />
+                        <el-option :label="t('conn.vncAuthNone')" value="none" />
+                        <el-option :label="t('conn.vncAuthVnc')" value="vnc" />
+                        <el-option :label="t('conn.vncAuthPlain')" value="plain" />
+                      </el-select>
+                    </el-form-item>
+                  </div>
+                  <el-form-item v-if="form.vncSecurity !== 'none'" :label="t('conn.vncSkipVerify')">
+                    <el-switch v-model="form.vncSkipVerify" />
+                    <span class="field-hint hint-after-switch">{{ t('conn.vncSkipVerifyDesc') }}</span>
                   </el-form-item>
                   <div class="field-row">
-                    <el-form-item :label="t('conn.vncRepeaterID')">
-                      <el-input v-model="form.vncRepeaterID" :placeholder="t('conn.vncRepeaterIDPlaceholder')" />
+                    <el-form-item :label="t('conn.vncEncoding')">
+                      <el-select v-model="form.vncEncoding">
+                        <el-option :label="t('conn.vncEncodingAuto')" value="auto" />
+                        <el-option label="Tight" value="tight" />
+                        <el-option label="ZRLE" value="zrle" />
+                        <el-option label="Hextile" value="hextile" />
+                        <el-option label="Raw" value="raw" />
+                      </el-select>
                     </el-form-item>
                     <el-form-item :label="t('conn.vncClipboardEncoding')">
                       <el-select v-model="form.vncClipboardEncoding">
@@ -788,6 +812,28 @@
                       </el-select>
                     </el-form-item>
                   </div>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.vncQuality')">
+                      <el-input-number v-model="form.vncQuality" :min="0" :max="9" :step="1" controls-position="right" style="width: 100%" />
+                    </el-form-item>
+                    <el-form-item :label="t('conn.vncCompression')">
+                      <el-input-number v-model="form.vncCompression" :min="0" :max="9" :step="1" controls-position="right" style="width: 100%" />
+                    </el-form-item>
+                  </div>
+                  <div class="field-row">
+                    <el-form-item :label="t('conn.vncShared')">
+                      <el-switch v-model="form.vncShared" />
+                    </el-form-item>
+                    <el-form-item :label="t('conn.vncResizeSession')">
+                      <el-switch v-model="form.vncResizeSession" />
+                    </el-form-item>
+                    <el-form-item :label="t('conn.vncViewOnly')">
+                      <el-switch v-model="vncDefaultViewOnly" />
+                    </el-form-item>
+                  </div>
+                  <el-form-item :label="t('conn.vncRepeaterID')">
+                    <el-input v-model="form.vncRepeaterID" :placeholder="t('conn.vncRepeaterIDPlaceholder')" />
+                  </el-form-item>
                 </template>
                 <template v-if="form.type === 'winrm'">
                   <div v-if="form.authType !== 'kerberos'" class="field-row">
@@ -1703,6 +1749,13 @@ const form = reactive<ConnectionConfig>({
   desktopView: undefined,
   vncRepeaterID: '',
   vncClipboardEncoding: 'auto',
+  vncSecurity: 'auto',
+  vncSkipVerify: false,
+  vncAuthType: 'auto',
+  vncQuality: 6,
+  vncCompression: 2,
+  vncEncoding: 'auto',
+  vncResizeSession: false,
   encoding: 'utf-8',
   termType: 'xterm-256color',
   fontFamily: '',
@@ -2002,6 +2055,16 @@ const advGroupProtocol = computed(() =>
   isSSHAlgoType.value
 )
 
+const vncDefaultViewOnly = computed<boolean>({
+  get: () => Boolean(form.desktopPreferences?.viewOnly),
+  set: (val: boolean) => {
+    form.desktopPreferences = {
+      ...(form.desktopPreferences || {}),
+      viewOnly: val,
+    }
+  },
+})
+
 type AdvancedTab = 'protocol' | 'terminal' | 'postLogin' | 'network'
 interface AdvancedTabItem { key: AdvancedTab; labelKey: string }
 const advancedTab = ref<AdvancedTab>('protocol')
@@ -2228,6 +2291,11 @@ watch(() => props.editConfig, (config) => {
     resetForm()
     hydrating.value = true
     Object.assign(form, { ...config, postLoginExpectSteps: cloneExpectSteps(config.postLoginExpectSteps || []) })
+    if (!form.vncSecurity) form.vncSecurity = 'auto'
+    if (!form.vncAuthType) form.vncAuthType = 'auto'
+    if (!form.vncEncoding) form.vncEncoding = 'auto'
+    if (form.vncQuality == null) form.vncQuality = 6
+    if (form.vncCompression == null) form.vncCompression = 2
     // Legacy BBS profile fields from earlier builds are superseded by the
     // explicit terminal scene options.
     delete (form as unknown as Record<string, unknown>).bbs
@@ -2490,6 +2558,13 @@ function resetForm() {
   form.desktopView = undefined
   form.vncRepeaterID = ''
   form.vncClipboardEncoding = 'auto'
+  form.vncSecurity = 'auto'
+  form.vncSkipVerify = false
+  form.vncAuthType = 'auto'
+  form.vncQuality = 6
+  form.vncCompression = 2
+  form.vncEncoding = 'auto'
+  form.vncResizeSession = false
   form.gridCols = 0
   form.gridRows = 0
   form.symbolWidth = ''
@@ -2871,6 +2946,15 @@ function normalizeForm(): ConnectionConfig {
   // tunnel field (tunnelSSHConnId).
   if (normalized.type !== 'web') {
     normalized.webInsecureTls = false
+  }
+  if (normalized.type !== 'vnc') {
+    normalized.vncSecurity = undefined
+    normalized.vncSkipVerify = false
+    normalized.vncAuthType = undefined
+    normalized.vncQuality = undefined
+    normalized.vncCompression = undefined
+    normalized.vncEncoding = undefined
+    normalized.vncResizeSession = false
   }
   const redisSentinel = (normalized.type === 'redis' || normalized.type === 'valkey') && normalized.redisMode === 'sentinel'
   if (redisSentinel) {

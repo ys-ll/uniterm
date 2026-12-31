@@ -87,6 +87,21 @@ func testDesktopSessionThroughSSHTunnel(t *testing.T, protocol string, port, tar
 			go ssh.DiscardRequests(requests)
 			go func() {
 				defer channel.Close()
+				if protocol == "vnc" {
+					// VNCProxy performs the RFB handshake with the upstream server
+					// before relaying post-handshake traffic.
+					_, _ = channel.Write([]byte("RFB 003.008\n"))
+					buf := make([]byte, 12)
+					if _, err := io.ReadFull(channel, buf); err != nil {
+						return
+					}
+					_, _ = channel.Write([]byte{1, 1}) // 1 type: None (1)
+					choice := make([]byte, 1)
+					if _, err := io.ReadFull(channel, choice); err != nil {
+						return
+					}
+					_, _ = channel.Write([]byte{0, 0, 0, 0}) // SecurityResult OK
+				}
 				_, _ = io.Copy(channel, channel)
 			}()
 		}
@@ -128,6 +143,24 @@ func testDesktopSessionThroughSSHTunnel(t *testing.T, protocol string, port, tar
 		}
 		t.Cleanup(func() { ws.Close() })
 		_ = ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if protocol == "vnc" {
+			// Complete the local RFB 3.8 + None (1) handshake with VNCProxy.
+			if _, banner, err := ws.ReadMessage(); err != nil || string(banner) != "RFB 003.008\n" {
+				t.Fatalf("vnc local banner failed: %q, %v", banner, err)
+			}
+			if err := ws.WriteMessage(websocket.BinaryMessage, []byte("RFB 003.008\n")); err != nil {
+				t.Fatal(err)
+			}
+			if _, types, err := ws.ReadMessage(); err != nil || len(types) != 2 || types[0] != 1 || types[1] != 1 {
+				t.Fatalf("vnc local security types failed: %v, %v", types, err)
+			}
+			if err := ws.WriteMessage(websocket.BinaryMessage, []byte{1}); err != nil {
+				t.Fatal(err)
+			}
+			if _, secRes, err := ws.ReadMessage(); err != nil || len(secRes) != 4 || secRes[0]|secRes[1]|secRes[2]|secRes[3] != 0 {
+				t.Fatalf("vnc local security result failed: %v, %v", secRes, err)
+			}
+		}
 		payload := "REDQ:" + channel
 		if err := ws.WriteMessage(websocket.BinaryMessage, []byte(payload)); err != nil {
 			t.Fatal(err)

@@ -28,7 +28,6 @@ import (
 	"net"
 	"os"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -200,9 +199,10 @@ func vncAuthResponse(password string, challenge []byte) []byte {
 	return out
 }
 
-// probeVNC performs the full RFB handshake. With a stored password and a
-// server offering standard VNC authentication the credentials are verified
-// for real; without one the probe reports what the server demands.
+// probeVNC performs the full RFB handshake (including VeNCrypt/TLS when
+// offered or required). With stored credentials and a supported auth scheme
+// the credentials are verified for real; for noVNC-native schemes (ARD, Tight,
+// MS-Logon II) the probe reports reachability and the offered scheme.
 func probeVNC(config ConnectionConfig) (string, error) {
 	port := config.Port
 	if port <= 0 {
@@ -219,139 +219,29 @@ func probeVNC(config ConnectionConfig) (string, error) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(probeTimeout))
 
-	// Server greets first: "RFB mmm.nnn\n".
-	banner := make([]byte, 12)
-	if _, err := readFull(conn, banner); err != nil {
-		return "", fmt.Errorf("vnc: reading banner from %s: %w", addr, err)
+	res, err := performVNCHandshake(conn, VNCHandshakeOptions{
+		Host:             config.Host,
+		User:             config.User,
+		Password:         config.Password,
+		Security:         config.VncSecurity,
+		SkipVerify:       config.VncSkipVerify,
+		AuthType:         config.VncAuthType,
+		RepeaterID:       config.VncRepeaterID,
+		AllowPassthrough: false,
+	})
+	if err != nil {
+		return "", fmt.Errorf("vnc: %s: %w", addr, err)
 	}
-	if !strings.HasPrefix(string(banner), "RFB ") {
-		return "", fmt.Errorf("vnc: %s is not a VNC server (bad banner %q)", addr, strings.TrimRight(string(banner), "\n"))
+	if res.Conn != nil && res.Conn != conn {
+		defer res.Conn.Close()
 	}
-	major, _ := strconv.Atoi(string(banner[4:7]))
-	minor, _ := strconv.Atoi(string(banner[8:11]))
-
-	// Reply with the highest version we share. Versions above 3.8 (e.g.
-	// RealVNC's 003.889) speak 3.8 semantics; reply 003.008 to them.
-	ourMinor := minor
-	switch {
-	case major > 3 || (major == 3 && minor > 8) || minor >= 100:
-		ourMinor = 8
-	case minor < 3:
-		ourMinor = 3
+	if res.Passthrough {
+		if res.SecurityType == rfbSecARD {
+			return fmt.Sprintf("vnc: %s is reachable and offers macOS account authentication; use Connect with your macOS username and password to verify sign-in", addr), nil
+		}
+		return fmt.Sprintf("vnc: %s is reachable (%s; authentication will be completed on Connect)", addr, res.Summary), nil
 	}
-	reply := fmt.Sprintf("RFB %03d.%03d\n", 3, ourMinor)
-	if _, err := conn.Write([]byte(reply)); err != nil {
-		return "", fmt.Errorf("vnc: %w", err)
-	}
-
-	authenticated := false
-	needAuth := func(secType byte) (bool, error) {
-		switch secType {
-		case 1: // None
-			return false, nil
-		case 2: // VNC password authentication
-			if config.Password == "" {
-				return false, fmt.Errorf("vnc: %s requires VNC password authentication (set a password to verify it)", addr)
-			}
-			challenge := make([]byte, 16)
-			if _, err := readFull(conn, challenge); err != nil {
-				return false, fmt.Errorf("vnc: reading challenge: %w", err)
-			}
-			if _, err := conn.Write(vncAuthResponse(config.Password, challenge)); err != nil {
-				return false, fmt.Errorf("vnc: %w", err)
-			}
-			return true, nil
-		}
-		return false, fmt.Errorf("vnc: %s offers no supported security type (needs VeNCrypt/Tight or similar)", addr)
-	}
-
-	switch {
-	case ourMinor >= 7:
-		// 3.7 and 3.8 advertise a list of security types. Only 3.8
-		// sends a SecurityResult for None.
-		n, err := readU8(conn)
-		if err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		types := make([]byte, n)
-		if _, err := readFull(conn, types); err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		secType := pickVNCSecurityType(types, config.Password)
-		if secType == 0 {
-			const appleRemoteDesktopAuth = 30
-			if slices.Contains(types, appleRemoteDesktopAuth) {
-				return fmt.Sprintf("vnc: %s is reachable and offers macOS account authentication; use Connect with your macOS username and password to verify sign-in", addr), nil
-			}
-			return "", fmt.Errorf("vnc: %s offers no supported security type (%v)", addr, types)
-		}
-		if _, err := conn.Write([]byte{secType}); err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		authenticated, err = needAuth(secType)
-		if err != nil {
-			return "", err
-		}
-		if ourMinor == 8 || authenticated {
-			result, err := readU32(conn)
-			if err != nil {
-				return "", fmt.Errorf("vnc: %w", err)
-			}
-			if result != 0 {
-				if ourMinor == 7 {
-					return "", fmt.Errorf("vnc: authentication failed on %s (wrong password?)", addr)
-				}
-				return "", fmt.Errorf("vnc: %s rejected the security handshake (result %d%s)", addr, result, vncResultHint(result))
-			}
-		}
-	default:
-		// 3.3: the server picks the security type itself (u32).
-		sec, err := readU32(conn)
-		if err != nil {
-			return "", fmt.Errorf("vnc: %w", err)
-		}
-		if sec > 2 {
-			return "", fmt.Errorf("vnc: %s selected unsupported security type %d", addr, sec)
-		}
-		authenticated, err = needAuth(byte(sec))
-		if err != nil {
-			return "", err
-		}
-		if sec == 2 {
-			result, err := readU32(conn)
-			if err != nil {
-				return "", fmt.Errorf("vnc: %w", err)
-			}
-			if result != 0 {
-				return "", fmt.Errorf("vnc: authentication failed on %s (wrong password?)", addr)
-			}
-		}
-	}
-
-	if authenticated {
-		return fmt.Sprintf("vnc: RFB %d.%d handshake OK with %s, password accepted", major, minor, addr), nil
-	}
-	return fmt.Sprintf("vnc: RFB %d.%d handshake OK with %s (no authentication required)", major, minor, addr), nil
-}
-
-// pickVNCSecurityType chooses the security type the probe can handle: None
-// when offered, otherwise VNC authentication when a password is available.
-func pickVNCSecurityType(types []byte, password string) byte {
-	has := func(t byte) bool {
-		for _, v := range types {
-			if v == t {
-				return true
-			}
-		}
-		return false
-	}
-	if has(1) {
-		return 1
-	}
-	if has(2) && password != "" {
-		return 2
-	}
-	return 0
+	return fmt.Sprintf("vnc: %s — %s", addr, res.Summary), nil
 }
 
 // vncResultHint annotates a 3.8 SecurityResult with the special reasons.
