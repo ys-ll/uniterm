@@ -2422,6 +2422,7 @@
   "mcp.approvalConnectNote": "The agent requests a new connection to this host.",
   "mcp.approvalReasonPlaceholder": "Rejection reason (optional, sent back to the agent)",
   "mcp.approvalTimeoutHint": "Auto-denied after {seconds}s without response",
+  "mcp.approvalNoLongerPending": "This approval request has already expired or been handled.",
   "mcp.approve": "Allow",
   "mcp.approveAlways": "Always allow (this connection)",
   "mcp.deny": "Deny",

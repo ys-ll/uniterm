@@ -2422,6 +2422,7 @@
   "mcp.approvalConnectNote": "代理請求建立至此主機的新連線。",
   "mcp.approvalReasonPlaceholder": "拒絕原因（選填，會回傳給代理）",
   "mcp.approvalTimeoutHint": "{seconds} 秒內未回應將自動拒絕",
+  "mcp.approvalNoLongerPending": "該審批請求已逾時或已被處理",
   "mcp.approve": "允許",
   "mcp.approveAlways": "永遠允許（此連線）",
   "mcp.deny": "拒絕",

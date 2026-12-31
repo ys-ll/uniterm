@@ -2422,6 +2422,7 @@
   "mcp.approvalConnectNote": "Ajan bu ana makineye yeni bir bağlantı talep ediyor.",
   "mcp.approvalReasonPlaceholder": "Reddetme nedeni (isteğe bağlı, ajana geri gönderilir)",
   "mcp.approvalTimeoutHint": "Yanıt olmadan {seconds} sn sonra otomatik reddedilir",
+  "mcp.approvalNoLongerPending": "Bu onay isteğinin süresi doldu veya zaten işlendi.",
   "mcp.approve": "İzin ver",
   "mcp.approveAlways": "Her zaman izin ver (bu bağlantı)",
   "mcp.deny": "Reddet",

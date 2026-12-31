@@ -2397,6 +2397,7 @@
   "mcp.approvalConnectNote": "O agente solicita uma nova conexão a este host.",
   "mcp.approvalReasonPlaceholder": "Motivo da recusa (opcional, enviado de volta ao agente)",
   "mcp.approvalTimeoutHint": "Negado automaticamente após {seconds}s sem resposta",
+  "mcp.approvalNoLongerPending": "Este pedido de aprovação já expirou ou foi processado.",
   "mcp.approve": "Permitir",
   "mcp.approveAlways": "Permitir sempre (esta conexão)",
   "mcp.deny": "Negar",

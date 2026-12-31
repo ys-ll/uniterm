@@ -147,10 +147,19 @@ const targetMeta = computed(() => {
 const canRemember = computed(() => !!props.request?.cacheable && !!props.request?.command)
 
 const reason = ref('')
-// Mirrors the backend's 110s approval timeout; hitting zero resolves the
-// request as denied (matching what the backend would do anyway).
+// Countdown is derived from the backend's createdAt + timeoutMs rather than an
+// independent decrementing counter, so a late snapshot shows the true time
+// left and background timer throttling never causes clock drift. At zero we
+// hold and let the backend's timeout broadcast (mcp:approval-cancelled from
+// completeMCPApproval) close the dialog with a single authoritative owner.
+const DEFAULT_TIMEOUT_MS = 110_000
 const remaining = ref(110)
+let deadline = 0
 let timer: ReturnType<typeof setInterval> | null = null
+
+function computeRemaining(): number {
+  return Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+}
 
 function stopTimer() {
   if (timer) {
@@ -159,18 +168,20 @@ function stopTimer() {
   }
 }
 
-watch(() => props.visible, v => {
-  if (v) {
+// Watch request id as well as visible: advancing to the next queued approval
+// while the dialog stays open must reset the clock and clear the reason input.
+watch(() => [props.visible, props.request?.id] as const, ([v]) => {
+  if (v && props.request) {
     reason.value = ''
-    remaining.value = 110
+    const timeoutMs = props.request.timeoutMs && props.request.timeoutMs > 0 ? props.request.timeoutMs : DEFAULT_TIMEOUT_MS
+    const start = props.request.createdAt && props.request.createdAt > 0 ? props.request.createdAt : Date.now()
+    deadline = start + timeoutMs
+    remaining.value = computeRemaining()
     stopTimer()
     timer = setInterval(() => {
-      remaining.value--
-      if (remaining.value <= 0) {
-        stopTimer()
-        emit('resolve', false, false, reason.value)
-      }
-    }, 1000)
+      remaining.value = computeRemaining()
+      if (remaining.value <= 0) stopTimer()
+    }, 500)
   } else {
     stopTimer()
   }

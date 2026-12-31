@@ -180,6 +180,10 @@ type App struct {
 	// mcpApprovals maps pending approval request ids to their answer channels.
 	mcpApprovals        map[string]chan mcpApprovalVerdict
 	mcpApprovalSessions map[string]string
+	// mcpApprovalPayloads keeps the dialog payload for each pending approval
+	// so a late-mounting or reloaded frontend can reconcile via
+	// GetPendingMCPApprovals. Guarded by mcpApprovalsMu.
+	mcpApprovalPayloads map[string]MCPApprovalPayload
 	mcpApprovalsMu      stdsync.Mutex
 	// mcpTopmostHeld is true while approval handling holds temporary window
 	// topmost; guarded by mcpApprovalsMu.
@@ -626,6 +630,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 	// explicitly requested via CLI (--start-mcp) / deep link (uniterm://mcp/start).
 	a.mcpApprovals = make(map[string]chan mcpApprovalVerdict)
 	a.mcpApprovalSessions = make(map[string]string)
+	a.mcpApprovalPayloads = make(map[string]MCPApprovalPayload)
 	var mcpErr error
 	if a.forceStartMCP {
 		mcpErr = a.EnsureMCPRunning()
