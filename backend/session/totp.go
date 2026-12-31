@@ -15,8 +15,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-var otpPrompt = regexp.MustCompile(`(?i)(\b(?:totp|otp)\b|\bverification[ -]+code\b|\bone[ -]+time[ -]+(?:password|code)\b|\bauthentication[ -]+code\b|\bauthenticator[ -]+code\b)`)
-var passwordPrompt = regexp.MustCompile(`(?i)\bpassword[0-9]*\b`)
+var otpPrompt = regexp.MustCompile(`(?i)(\b(?:totp|otp)\b|\bverification[ -]+code\b|\bone[ -]+time[ -]+(?:password|code)\b|\bauthentication[ -]+code\b|\bauthenticator[ -]+code\b|\bsecond[ -]+factor\b)`)
+var passwordPrompt = regexp.MustCompile(`(?i)(\bpassword[0-9]*\b|\bfirst[ -]+factor\b)`)
 
 // otpSelectionPrompt matches MFA option-selection questions, which list the
 // available second factors and expect a choice, not the code. A bastion may

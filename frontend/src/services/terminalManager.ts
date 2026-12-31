@@ -1,4 +1,5 @@
 import { LegacyDoubleWidthAddon, LEGACY_DOUBLE_WIDTH_VERSION } from './symbolWidth'
+import { bbsTheme } from './bbs'
 import { FixedGridFitAddon } from './fixedGrid'
 import { disposeCommandWraps } from './terminalCommandWrap'
 import { Terminal } from '@xterm/xterm'
@@ -34,6 +35,7 @@ import {
 } from './terminalTimestamps'
 
 export interface TerminalOptions {
+  bbs?: boolean
   gridCols?: number
   gridRows?: number
   symbolWidth?: '' | 'unicode11' | 'legacy-double'
@@ -476,7 +478,7 @@ export function acquireTerminal(
     const wordSeparator = useSettingsStore().settings.terminal.wordSeparator
       || '\\ :;~`!@#$%^&*()=+|[]{}\'",<>?'
     const ls = useLocalStateStore()
-    const theme = resolveXtermBackground(
+    const theme = options.bbs ? bbsTheme : resolveXtermBackground(
       getXtermTheme(resolveTerminalThemeName(options.themeName, useSettingsStore().rawAppTheme), customThemes),
       ls.state.backgroundEnabled,
       ls.state.backgroundImage
@@ -517,13 +519,13 @@ export function acquireTerminal(
       rightClickSelectsWord: false,
       scrollback: options.scrollback ?? 2500,
       allowProposedApi: true,
-      allowTransparency: true,
+      allowTransparency: !options.bbs,
       // Boost text/background contrast (F-039): xterm auto-brightens or
       // darkens the foreground toward black/white until the configured
       // minimumContrast ratio (1 = off) is met — only for cells below it,
       // normal text is untouched. Fixes ls's colored blocks for 777 dirs
       // (e.g. ow=34;42 blue-on-green is ~1.3:1, illegible) staying readable.
-      minimumContrastRatio: useSettingsStore().settings.terminal.minimumContrast ?? 4.5,
+      minimumContrastRatio: options.bbs ? 1 : useSettingsStore().settings.terminal.minimumContrast ?? 4.5,
       wordSeparator,
     })
 

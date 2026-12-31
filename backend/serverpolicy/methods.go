@@ -120,6 +120,7 @@ var Methods = map[string]Group{
 	"GenerateMCPTokenWithScope": GroupMCPServer,
 	"GetMCPSessionControls":     GroupMCPServer,
 	"GetMCPStatus":              GroupMCPServer,
+	"GetPendingMCPApprovals":    GroupMCPServer,
 	"ListMCPTokens":             GroupMCPServer,
 	"ResolveMCPApproval":        GroupMCPServer,
 	"RevokeMCPToken":            GroupMCPServer,

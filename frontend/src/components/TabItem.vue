@@ -191,7 +191,7 @@ import { useSessionStore } from '../stores/sessionStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useCompanionStore } from '../stores/companionStore'
 import { formatKeyBinding, tabDigitShortcutPrefix, formatDigitShortcut } from '../composables/useKeyboardShortcuts'
-import type { ShortcutAction } from '../types/settings'
+import { resolveTabCloseButtonPosition, type ShortcutAction } from '../types/settings'
 import { useK8sConnStatusStore } from '../stores/k8sConnStatusStore'
 import { useContainerStore } from '../stores/containerStore'
 import { useI18n } from '../i18n'
@@ -285,7 +285,7 @@ const ctxMenuRef = ref<InstanceType<typeof Menu> | null>(null)
 
 // Whether the tab close (X) button sits on the right of the tab name,
 // per the appearance setting ("tab close button position").
-const tabCloseRight = computed(() => settingsStore.settings.tabCloseButton === 'right')
+const tabCloseRight = computed(() => resolveTabCloseButtonPosition(settingsStore.settings.tabCloseButton) === 'right')
 
 const editing = ref(false)
 const editName = ref('')

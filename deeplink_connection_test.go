@@ -66,3 +66,81 @@ func TestParseDeepLinkConnectionValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyLaunchOptionsDispatchesQuickAndNew(t *testing.T) {
+	cases := []struct {
+		name       string
+		rawURL     string
+		wantAction string
+		wantHost   string
+	}{
+		{
+			name:       "quick-connect",
+			rawURL:     "uniterm://quick?type=ssh&host=127.0.0.1&port=22&name=probe",
+			wantAction: "quick-connect",
+			wantHost:   "127.0.0.1",
+		},
+		{
+			name:       "new-connection",
+			rawURL:     "uniterm://new?type=rdp&host=192.168.1.50&name=WinBox",
+			wantAction: "new-connection",
+			wantHost:   "192.168.1.50",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &App{startHidden: true}
+			app.applyLaunchOptions(LaunchOptions{
+				StartInTray: true,
+				DeepLinkURL: tc.rawURL,
+			})
+			if app.startHidden {
+				t.Fatalf("expected startHidden=false for %s", tc.wantAction)
+			}
+			if len(app.pendingDeepLinks) != 1 {
+				t.Fatalf("expected 1 pending deeplink, got %d", len(app.pendingDeepLinks))
+			}
+			got := app.pendingDeepLinks[0]
+			if got.Action != tc.wantAction || got.Connection == nil || got.Connection.Host != tc.wantHost {
+				t.Fatalf("unexpected queued action: %+v", got)
+			}
+		})
+	}
+}
+
+func TestHandleDeepLinkURLDispatchesQuickAndNew(t *testing.T) {
+	cases := []struct {
+		name       string
+		rawURL     string
+		wantAction string
+		wantHost   string
+	}{
+		{
+			name:       "quick-connect",
+			rawURL:     "uniterm://quick?type=ssh&host=10.0.0.12&port=2222",
+			wantAction: "quick-connect",
+			wantHost:   "10.0.0.12",
+		},
+		{
+			name:       "new-connection",
+			rawURL:     "uniterm://new?type=ssh&host=10.0.0.13",
+			wantAction: "new-connection",
+			wantHost:   "10.0.0.13",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &App{}
+			app.handleDeepLinkURL(tc.rawURL)
+			if len(app.pendingDeepLinks) != 1 {
+				t.Fatalf("expected 1 dispatched/queued deeplink, got %d", len(app.pendingDeepLinks))
+			}
+			got := app.pendingDeepLinks[0]
+			if got.Action != tc.wantAction || got.Connection == nil || got.Connection.Host != tc.wantHost {
+				t.Fatalf("unexpected dispatched action: %+v", got)
+			}
+		})
+	}
+}

@@ -370,6 +370,9 @@ type AppSettings struct {
 	// install directory or bash.exe itself, e.g. a scoop install). Resolved on
 	// Windows when listing the available local shells.
 	GitBashPath    string `json:"gitBashPath,omitempty"`
+	// TabCloseButton controls which side of a tab renders the close (×)
+	// button: "auto" (follow OS: left on macOS, right elsewhere), "left",
+	// or "right". Empty falls back to "auto" on the frontend.
 	TabCloseButton string `json:"tabCloseButton"`
 	// ShowTabShortcutHints toggles the per-tab numeric shortcut hint
 	// (e.g. Ctrl+1) on the tab itself. Pointer + omitempty so settings.json
@@ -629,6 +632,7 @@ func defaultSettings() AppSettings {
 			RemotePaths: []string{},
 		},
 		CustomTerminalThemes: []CustomTerminalTheme{},
+		TabCloseButton:       "auto",
 	}
 }
 

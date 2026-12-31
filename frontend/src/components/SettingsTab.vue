@@ -255,6 +255,7 @@
         <SettingGroup>
           <SettingCard :title="t('settings.tabCloseButton')" :description="t('settings.tabCloseButtonDesc')">
             <el-select v-model="settingsStore.settings.tabCloseButton" @change="settingsStore.save()">
+              <el-option :label="t('settings.tabCloseButtonAuto')" value="auto" />
               <el-option :label="t('settings.tabCloseButtonLeft')" value="left" />
               <el-option :label="t('settings.tabCloseButtonRight')" value="right" />
             </el-select>

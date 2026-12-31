@@ -109,3 +109,6 @@ backend/database/jdbcbridge/build/
 
 # Local tool scratch dirs (test reports etc.)
 .workbuddy/
+
+# Wails-generated resource file (build artifact)
+/wails_*.syso

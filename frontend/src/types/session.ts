@@ -50,6 +50,10 @@ export interface ConnectionConfig {
   sshAlgorithms?: SSHAlgoConfig // undefined = compatible default
   totpEnabled?: boolean
   totpSecret?: string
+  /** 'append' = send password+code as one password; empty = separate prompt. */
+  totpMode?: '' | 'append'
+  /** Minutes the server accepts the same password+code again (0 = never). */
+  totpReuseMinutes?: number
   password?: string
   keyPath?: string
   keyContent?: string // inline private-key text (authType === 'keyText')
@@ -194,6 +198,7 @@ export interface ConnectionConfig {
   // (https://endpoint/bucket/key) for AWS S3 and MinIO.
   s3UrlStyle?: 'virtual' | 'path'
   // Terminal encoding (SSH/Telnet)
+  sendEncoding?: string
   encoding?: string // "utf-8" | "gbk" | "gb2312" | "gb18030" | "big5" | "shift-jis" | "euc-jp" | "euc-kr"
   // Terminal type reported to the remote host (SSH pty-req / telnet TTYPE /
   // local TERM env). Values outside the backend session.EffectiveTermType
@@ -218,6 +223,8 @@ export interface ConnectionConfig {
   // 'terminal-only' keeps terminal copy/paste shortcuts but lets every other
   // key reach the remote, bypassing global macro and platform shortcuts.
   shortcutMode?: '' | 'normal' | 'terminal-only'
+  bbsMode?: 'on' | 'off'
+  bbsKeepAlive?: boolean
   // Per-connection override for settings.terminal.clearToScrollback.
   // Undefined follows the global setting.
   clearToScrollback?: boolean
