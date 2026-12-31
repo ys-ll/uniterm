@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	stdsync "sync"
@@ -2249,16 +2250,30 @@ func (a *App) CancelChatStream() {
 	}
 }
 
-// ModelInfo represents a model entry from the /v1/models response.
+// ModelInfo represents a model entry from a models list response.
 type ModelInfo struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
 }
 
+// modelFetchAuth selects the credential header used while probing a model list.
+type modelFetchAuth int
+
+const (
+	modelFetchAuthBearer modelFetchAuth = iota
+	modelFetchAuthAnthropicKey
+)
+
+type modelListPage struct {
+	Entries []ModelInfo
+	HasMore bool
+	LastID  string
+}
+
 // FetchModels fetches the available model list. openai/responses hit an
 // OpenAI-compatible /models endpoint with a Bearer token; anthropic hits
-// /v1/models with the x-api-key + anthropic-version headers, mirroring
-// chatCompletionAnthropic's URL and auth handling.
+// /v1/models with the x-api-key + anthropic-version headers, falling back to
+// Bearer for gateways that only accept auth tokens.
 func (a *App) FetchModels(apiKey, baseURL, protocol string, proxyID string) ([]ModelInfo, error) {
 	if protocol == "copilot" {
 		manager, err := a.copilotAuthManager()
@@ -2298,65 +2313,468 @@ func (a *App) FetchModels(apiKey, baseURL, protocol string, proxyID string) ([]M
 		}
 		return result, nil
 	}
-	base := strings.TrimRight(baseURL, "/")
 
-	var url string
-	if protocol == "anthropic" {
-		// Base URL conventionally omits /v1; tolerate legacy configs with it.
-		if strings.HasSuffix(base, "/v1") {
-			url = base + "/models"
-		} else {
-			url = base + "/v1/models"
-		}
-	} else {
-		url = base + "/models"
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if base == "" {
+		return nil, fmt.Errorf("base URL is empty")
 	}
-
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return nil, err
-	}
-	if protocol == "anthropic" {
-		req.Header.Set("x-api-key", apiKey)
-		req.Header.Set("anthropic-version", "2023-06-01")
-	} else {
-		req.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-	req.Header.Set("User-Agent", "uniTerm")
 
 	// F-208: share the same transport as the LLM clients so the model
 	// list call also benefits from the keep-alive pool; the request
 	// itself carries its own deadline via the per-request context —
 	// generous enough to cover a slow first proxy handshake.
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	req = req.WithContext(ctx)
 	client, err := a.llmClientFor(proxyID)
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return fetchModelList(ctx, client, apiKey, base, protocol)
+}
+
+// fetchModelList probes candidate model-list endpoints in order. Providers put
+// the list at different paths (version suffix, Anthropic-compatible subpath,
+// custom gateway prefix, provider-specific alias), so a single guessed URL
+// misses many of them.
+func fetchModelList(ctx context.Context, client *http.Client, apiKey, base, protocol string) ([]ModelInfo, error) {
+	candidates := buildModelFetchURLs(base, protocol)
+	if len(candidates) == 0 {
+		return nil, fmt.Errorf("cannot derive models endpoint from base URL")
+	}
+	authModes := []modelFetchAuth{modelFetchAuthBearer}
+	if protocol == "anthropic" {
+		authModes = []modelFetchAuth{modelFetchAuthAnthropicKey, modelFetchAuthBearer}
+	}
+
+	var lastErr error
+	for _, candidate := range candidates {
+		for _, auth := range authModes {
+			page, status, err := fetchModelPage(ctx, client, candidate, apiKey, auth)
+			if err == nil {
+				return collectModelPages(ctx, client, candidate, apiKey, auth, page), nil
+			}
+			lastErr = err
+			if status == 0 {
+				return nil, err
+			}
+			if status == http.StatusUnauthorized || status == http.StatusForbidden {
+				continue
+			}
+			if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+				break
+			}
+			return nil, err
+		}
+	}
+
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, fmt.Errorf("failed to fetch models")
+}
+
+func fetchModelPage(ctx context.Context, client *http.Client, endpoint, apiKey string, auth modelFetchAuth) (modelListPage, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return modelListPage{}, 0, err
+	}
+	req.Header.Set("User-Agent", "uniTerm")
+	applyModelFetchAuth(req, apiKey, auth)
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return modelListPage{}, 0, err
 	}
 	defer res.Body.Close()
 
-	body, err := io.ReadAll(res.Body)
+	body, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	if err != nil {
-		return nil, err
+		return modelListPage{}, 0, err
 	}
-
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d: %s", res.StatusCode, string(body))
+		return modelListPage{}, res.StatusCode, fmt.Errorf("HTTP %d: %s", res.StatusCode, truncateModelFetchBody(string(body)))
+	}
+	page, err := parseModelListBody(body)
+	if err != nil {
+		return modelListPage{}, res.StatusCode, err
+	}
+	return page, res.StatusCode, nil
+}
+
+func applyModelFetchAuth(req *http.Request, apiKey string, auth modelFetchAuth) {
+	if auth == modelFetchAuthAnthropicKey {
+		req.Header.Set("x-api-key", apiKey)
+		req.Header.Set("anthropic-version", "2023-06-01")
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+}
+
+func parseModelListBody(body []byte) (modelListPage, error) {
+	var envelope struct {
+		Data    json.RawMessage `json:"data"`
+		Models  json.RawMessage `json:"models"`
+		HasMore json.RawMessage `json:"has_more"`
+		LastID  json.RawMessage `json:"last_id"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return modelListPage{}, fmt.Errorf("failed to parse models response: %w", err)
+	}
+	page := modelListPage{
+		HasMore: strings.TrimSpace(string(envelope.HasMore)) == "true",
+		LastID:  rawJSONString(envelope.LastID),
+	}
+	if entries := parseModelDataEntries(envelope.Data); len(entries) > 0 {
+		page.Entries = entries
+		return page, nil
+	}
+	page.Entries = parseModelCatalogEntries(envelope.Models)
+	return page, nil
+}
+
+// parseModelDataEntries reads OpenAI/Anthropic style data[] entries. Fields
+// are decoded individually so an unexpected shape in one field does not drop
+// the rest of the list.
+func parseModelDataEntries(raw json.RawMessage) []ModelInfo {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil
+	}
+	var entries []map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &entries); err != nil {
+		return nil
+	}
+	models := make([]ModelInfo, 0, len(entries))
+	for _, entry := range entries {
+		id := firstNonEmpty(rawJSONString(entry["id"]), rawJSONString(entry["slug"]))
+		if id == "" {
+			continue
+		}
+		display := firstNonEmpty(rawJSONString(entry["display_name"]), rawJSONString(entry["name"]))
+		models = append(models, ModelInfo{ID: id, DisplayName: display})
+	}
+	return models
+}
+
+// parseModelCatalogEntries reads models[] entries used by some gateways and
+// Responses catalogs: slug first, then id, then a Google-style models/<id> name.
+func parseModelCatalogEntries(raw json.RawMessage) []ModelInfo {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil
+	}
+	var entries []map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &entries); err != nil {
+		return nil
+	}
+	models := make([]ModelInfo, 0, len(entries))
+	for _, entry := range entries {
+		id := firstNonEmpty(rawJSONString(entry["slug"]), rawJSONString(entry["id"]))
+		name := strings.TrimSpace(rawJSONString(entry["name"]))
+		if id == "" {
+			rest, ok := strings.CutPrefix(name, "models/")
+			if !ok || rest == "" {
+				continue
+			}
+			id = rest
+			name = ""
+		} else if rest, ok := strings.CutPrefix(name, "models/"); ok {
+			name = rest
+		}
+		display := firstNonEmpty(rawJSONString(entry["display_name"]), name)
+		models = append(models, ModelInfo{ID: id, DisplayName: display})
+	}
+	return models
+}
+
+func rawJSONString(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '"' {
+		return ""
+	}
+	var value string
+	if err := json.Unmarshal(trimmed, &value); err != nil {
+		return ""
+	}
+	return value
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
+// collectModelPages follows Anthropic-style has_more/last_id pagination and
+// keeps whatever was already received if a later page fails.
+func collectModelPages(ctx context.Context, client *http.Client, endpoint, apiKey string, auth modelFetchAuth, first modelListPage) []ModelInfo {
+	all := append([]ModelInfo(nil), first.Entries...)
+	if !first.HasMore || first.LastID == "" {
+		return dedupeAndSortModelInfos(all)
+	}
+	seen := make(map[string]struct{}, len(all))
+	for _, model := range all {
+		seen[model.ID] = struct{}{}
+	}
+	deadline := time.Now().Add(modelFetchPagingBudget)
+	limits := []int{1000, 100, 0}
+	limitIdx := 0
+	cursor := first.LastID
+	for pageNum := 0; pageNum < modelFetchMaxPages; pageNum++ {
+		if time.Now().After(deadline) {
+			break
+		}
+		var page modelListPage
+		pageOK := false
+		for limitIdx < len(limits) {
+			pageURL, err := buildModelPageURL(endpoint, cursor, limits[limitIdx])
+			if err != nil {
+				return dedupeAndSortModelInfos(all)
+			}
+			pageCtx, cancel := context.WithDeadline(ctx, deadline)
+			next, status, err := fetchModelPage(pageCtx, client, pageURL, apiKey, auth)
+			cancel()
+			if err != nil {
+				if status == http.StatusBadRequest || status == http.StatusUnprocessableEntity {
+					limitIdx++
+					continue
+				}
+				return dedupeAndSortModelInfos(all)
+			}
+			page = next
+			pageOK = true
+			break
+		}
+		if !pageOK {
+			break
+		}
+		before := len(all)
+		for _, model := range page.Entries {
+			if _, exists := seen[model.ID]; exists {
+				continue
+			}
+			seen[model.ID] = struct{}{}
+			all = append(all, model)
+		}
+		if !page.HasMore || page.LastID == "" || len(all) == before {
+			break
+		}
+		cursor = page.LastID
+	}
+	return dedupeAndSortModelInfos(all)
+}
+
+func buildModelPageURL(endpoint, afterID string, limit int) (string, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "", err
+	}
+	query := u.Query()
+	query.Set("after_id", afterID)
+	if limit > 0 {
+		query.Set("limit", strconv.Itoa(limit))
+	} else {
+		query.Del("limit")
+	}
+	u.RawQuery = query.Encode()
+	return u.String(), nil
+}
+
+func dedupeAndSortModelInfos(models []ModelInfo) []ModelInfo {
+	seen := make(map[string]struct{}, len(models))
+	out := make([]ModelInfo, 0, len(models))
+	for _, model := range models {
+		id := strings.TrimSpace(model.ID)
+		if id == "" {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		model.ID = id
+		out = append(out, model)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+func truncateModelFetchBody(body string) string {
+	const maxChars = 512
+	body = strings.TrimSpace(body)
+	runes := []rune(body)
+	if len(runes) <= maxChars {
+		return body
+	}
+	return string(runes[:maxChars]) + "…"
+}
+
+const (
+	modelFetchMaxPages     = 20
+	modelFetchPagingBudget = 15 * time.Second
+)
+
+// Known Anthropic-compatible subpaths; longest first so /api/anthropic wins
+// over /anthropic.
+var knownModelCompatSuffixes = []string{
+	"/api/claudecode",
+	"/api/anthropic",
+	"/apps/anthropic",
+	"/api/coding",
+	"/claudecode",
+	"/anthropic",
+	"/step_plan",
+	"/coding",
+	"/claude",
+}
+
+// buildModelFetchURLs returns candidate model-list URLs in probe order,
+// mirroring the conventions of OpenAI-compatible gateways:
+//   - version suffix /v{N}: {base}/models, plus {base}/v1/models when N != 1
+//   - Anthropic-compatible subpaths stripped to the origin root
+//   - custom gateway prefixes probed at {base}/models
+//   - provider-specific aliases (Baidu Qianfan)
+func buildModelFetchURLs(base, protocol string) []string {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if base == "" {
+		return nil
+	}
+	if root, ok := modelBaseFromFullEndpoint(base); ok {
+		base = root
 	}
 
-	var result struct {
-		Data []ModelInfo `json:"data"`
+	var candidates []string
+	if endsWithVersionSegment(base) {
+		candidates = append(candidates, base+"/models")
+		if !strings.HasSuffix(base, "/v1") {
+			candidates = append(candidates, base+"/v1/models")
+		}
+	} else {
+		candidates = append(candidates, base+"/v1/models")
 	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse models response: %w", err)
+
+	if stripped, ok := stripModelCompatSuffix(base); ok && !isVolcenginePlanOrCodingBase(base) {
+		root := strings.TrimRight(stripped, "/")
+		if root != "" && strings.Contains(root, "://") {
+			candidates = append(candidates, root+"/v1/models", root+"/models")
+			if strings.HasSuffix(base, "/apps/anthropic") {
+				candidates = append(candidates, root+"/compatible-mode/v1/models")
+			}
+		}
+	} else if !isOriginOnlyURL(base) {
+		candidates = append(candidates, base+"/models")
 	}
-	return result.Data, nil
+
+	candidates = append(candidates, baiduQianfanModelURLs(base)...)
+
+	return dedupeStrings(candidates)
+}
+
+// modelBaseFromFullEndpoint tolerates configs that store a full endpoint URL
+// instead of a base URL.
+func modelBaseFromFullEndpoint(base string) (string, bool) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return base, false
+	}
+	path := strings.TrimRight(u.Path, "/")
+	for _, suffix := range []string{"/chat/completions", "/v1/messages", "/messages", "/responses", "/completions"} {
+		if strings.HasSuffix(path, suffix) {
+			root := strings.TrimSuffix(path, suffix)
+			if root == "" {
+				root = "/"
+			}
+			u.Path = root
+			u.RawQuery = ""
+			return strings.TrimRight(u.String(), "/"), true
+		}
+	}
+	return base, false
+}
+
+func stripModelCompatSuffix(base string) (string, bool) {
+	for _, suffix := range knownModelCompatSuffixes {
+		if strings.HasSuffix(base, suffix) {
+			return base[:len(base)-len(suffix)], true
+		}
+	}
+	return "", false
+}
+
+func endsWithVersionSegment(raw string) bool {
+	path := raw
+	if u, err := url.Parse(raw); err == nil {
+		path = strings.TrimRight(u.Path, "/")
+	}
+	idx := strings.LastIndex(path, "/")
+	last := path[idx+1:]
+	if len(last) < 2 || last[0] != 'v' {
+		return false
+	}
+	for _, r := range last[1:] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func isOriginOnlyURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	return strings.Trim(u.Path, "/") == ""
+}
+
+func isVolcenginePlanOrCodingBase(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if !strings.HasSuffix(host, ".volces.com") && !strings.HasSuffix(host, ".bytepluses.com") {
+		return false
+	}
+	path := strings.TrimRight(u.Path, "/")
+	return strings.HasPrefix(path, "/api/plan") || strings.HasPrefix(path, "/api/coding")
+}
+
+// baiduQianfanModelURLs adds Baidu Qianfan aliases. Its OpenAI-compatible /v2
+// base does not expose /models (403), while the catalog lives at /v1/models;
+// Anthropic-compatible /anthropic/<plan> entries map to /v2/<plan>/models.
+func baiduQianfanModelURLs(base string) []string {
+	u, err := url.Parse(base)
+	if err != nil || !strings.EqualFold(u.Hostname(), "qianfan.baidubce.com") {
+		return nil
+	}
+	origin := u.Scheme + "://" + u.Host
+	path := strings.TrimRight(u.Path, "/")
+	var urls []string
+	if rest, ok := strings.CutPrefix(path, "/anthropic/"); ok && rest != "" {
+		urls = append(urls, origin+"/v2/"+rest+"/models")
+	}
+	urls = append(urls, origin+"/v1/models")
+	return urls
+}
+
+func dedupeStrings(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		duplicate := false
+		for _, existing := range out {
+			if existing == value {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 // SkillsStore methods

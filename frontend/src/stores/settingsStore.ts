@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import type { AppSettings, AIModelConfig, CustomTerminalTheme } from '../types/settings'
-import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, normalizeThemeColorPreset, normalizeThemeCustomColor, effectiveModelNames, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
+import { DEFAULT_SETTINGS, normalizeKeyBindings, normalizeContextTokenBudget, normalizeAIRetryCount, normalizeAIRetryInterval, normalizeUiRadius, normalizeThemeColorPreset, normalizeThemeCustomColor, normalizeTabCloseButton, effectiveModelNames, DEFAULT_UI_CONTROL_RADIUS, DEFAULT_UI_PANEL_RADIUS } from '../types/settings'
 import { buildThemePresetVars, THEME_PRESET_VAR_NAMES } from '../utils/themePresets'
 import { SaveSettings, LoadSettings, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
@@ -633,7 +633,7 @@ function mergeSettings(loaded: AppSettings): AppSettings {
     customTerminalThemes: loaded.customTerminalThemes || [],
     defaultLocalShell: loaded.defaultLocalShell ?? DEFAULT_SETTINGS.defaultLocalShell,
     gitBashPath: loaded.gitBashPath ?? DEFAULT_SETTINGS.gitBashPath,
-    tabCloseButton: loaded.tabCloseButton || DEFAULT_SETTINGS.tabCloseButton,
+    tabCloseButton: normalizeTabCloseButton(loaded.tabCloseButton),
     showTabShortcutHints: loaded.showTabShortcutHints ?? DEFAULT_SETTINGS.showTabShortcutHints,
     showTrayIcon: loaded.showTrayIcon ?? DEFAULT_SETTINGS.showTrayIcon,
     minimizeToTray: loaded.minimizeToTray ?? DEFAULT_SETTINGS.minimizeToTray,
@@ -646,6 +646,7 @@ function mergeSettings(loaded: AppSettings): AppSettings {
       ...(loaded.monitorSections || {})
     },
     newTabAction: loaded.newTabAction || DEFAULT_SETTINGS.newTabAction,
+    autoSwitchToFilesOnConnect: loaded.autoSwitchToFilesOnConnect ?? DEFAULT_SETTINGS.autoSwitchToFilesOnConnect,
     // Per-key merge so a settings.json written before a view existed (or
     // with a key dropped) still gets the default for that view. Keys for
     // removed views are dropped rather than carried along.

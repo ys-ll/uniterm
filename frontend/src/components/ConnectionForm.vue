@@ -219,9 +219,12 @@
                   <el-radio-button v-if="isElasticsearch" value="apikey">{{ t('conn.esAuthApiKey') }}</el-radio-button>
                 </el-radio-group>
               </el-form-item>
-              <el-form-item v-if="isSSHAlgoType && form.authType !== 'kerberos'" :label="t('conn.totpEnabled')" class="totp-toggle-item">
-                <el-switch v-model="form.totpEnabled" />
+              <el-form-item v-if="isSSHAlgoType && form.authType !== 'kerberos'" :label="t('conn.otp')" class="totp-toggle-item">
+                <el-switch v-model="otpEnabled" />
               </el-form-item>
+            </div>
+            <div v-if="form.authType === 'identity' && !otpEnabled && selectedIdentityHasOTP" class="field-hint otp-inherit-hint">
+              {{ t('conn.otpFromIdentity') }}
             </div>
             <div v-if="form.authType === 'identity' && supportsIdentityAuth" class="field-row">
               <el-form-item :label="t('conn.identity')">
@@ -318,7 +321,21 @@
             <el-form-item v-if="(form.authType === 'key' || form.authType === 'keyText') && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyPassphrase')">
               <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.keyPassphrasePlaceholder')" />
             </el-form-item>
-            <template v-if="isSSHAlgoType && form.authType !== 'kerberos'">
+            <template v-if="isSSHAlgoType && form.authType !== 'kerberos' && otpEnabled">
+              <el-form-item :label="t('conn.otpType')">
+                <el-select v-model="otpType">
+                  <el-option value="separate" :label="t('conn.otpSeparate')" />
+                  <template v-if="canAppendOTP">
+                    <el-option value="append" :label="t('conn.otpAppend')" />
+                    <el-option value="append-ask" :label="t('conn.otpAppendAsk')" />
+                  </template>
+                </el-select>
+                <div v-if="form.totpMode === 'append'" class="field-hint">{{ t('conn.otpAppendHint') }}</div>
+              </el-form-item>
+              <el-form-item v-if="form.totpMode === 'append'" :label="t('conn.otpReuse')">
+                <el-input-number v-model="form.totpReuseMinutes" :min="0" :max="1440" :step="1" />
+                <div class="field-hint">{{ t('conn.otpReuseHint') }}</div>
+              </el-form-item>
               <el-form-item v-if="form.totpEnabled" :label="t('conn.totpSecret')" required>
                 <el-input v-model="form.totpSecret" type="password" show-password :key="passwordInputKey" autocomplete="new-password" :placeholder="t('conn.totpSecretPlaceholder')" />
                 <div class="field-hint">{{ t('conn.totpHint') }}</div>
@@ -902,18 +919,16 @@
                 <div class="field-row">
                   <el-form-item
                     v-if="form.type === 'ssh' || form.type === 'telnet' || form.type === 'serial' || form.type === 'mosh' || form.type === 'local' || form.type === 'wsl' || form.type === 'tcp'"
-                    :label="t('conn.encoding')"
+                    :label="canSetSendEncoding ? t('conn.receiveEncoding') : t('conn.encoding')"
                   >
                     <el-select v-model="form.encoding" placeholder="Unicode (UTF-8)">
-                      <el-option label="Unicode (UTF-8)" value="utf-8" />
-                      <el-option label="Simplified Chinese (GBK)" value="gbk" />
-                      <el-option label="Simplified Chinese (GB2312)" value="gb2312" />
-                      <el-option label="Simplified Chinese (GB18030)" value="gb18030" />
-                      <el-option label="Traditional Chinese (Big5)" value="big5" />
-                      <el-option label="Japanese (Shift-JIS)" value="shift-jis" />
-                      <el-option label="Japanese (EUC-JP)" value="euc-jp" />
-                      <el-option label="Korean (EUC-KR)" value="euc-kr" />
-                      <el-option label="Latin-1" value="latin-1" />
+                      <el-option v-for="c in terminalCodecs" :key="c.value" :label="c.label" :value="c.value" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item v-if="canSetSendEncoding" :label="t('conn.sendEncoding')">
+                    <el-select v-model="form.sendEncoding" :placeholder="t('conn.sameEncoding')">
+                      <el-option :label="t('conn.sameEncoding')" value="" />
+                      <el-option v-for="c in terminalCodecs" :key="c.value" :label="c.label" :value="c.value" />
                     </el-select>
                   </el-form-item>
 
@@ -1002,6 +1017,12 @@
                         <el-option :label="t('conn.shortcutModeTerminalOnly')" value="terminal-only" />
                       </el-select>
                       <div class="field-hint">{{ t('conn.shortcutModeHint') }}</div>
+                    </el-form-item>
+                  </div>
+                  <div v-if="form.type === 'ssh' || form.type === 'telnet'" class="field-row scene-option-wide">
+                    <el-form-item label="BBS">
+                      <el-checkbox v-model="bbsEnabled">{{ t('conn.bbsControls') }}</el-checkbox>
+                      <el-checkbox v-if="bbsEnabled" v-model="form.bbsKeepAlive">{{ t('conn.bbsKeepAlive') }}</el-checkbox>
                     </el-form-item>
                   </div>
                 </template>
@@ -1094,6 +1115,7 @@ import { usePanelStore } from '../stores/panelStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useIdentityStore } from '../stores/identityStore'
 import { useProxyStore } from '../stores/proxyStore'
+import { isBbs } from '../services/bbs'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
 import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, GetAllFonts, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
@@ -1109,6 +1131,7 @@ import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
 import IconPickerDialog from './IconPickerDialog.vue'
+import { setOtpEnabled, setOtpType, normalizeTotpSecret, otpEnabledOf, otpTypeOf, type OtpType } from '../utils/otpSettings'
 import { isSqlDbType } from '../utils/quickConnect'
 import {
   isWebServerMode,
@@ -1638,6 +1661,8 @@ const form = reactive<ConnectionConfig>({
   keyContent: '',
   totpEnabled: false,
   totpSecret: '',
+  totpMode: '',
+  totpReuseMinutes: 0,
   groupId: undefined,
   rdpFixedWidth: -2,
   rdpFixedHeight: -2,
@@ -1779,6 +1804,26 @@ function currentSceneState(): ScenePresetState {
   }
 }
 
+const bbsEnabled = computed({
+  get: () => isBbs(form),
+  set: (on: boolean) => {
+    form.bbsMode = on ? 'on' : 'off'
+    if (!on) form.bbsKeepAlive = undefined
+  },
+})
+
+const canSetSendEncoding = computed(() => form.type === 'ssh' || form.type === 'telnet')
+const terminalCodecs = [
+  { label: 'Unicode (UTF-8)', value: 'utf-8' },
+  { label: 'Simplified Chinese (GBK)', value: 'gbk' },
+  { label: 'Simplified Chinese (GB2312)', value: 'gb2312' },
+  { label: 'Simplified Chinese (GB18030)', value: 'gb18030' },
+  { label: 'Traditional Chinese (Big5)', value: 'big5' },
+  { label: 'Japanese (Shift-JIS)', value: 'shift-jis' },
+  { label: 'Japanese (EUC-JP)', value: 'euc-jp' },
+  { label: 'Korean (EUC-KR)', value: 'euc-kr' },
+  { label: 'Latin-1', value: 'latin-1' },
+]
 const scenePreset = computed<ScenePresetId>({
   get: () => {
     const state = currentSceneState()
@@ -1790,6 +1835,8 @@ const scenePreset = computed<ScenePresetId>({
   },
   set: (id) => {
     if (id === 'custom') return
+    form.bbsMode = id === 'bbs' ? 'on' : undefined
+    if (id !== 'bbs') form.bbsKeepAlive = undefined
     const preset = SCENE_PRESETS[id]
     form.gridCols = preset.gridCols
     form.gridRows = preset.gridRows
@@ -1797,6 +1844,7 @@ const scenePreset = computed<ScenePresetId>({
     form.inputAssist = preset.inputAssist as ConnectionConfig['inputAssist']
     form.shortcutMode = preset.shortcutMode as ConnectionConfig['shortcutMode']
     form.clearToScrollback = preset.clearToScrollback
+    form.sendEncoding = undefined
     form.encoding = preset.encoding
     form.termType = preset.termType
     form.backspaceKey = preset.backspaceKey as ConnectionConfig['backspaceKey']
@@ -1877,6 +1925,21 @@ const iconPreviewColor = computed(() =>
 // mode opens the algorithm editor to fill the four preference lists.
 const isSSHAlgoType = computed(() => ['ssh', 'scp', 'sftp', 'mosh', 'x11-desktop'].includes(form.type))
 
+// One-time password: totpEnabled = uniTerm generates the code from a secret,
+// totpMode 'append' = password+code go out as one password (RHEL IdM).
+// Appending needs a password login, so key/agent logins don't offer it.
+const canAppendOTP = computed(() => form.authType === 'password' || form.authType === 'identity')
+const otpEnabled = computed({
+  get: () => otpEnabledOf(form),
+  set: (v: boolean) => setOtpEnabled(form, v),
+})
+const otpType = computed({
+  get: () => otpTypeOf(form),
+  set: (v: OtpType) => setOtpType(form, v),
+})
+watch(canAppendOTP, (ok) => {
+  if (!ok && form.totpMode === 'append') setOtpType(form, 'separate')
+})
 // SSH keepalive (issue #1696): the switch maps to a tri-state field where
 // null/undefined = enabled (the historical default) and false = explicitly
 // off, so old saved connections keep the keepalive without a stored value.
@@ -1917,6 +1980,12 @@ const selectableIdentities = computed(() =>
     ? identityStore.identities
     : identityStore.identities.filter(i => i.authType === 'password')
 )
+// Identity login with the OTP switch off inherits the identity's OTP; tell
+// the user only when that identity actually has OTP configured.
+const selectedIdentityHasOTP = computed(() => {
+  const id = selectableIdentities.value.find(i => i.id === form.identityId)
+  return !!id && otpEnabledOf(id)
+})
 
 // Advanced tabs: a pane renders only when at least one of its fields applies
 // to the selected type. Individual fields keep their own v-if conditions —
@@ -2378,6 +2447,8 @@ function resetForm() {
   form.keyContent = ''
   form.totpEnabled = false
   form.totpSecret = ''
+  form.totpMode = ''
+  form.totpReuseMinutes = 0
   form.identityId = ''
   form.groupId = undefined
   form.rdpFixedWidth = -2
@@ -2423,8 +2494,11 @@ function resetForm() {
   form.gridRows = 0
   form.symbolWidth = ''
   form.inputAssist = ''
+  form.bbsMode = undefined
+  form.bbsKeepAlive = undefined
   form.shortcutMode = ''
   form.clearToScrollback = undefined
+  form.sendEncoding = undefined
   form.encoding = 'utf-8'
   form.termType = 'xterm-256color'
   form.fontFamily = ''
@@ -2662,6 +2736,12 @@ function normalizeForm(): ConnectionConfig {
     form.serialParity = serialParityValue.value
   }
   const normalized = { ...form }
+  if (!canSetSendEncoding.value || !normalized.sendEncoding) normalized.sendEncoding = undefined
+  if (bbsEnabled.value) normalized.bbsMode = 'on'
+  else {
+    normalized.bbsKeepAlive = undefined
+    if (normalized.type !== 'ssh' && normalized.type !== 'telnet') normalized.bbsMode = undefined
+  }
   // Drop superseded BBS profile fields if they lingered from an import.
   delete (normalized as unknown as Record<string, unknown>).bbs
   delete (normalized as unknown as Record<string, unknown>).bbsFont
@@ -2704,14 +2784,23 @@ function normalizeForm(): ConnectionConfig {
       throw new Error(t('conn.sshAlgoEmptyList'))
     }
   }
+  if (!isSSHAlgoType.value || !canAppendOTP.value || normalized.totpMode !== 'append') {
+    normalized.totpMode = undefined
+    normalized.totpReuseMinutes = undefined
+  }
   if (!isSSHAlgoType.value || normalized.authType === 'kerberos') {
     normalized.totpEnabled = false
     normalized.totpSecret = ''
+    normalized.totpMode = undefined
+    normalized.totpReuseMinutes = undefined
   } else if (normalized.totpEnabled) {
-    normalized.totpSecret = normalized.totpSecret?.replace(/\s/g, '').toUpperCase().replace(/=+$/, '') || ''
-    if (!/^[A-Z2-7]+$/.test(normalized.totpSecret) || normalized.totpSecret.length < 16) {
+    normalized.totpSecret = normalizeTotpSecret(normalized.totpSecret)
+    if (!normalized.totpSecret) {
       throw new Error(t('conn.totpSecretInvalid'))
     }
+  } else if (normalized.totpMode === 'append') {
+    // "Ask me" type: the code is typed at the prompt, no secret is used.
+    normalized.totpSecret = ''
   }
   // Identity (密钥库) 的凭据完全由所引用的 identity 提供，连接时
   // MaterializeIdentity 会以 identity 的 password 覆盖本字段。
@@ -3587,5 +3676,9 @@ function onConnect() {
   margin-bottom: 0 !important;
   white-space: nowrap !important;
   pointer-events: none;
+}
+
+.otp-inherit-hint {
+  margin: -0.25rem 0 0.5rem;
 }
 </style>

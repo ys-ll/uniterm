@@ -571,6 +571,45 @@ describe('installImeCompatibilityPatch composition commit guard', () => {
     core.textarea.listeners.get('compositionstart')!(new Event('compositionstart'))
   }
 
+  const endWith = (core: FakeCore, data: string) => {
+    core.textarea.listeners.get('compositionend')!(Object.assign(new Event('compositionend'), { data }))
+  }
+
+  it('recognizes a delivery before compositionend and preserves separate selections', () => {
+    const { core, sent, send } = makeFakeCore()
+    installImeCompatibilityPatch(fakeTerminal(core))
+    for (let i = 0; i < 2; i++) {
+      compositionStart(core)
+      send('中文')
+      endWith(core, '中文')
+      send('中文')
+    }
+    expect(sent).toEqual(['中文', '中文'])
+  })
+
+  it('uses the exact candidate when xterm replays it twice in one deferred callback', () => {
+    const { core, sent, send } = makeFakeCore()
+    installImeCompatibilityPatch(fakeTerminal(core))
+    compositionStart(core)
+    endWith(core, '哈哈')
+    send('哈哈哈哈')
+    compositionStart(core)
+    endWith(core, '哈哈哈哈')
+    send('哈哈哈哈')
+    expect(sent).toEqual(['哈哈', '哈哈哈哈'])
+  })
+
+  it('does not swallow a paste of the same phrase after a commit', () => {
+    const { core, sent, send } = makeFakeCore()
+    installImeCompatibilityPatch(fakeTerminal(core))
+    compositionStart(core)
+    endWith(core, '中文')
+    send('中文')
+    core.textarea.listeners.get('paste')!(new Event('paste'))
+    send('中文')
+    expect(sent).toEqual(['中文', '中文'])
+  })
+
   it('delivers one copy when both commit paths send the same text', () => {
     const { core, sent, send } = makeFakeCore()
     installImeCompatibilityPatch(fakeTerminal(core))

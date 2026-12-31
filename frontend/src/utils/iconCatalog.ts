@@ -55,11 +55,13 @@ import BrandGreenplum from '../components/icons/brand/BrandGreenplum.vue'
 import BrandH2 from '../components/icons/brand/BrandH2.vue'
 import BrandH3c from '../components/icons/brand/BrandH3c.vue'
 import BrandHighgo from '../components/icons/brand/BrandHighgo.vue'
+import BrandHillstone from '../components/icons/brand/BrandHillstone.vue'
 import BrandHpe from '../components/icons/brand/BrandHpe.vue'
 import BrandHsqldb from '../components/icons/brand/BrandHsqldb.vue'
 import BrandHuawei from '../components/icons/brand/BrandHuawei.vue'
 import BrandDb2 from '../components/icons/brand/BrandDb2.vue'
 import BrandInformix from '../components/icons/brand/BrandInformix.vue'
+import BrandInspur from '../components/icons/brand/BrandInspur.vue'
 import BrandJuniper from '../components/icons/brand/BrandJuniper.vue'
 import BrandKalilinux from '../components/icons/brand/BrandKalilinux.vue'
 import BrandKingbase from '../components/icons/brand/BrandKingbase.vue'
@@ -99,6 +101,7 @@ import BrandPopos from '../components/icons/brand/BrandPopos.vue'
 import BrandPostgresql from '../components/icons/brand/BrandPostgresql.vue'
 import BrandPowershell from '../components/icons/brand/BrandPowershell.vue'
 import BrandPresto from '../components/icons/brand/BrandPresto.vue'
+import BrandQianxin from '../components/icons/brand/BrandQianxin.vue'
 import BrandQuestdb from '../components/icons/brand/BrandQuestdb.vue'
 import BrandRedflag from '../components/icons/brand/BrandRedflag.vue'
 import BrandRedhat from '../components/icons/brand/BrandRedhat.vue'
@@ -106,6 +109,7 @@ import BrandRedis from '../components/icons/brand/BrandRedis.vue'
 import BrandRockylinux from '../components/icons/brand/BrandRockylinux.vue'
 import BrandRqlite from '../components/icons/brand/BrandRqlite.vue'
 import BrandRuijie from '../components/icons/brand/BrandRuijie.vue'
+import BrandSangfor from '../components/icons/brand/BrandSangfor.vue'
 import BrandSap from '../components/icons/brand/BrandSap.vue'
 import BrandSinglestore from '../components/icons/brand/BrandSinglestore.vue'
 import BrandSlackware from '../components/icons/brand/BrandSlackware.vue'
@@ -291,11 +295,13 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:h2', label: "H2", icon: BrandH2, group: 'brand' },
   { key: 'brand:h3c', label: "H3C", icon: BrandH3c, group: 'brand' },
   { key: 'brand:highgo', label: "HighGo", icon: BrandHighgo, group: 'brand' },
+  { key: 'brand:hillstone', label: "Hillstone", icon: BrandHillstone, group: 'brand' },
   { key: 'brand:hpe', label: "HPE", icon: BrandHpe, group: 'brand' },
   { key: 'brand:hsqldb', label: "HSQLDB", icon: BrandHsqldb, group: 'brand' },
   { key: 'brand:huawei', label: "Huawei", icon: BrandHuawei, group: 'brand' },
   { key: 'brand:db2', label: "IBM Db2", icon: BrandDb2, group: 'brand' },
   { key: 'brand:informix', label: "Informix", icon: BrandInformix, group: 'brand' },
+  { key: 'brand:inspur', label: "Inspur", icon: BrandInspur, group: 'brand' },
   { key: 'brand:juniper', label: "Juniper", icon: BrandJuniper, group: 'brand' },
   { key: 'brand:kalilinux', label: "Kali Linux", icon: BrandKalilinux, group: 'brand' },
   { key: 'brand:kingbase', label: "KingbaseES", icon: BrandKingbase, group: 'brand' },
@@ -335,6 +341,7 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:postgresql', label: "PostgreSQL", icon: BrandPostgresql, group: 'brand' },
   { key: 'brand:powershell', label: "PowerShell", icon: BrandPowershell, group: 'brand' },
   { key: 'brand:presto', label: "PrestoDB", icon: BrandPresto, group: 'brand' },
+  { key: 'brand:qianxin', label: "Qianxin", icon: BrandQianxin, group: 'brand' },
   { key: 'brand:questdb', label: "QuestDB", icon: BrandQuestdb, group: 'brand' },
   { key: 'brand:redflag', label: "Red Flag", icon: BrandRedflag, group: 'brand' },
   { key: 'brand:redhat', label: "Red Hat", icon: BrandRedhat, group: 'brand' },
@@ -342,6 +349,7 @@ export const BRAND_ICON_CATALOG: IconCatalogEntry[] = [
   { key: 'brand:rockylinux', label: "Rocky Linux", icon: BrandRockylinux, group: 'brand' },
   { key: 'brand:rqlite', label: "rqlite", icon: BrandRqlite, group: 'brand' },
   { key: 'brand:ruijie', label: "Ruijie", icon: BrandRuijie, group: 'brand' },
+  { key: 'brand:sangfor', label: "Sangfor", icon: BrandSangfor, group: 'brand' },
   { key: 'brand:sap', label: "SAP", icon: BrandSap, group: 'brand' },
   { key: 'brand:singlestore', label: "SingleStore", icon: BrandSinglestore, group: 'brand' },
   { key: 'brand:slackware', label: "Slackware", icon: BrandSlackware, group: 'brand' },

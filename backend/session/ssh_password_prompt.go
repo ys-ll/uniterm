@@ -18,10 +18,20 @@ func (s *SSHSession) buildPasswordPromptWatcher(config ConnectionConfig) *passwo
 	if credentials.IsEncrypted(password) {
 		password = "" // never type ciphertext; the store failed to unlock it
 	}
+	current := func() string { return password }
+	var fresh func() (string, error)
+	var onRefused func(string)
+	if appendsOTP(config) {
+		// Password+code: reuse the login's one while the server still takes
+		// it, then a new code (sudo goes through the same check as login).
+		current, fresh = otpForPrompt(config, s.quit)
+		key := otpKey(config)
+		onRefused = func(pw string) { appendedOTP.forget(key, pw) }
+	}
 	sid := s.id
-	return newPasswordPromptWatcher(
+	w := newPasswordPromptWatcher(
 		config.User,
-		func() (string, PasswordPromptSource) { return password, source },
+		func() (string, PasswordPromptSource) { return current(), source },
 		func(data []byte) error {
 			s.mu.RLock()
 			stdin := s.stdin
@@ -40,6 +50,8 @@ func (s *SSHSession) buildPasswordPromptWatcher(config ConnectionConfig) *passwo
 			}
 		},
 	)
+	w.fresh, w.onRefused = fresh, onRefused
+	return w
 }
 
 func (s *SSHSession) feedPasswordPrompt(decoded []byte) {

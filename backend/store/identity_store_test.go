@@ -143,3 +143,29 @@ func TestIdentityStoreSyncRoundTrip(t *testing.T) {
 		t.Fatalf("identities lost: %+v", got.Identities)
 	}
 }
+
+func TestIdentityStoreTOTPSecretEncrypted(t *testing.T) {
+	const secret = "JBSWY3DPEHPK3PXP"
+	dir := t.TempDir()
+	s, err := NewIdentityStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetPasswordStore(fakePasswordStore{prefix: "enc:v1:"})
+	in := session.IdentityStoreData{Identities: []session.Identity{{ID: "i1", AuthType: "password", Password: "pw",
+		TOTPEnabled: true, TOTPSecret: secret, TOTPMode: session.TOTPModeAppend, TOTPReuseMinutes: 10}}}
+	if err := s.Save(in); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := readFileString(filepath.Join(dir, "identities.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contains(raw, `"totpSecret": "`+secret+`"`) || !contains(raw, `"totpSecret": "enc:v1:`) {
+		t.Fatal("TOTP secret was not encrypted on disk")
+	}
+	out, err := s.Load()
+	if err != nil || out.Identities[0] != in.Identities[0] {
+		t.Fatalf("round trip lost the OTP settings: %v", err)
+	}
+}

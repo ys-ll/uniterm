@@ -370,6 +370,9 @@ type AppSettings struct {
 	// install directory or bash.exe itself, e.g. a scoop install). Resolved on
 	// Windows when listing the available local shells.
 	GitBashPath    string `json:"gitBashPath,omitempty"`
+	// TabCloseButton controls which side of a tab renders the close (×)
+	// button: "auto" (follow OS: left on macOS, right elsewhere), "left",
+	// or "right". Empty falls back to "auto" on the frontend.
 	TabCloseButton string `json:"tabCloseButton"`
 	// ShowTabShortcutHints toggles the per-tab numeric shortcut hint
 	// (e.g. Ctrl+1) on the tab itself. Pointer + omitempty so settings.json
@@ -429,6 +432,11 @@ type AppSettings struct {
 	// loads; a nil value means "use the frontend defaults" (everything
 	// visible, search → favorites → recent → groups).
 	StartPage *StartPageSettings `json:"startPage,omitempty"`
+	// AutoSwitchToFilesOnConnect automatically switches the left sidebar to
+	// the Files view after opening a file-capable connection (SSH/WSL/local).
+	// Pointer + omitempty so older settings.json files still load; the
+	// frontend defaults to false when nil.
+	AutoSwitchToFilesOnConnect *bool `json:"autoSwitchToFilesOnConnect,omitempty"`
 }
 
 type SFTPBookmarks struct {
@@ -624,6 +632,7 @@ func defaultSettings() AppSettings {
 			RemotePaths: []string{},
 		},
 		CustomTerminalThemes: []CustomTerminalTheme{},
+		TabCloseButton:       "auto",
 	}
 }
 

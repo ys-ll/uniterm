@@ -16,7 +16,13 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   LoadSettings: vi.fn(), SaveSettings: vi.fn(), LoadLocalState: vi.fn(), SaveLocalState: vi.fn(),
   LoadAIModels: vi.fn(), SaveAIModels: vi.fn(), GetAvailableShells: vi.fn(), SetDefaultSessionLogDir: vi.fn(),
 }))
-vi.mock('./connectionLauncher', () => ({ launchConnection: vi.fn() }))
+vi.mock('./connectionLauncher', () => ({
+  launchConnection: vi.fn(),
+  launchFileBrowser: vi.fn(),
+  launchMonitor: vi.fn(),
+  launchWslFileBrowser: vi.fn(),
+  launchLocalFileBrowser: vi.fn(),
+}))
 vi.mock('../services/message', () => ({ msg: { error: vi.fn(), warning: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 vi.mock('./savedWorkspace', () => ({ openSavedWorkspace: vi.fn(), serializeWorkspaceState: vi.fn() }))
 
@@ -24,9 +30,17 @@ import { LoadSettings, LoadLocalState, SaveLocalState, LoadAIModels, GetAvailabl
 import { useSettingsStore } from '../stores/settingsStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useConnectionStore } from '../stores/connectionStore'
-import { maybeRestoreLastTabs, restoreTabsSnapshot } from './tabSnapshot'
+import { usePanelStore } from '../stores/panelStore'
+import { useTabStore } from '../stores/tabStore'
+import { buildTabSnapshot, maybeRestoreLastTabs, restoreTabsSnapshot } from './tabSnapshot'
 import type { RestoreDeps } from './tabSnapshot'
-import { launchConnection } from './connectionLauncher'
+import {
+  launchConnection,
+  launchFileBrowser,
+  launchLocalFileBrowser,
+  launchMonitor,
+  launchWslFileBrowser,
+} from './connectionLauncher'
 
 const snapshot = {
   tabs: [{ kind: 'terminal' as const, name: 'Local', connectionId: '', type: 'local', shellPath: '/bin/zsh' }],
@@ -124,6 +138,129 @@ describe('restore keeps renamed tab names', () => {
     expect(launchConnection).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'c1', name: 'user@host' }),
       expect.anything(),
+    )
+  })
+})
+
+describe('companion tab restore', () => {
+  const deps = (): RestoreDeps => ({ connectTerminal: vi.fn(), connectMember: vi.fn() })
+
+  beforeEach(() => {
+    useConnectionStore().connections.push(
+      { id: 'ssh-1', name: 'prod', type: 'ssh', host: '10.0.0.1', port: 22, user: 'root', authType: 'password' } as any,
+      { id: 'wsl-1', name: 'Ubuntu', type: 'wsl', host: '', port: 0, user: '', authType: 'password', shellPath: 'wsl.exe -d Ubuntu' } as any,
+      { id: 'local-1', name: 'Local Shell', type: 'local', host: '', port: 0, user: '', authType: 'password', shellPath: '/bin/zsh' } as any,
+      { id: 'ctr-1', name: 'Docker Host', type: 'container', host: '', port: 0, user: '', authType: 'password' } as any,
+      { id: 'ftp-1', name: 'FTP Server', type: 'ftp', host: 'ftp.example.com', port: 21, user: 'ftp', authType: 'password' } as any,
+      { id: 'sftp-1', name: 'Standalone SFTP', type: 'sftp', host: 'sftp.example.com', port: 22, user: 'u', authType: 'password' } as any,
+    )
+  })
+
+  it('restores an SSH terminal and its companion SFTP tab as terminal + SFTP', async () => {
+    const d = deps()
+    await restoreTabsSnapshot({
+      tabs: [
+        { kind: 'terminal', name: 'prod', connectionId: 'ssh-1', type: 'ssh', shellPath: '' },
+        { kind: 'sftp', name: 'prod-files', connectionId: 'ssh-1', type: 'sftp', shellPath: '' },
+      ],
+    }, d)
+    expect(launchConnection).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'ssh-1', type: 'ssh', name: 'prod' }),
+      { persist: false, connectTerminal: d.connectTerminal },
+    )
+    expect(launchFileBrowser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'ssh-1', type: 'ssh', name: 'prod-files' }),
+      { persist: false },
+    )
+  })
+
+  it('restores an SSH companion monitor tab via launchMonitor', async () => {
+    await restoreTabsSnapshot({
+      tabs: [{ kind: 'monitor', name: 'prod-mon', connectionId: 'ssh-1', type: 'monitor', shellPath: '' }],
+    }, deps())
+    expect(launchMonitor).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'ssh-1', type: 'ssh', name: 'prod-mon' }),
+      { persist: false },
+    )
+    expect(launchConnection).not.toHaveBeenCalled()
+  })
+
+  it('restores saved WSL and local companion file browsers via their specialized launchers', async () => {
+    await restoreTabsSnapshot({
+      tabs: [
+        { kind: 'sftp', name: 'Ubuntu Files', connectionId: 'wsl-1', type: 'wsl-file', shellPath: 'wsl.exe -d Ubuntu' },
+        { kind: 'sftp', name: 'Local Files', connectionId: 'local-1', type: 'local-file', shellPath: '/bin/zsh' },
+      ],
+    }, deps())
+    expect(launchWslFileBrowser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'wsl-1', type: 'wsl', name: 'Ubuntu Files' }),
+      { persist: false },
+    )
+    expect(launchLocalFileBrowser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'local-1', type: 'local', name: 'Local Files' }),
+      { persist: false },
+    )
+    expect(launchConnection).not.toHaveBeenCalled()
+  })
+
+  it('skips container companion file browser tabs instead of reopening container management', async () => {
+    await restoreTabsSnapshot({
+      tabs: [{ kind: 'sftp', name: 'nginx', connectionId: 'ctr-1', type: 'container-file', shellPath: '' }],
+    }, deps())
+    expect(launchConnection).not.toHaveBeenCalled()
+    expect(launchFileBrowser).not.toHaveBeenCalled()
+  })
+
+  it('keeps standalone file-transfer connections (ftp, sftp) on launchConnection', async () => {
+    const d = deps()
+    await restoreTabsSnapshot({
+      tabs: [
+        { kind: 'sftp', name: 'FTP Server', connectionId: 'ftp-1', type: 'sftp', shellPath: '' },
+        { kind: 'sftp', name: 'Standalone SFTP', connectionId: 'sftp-1', type: 'sftp', shellPath: '' },
+      ],
+    }, d)
+    expect(launchConnection).toHaveBeenCalledTimes(2)
+    expect(launchConnection).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ id: 'ftp-1', type: 'ftp', name: 'FTP Server' }),
+      { persist: false, connectTerminal: d.connectTerminal },
+    )
+    expect(launchConnection).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ id: 'sftp-1', type: 'sftp', name: 'Standalone SFTP' }),
+      { persist: false, connectTerminal: d.connectTerminal },
+    )
+    expect(launchFileBrowser).not.toHaveBeenCalled()
+  })
+
+  it('snapshots and restores transient wsl-file and local-file tabs without a saved connectionId', async () => {
+    const panelStore = usePanelStore()
+    const tabStore = useTabStore()
+    const wslPanel = panelStore.createPanel(
+      { id: '', name: 'WSL Ubuntu', type: 'wsl-file', host: '', port: 0, user: '', authType: 'password', shellPath: 'wsl.exe -d Ubuntu' } as any,
+      'sftp',
+    )
+    tabStore.createTab('sftp', 'WSL Ubuntu', wslPanel.id)
+    const localPanel = panelStore.createPanel(
+      { id: '', name: 'Local Files', type: 'local-file', host: '', port: 0, user: '', authType: 'password', shellPath: '' } as any,
+      'sftp',
+    )
+    tabStore.createTab('sftp', 'Local Files', localPanel.id)
+
+    const snap = buildTabSnapshot()
+    expect(snap.tabs).toEqual([
+      { kind: 'sftp', name: 'WSL Ubuntu', connectionId: '', type: 'wsl-file', shellPath: 'wsl.exe -d Ubuntu' },
+      { kind: 'sftp', name: 'Local Files', connectionId: '', type: 'local-file', shellPath: '' },
+    ])
+
+    await restoreTabsSnapshot(snap, deps())
+    expect(launchWslFileBrowser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'wsl-file', name: 'WSL Ubuntu', shellPath: 'wsl.exe -d Ubuntu' }),
+      { persist: false },
+    )
+    expect(launchLocalFileBrowser).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'local-file', name: 'Local Files' }),
+      { persist: false },
     )
   })
 })

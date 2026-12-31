@@ -538,7 +538,7 @@ func (a *App) applyLaunchOptions(opts LaunchOptions) {
 			switch action.Action {
 			case "mcp-start":
 				a.forceStartMCP = true
-			case "open", "settings":
+			case "open", "settings", "quick-connect", "new-connection":
 				a.startHidden = false
 				queued = append(queued, action)
 			}
@@ -739,7 +739,7 @@ func (a *App) handleDeepLinkURL(raw string) {
 		if !action.Tray {
 			showMainWindow(a.window)
 		}
-	case "open", "settings", "telnet-open":
+	case "open", "settings", "telnet-open", "quick-connect", "new-connection":
 		showMainWindow(a.window)
 		a.dispatchDeepLinkToFrontend(action)
 	}
