@@ -9,7 +9,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
 	"github.com/wailsapp/wails/v3/pkg/fluidui/lucide"
 	"github.com/ys-ll/uniterm/backend/session"
-	"github.com/ys-ll/uniterm/nativeui/components/connection"
 	"github.com/ys-ll/uniterm/nativeui/components/header"
 	"github.com/ys-ll/uniterm/nativeui/components/sidebar"
 	"github.com/ys-ll/uniterm/nativeui/workspace"
@@ -24,16 +23,11 @@ func (n *NativeUI) tabMenu(t *uiTab) fluidui.ContextMenuProps {
 }
 
 func (n *NativeUI) tabAction(t *uiTab, a string) {
+	if t == nil || t.Closed {
+		return
+	}
 	tc := t.termCtrl
 	switch a {
-	case "new":
-		connection.Show(&n.Context, nil, "")
-	case "folder":
-		connection.ShowGroup(&n.Context, nil)
-	case "local":
-		n.openLocalTerminal("")
-	case "workspace":
-		n.openWorkspaceTab(nil)
 	case "close", "others", "after":
 		var ids []string
 		connectedCount := 0
@@ -90,14 +84,7 @@ func (n *NativeUI) tabAction(t *uiTab, a string) {
 			n.OpenConnection(cfg)
 		}
 	case "rename":
-		prop := fluidui.NewProperty(t.Title)
-		n.ShowModal("tab-rename", n.T("tab.rename"), "", 400, fluidui.Input().ID("tab-new-name").BindValue(prop), fluidui.FlexRow(fluidui.NewButton(n.T("common.cancel"), fluidui.ButtonProps{OnClick: n.CloseModal}), fluidui.NewButton(n.T("common.save"), fluidui.ButtonProps{OnClick: func() {
-			if v := strings.TrimSpace(prop.Get()); v != "" {
-				t.Title = v
-				n.CloseModal()
-				n.RenderHeader()
-			}
-		}})))
+		n.tabStrip.Rename(&n.Context, &t.Tab)
 	case "locate":
 		n.SidebarVisible = true
 		n.SidebarActiveView = sidebar.PanelConnections
@@ -133,10 +120,11 @@ func (n *NativeUI) tabAction(t *uiTab, a string) {
 			sub.termCtrl.Connect()
 		}
 	case "reconnect":
-		if t.desktopCtrl != nil {
-			t.desktopCtrl.Start()
-		} else if tc != nil {
-			tc.Reconnect()
+		n.reconnectTab(t)
+	case "fullscreen":
+		if t.desktopCtrl != nil && n.App.Window() != nil {
+			n.activateTab(t.ID)
+			n.App.Window().Fullscreen()
 		}
 	case "broadcast":
 		t.Broadcast = !t.Broadcast
@@ -236,4 +224,47 @@ func (n *NativeUI) persistConnectionColor(connID, colorKey string) {
 			}
 		}
 	}()
+}
+
+// A reconnect keeps the tab and its controller, including unsaved SQL text.
+// Detach the old session before accepting status events from the replacement.
+func (n *NativeUI) reconnectTab(t *uiTab) {
+	if t.Conn == nil || t.Closed || t.Status == session.StatusConnecting {
+		return
+	}
+	switch {
+	case t.desktopCtrl != nil:
+		t.desktopCtrl.Start()
+		return
+	case t.termCtrl != nil:
+		t.termCtrl.Reconnect()
+		return
+	case t.contCtrl != nil:
+		t.contCtrl.Refresh()
+		return
+	}
+	if t.dbCtrl == nil && t.monCtrl == nil && t.sftpCtrl == nil && t.k8sCtrl == nil {
+		return
+	}
+	if sid := t.SessionID; sid != "" {
+		delete(n.sessionToTab, sid)
+		t.SessionID = ""
+		go n.App.CloseSession(sid)
+	}
+	t.Generation++
+	t.Status, t.StatusErr = session.StatusConnecting, ""
+	switch {
+	case t.dbCtrl != nil:
+		t.dbCtrl.Reconnect()
+	case t.monCtrl != nil:
+		t.monCtrl.Reconnect()
+	case t.sftpCtrl != nil:
+		t.sftpCtrl.Reconnect()
+	case t.k8sCtrl != nil:
+		t.k8sCtrl.Reconnect()
+	}
+	n.RenderHeader()
+	if n.ActiveTabID == t.ID {
+		n.RenderActiveTab()
+	}
 }

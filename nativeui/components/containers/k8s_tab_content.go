@@ -36,6 +36,14 @@ func NewK8s(nui *workspace.Page) *K8sTab {
 	}
 }
 
+func (kt *K8sTab) Reconnect() {
+	if old := kt.ConnID; old != "" {
+		go kt.nui.App.K8sDisconnect(old)
+	}
+	kt.ConnID, kt.errMsg = "", ""
+	kt.Connect()
+}
+
 func (kt *K8sTab) Connect() {
 	cfg := *kt.nui.Tab.Conn
 	source, isPath := cfg.K8sConfigInline, false

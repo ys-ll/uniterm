@@ -32,6 +32,11 @@ func New(nui *workspace.Page) *Tab {
 	}
 }
 
+func (mt *Tab) Reconnect() {
+	mt.sessionID, mt.ErrMsg = "", ""
+	go mt.Connect()
+}
+
 func (mt *Tab) Connect() {
 	if mt.nui.Tab.Conn == nil {
 		return
@@ -43,7 +48,10 @@ func (mt *Tab) Connect() {
 			if !mt.nui.Tab.Closed {
 				mt.ErrMsg = err.Error()
 				mt.nui.Tab.Status = session.StatusError
-				mt.nui.RenderActiveTab()
+				mt.nui.RenderHeader()
+				if mt.nui.ActiveTabID == mt.nui.Tab.ID {
+					mt.nui.RenderActiveTab()
+				}
 			}
 		})
 		return
@@ -80,7 +88,7 @@ func (mt *Tab) Refresh() {
 			mt.nics = nc
 		}
 		mt.nui.Post(func() {
-			if mt.nui.Tab.Closed {
+			if mt.nui.Tab.Closed || owner.sessionID != mt.sessionID {
 				return
 			}
 			owner.disks, owner.ports, owner.services, owner.nics = mt.disks, mt.ports, mt.services, mt.nics

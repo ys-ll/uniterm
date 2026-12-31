@@ -547,18 +547,6 @@ func (n *NativeUI) RenderActiveTab() {
 	}
 }
 
-func (n *NativeUI) closeOtherTabs(keepID string) {
-	var toClose []string
-	for _, t := range n.tabs {
-		if t.ID != keepID {
-			toClose = append(toClose, t.ID)
-		}
-	}
-	for _, id := range toClose {
-		n.closeTab(id)
-	}
-}
-
 func (n *NativeUI) duplicateTab(tabID string) {
 	for _, t := range n.tabs {
 		if t.ID == tabID && t.Conn != nil {

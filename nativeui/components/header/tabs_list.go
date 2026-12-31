@@ -4,6 +4,7 @@ package header
 
 import (
 	"math"
+	"time"
 	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
@@ -13,7 +14,9 @@ import (
 )
 
 type StripState struct {
-	offset float64
+	offset           float64
+	lastClick        time.Time
+	lastTab, editing string
 }
 
 const tabDragType = "uniterm-tab"
@@ -66,7 +69,7 @@ func (n *Header) tabsList(fixed float64) fluidui.Element {
 				width := n.tabWidth(item.Children[0])
 				item.Widget.Flex.Width = fluidui.Px(width)
 				item.Children[0].Widget.Flex.Width = fluidui.Px(width)
-				if n.Tabs[i].ID == n.ActiveTabID {
+				if n.Tabs[i].ID == n.ActiveTabID && n.Strip.editing == "" || n.Tabs[i].ID == n.Strip.editing {
 					activeStart, activeEnd = total, total+width
 				}
 				total += width

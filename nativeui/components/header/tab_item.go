@@ -114,7 +114,11 @@ func (n *Header) tabItem(tab Item, index int) fluidui.Element {
 		tooltip += " (" + hint + ")"
 	}
 	title := fluidui.Text(tab.Title).Truncate().ID("tab-title-" + tab.ID).FontSize(components.Font(12)).Color(fg).MaxWidth(fluidui.Px(px(300))).WithTooltip(tooltip)
-	parts = append(parts, title)
+	if n.Strip.editing == tab.ID {
+		parts = append(parts, n.nameEditor(tab))
+	} else {
+		parts = append(parts, title)
+	}
 	if hint != "" && (n.Settings.ShowTabShortcutHints == nil || *n.Settings.ShowTabShortcutHints) {
 		parts = append(parts, fluidui.Text(hint).ID("tab-hint-"+tab.ID).FontSize(components.Font(10)).Color(p.TextMuted).Padding(0, 0, 0, px(4)).NoShrink())
 	}
@@ -139,8 +143,8 @@ func (n *Header) tabItem(tab Item, index int) fluidui.Element {
 		if e.Phase != fluidui.PointerRelease {
 			return false
 		}
-		if e.Bounds.Contains(e.X, e.Y) && !tab.Closed {
-			n.ActivateTab(tab.ID)
+		if e.Bounds.Contains(e.X, e.Y) && !tab.Closed && n.Strip.editing != tab.ID {
+			n.clickTab(tab, e)
 		}
 		return true
 	}

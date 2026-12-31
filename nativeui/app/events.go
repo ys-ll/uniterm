@@ -317,8 +317,18 @@ func (n *NativeUI) focusPane(tc *terminal.Tab) {
 
 func (n *NativeUI) broadcast(tc *terminal.Tab, data string) {
 	for _, target := range n.tabs {
-		if target.Broadcast && target.termCtrl != nil && target.termCtrl != tc && target.Status == session.StatusConnected {
+		if !target.Broadcast {
+			continue
+		}
+		if target.termCtrl != nil && target.termCtrl != tc && target.Status == session.StatusConnected {
 			target.termCtrl.SendCommand(data)
+		}
+		if target.Type == tabTypeWorkspace {
+			for _, pane := range target.wsPanes {
+				if pane != tc && !pane.Tab.Closed && pane.Tab.Status == session.StatusConnected {
+					pane.SendCommand(data)
+				}
+			}
 		}
 	}
 }

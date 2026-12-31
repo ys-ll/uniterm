@@ -66,6 +66,13 @@ func (st *Tab) RefreshUI() {
 	}
 }
 
+func (st *Tab) Reconnect() {
+	st.remoteGen++
+	st.Loading = true
+	st.SessionID, st.ErrMsg = "", ""
+	go st.Connect()
+}
+
 func (st *Tab) Connect() {
 	if st.nui.Tab.Conn == nil {
 		return
@@ -84,6 +91,9 @@ func (st *Tab) Connect() {
 	info, err := st.nui.App.CreateSession(sessType, cfg)
 	if err != nil {
 		st.nui.Post(func() {
+			if st.nui.Tab.Closed {
+				return
+			}
 			st.Loading = false
 			st.ErrMsg = err.Error()
 			if !st.sidebarMode {

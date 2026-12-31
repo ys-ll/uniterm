@@ -52,6 +52,14 @@ func New(nui *workspace.Page, kind string) *Tab {
 	}
 }
 
+func (dt *Tab) Reconnect() {
+	dt.objectsGen++
+	dt.queryGen++
+	dt.sessionID, dt.ErrMsg = "", ""
+	dt.StatusMsg = dt.nui.T("companion.connecting")
+	go dt.Connect()
+}
+
 func (dt *Tab) Connect() {
 	if dt.nui.Tab.Conn == nil {
 		return
@@ -64,6 +72,9 @@ func (dt *Tab) Connect() {
 	info, err := dt.nui.App.CreateSession(sessType, cfg)
 	if err != nil {
 		dt.nui.Post(func() {
+			if dt.nui.Tab.Closed {
+				return
+			}
 			dt.ErrMsg = err.Error()
 			dt.StatusMsg = dt.nui.T("sftp.error")
 			dt.nui.Tab.Status = session.StatusError

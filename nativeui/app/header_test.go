@@ -4,11 +4,16 @@ package app
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/fluidui"
+	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
+	"github.com/ys-ll/uniterm/nativeui/components/database"
+	"github.com/ys-ll/uniterm/nativeui/services"
+	"github.com/ys-ll/uniterm/nativeui/workspace"
 )
 
 func TestFluidUIHeaderPreferences(t *testing.T) {
@@ -239,5 +244,151 @@ func TestFluidUITabHostInput(t *testing.T) {
 	host.UniTermMiddleButton(a.X+32, a.Y+10, false)
 	if !second.Closed || n.activeTab() != first {
 		t.Fatal("middle-click did not close the correct background tab")
+	}
+}
+
+func TestFluidUITabRename(t *testing.T) {
+	n := auditUI(t)
+	n.UI.MeasureWidget = func(w *fluidui.Widget) (float64, float64) { return float64(len([]rune(w.Text))) * 7, 14 }
+	bg := n.activeTab()
+	bg.Title = "Test 测试"
+	n.createStartTab()
+	current := n.activeTab()
+	b := auditLayout(t, n, 1400, 860)
+	auditClick(t, n, b["tab-title-"+bg.ID])
+	b = auditLayout(t, n, 1400, 860)
+	auditClick(t, n, b["tab-title-"+bg.ID])
+	id := "tab-edit-" + bg.ID
+	if n.UI.Focused() != id || n.UI.SelectedText(id) != bg.Title {
+		t.Fatalf("rename not focused or not selected: %q %q", n.UI.Focused(), n.UI.SelectedText(id))
+	}
+	n.UI.TextInput("  新名称 test  ")
+	n.UI.KeyDown(fluidui.KeyEnter, false)
+	n.UI.Flush()
+	if bg.Title != "新名称 test" {
+		t.Fatalf("commit failed: %q", bg.Title)
+	}
+	n.activateTab(current.ID)
+	n.tabAction(bg, "rename")
+	n.UI.TextInput("discard")
+	n.UI.KeyDown(fluidui.KeyEscape, false)
+	n.UI.Flush()
+	if bg.Title != "新名称 test" || n.activeTab() != current {
+		t.Fatal("cancel changed target or focus")
+	}
+	n.tabAction(bg, "rename")
+	n.UI.TextInput("blur")
+	b = auditLayout(t, n, 1400, 860)
+	auditClick(t, n, b["tab-pill-"+current.ID])
+	n.UI.Flush()
+	if bg.Title != "blur" || n.activeTab() != current {
+		t.Fatalf("blur failed: %s %s", bg.Title, n.ActiveTabID)
+	}
+}
+
+func TestFluidUITabProtocolMenus(t *testing.T) {
+	n := auditUI(t)
+	for _, check := range []struct{ kind, protocol, visible, hidden string }{
+		{"start", "", "close others after", "new local folder rename lock colors duplicate reconnect"},
+		{"terminal", "ssh", "duplicate channel right down broadcast reconnect search log sftp monitor", "open-ssh fullscreen"},
+		{"terminal", "tcp", "duplicate right down reconnect search", "broadcast channel log monitor"},
+		{"terminal", "wsl", "broadcast right down", "reconnect channel log transfer"},
+		{"sftp", "sftp", "open-ssh reconnect duplicate", "channel broadcast"},
+		{"sftp", "scp", "open-ssh reconnect", "transfer"},
+		{"sftp", "ftp", "reconnect duplicate", "open-ssh transfer"},
+		{"sftp", "s3", "reconnect", "open-ssh transfer"},
+		{"database", "database", "reconnect duplicate", "open-ssh broadcast"},
+		{"container", "container", "reconnect", "duplicate channel"},
+		{"monitor", "monitor", "reconnect", "duplicate channel"},
+		{"workspace", "", "broadcast rename lock", "duplicate channel"},
+	} {
+		tab := &uiTab{Tab: workspace.Tab{ID: "test", Type: check.kind, SessionID: "live", Status: session.StatusConnected}}
+		if check.protocol != "" {
+			tab.Conn = &session.ConnectionConfig{Type: check.protocol}
+		}
+		if check.kind == tabTypeTerminal {
+			tab.termCtrl = newUITerminalTab(n, tab)
+		}
+		menu := func() map[string]fluidui.SelectOption {
+			values := map[string]fluidui.SelectOption{}
+			opts := n.tabMenu(tab).Options
+			for i := 0; i < len(opts); i++ {
+				v := opts[i]
+				if v.Kind == fluidui.MenuSeparator {
+					continue
+				}
+				values[v.Value] = v
+				opts = append(opts, v.Children...)
+			}
+			return values
+		}
+		opts := menu()
+		for _, v := range strings.Fields(check.visible) {
+			if _, ok := opts[v]; !ok {
+				t.Errorf("%s/%s missing %s", check.kind, check.protocol, v)
+			}
+		}
+		for _, v := range strings.Fields(check.hidden + " locate") {
+			if _, ok := opts[v]; ok {
+				t.Errorf("%s/%s unexpected %s", check.kind, check.protocol, v)
+			}
+		}
+		if opts["close"].Shortcut == "" {
+			t.Error("missing close shortcut")
+		}
+		if check.protocol == "ssh" {
+			tab.Status = session.StatusDisconnected
+			tab.Conn.ID = "saved"
+			tab.Conn.FileTransferProto = "none"
+			tab.locked = true
+			opts = menu()
+			if opts["channel"].Value != "" || opts["transfer"].Value != "" || opts["locate"].Value == "" || !opts["close"].Disabled {
+				t.Error("stale actions after disconnect or lock")
+			}
+		}
+	}
+}
+
+type tabReconnectServices struct {
+	services.Services
+	closed chan string
+	opened chan string
+}
+
+func (s *tabReconnectServices) CloseSession(id string) error { s.closed <- id; return nil }
+func (s *tabReconnectServices) CreateSession(protocol string, config session.ConnectionConfig) (*session.SessionInfo, error) {
+	s.opened <- protocol
+	return &session.SessionInfo{ID: "new-db", Status: session.StatusConnecting}, nil
+}
+
+func TestFluidUITabReconnectBackground(t *testing.T) {
+	host := newTestHost(t)
+	mock := &tabReconnectServices{Services: host.Services, closed: make(chan string, 2), opened: make(chan string, 2)}
+	host.Services = mock
+	n := newAuditUI(t, host)
+	first := n.activeTab()
+	tab := &uiTab{Tab: workspace.Tab{ID: "db", Type: tabTypeDatabase, SessionID: "old-db", Status: session.StatusDisconnected, Conn: &session.ConnectionConfig{Type: "database"}}}
+	tab.dbCtrl = database.New(n.page(tab), "sql")
+	n.insertAfterActive(tab)
+	n.sessionToTab["old-db"] = tab
+	n.tabAction(tab, "reconnect")
+	n.tabAction(tab, "reconnect")
+	for _, ch := range []chan string{mock.closed, mock.opened} {
+		select {
+		case val := <-ch:
+			if val != "old-db" && val != "database" {
+				t.Fatal(val)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("reconnect timed out")
+		}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for tab.SessionID == "" && time.Now().Before(deadline) {
+		n.UI.Flush()
+		time.Sleep(time.Millisecond)
+	}
+	if len(mock.opened) != 0 || tab.SessionID != "new-db" || n.sessionToTab["old-db"] != nil || n.sessionToTab["new-db"] != tab || n.activeTab() != first {
+		t.Fatal("reconnect leaked a session or changed focus")
 	}
 }
