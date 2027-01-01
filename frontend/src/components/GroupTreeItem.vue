@@ -343,11 +343,11 @@ function onMoreClick(e: MouseEvent, conn: ConnectionConfig) {
   color: var(--accent);
 }
 
-:global(.connection-list:not(:focus-within)) .connection-item.active:not(.current-session) {
+.connection-list:not(:focus-within) .connection-item.active:not(.current-session) {
   background: var(--bg-hover);
 }
 
-:global(.connection-list:not(:focus-within)) .connection-item.active:not(.current-session) .name {
+.connection-list:not(:focus-within) .connection-item.active:not(.current-session) .name {
   color: var(--text-primary);
 }
 
