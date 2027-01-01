@@ -120,6 +120,7 @@ func TestChatCompletionUsesConfiguredOverallRequestTimeout(t *testing.T) {
 	for _, protocol := range []string{"anthropic", "openai", "responses"} {
 		for _, streaming := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/streaming=%t", protocol, streaming), func(t *testing.T) {
+				t.Parallel()
 				release := make(chan struct{})
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					_, _ = io.Copy(io.Discard, r.Body)
@@ -224,6 +225,7 @@ func TestCopilotUsesConfiguredOverallTimeout(t *testing.T) {
 	for _, summary := range []bool{false, true} {
 		for _, streaming := range []bool{false, true} {
 			t.Run(fmt.Sprintf("summary=%t/streaming=%t", summary, streaming), func(t *testing.T) {
+				t.Parallel()
 				release := make(chan struct{})
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					_, _ = io.Copy(io.Discard, r.Body)
@@ -2121,7 +2123,7 @@ func TestChatCompletionProbeTimesOutOnSilentUpstream(t *testing.T) {
 	}))
 	defer srv.Close()
 	app := &App{}
-	probeJSON := fmt.Sprintf(`{"model":"m","max_tokens":10,"messages":[{"role":"user","content":"hi"}],"%s":true,"request_timeout_seconds":1}`, connectivityProbeMarker)
+	probeJSON := fmt.Sprintf(`{"model":"m","max_tokens":10,"messages":[{"role":"user","content":"hi"}],"%s":true,"request_timeout_seconds":1,"retry_count":0}`, connectivityProbeMarker)
 	_, err := app.ChatCompletion("k", srv.URL, "m", probeJSON, "anthropic", "test", "", "", "")
 	if err == nil {
 		t.Fatal("probe should fail when the upstream never streams an event")
@@ -2284,6 +2286,7 @@ func TestAIRequestRetryIndependentAttemptTimeout(t *testing.T) {
 	for _, protocol := range []string{"anthropic", "openai", "responses", "copilot"} {
 		for _, opened := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/opened=%t", protocol, opened), func(t *testing.T) {
+				t.Parallel()
 				var calls atomic.Int32
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					_, _ = io.Copy(io.Discard, r.Body)

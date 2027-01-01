@@ -12,34 +12,25 @@ import (
 )
 
 func TestProbeConnectionDatabaseDispatchesByDBType(t *testing.T) {
-	// 127.0.0.1:1 is a closed port, so each probe fails fast with a dial
-	// error. The assertion is about WHICH probe ran, not connectivity.
-	cases := []struct {
-		name   string
-		dbType string
-		port   int
-	}{
-		{"redis", "redis", 6379},
-		{"mongodb", "mongodb", 27017},
-		{"elasticsearch", "elasticsearch", 9200},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	// An invalid port exercises dispatch without waiting for MongoDB's
+	// server selection timeout on an unreachable address.
+	for _, dbType := range []string{"redis", "mongodb", "elasticsearch"} {
+		t.Run(dbType, func(t *testing.T) {
 			config := ConnectionConfig{
 				Type:   "database",
-				DBType: tc.dbType,
+				DBType: dbType,
 				Host:   "127.0.0.1",
-				Port:   1,
+				Port:   65536,
 			}
 			_, err := ProbeConnection(config)
 			if err == nil {
-				t.Fatalf("expected error probing closed port")
+				t.Fatal("expected error probing invalid port")
 			}
 			if strings.Contains(err.Error(), "unsupported database type") {
-				t.Fatalf("dbType %q was not dispatched to its dedicated probe: %v", tc.dbType, err)
+				t.Fatalf("dbType %q was not dispatched to its dedicated probe: %v", dbType, err)
 			}
-			if !strings.Contains(err.Error(), tc.dbType) {
-				t.Fatalf("error should mention the probed database type %q, got: %v", tc.dbType, err)
+			if !strings.Contains(err.Error(), dbType) {
+				t.Fatalf("error should mention the probed database type %q, got: %v", dbType, err)
 			}
 		})
 	}

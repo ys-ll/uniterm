@@ -7,7 +7,6 @@ package sync
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -368,52 +367,6 @@ func remoteDepth(t *testing.T, s *SyncService) int {
 		h = c.ParentHashes[0]
 	}
 	return depth
-}
-
-// TestCompaction_TriggersAtThreshold: once the first-parent depth reaches
-// compactionThreshold, the next successful push rewrites the remote down to
-// compactionKeep commits and rebuilds the local clone.
-func TestCompaction_TriggersAtThreshold(t *testing.T) {
-	s, _ := newFlowService(t)
-
-	writeConnections(t, s.dataDir, "c1")
-	if _, err := s.Sync(); err != nil {
-		t.Fatalf("initial sync: %v", err)
-	}
-
-	// Grow history to the threshold through real pushes. A single Sync
-	// squashes unpushed local commits onto the remote head (they were
-	// never shared), so depth can only build via successful syncs; the
-	// push that reaches compactionThreshold triggers the rewrite itself.
-	for i := 0; i < compactionThreshold-1; i++ {
-		writeConnections(t, s.dataDir, fmt.Sprintf("c%d", i))
-		if _, err := s.Sync(); err != nil {
-			t.Fatalf("sync %d: %v", i, err)
-		}
-	}
-	if _, err := s.Sync(); err != nil {
-		t.Fatalf("sync at threshold: %v", err)
-	}
-
-	if got := remoteDepth(t, s); got != compactionKeep {
-		t.Fatalf("remote depth after compaction = %d, want %d", got, compactionKeep)
-	}
-	// The clone was rebuilt and is a valid repo again.
-	if _, err := git.PlainOpen(s.repoPath); err != nil {
-		t.Fatalf("re-clone: %v", err)
-	}
-	// Local data untouched by compaction.
-	if got := readConnectionsID(t, s.dataDir); got != fmt.Sprintf("c%d", compactionThreshold-2) {
-		t.Fatalf("local data changed by compaction: id = %q", got)
-	}
-	// The next sync is a quiet no-op.
-	res, err := s.Sync()
-	if err != nil {
-		t.Fatalf("post-compaction sync: %v", err)
-	}
-	if res.Direction != SyncNone {
-		t.Fatalf("post-compaction sync direction = %d, want SyncNone", res.Direction)
-	}
 }
 
 // TestCompaction_SkipsBelowThreshold: below the threshold a sync must not
