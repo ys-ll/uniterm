@@ -1,21 +1,5 @@
-// Overlay keyword highlighter. Instead of rewriting the pty stream, it
-// re-scans the xterm buffer after writes/scrolls and recolors matched cells
-// through the CellColorOverrideStore API patched into our @xterm/xterm fork
-// (setCellColorOverrides). Colors are applied to the original rendered text
-// inside the DOM renderer — no overlay DOM of our own, no alignment concerns,
-// no interaction with the data stream.
-//
-// The API takes absolute (ydisp-independent) buffer line indexes, which stay
-// stable as content scrolls, so overrides set once keep tracking their line.
-// Invalidations needed on our side: scrollback trims (sentinel marker),
-// resize reflows, and alternate-buffer switches — each wipes the store.
-//
-// Performance machinery: visible-viewport-only scans (bottom-up so fresh
-// output highlights first), an LRU over immutable scrollback lines, a
-// per-refresh time budget with rAF continuation, and a write debounce with a
-// max-wait escape so sustained output still gets highlighted. Matching is per
-// logical line: rows the terminal soft-wrapped (isWrapped) are stitched
-// together before matching so wrapped strings highlight as one run.
+// Match parsed logical lines just before xterm paints the requested rows.
+// The fork's color store changes presentation only, never the PTY data.
 import { isCommandContinuation, isLogicalContinuation, updateCommandWraps } from '../services/terminalCommandWrap'
 import type { Terminal as XTerm, IBufferCell, IBufferLine, ICellColorSpan, IDisposable } from '@xterm/xterm'
 import {
@@ -101,26 +85,40 @@ interface HighlightSpan {
   category: HighlightCategory
 }
 
-interface RefreshBudget {
-  deadlineMs: number
-  hitLimit: boolean
+// The pinned fork exposes color overrides but no public pre-paint event.
+// Keep private renderer access here. Using the store directly during paint
+// avoids the extra render that setCellColorOverrides schedules.
+interface PaintStore {
+  set(line: number, spans: ICellColorSpan[] | null): boolean
+  clear(): void
+}
+interface RowRenderer {
+  renderRows(start: number, end: number): void
+}
+interface PaintRange { start: number, end: number }
+
+function beforePaint(
+  term: XTerm,
+  prepare: (start: number, end: number, store: PaintStore) => PaintRange | undefined,
+): IDisposable | undefined {
+  const core = (term as unknown as { _core?: {
+    cellColorOverrides?: PaintStore
+    _renderService?: { _renderer?: { value?: RowRenderer } }
+  } })._core
+  const renderer = core?._renderService?._renderer?.value
+  const store = core?.cellColorOverrides
+  if (!renderer?.renderRows || !store?.set || !store.clear) return
+  const original = renderer.renderRows
+  const wrapped = (start: number, end: number) => {
+    const range = prepare(start, end, store)
+    original.call(renderer, range?.start ?? start, range?.end ?? end)
+  }
+  renderer.renderRows = wrapped
+  return { dispose() {
+    if (renderer.renderRows === wrapped) renderer.renderRows = original
+  } }
 }
 
-// Minimum spacing between synchronous (first-paint) scans. onWriteParsed
-// runs in the write task, before the render frame's rAF — scanning there
-// colors rows before their FIRST paint. Writes following within the same
-// frame fall back to the trailing debounce and catch up on the next scan.
-const SYNC_SCAN_MIN_INTERVAL_MS = 10
-// Trailing catch-up only: batches writes that arrived inside the sync-scan
-// gate window (e.g. output stopping right after a scan). One frame long —
-// anything longer just delays those rows' color.
-const DEBOUNCE_MS = 16
-// Sustained output keeps resetting the trailing write debounce; after this
-// long a refresh runs anyway so highlights keep up with a long stream
-// instead of only appearing once the output ends.
-const WRITE_MAX_WAIT_MS = 500
-const SCROLL_IDLE_DEBOUNCE_MS = 120
-const MAX_REFRESH_TIME_MS = 3
 const MAX_CACHED_MATCH_LINES = 3000
 // Upper bound of physical rows stitched into one logical line for matching.
 // Covers every realistic wrapped log line; beyond it rows scan standalone
@@ -180,57 +178,49 @@ export function logicalLineStart(
 
 export class OverlayHighlighter {
   private term: XTerm
-  /** Immutable (scrollback) absolute line index → resolved spans, including []. */
-  private lineMatchCache = new Map<number, HighlightSpan[]>()
-  private writeDebounceTimer: ReturnType<typeof setTimeout> | null = null
-  private writePendingSince = 0
-  private lastSyncScan = -Infinity
-  private scrollDebounceTimer: ReturnType<typeof setTimeout> | null = null
-  private continuationFrame: number | null = null
+  // Cache by content, not absolute row: after scrollback fills, every
+  // new log line shifts the indices of all the other visible lines.
+  private lineMatchCache = new Map<string, ReturnType<typeof matchTextSpans>>()
+  private paintHook?: IDisposable
   private disposables: IDisposable[] = []
   private dead = false
-  private lastViewportY = -1
-
   /** Marker anchored at buffer line 0; disposed by xterm when that line is
    * trimmed from scrollback, letting us detect cache-wide index shifts. */
   private sentinelMarker: unknown = null
   private sentinelDisposable: IDisposable | null = null
   private bufferTrimmed = false
-  /** Active buffer kind at the last refresh; a switch means every override
-   * and cached span is stale (full-screen app took over / released). */
+  /** Absolute override indices belong to one buffer at a time. */
   private lastBufferType: string | null = null
 
   constructor(term: XTerm) {
     this.term = term
 
     this.disposables.push(
-      this.term.onWriteParsed(() => { updateCommandWraps(this.term); this.triggerWriteRefresh() }),
-      this.term.onResize(() => {
-        this.invalidateAll()
-        this.lastViewportY = -1
-        this.triggerWriteRefresh()
-      }),
-      this.term.onRender(() => {
-        const currentViewportY = this.term.buffer.active?.viewportY ?? 0
-        if (currentViewportY !== this.lastViewportY) {
-          this.lastViewportY = currentViewportY
-          this.triggerScrollRefresh()
-        }
-      }),
+      term.onWriteParsed(() => updateCommandWraps(term)),
+      term.onResize(() => this.forceRefresh()),
     )
   }
 
-  /** Kick off an initial pass. The enable decision itself is re-evaluated on
-   * every refresh, so toggling the setting in the UI works live without
-   * re-attaching. */
   public attach(): void {
-    this.triggerWriteRefresh()
+    this.paintHook = beforePaint(this.term, (start, end, store) => this.refreshViewport(start, end, store))
+    if (this.paintHook) {
+      this.disposables.push(this.paintHook)
+      this.term.refresh(0, this.term.rows - 1)
+    } else {
+      // Compatibility path for renderers without the fork's DOM hook.
+      this.disposables.push(
+        this.term.onWriteParsed(() => this.refreshViewport()),
+        this.term.onScroll(() => this.refreshViewport()),
+      )
+      this.refreshViewport()
+    }
   }
 
   public dispose(): void {
     if (this.dead) return
     this.dead = true
     this.invalidateAll()
+    this.lineMatchCache.clear()
     for (const d of this.disposables.splice(0)) {
       try {
         d.dispose()
@@ -250,28 +240,15 @@ export class OverlayHighlighter {
     return this.isEnabled()
   }
 
-  private clearTimers(): void {
-    if (this.writeDebounceTimer) {
-      clearTimeout(this.writeDebounceTimer)
-      this.writeDebounceTimer = null
-    }
-    if (this.scrollDebounceTimer) {
-      clearTimeout(this.scrollDebounceTimer)
-      this.scrollDebounceTimer = null
-    }
-    this.cancelContinuationRefresh()
-  }
-
-  private invalidateAll(): void {
-    this.clearTimers()
+  private invalidateAll(store?: PaintStore): void {
+    this.disposeSentinel()
+    this.bufferTrimmed = false
     try {
-      this.term.clearCellColorOverrides()
+      if (store) store.clear()
+      else this.term.clearCellColorOverrides()
     } catch {
       // Terminal may already be disposed during teardown.
     }
-    this.lineMatchCache.clear()
-    this.disposeSentinel()
-    this.bufferTrimmed = false
   }
 
   private installSentinel(): void {
@@ -296,149 +273,19 @@ export class OverlayHighlighter {
     this.sentinelDisposable = null
   }
 
-  private canRefresh(): boolean {
-    if (!this.isEnabled() || this.dead) return false
-    try {
-      // Touch the buffer so a disposed terminal flips us off here rather
-      // than throwing inside the scan.
-      void this.term.buffer.active.type
-      return true
-    } catch {
-      this.dead = true
-      return false
-    }
-  }
-
-  private triggerWriteRefresh(): void {
-    if (!this.canRefresh()) return
-    if (this.scrollDebounceTimer !== null) return
-    const now = performance.now()
-    // Scan synchronously when the last scan isn't brand new: this runs before
-    // the render frame, so new rows are painted colored from the start —
-    // no white flash. Rapid follow-up writes within the same frame batch
-    // through the trailing debounce instead.
-    if (now - this.lastSyncScan >= SYNC_SCAN_MIN_INTERVAL_MS) {
-      this.lastSyncScan = now
-      this.writePendingSince = now
-      this.refreshViewport()
-      return
-    }
-    if (this.writeDebounceTimer) {
-      clearTimeout(this.writeDebounceTimer)
-    } else {
-      this.writePendingSince = now
-    }
-    if (now - this.writePendingSince >= WRITE_MAX_WAIT_MS) {
-      this.writeDebounceTimer = null
-      this.refreshViewport()
-      return
-    }
-    this.writeDebounceTimer = setTimeout(() => {
-      this.writeDebounceTimer = null
-      this.refreshViewport()
-    }, DEBOUNCE_MS)
-  }
-
-  /** Trailing debounce: scrolling preempts pending highlight work. */
-  private triggerScrollRefresh(): void {
-    if (!this.canRefresh()) return
-    if (this.writeDebounceTimer !== null) {
-      clearTimeout(this.writeDebounceTimer)
-      this.writeDebounceTimer = null
-    }
-    this.cancelContinuationRefresh()
-    if (this.scrollDebounceTimer !== null) clearTimeout(this.scrollDebounceTimer)
-    this.scrollDebounceTimer = setTimeout(() => {
-      this.scrollDebounceTimer = null
-      this.refreshViewport()
-    }, SCROLL_IDLE_DEBOUNCE_MS)
-  }
-
-  /** A refresh hit its time budget mid-viewport — continue on the next frame
-   * so the rest of the viewport completes without waiting for another
-   * terminal event. */
-  private triggerContinuationRefresh(): void {
-    if (!this.canRefresh()) return
-    if (this.continuationFrame !== null || this.scrollDebounceTimer !== null) return
-    this.continuationFrame = requestAnimationFrame(() => {
-      this.continuationFrame = null
-      this.refreshViewport()
-    })
-  }
-
-  /** Re-apply overrides after a theme switch: colors are resolved per
-   * refresh from the terminal's palette, so a forced pass over the viewport
-   * rewrites them with the new theme's colors (and wiping the store drops
-   * the stale colors baked into off-viewport rows). */
   public forceRefresh(): void {
     if (this.dead) return
-    if (!this.isEnabled()) {
-      // Turning highlighting off must also remove colors already baked into
-      // cells while it was on.
-      this.clearTimers()
-      try {
-        this.term.clearCellColorOverrides()
-      } catch {
-        this.dead = true
-        return
-      }
-      this.lineMatchCache.clear()
-      this.lastViewportY = -1
-      return
-    }
-    if (!this.canRefresh()) return
-    this.term.clearCellColorOverrides()
+    this.invalidateAll()
     this.lineMatchCache.clear()
-    this.lastViewportY = -1
-    this.refreshViewport()
+    // clearCellColorOverrides requests a full repaint in the fork.
+    if (!this.paintHook) this.refreshViewport()
   }
 
-  private cancelContinuationRefresh(): void {
-    if (this.continuationFrame !== null) {
-      cancelAnimationFrame(this.continuationFrame)
-      this.continuationFrame = null
-    }
-  }
-
-  private getCachedSpans(lineY: number): HighlightSpan[] | undefined {
-    const spans = this.lineMatchCache.get(lineY)
-    if (spans === undefined) return undefined
-    // LRU touch
-    this.lineMatchCache.delete(lineY)
-    this.lineMatchCache.set(lineY, spans)
-    return spans
-  }
-
-  private setCachedSpans(lineY: number, spans: HighlightSpan[]): void {
-    this.lineMatchCache.delete(lineY)
-    this.lineMatchCache.set(lineY, spans)
-    while (this.lineMatchCache.size > MAX_CACHED_MATCH_LINES) {
-      const oldest = this.lineMatchCache.keys().next().value
-      if (oldest === undefined) break
-      this.lineMatchCache.delete(oldest)
-    }
-  }
-
-
-  private isBudgetExhausted(budget: RefreshBudget): boolean {
-    if (budget.hitLimit) return true
-    if (performance.now() > budget.deadlineMs) {
-      budget.hitLimit = true
-      return true
-    }
-    return false
-  }
-
-  /** Match rules over one logical line: the physical rows [startY …] stitched
-   * together while the terminal's `isWrapped` flag says they were folded.
-   * Spans come back per physical row — clipped at the wrap seam, mapped to
-   * cell columns — ready for setCellColorOverrides. */
   private scanLogicalLine(
     startY: number,
     cols: number,
     scratchCell: IBufferCell,
-    budget: RefreshBudget,
-  ): { perRow: Map<number, HighlightSpan[]>; complete: boolean } {
+  ): Map<number, HighlightSpan[]> {
     const buffer = this.term.buffer.active
     const rows: IBufferLine[] = []
     const texts: string[] = []
@@ -455,14 +302,18 @@ export class OverlayHighlighter {
 
     const perRow = new Map<number, HighlightSpan[]>()
     const stitched = stitchLogicalText(texts)
-    if (!stitched.text) {
-      for (let i = 0; i < rows.length; i++) perRow.set(startY + i, [])
-      return { perRow, complete: true }
+    let result = this.lineMatchCache.get(stitched.text)
+    if (!result) {
+      result = matchTextSpans(stitched.text, HIGHLIGHT_RULES, { maxMatches: 120 })
+      // Avoid retaining huge wrapped strings. Cache only string offsets:
+      // the same text can have different wrap points and cell widths.
+      if (result.complete && stitched.text.length <= 1024) {
+        if (this.lineMatchCache.size >= MAX_CACHED_MATCH_LINES) {
+          this.lineMatchCache.delete(this.lineMatchCache.keys().next().value!)
+        }
+        this.lineMatchCache.set(stitched.text, result)
+      }
     }
-    const result = matchTextSpans(stitched.text, HIGHLIGHT_RULES, {
-      maxMatches: 120,
-      shouldStop: () => this.isBudgetExhausted(budget),
-    })
 
     // String index → cell column: the renderer's override consumer walks
     // spans with a monotonic pointer, so they must be in column order.
@@ -482,123 +333,66 @@ export class OverlayHighlighter {
       }
       perRow.set(startY + i, spans)
     }
-    return { perRow, complete: result.complete }
+    return perRow
   }
 
-  private refreshViewport(): void {
-    if (!this.canRefresh()) return
+  private refreshViewport(start = 0, end = this.term.rows - 1, store?: PaintStore): PaintRange | undefined {
+    if (this.dead) return
     try {
-      this.refreshViewportInner()
-    } catch {
-      // Terminal disposed mid-refresh; stop all future work.
-      this.dead = true
-      this.clearTimers()
+      if (this.isEnabled()) return this.refreshViewportInner(start, end, store)
+    } catch (error) {
+      // Never let an optional highlighter prevent the terminal from painting.
+      console.warn('[overlayHighlight] disabling highlighter', error)
+      this.dispose()
     }
   }
 
-  private refreshViewportInner(): void {
+  private refreshViewportInner(start: number, end: number, store?: PaintStore): PaintRange {
     const buffer = this.term.buffer.active
     const bufferType = buffer.type
 
-    // Entering or leaving a full-screen app invalidates everything at once:
-    // absolute indices refer to a different buffer and the match cache
-    // describes the other screen.
-    if (bufferType !== this.lastBufferType) {
-      this.term.clearCellColorOverrides()
-      this.lineMatchCache.clear()
-      this.disposeSentinel()
-      this.bufferTrimmed = false
+    if (bufferType !== this.lastBufferType || this.bufferTrimmed) {
+      this.invalidateAll(store)
       this.lastBufferType = bufferType
-    }
-
-    if (this.bufferTrimmed) {
-      // Scrollback was trimmed: all absolute indices shifted.
-      this.invalidateAll()
     }
     // Sentinel only makes sense on the normal buffer: the alternate buffer
     // has no scrollback trimming, and a marker created there dies on switch.
     if (!this.sentinelMarker && bufferType === 'normal') this.installSentinel()
 
     const viewportY = buffer.viewportY
-    const rows = this.term.rows
     const cols = this.term.cols
-    const totalLines = buffer.length
-    const screenStartY = buffer.baseY
-    const budget: RefreshBudget = {
-      deadlineMs: performance.now() + MAX_REFRESH_TIME_MS,
-      hitLimit: false,
-    }
     const colors = resolveHighlightColors(
       this.term.options.theme,
       useSettingsStore().settings.terminal.highlightColors,
     )
 
-    // Visible viewport only, bottom-up: newly output lines sit at the bottom
-    // of the screen, so a truncated pass decorates them first.
-    const scanStart = viewportY
-    const scanEnd = Math.min(totalLines - 1, viewportY + rows - 1)
+    const range = { start, end }
+    const first = viewportY + start
+    const last = Math.min(buffer.length - 1, viewportY + end)
     const scratchCell = buffer.getNullCell()
-    // Rows whose overrides were already synced by a stitched logical-line
-    // scan during this refresh.
-    const covered = new Set<number>()
-
-    for (let lineY = scanEnd; lineY >= scanStart; lineY--) {
-      if (this.isBudgetExhausted(budget)) break
-      if (covered.has(lineY)) continue
-      const line = buffer.getLine(lineY)
-      if (!line) continue
-
-      // Walk up to the logical line's first row: continuation rows above are
-      // stitched into this scan so matches can straddle the wrap seam.
-      const startY = logicalLineStart((y) => ({ isWrapped: isLogicalContinuation(this.term, y) }), lineY, MAX_STITCH_ROWS)
-
-      let spans: HighlightSpan[] | undefined
-      if (lineY < screenStartY && startY === lineY) {
-        // Standalone scrollback row: cacheable per row as before.
-        const cached = this.getCachedSpans(lineY)
-        if (cached !== undefined) {
-          spans = cached
+    for (let y = last; y >= first;) {
+      const top = logicalLineStart(row => ({ isWrapped: isLogicalContinuation(this.term, row) }), y, MAX_STITCH_ROWS)
+      const matches = this.scanLogicalLine(top, cols, scratchCell)
+      for (const [row, spans] of matches) {
+        const overrides = spans.length ? spans.map(s => ({
+          col: s.cellStartCol,
+          width: s.cellWidth,
+          color: colors[s.category],
+        })) : null
+        if (store) {
+          const changed = store.set(row, overrides)
+          // A match can cross the dirty range's soft-wrap boundary.
+          if (changed && (row < first || row > last) && row >= viewportY && row < viewportY + this.term.rows) {
+            range.start = Math.min(range.start, row - viewportY)
+            range.end = Math.max(range.end, row - viewportY)
+          }
+        } else {
+          this.term.setCellColorOverrides(row, overrides)
         }
       }
-      if (spans === undefined) {
-        const result = this.scanLogicalLine(startY, cols, scratchCell, budget)
-        for (const [y, rowSpans] of result.perRow) {
-          covered.add(y)
-          if (y < screenStartY && result.complete) this.setCachedSpans(y, rowSpans)
-          // Always sync the row's overrides: empty spans clear stale entries
-          // (e.g. a vim redraw removed the match). The store no-ops when
-          // nothing changed. Overrides for lines above the viewport are kept
-          // so scrolling back re-renders them immediately without a rescan.
-          this.setOverrides(y, rowSpans, colors)
-        }
-        lineY = startY
-        continue
-      }
-
-      this.setOverrides(lineY, spans, colors)
+      y = top - 1
     }
-
-    if (budget.hitLimit) {
-      this.triggerContinuationRefresh()
-    }
-  }
-
-  /** Apply one row's spans as cell color overrides. */
-  private setOverrides(
-    lineY: number,
-    spans: HighlightSpan[],
-    colors: Record<HighlightCategory, string>,
-  ): void {
-    this.term.setCellColorOverrides(
-      lineY,
-      spans.length > 0
-        ? spans.map((s): ICellColorSpan => ({
-            col: s.cellStartCol,
-            width: s.cellWidth,
-            color: colors[s.category],
-          }))
-        : null,
-    )
+    return range
   }
 }
 
