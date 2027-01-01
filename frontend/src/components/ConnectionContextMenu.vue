@@ -230,6 +230,7 @@ function onOpenInternalBrowser() {
     type: 'web',
     host: '',
     tunnelSSHConnId: c.id,
+    webInsecureTls: true,
     name: t('browser.tunnelTabName', { name: c.name }),
   } as ConnectionConfig)
 }

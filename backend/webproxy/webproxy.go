@@ -37,9 +37,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	applog "github.com/ys-ll/uniterm/backend/log"
 	"html"
 	"io"
-	applog "github.com/ys-ll/uniterm/backend/log"
 	"math/big"
 	"net"
 	"net/http"
@@ -668,12 +668,6 @@ func (p *Proxy) Current() string {
 	return tgt.Scheme + "://" + tgt.Host + p.hist[p.histPos]
 }
 
-// rewriteSetCookies drops the cookie attributes that cannot survive the
-// origin swap: Domain names the real host (the browser would reject the
-// cookie for 127.0.0.1), Secure requires https, and SameSite=None requires
-// Secure (an unpaired None gets the cookie dropped entirely). Cookies become
-// host-only for the loopback origin, which is exactly what we want: the
-// browser holds the jar, scoped per tab-proxy port.
 // rewriteSetCookies rewrites each Set-Cookie so it survives in the embedded
 // browser. The iframe is a THIRD-PARTY context relative to the app window's
 // origin, and the browser drops plain cookies set in third-party contexts —
@@ -683,27 +677,44 @@ func (p *Proxy) Current() string {
 // attributes under which Chromium stores and sends a partitioned cookie
 // (partitioned per top-level site, which is the right scope for an embedded
 // browser). Domain is dropped (cookies become host-only for 127.0.0.1 — the
-// browser would otherwise reject a Domain naming the real host), Path is
-// pinned to /, and other attributes (HttpOnly, Max-Age, Expires...) are
-// kept. Requires the https loopback origin for Secure.
+// browser would otherwise reject a Domain naming the real host).
+// Preserve Path (including its absence) so applications sharing a host can use independent same-name sessions.
 func rewriteSetCookies(h http.Header) {
 	cookies := h.Values("Set-Cookie")
 	for i, v := range cookies {
 		parts := strings.Split(v, ";")
-		kept := []string{strings.TrimSpace(parts[0]), "Path=/", "Secure", "SameSite=None", "Partitioned"}
+		kept := []string{strings.TrimSpace(parts[0]), "Secure", "SameSite=None", "Partitioned"}
 		for _, attr := range parts[1:] {
 			name := attr
 			if eq := strings.IndexByte(attr, '='); eq >= 0 {
 				name = attr[:eq]
 			}
 			switch strings.ToLower(strings.TrimSpace(name)) {
-			case "domain", "secure", "samesite", "partitioned", "path":
+			case "domain", "secure", "samesite", "partitioned":
 				continue
 			}
 			kept = append(kept, strings.TrimSpace(attr))
 		}
 		cookies[i] = strings.Join(kept, "; ")
 	}
+}
+
+// Treat an explicit default port like an omitted one. Keep the existing
+// host-only match for redirects that change scheme on the same authority.
+func sameRedirectHost(u, tgt *url.URL) bool {
+	if strings.EqualFold(u.Host, tgt.Host) {
+		return true
+	}
+	scheme := u.Scheme
+	if scheme == "" {
+		scheme = tgt.Scheme
+	}
+	if scheme != tgt.Scheme || !strings.EqualFold(u.Hostname(), tgt.Hostname()) {
+		return false
+	}
+	defaultPort := map[string]string{"http": "80", "https": "443"}[scheme]
+	return defaultPort != "" && ((u.Port() == "" && tgt.Port() == defaultPort) ||
+		(tgt.Port() == "" && u.Port() == defaultPort))
 }
 
 // rewriteLocation keeps redirects inside the proxy: an absolute Location for
@@ -716,7 +727,7 @@ func rewriteLocation(h http.Header, tgt *url.URL) {
 		return
 	}
 	u, err := url.Parse(loc)
-	if err != nil || u.Host == "" || u.Host != tgt.Host {
+	if err != nil || u.Host == "" || !sameRedirectHost(u, tgt) {
 		return
 	}
 	u.Scheme = ""
@@ -754,8 +765,8 @@ func (p *Proxy) rewriteHTMLBody(resp *http.Response, tgt *url.URL, payload strin
 		return ""
 	}
 	head, err := io.ReadAll(io.LimitReader(resp.Body, maxRewriteBytes+1))
-	if err != nil {
-		// Can't safely rewrite; splice back what we read plus the remainder.
+	if err != nil || len(head) > maxRewriteBytes {
+		// Replay the buffered prefix and stream the unread tail, keeping Close intact.
 		resp.Body = struct {
 			io.Reader
 			io.Closer
@@ -769,12 +780,7 @@ func (p *Proxy) rewriteHTMLBody(resp *http.Response, tgt *url.URL, payload strin
 		resp.Body = http.NoBody
 		return ""
 	}
-	if len(head) > maxRewriteBytes {
-		// Oversized: pass through unrewritten.
-		resp.Body = io.NopCloser(bytes.NewReader(head))
-		return extractTitle(head)
-	}
-	body := p.injectPageScript(rewriteAbsURLs(head, tgt), payload)
+	body := p.injectPageScript(rewriteAbsURLs(head, tgt, p.LocalURL), payload)
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))
 	resp.Header.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
@@ -906,24 +912,22 @@ func extractTitle(body []byte) string {
 // rewriteAbsURLs replaces absolute references to the proxied origin with
 // path-only references, covering both schemes and protocol-relative URLs.
 // The match must end at a URL boundary (/?#"'<>)\s or end of body), so a
-// longer host that merely starts with the proxied hostname is untouched. The
-// origin is replaced with "/" — never with "" — because href="" would make
-// the browser resolve the link to the *current* page (a target=_blank link
-// rewritten to href="" then opens the current page in a new window, which
-// is exactly the popup bug this fixes).
-func rewriteAbsURLs(body []byte, tgt *url.URL) []byte {
-	// Go's RE2 has no lookahead, so the boundary character is consumed and
-	// re-emitted: "/" is dropped (it IS the path root), any other boundary
-	// character is kept after the "/".
-	re := regexp.MustCompile(`(?i)(?:https?:)?//` + regexp.QuoteMeta(tgt.Host) + `([/?#"'<>)\s=]|$)`)
+// longer host that merely starts with the proxied hostname is untouched.
+// Bare origins use the loopback origin without a trailing slash: links still open the root and
+// JavaScript can append "/path" without creating a network-path URL.
+func rewriteAbsURLs(body []byte, tgt *url.URL, localOrigin string) []byte {
+	re := regexp.MustCompile(`(?i)(?:https?:)?//` + regexp.QuoteMeta(tgt.Host) + `([/?#"'\x60<>)\s=]|$)`)
 	return []byte(re.ReplaceAllStringFunc(string(body), func(m string) string {
-		switch last := m[len(m)-1]; last {
+		last := m[len(m)-1]
+		switch last {
 		case '/':
 			return "/"
-		case '?', '#', '"', '\'', '<', '>', ')', '=', ' ', '\t', '\n', '\r':
+		case '?', '#':
 			return "/" + string(last)
+		case '"', '\'', '\x60', '<', '>', ')', '=', ' ', '\t', '\n', '\r', '\f':
+			return localOrigin + string(last)
 		default:
-			return "/"
+			return localOrigin
 		}
 	}))
 }

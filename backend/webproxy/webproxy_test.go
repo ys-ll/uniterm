@@ -62,10 +62,10 @@ func TestRewriteSetCookies(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("cookie count = %d, want 2", len(got))
 	}
-	// CHIPS: Domain stripped, Path pinned to /, Secure+SameSite=None+
+	// CHIPS: Domain stripped, Path preserved, Secure+SameSite=None+
 	// Partitioned forced (see rewriteSetCookies — the iframe is a third-party
 	// context and plain cookies are dropped by the browser).
-	if strings.Contains(got[0], "Domain=") || strings.Contains(got[0], "Path=/admin") {
+	if strings.Contains(got[0], "Domain=") || !strings.Contains(got[0], "Path=/admin") {
 		t.Errorf("attributes not rewritten: %q", got[0])
 	}
 	for _, attr := range []string{"Path=/", "Secure", "SameSite=None", "Partitioned", "HttpOnly"} {
@@ -73,7 +73,7 @@ func TestRewriteSetCookies(t *testing.T) {
 			t.Errorf("CHIPS attribute %q missing: %q", attr, got[0])
 		}
 	}
-	if strings.Contains(got[1], "SameSite=Lax") || !strings.Contains(got[1], "theme=dark") || !strings.Contains(got[1], "Partitioned") {
+	if strings.Contains(got[1], "Path=") || strings.Contains(got[1], "SameSite=Lax") || !strings.Contains(got[1], "theme=dark") || !strings.Contains(got[1], "Partitioned") {
 		t.Errorf("second cookie not CHIPS-rewritten: %q", got[1])
 	}
 }
@@ -101,7 +101,7 @@ func TestRewriteLocation(t *testing.T) {
 func TestRewriteAbsURLs(t *testing.T) {
 	tgt, _ := normalizeTarget("https://appliance.lan:8443")
 	body := []byte(`<base href="https://appliance.lan:8443/app/"><a href="https://appliance.lan:8443/x"><img src="//appliance.lan:8443/i.png"><link href="http://appliance.lan:8443/s.css">`)
-	out := string(rewriteAbsURLs(body, tgt))
+	out := string(rewriteAbsURLs(body, tgt, "https://127.0.0.1:1234"))
 	if strings.Contains(out, "appliance.lan") {
 		t.Errorf("absolute origin survived: %s", out)
 	}
@@ -299,7 +299,7 @@ func TestInjectContextMenuBlock(t *testing.T) {
 // Regression: origin-only absolute URLs (href="https://host") were rewritten
 // to href="" by the old strip-the-origin replacement, and the browser then
 // resolved the empty href to the *current* page — a target=_blank link opened
-// the current page in a popup. The origin must become "/" and the match must
+// the current page in a popup. The origin must point to the proxy root and the match must
 // respect host boundaries.
 func TestRewriteAbsURLsOriginOnly(t *testing.T) {
 	tgt, _ := url.Parse("https://uniterm.net")
@@ -308,11 +308,11 @@ func TestRewriteAbsURLsOriginOnly(t *testing.T) {
 		`<a href="//uniterm.net">prel</a>` +
 		`<a href="https://uniterm.netatic.com">foreign</a>` +
 		`<a href="https://other.example/path">other</a>`)
-	out := string(rewriteAbsURLs(body, tgt))
+	out := string(rewriteAbsURLs(body, tgt, "https://127.0.0.1:1234"))
 	want := []string{
-		`href="/">home</a>`,
+		`href="https://127.0.0.1:1234">home</a>`,
 		`href="/guide/x">doc</a>`,
-		`href="/">prel</a>`,
+		`href="https://127.0.0.1:1234">prel</a>`,
 		`href="https://uniterm.netatic.com">foreign</a>`,
 		`href="https://other.example/path">other</a>`,
 	}
@@ -466,5 +466,56 @@ func TestProxyStaticRSAKeyExchange(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || string(body) != "ok" {
 		t.Fatalf("status=%d body=%q", resp.StatusCode, body)
+	}
+}
+
+func TestCookieApplicationPaths(t *testing.T) {
+	h := http.Header{}
+	for _, path := range []string{"/ekp", "/auth"} {
+		h.Add("Set-Cookie", "JSESSIONID=abc; Path="+path+"; HttpOnly")
+	}
+	rewriteSetCookies(h)
+	cookies := (&http.Response{Header: h}).Cookies()
+	if len(cookies) != 2 || cookies[0].Path != "/ekp" || cookies[1].Path != "/auth" {
+		t.Fatalf("lost application paths: %v", cookies)
+	}
+}
+
+func TestRedirectPorts(t *testing.T) {
+	for _, tc := range []struct{ target, location, want string }{
+		{"https://oa.example", "https://OA.example:443/login?a=1#next", "/login?a=1#next"},
+		{"http://oa.example:80", "http://oa.example/login", "/login"},
+		{"https://oa.example", "//oa.example:443/login", "/login"},
+		{"https://oa.example", "https://oa.example:8443/login", "https://oa.example:8443/login"},
+		{"https://oa.example", "https://sso.example:443/login", "https://sso.example:443/login"},
+	} {
+		tgt, _ := url.Parse(tc.target)
+		h := http.Header{}
+		h.Set("Location", tc.location)
+		rewriteLocation(h, tgt)
+		if got := h.Get("Location"); got != tc.want {
+			t.Errorf("%s redirect %s: got %q, want %q", tc.target, tc.location, got, tc.want)
+		}
+	}
+}
+
+func TestInlineScriptBaseURL(t *testing.T) {
+	tgt, _ := url.Parse("https://oa.example")
+	body := []byte("<script>var base='https://oa.example';fetch(base+'/ekp/login')</script>")
+	got := string(rewriteAbsURLs(body, tgt, "https://127.0.0.1:1234"))
+	if got != "<script>var base='https://127.0.0.1:1234';fetch(base+'/ekp/login')</script>" {
+		t.Fatal(got)
+	}
+}
+
+func TestOversizedHTMLUnknownLength(t *testing.T) {
+	tgt, _ := url.Parse("https://oa.example")
+	src := strings.Repeat("a", maxRewriteBytes) + "<footer>end</footer>"
+	resp := &http.Response{StatusCode: 200, Header: http.Header{}, ContentLength: -1, Body: io.NopCloser(strings.NewReader(src))}
+	new(Proxy).rewriteHTMLBody(resp, tgt, "")
+	defer resp.Body.Close()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil || string(got) != src {
+		t.Fatalf("got %d bytes, want %d, error %v", len(got), len(src), err)
 	}
 }
