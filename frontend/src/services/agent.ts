@@ -794,6 +794,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
     rt.activeRequestId = requestId
     streamedText = ''
     let requestSent = false
+    let stopReason = ''
     let failure = { outputObserved: true, retriesExhausted: false }
     const chatOptions: any = {
       configuration,
@@ -809,6 +810,7 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
         rt.status = 'retrying'
       },
       onRequestError: (status: typeof failure) => { failure = status },
+      onStopReason: (reason: string) => { stopReason = reason },
       onChunk: (chunk: string) => {
         if (!isCurrent() || rt.stopRequested) return
         if (streamedText) return // already handled by ai:token events
@@ -855,6 +857,12 @@ export async function runAgent(userInput: string, skillName?: string, skillBody?
       }
       // Stamp duration if the turn ended without visible output tokens
       finalizeThinkingDuration(assistantMsg)
+      if (!rt.stopRequested && stopReason === 'max_tokens') {
+        throw new Error('Model output was truncated at the token limit. Ask for a shorter response or split the task.')
+      }
+      if (!rt.stopRequested && stopReason === 'tool_use' && toolUses.length === 0) {
+        throw new Error('The model requested a tool but returned no tool call. Check the server tool calling configuration.')
+      }
       // Save immediately so the complete assistant content and raw API message are persisted
       store.doSave(sessionId ?? undefined)
     } catch (e: any) {

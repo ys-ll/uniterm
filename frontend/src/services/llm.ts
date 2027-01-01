@@ -38,6 +38,7 @@ export interface ChatOptions {
   onChunk?: (chunk: string) => void
   onToolUse?: (tool: { id: string; name: string; input: Record<string, unknown> }) => void
   onUsage?: (usage: AITokenUsage) => void
+  onStopReason?: (reason: string) => void
 }
 
 export class ChatCancelledError extends Error {
@@ -284,6 +285,7 @@ export async function chat(options: ChatOptions): Promise<void> {
   if (textOut) {
     options.onChunk?.(textOut)
   }
+  if (typeof json.stop_reason === 'string') options.onStopReason?.(json.stop_reason)
 }
 
 // Every attached panel is a terminal the model can address directly via the
