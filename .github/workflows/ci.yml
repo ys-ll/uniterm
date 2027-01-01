@@ -56,6 +56,9 @@ jobs:
         working-directory: .
         run: wails3 generate bindings -f '-tags production,gtk3' -clean=true
 
+      - name: Build frontend assets
+        run: npm run build
+
       - name: Run tests
         run: npx vitest run
 
@@ -73,28 +76,11 @@ jobs:
           go-version: '1.26'
           cache-dependency-path: go.sum
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install Wails CLI
-        shell: bash
+      # main.go embeds frontend/dist. Go tests only need a non-empty directory.
+      - name: Prepare embedded assets for Go tests
         run: |
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
-
-      - name: Generate bindings
-        shell: bash
-        run: wails3 generate bindings -f '-tags production' -clean=true
-
-      - name: Build frontend assets
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
+          New-Item -ItemType Directory -Force frontend/dist
+          Copy-Item frontend/index.html frontend/dist/index.html
 
       - name: Run tests
         run: go test ./...

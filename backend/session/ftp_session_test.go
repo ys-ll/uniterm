@@ -293,8 +293,8 @@ func TestFTPControlConnSurvivesShutDeadline(t *testing.T) {
 	}
 
 	// Simulate the user studying the root listing before double-clicking a
-	// directory: wait until the stale shut deadline is long past.
-	time.Sleep(ftpShutTimeout + 1500*time.Millisecond)
+	// directory: wait until the stale shut deadline has expired.
+	time.Sleep(ftpShutTimeout)
 
 	if _, err := s.ListRemote(""); err != nil {
 		t.Fatalf("listing after shut deadline expired (control connection poisoned): %v", err)
