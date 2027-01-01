@@ -1568,6 +1568,14 @@ func (p ptyAdapter) OnStatusChange(cb func(string)) func() {
 
 func (p ptyAdapter) Alive() bool { return p.s.Status() == session.StatusConnected }
 
+// RemoteDistro forwards the SSH banner classification for network CLI jobs.
+func (p ptyAdapter) RemoteDistro() string {
+	if remote, ok := p.s.(interface{ RemoteDistro() string }); ok {
+		return remote.RemoteDistro()
+	}
+	return ""
+}
+
 func (p ptyAdapter) ForegroundShell() string {
 	if _, ok := p.s.(*session.WinRMSession); ok {
 		return "winrm-powershell"

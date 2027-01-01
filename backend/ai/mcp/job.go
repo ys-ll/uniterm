@@ -75,6 +75,7 @@ type Job struct {
 	done       chan struct{}
 	finished   bool
 	completion *completionScanner
+	network    *networkCLI
 	waitUntil  time.Time
 	// createdAt is the job's start time, used by the takeover rule: a newer
 	// Start may supersede a job that has held the session longer than the
@@ -183,7 +184,7 @@ func (r *Registry) SetMaxConcurrent(limit int) {
 
 // Start types a command into the live terminal and returns a pollable job.
 // A supported shell acknowledges command return with a per-job nonce and exit
-// code. Silence and prompt text never count as completion. On a wait timeout
+// code. Only recognized network CLIs use a stable prompt instead. On a wait timeout
 // the tap and session lock remain active so Collect can resume without loss.
 //
 // When another foreground job already holds the session, Start normally fails
@@ -256,8 +257,15 @@ func (r *Registry) start(pty Pty, sessionID, command, newline string, hardLimit 
 			filterEncoding = fe.ExecFilterEncoding()
 		}
 		if wrapped, scanner, supported := CompletionCommand(command, shell.ForegroundShell(), filterEncoding, job.ID, newline); supported {
-			wireCommand = wrapped
-			job.completion = scanner
+			// Network CLIs reject the echo fallback (#1961). A known shell
+			// still takes precedence over the SSH banner.
+			if scanner.plain {
+				job.network = newNetworkCLI(pty)
+			}
+			if job.network == nil {
+				wireCommand = wrapped
+				job.completion = scanner
+			}
 		}
 	}
 	if cols > 0 && rows > 0 {
@@ -304,6 +312,10 @@ func (r *Registry) start(pty Pty, sessionID, command, newline string, hardLimit 
 func (r *Registry) watch(pty Pty, job *Job, hardLimit time.Duration, maxOutput int, ready chan struct{}) {
 	defer r.release(job)
 
+	if job.network != nil {
+		job.network.init(job.screen)
+	}
+
 	var (
 		eof   bool
 		start = time.Now()
@@ -332,6 +344,12 @@ func (r *Registry) watch(pty Pty, job *Job, hardLimit time.Duration, maxOutput i
 			}
 		} else {
 			job.appendLocked(&job.stdout, data)
+		}
+		if job.network != nil && len(data) > 0 {
+			if job.screen == nil {
+				job.network.screen.Feed(data)
+			}
+			job.network.updated(time.Now())
 		}
 		if complete && job.screen != nil {
 			job.flushScreenLocked()
@@ -370,7 +388,8 @@ func (r *Registry) watch(pty Pty, job *Job, hardLimit time.Duration, maxOutput i
 		job.mu.Unlock()
 	}
 
-	// Wait only for shell acknowledgement, disconnect, cancellation or deadline.
+	// Network devices have no shell acknowledgement. Check the rendered
+	// prompt on the same ticker as the disconnect and deadline checks.
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -380,6 +399,14 @@ func (r *Registry) watch(pty Pty, job *Job, hardLimit time.Duration, maxOutput i
 		case now := <-ticker.C:
 			job.mu.Lock()
 			closed, deadline := eof, job.waitUntil
+			if !closed && !job.finished && job.network != nil && job.network.complete(now) {
+				if job.screen != nil {
+					job.flushScreenLocked()
+				}
+				job.mu.Unlock()
+				r.finish(job, StateExited, -1, nil)
+				return
+			}
 			job.mu.Unlock()
 			if closed {
 				flushTail()
