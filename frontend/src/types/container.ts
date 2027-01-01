@@ -51,6 +51,7 @@ export interface InspectResult {
 }
 
 export interface ContainerImage {
+  reference?: string
   id: string
   repository: string
   tag: string
@@ -82,11 +83,39 @@ export interface ImageLayer {
 }
 
 // volume ls 条目；size 仅 system df -v 有，列表不取
-export interface ContainerVolume {
+export type ResourceKind = 'volume' | 'network'
+
+export interface ContainerResource {
   name: string
+  id: string
   driver: string
   mountpoint: string
+  scope: string
   createdAt: string
+  protected: boolean
+}
+
+export interface ResourceChange {
+  kind: ResourceKind
+  action: 'create' | 'rm' | 'connect' | 'disconnect'
+  name: string
+  namespace: string
+  subnet?: string
+  gateway?: string
+  container?: string
+}
+
+export interface ContainerCapabilities {
+  imageTag: boolean
+  imageArchive: boolean
+  networkModes: boolean
+  networkAttach: boolean
+  ipam: boolean
+  terminalOptions: boolean
+  restart: boolean
+  rename: boolean
+  commit: boolean
+  namespaces: boolean
 }
 
 // 概览页运行时信息；取不到的字段为空。CLI 与 daemon 版本可能不同，分开返回
@@ -98,6 +127,8 @@ export interface RuntimeInfo {
   os: string
   arch: string
   kernelVersion: string
+  cgroupVersion: string
+  cgroupDriver: string
   driver: string
   ncpu: string
   memTotal: string
@@ -119,6 +150,7 @@ export interface ContainerCreateOptions {
   image: string
   name: string
   ports: PortMapping[]
+  network?: string
   volumes: string[]
   env: string[]
   restart: string

@@ -1,25 +1,15 @@
 <template>
-  <div class="view-wrap">
+  <div ref="root" class="view-wrap">
     <div class="container-toolbar">
       <slot name="toggle" />
-      <el-select
-        v-if="session?.runtime === 'nerdctl'"
-        :model-value="session.namespace"
-        size="small"
-        style="width: 8.75rem"
-        filterable
-        allow-create
-        @change="onNamespaceChange"
-      >
-        <el-option v-for="ns in namespaceOptions" :key="ns" :label="ns" :value="ns" />
-      </el-select>
+      <ContainerNamespace :tab-id="tab.id" />
       <el-tag
-        v-if="imageFilter"
+        v-if="relatedFilter"
         closable
         size="small"
         class="image-filter-tag"
-        @close="$emit('clear-image-filter')"
-      >{{ t('container.imageFilter', { name: imageFilter }) }}</el-tag>
+        @close="$emit('clear-related-filter')"
+      >{{ t(relatedFilter.kind === 'image' ? 'container.images' : 'container.volumes') }}: {{ relatedFilter.name }}</el-tag>
       <el-tag
         v-if="stateFilter"
         closable
@@ -36,26 +26,35 @@
       />
       <el-checkbox v-model="runningOnly" size="small" border>{{ t('container.running') }}</el-checkbox>
       <div class="toolbar-spacer" />
+      <el-select v-model="interval" size="small" style="width: 7rem" :title="t('container.stats')" @change="update">
+        <el-option :value="0" :label="t('container.manual')" />
+        <el-option v-for="sec in [3, 5, 10]" :key="sec" :value="sec" :label="sec + ' s'" />
+      </el-select>
       <el-button size="small" @click="createOpen = true">{{ t('container.create') }}</el-button>
-      <el-button size="small" :icon="RefreshCw" @click="store.refresh(tab.id)" />
+      <el-button size="small" :icon="RefreshCw" @click="store.refresh(tab.id); refresh()" />
     </div>
 
+    <el-alert v-if="statsError" type="warning" :title="statsError" :closable="false" />
+    <ContainerBatchBar :batch="batch" />
     <div class="container-table-wrap">
       <el-table
-        v-loading="!session?.containers.length && !!session?.refreshing"
+        v-loading="!session?.containers.length && !!session?.pending.containers"
         :data="filteredContainers"
         size="small"
         height="calc(100% - 2.5rem)"
         class="k8s-list-table"
         border
+        :key="filterVersion"
+        @filter-change="onTableFilter"
         @row-click="openDetail"
       >
-        <el-table-column :label="t('container.colName')" :min-width="uiPx(180)" sortable :sort-method="(a, b) => a.name.localeCompare(b.name)" show-overflow-tooltip>
+        <ContainerSelectionColumn :batch="batch" />
+        <el-table-column :label="t('container.colName')" :min-width="uiPx(180)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.name.localeCompare(b.name)" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ row.name }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.colImage')" :min-width="uiPx(220)" sortable :sort-method="(a, b) => a.image.localeCompare(b.image)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colImage')" :min-width="uiPx(220)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.image.localeCompare(b.image)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.image }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colId')" :width="uiPx(120)">
@@ -65,39 +64,52 @@
           :label="t('container.colState')"
           :width="uiPx(110)"
           sortable
-          :sort-method="(a, b) => a.state.localeCompare(b.state)"
+          :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.state.localeCompare(b.state)"
+          column-key="state"
           :filters="stateFilters"
-          :filter-method="(val, row) => row.state === val"
+          :filter-method="(val: string, row: ContainerInfo) => row.state === val"
         >
           <template #default="{ row }">
             <span :data-state="row.state" class="container-state">{{ row.state }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('container.colPorts')" :min-width="uiPx(160)" sortable :sort-method="(a, b) => a.ports.localeCompare(b.ports)" show-overflow-tooltip>
+        <el-table-column label="CPU" :width="uiPx(94)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => percent(a, 'cpuPercent') - percent(b, 'cpuPercent')">
+          <template #default="{ row }">
+            {{ sample(row)?.cpuPercent || '—' }}
+            <el-progress v-if="percent(row, 'cpuPercent') >= 0" :percentage="Math.min(100, percent(row, 'cpuPercent'))" :show-text="false" :stroke-width="3" />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('container.fMem')" :width="uiPx(180)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => percent(a, 'memPercent') - percent(b, 'memPercent')" show-overflow-tooltip>
+          <template #default="{ row }">
+            {{ sample(row)?.memUsage || '—' }}
+            <el-progress v-if="percent(row, 'memPercent') >= 0" :percentage="Math.min(100, percent(row, 'memPercent'))" :show-text="false" :stroke-width="3" />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('container.colPorts')" :min-width="uiPx(160)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.ports.localeCompare(b.ports)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.ports }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(130)" sortable :sort-method="(a, b) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(130)" sortable :sort-method="(a: ContainerInfo, b: ContainerInfo) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.createdAt }}</template>
         </el-table-column>
         <el-table-column :label="t('common.actions')" :width="uiPx(150)" fixed="right" class-name="k8s-action-cell">
           <template #default="{ row }">
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.exec')" :disabled="row.state !== 'running'" @click.stop="openExec(row)">
-              <SquareTerminal :size="'0.875rem'" />
+              <SquareTerminal :size="14" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.openFiles')" :disabled="row.state !== 'running'" @click.stop="openFiles(row)">
-              <FolderOpen :size="'0.875rem'" />
+              <FolderOpen :size="14" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.logs')" @click.stop="openLogs(row)">
-              <ScrollText :size="'0.875rem'" />
+              <ScrollText :size="14" />
             </button>
             <button v-if="row.state !== 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.start')" @click.stop="runAction(row, 'start')">
-              <Play :size="'0.875rem'" />
+              <Play :size="14" />
             </button>
             <button v-if="row.state === 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.stop')" @click.stop="runAction(row, 'stop')">
-              <Square :size="'0.875rem'" />
+              <Square :size="14" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('common.more')" @click.stop="moreMenuRef?.toggle($event.currentTarget as HTMLElement, row)">
-              <Ellipsis :size="'0.875rem'" />
+              <Ellipsis :size="14" />
             </button>
           </template>
         </el-table-column>
@@ -111,18 +123,18 @@
       @close="drawerMode = null"
     />
     <ContainerCommitDialog v-model="commitOpen" :conn-id="session?.connId || ''" :target="commitTarget" @committed="store.loadImages(tab.id); store.refresh(tab.id)" />
-    <ContainerCreateDialog v-model="createOpen" :tab-id="tab.id" @created="store.refresh(tab.id)" />
+    <ContainerCreateDialog v-model="createOpen" :tab-id="tab.id" />
 
     <!-- 共享的行级"更多"菜单：单个实例，行数据经 slot current 传入 -->
     <Menu ref="moreMenuRef" v-model:visible="moreVisible">
       <template #default="{ current }">
-        <MenuItem v-if="session?.runtime !== 'wslc'" :icon="Power" iconic @click="onMoreCommand('restart', current as ContainerInfo)">
+        <MenuItem v-if="session?.caps?.restart" :icon="Power" iconic @click="onMoreCommand('restart', current as ContainerInfo)">
           {{ t('container.restart') }}
         </MenuItem>
-        <MenuItem v-if="session?.runtime !== 'wslc'" :icon="Pencil" iconic @click="onMoreCommand('rename', current as ContainerInfo)">
+        <MenuItem v-if="session?.caps?.rename" :icon="Pencil" iconic @click="onMoreCommand('rename', current as ContainerInfo)">
           {{ t('container.rename') }}
         </MenuItem>
-        <MenuItem v-if="session?.runtime === 'docker'" :icon="Camera" iconic @click="onMoreCommand('commit', current as ContainerInfo)">{{ t('container.commitImage') }}</MenuItem>
+        <MenuItem v-if="session?.caps?.commit" :icon="Camera" iconic @click="onMoreCommand('commit', current as ContainerInfo)">{{ t('container.commitImage') }}</MenuItem>
         <MenuItem :icon="Trash2" iconic class="danger" @click="onMoreCommand('remove', current as ContainerInfo)">
           {{ t('container.remove') }}
         </MenuItem>
@@ -132,7 +144,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import ContainerBatchBar from './ContainerBatchBar.vue'
+import ContainerSelectionColumn from './ContainerSelectionColumn.vue'
+import { useContainerBatch } from '../composables/useContainerBatch'
+import { type RelatedFilter } from '../utils/containerRelations'
+import { computed, ref, watch } from 'vue'
+import { useContainerStats } from '../composables/useContainerStats'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshCw, SquareTerminal, FolderOpen, ScrollText, Play, Square, Power, Pencil, Trash2, Ellipsis, Camera } from '@lucide/vue'
 import Menu from './Menu.vue'
@@ -140,6 +157,7 @@ import MenuItem from './MenuItem.vue'
 import { useContainerStore } from '../stores/containerStore'
 import { useI18n } from '../i18n'
 import ContainerDetailDrawer from './ContainerDetailDrawer.vue'
+import ContainerNamespace from './ContainerNamespace.vue'
 import ContainerCreateDialog from './ContainerCreateDialog.vue'
 import ContainerCommitDialog from './ContainerCommitDialog.vue'
 import type { ContainerSession } from '../stores/containerStore'
@@ -149,29 +167,21 @@ import { uiPx } from '../utils/uiScale'
 const props = defineProps<{
   tab: ContainerTab
   session: ContainerSession | undefined
-  imageFilter: string
+  relatedFilter: RelatedFilter | null
   stateFilter: string
 }>()
-defineEmits<{ (e: 'clear-image-filter'): void; (e: 'clear-state-filter'): void }>()
+defineEmits<{ (e: 'clear-related-filter'): void; (e: 'clear-state-filter'): void }>()
 
 const { t } = useI18n()
 const store = useContainerStore()
 
-const namespaceOptions = computed(() => {
-  const s = props.session
-  if (!s) return []
-  const set = new Set(s.namespaces.length ? s.namespaces : [s.namespace])
-  set.add('default')
-  return [...set]
-})
-
-async function onNamespaceChange(ns: string) {
-  try {
-    await store.setNamespace(props.tab.id, ns)
-  } catch (e: any) {
-    ElMessage.error(String(e?.message || e))
-  }
+const root = ref<HTMLElement | null>(null)
+const { sample, interval, error: statsError, update, refresh } = useContainerStats(root, props.tab.connectionId)
+function percent(row: ContainerInfo, key: 'cpuPercent' | 'memPercent') {
+  const n = parseFloat(sample(row)?.[key] ?? '')
+  return Number.isFinite(n) ? n : -1
 }
+
 
 function shortId(id: string) {
   const raw = id.replace(/^sha256:/, '')
@@ -185,11 +195,11 @@ const runningOnly = ref(true)
 const filteredContainers = computed(() => {
   const s = props.session
   const nameFilter = filter.value.trim().toLowerCase()
-  const imgFilter = props.imageFilter
+  const related = props.relatedFilter
   const stFilter = props.stateFilter
   let list = s?.containers || []
   if (runningOnly.value) list = list.filter(c => c.state === 'running')
-  if (imgFilter) list = list.filter(c => matchesImage(c, imgFilter))
+  if (related) list = list.filter(c => related.ids.has(c.id))
   if (stFilter) list = list.filter(c => c.state === stFilter)
   if (nameFilter) list = list.filter(c =>
     c.name.toLowerCase().includes(nameFilter) ||
@@ -203,14 +213,21 @@ const stateFilters = computed(() => {
   return [...set].filter(Boolean).sort().map(v => ({ text: v, value: v }))
 })
 
-// 关联容器过滤：ps 输出的 image 列是 "repo:tag"，镜像未打 tag/悬空时是
-// image ID（可能带 sha256: 前缀）。名称与 ID 两种形态都匹配。
-function matchesImage(c: ContainerInfo, ref: string) {
-  if (c.image === ref) return true
-  const id = ref.replace(/^sha256:/, '')
-  if (id && (c.image === id || c.image.replace(/^sha256:/, '').startsWith(id))) return true
-  return false
+const columnStates = ref<string[]>([])
+const filterVersion = ref(0)
+function onTableFilter(filters: Record<string, string[]>) {
+  columnStates.value = filters.state || []
 }
+watch(() => [props.relatedFilter, props.stateFilter], () => {
+  if (!props.relatedFilter && !props.stateFilter) return
+  runningOnly.value = false
+  filter.value = ''
+  columnStates.value = []
+  filterVersion.value++
+})
+const batch = useContainerBatch(props.tab.id, 'container', () => columnStates.value.length
+  ? filteredContainers.value.filter(c => columnStates.value.includes(c.state))
+  : filteredContainers.value)
 
 // ── drawer / create ────────────────────────────────────────────
 const drawerMode = ref<'detail' | 'logs' | null>(null)
@@ -319,6 +336,7 @@ async function onRemove(c: ContainerInfo) {
 }
 
 .container-toolbar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 0.5rem;

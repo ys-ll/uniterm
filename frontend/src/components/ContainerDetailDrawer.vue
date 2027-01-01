@@ -3,7 +3,7 @@
   <div ref="drawerEl" class="detail-drawer" :class="{ open: !!mode }" :style="mode ? { width: drawerWidth + 'px' } : undefined" @click.stop>
     <div class="drawer-resizer" @mousedown="onResizeStart"></div>
     <div class="detail-drawer-header">
-      <span class="detail-drawer-title">{{ target?.name || '' }}</span>
+      <span class="detail-drawer-title">{{ resource?.name || target?.name || '' }}</span>
       <el-button link @click="$emit('close')"><el-icon size="1rem"><Close /></el-icon></el-button>
     </div>
 
@@ -14,19 +14,20 @@
       </div>
 
       <div v-show="tab === 'struct'" class="detail-body" @contextmenu="onCopyContextMenu">
-        <div v-if="detailError" class="detail-section">
-          <div class="detail-row"><span class="detail-value">{{ detailError }}</span></div>
+        <div v-if="resource?.error || detailError" class="detail-section">
+          <div class="detail-row"><span class="detail-value">{{ resource?.error || detailError }}</span></div>
         </div>
-        <div v-else-if="detailLoading" class="detail-section">
+        <div v-else-if="resource?.loading || detailLoading" class="detail-section">
           <div class="detail-row"><span class="detail-value">{{ t('container.detailLoading') }}</span></div>
         </div>
-        <div v-for="sec in detailSections" :key="sec.label" class="detail-section">
+        <div v-for="sec in resource?.sections ?? detailSections" :key="sec.label" class="detail-section">
           <div class="detail-section-title">{{ sec.label }}</div>
           <div v-for="f in sec.fields" :key="f[0]" class="detail-row">
             <span class="detail-label">{{ f[0] }}</span>
             <span class="detail-value">{{ f[1] || '—' }}</span>
           </div>
         </div>
+        <slot />
       </div>
 
       <div v-show="tab === 'json'" class="json-pane">
@@ -46,9 +47,10 @@
         </el-select>
         <el-checkbox v-model="logTimestamps" border size="small" @change="restartLogs">{{ t('k8s.logTimestamps') }}</el-checkbox>
         <el-checkbox v-model="logWrap" border size="small">{{ t('k8s.logWrap') }}</el-checkbox>
-        <el-button size="small" @click="logLines = []">{{ t('k8s.logClear') }}</el-button>
+        <el-button size="small" @click="clearLogs">{{ t('k8s.logClear') }}</el-button>
         <el-button size="small" @click="logPaused = !logPaused">{{ logPaused ? t('k8s.logResume') : t('k8s.logPause') }}</el-button>
       </div>
+      <el-alert v-if="logError" type="error" :title="logError" :closable="false" />
       <div ref="logBody" class="logs-body" :class="{ 'logs-nowrap': !logWrap }" @contextmenu="onCopyContextMenu">
         <div v-for="(l, i) in logLines" :key="i" class="log-line"><span class="log-ts">{{ l.ts }}</span>{{ l.msg }}</div>
       </div>
@@ -74,7 +76,12 @@ import MenuItem from './MenuItem.vue'
 import { Clipboard } from '@wailsio/runtime'
 import type { ContainerDetail, ContainerInfo, InspectResult } from '../types/container'
 
-const props = defineProps<{ mode: 'detail' | 'logs' | null; tabId: string; target: ContainerInfo | null }>()
+const props = defineProps<{
+  mode: 'detail' | 'logs' | null
+  tabId: string
+  target: ContainerInfo | null
+  resource?: { name: string; raw: string; loading: boolean; error: string; sections: DetailSection[] }
+}>()
 defineEmits<{ (e: 'close'): void }>()
 
 const { t } = useI18n()
@@ -198,7 +205,7 @@ const detailSections = computed(() => {
 })
 
 const prettyRaw = computed(() => {
-  const raw = inspectResult.value?.raw || ''
+  const raw = props.resource?.raw || inspectResult.value?.raw || ''
   if (!raw) return ''
   try { return JSON.stringify(JSON.parse(raw), null, 2) } catch { return raw }
 })
@@ -227,37 +234,69 @@ function splitLogLine(line: string): { ts: string; msg: string } {
   return { ts: '', msg: line }
 }
 
-function stopLogs() { logGen++; logHandle?.stop(); logHandle = null }
+const logError = ref('')
+const pendingLines: { ts: string; msg: string }[] = []
+let frame = 0
+
+function clearLogs() {
+  pendingLines.length = 0
+  logLines.value = []
+}
+function flushLogs() {
+  frame = 0
+  if (logPaused.value || !pendingLines.length) return
+  const body = logBody.value
+  const follow = !body || body.scrollHeight - body.scrollTop - body.clientHeight < 24
+  logLines.value = logLines.value.concat(pendingLines.splice(0)).slice(-5000)
+  if (follow) nextTick(() => { if (body) body.scrollTop = body.scrollHeight })
+}
+watch(logPaused, paused => {
+  if (!paused && !frame) flushLogs()
+})
+function stopLogs() {
+  logGen++
+  logHandle?.stop()
+  logHandle = null
+  if (frame) cancelAnimationFrame(frame)
+  frame = 0
+  clearLogs()
+  logPaused.value = false
+  logError.value = ''
+}
 async function restartLogs() {
   stopLogs()
   const myGen = ++logGen
-  logLines.value = []
   if (props.mode !== 'logs' || !props.target) return
   const connId = store.sessions[props.tabId]?.connId
   if (!connId) return
-  const handle = await client.startLogs(connId, props.target.id, logTail.value, logTimestamps.value,
-    (line) => {
-      if (logPaused.value) return
-      logLines.value.push(splitLogLine(line))
-      if (logLines.value.length > 5000) logLines.value.splice(0, logLines.value.length - 5000)
-      nextTick(() => { if (logBody.value) logBody.value.scrollTop = logBody.value.scrollHeight })
-    },
-    () => {},
-  )
-  if (myGen !== logGen || props.mode !== 'logs' || !props.target) { handle.stop(); return }
-  logHandle = handle
+  try {
+    const handle = await client.startLogs(connId, props.target.id, logTail.value, logTimestamps.value,
+      (line) => {
+        if (myGen !== logGen) return
+        pendingLines.push(splitLogLine(line))
+        if (pendingLines.length > 5000) pendingLines.shift()
+        if (!logPaused.value && !frame) frame = requestAnimationFrame(flushLogs)
+      },
+      err => { if (myGen === logGen) logError.value = err },
+    )
+    if (myGen !== logGen) { handle.stop(); return }
+    logHandle = handle
+  } catch (e: any) {
+    if (myGen === logGen) logError.value = e?.message || String(e)
+  }
 }
 
 watch(() => [props.mode, props.target], () => {
-  if (props.mode === 'detail' && props.target) {
+  if (props.mode === 'detail') {
     tab.value = 'struct'
-    loadDetail()
+    if (props.target) loadDetail()
   }
   if (props.mode === 'logs' && props.target) restartLogs()
   else stopLogs()
 })
 
 onBeforeUnmount(stopLogs)
+onBeforeUnmount(onResizeEnd)
 </script>
 
 <style scoped>
@@ -318,6 +357,9 @@ onBeforeUnmount(stopLogs)
 }
 
 .detail-drawer-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);

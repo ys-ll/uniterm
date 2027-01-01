@@ -59,7 +59,7 @@ func TestParseImagesPodmanNamesArray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Repository != "docker.io/library/nginx:latest" {
+	if len(list) != 2 || list[0].Repository != "docker.io/library/nginx" || list[0].Tag != "latest" || list[1].Reference != "docker.io/library/nginx:1.27" {
 		t.Fatalf("got %+v", list)
 	}
 }

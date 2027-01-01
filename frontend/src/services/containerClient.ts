@@ -1,4 +1,5 @@
 import {
+  ContainerVolumeLinks, ContainerBatch, ContainerCapabilities as getCapabilities, ContainerResources, ContainerResourceInspect, ContainerChangeResource,
   ContainerConnect, ContainerDisconnect, ContainerList, ContainerInspect,
   ContainerAction, ContainerRename, ContainerStats, ContainerImages,
   ContainerRemoveImage, ContainerCreate, ContainerNamespaces,
@@ -12,7 +13,7 @@ import {
 import { Events } from '@wailsio/runtime'
 import type {
   ContainerInfo, InspectResult, ContainerImage, ContainerStats as ContainerStatsInfo, ContainerCreateOptions,
-  ContainerCommitOptions, ContainerTransferOptions, ContainerLoginOptions, ImageLayer, RuntimeInfo, ContainerVolume,
+  ContainerCommitOptions, ContainerTransferOptions, ContainerLoginOptions, ImageLayer, RuntimeInfo, ContainerCapabilities, ContainerResource, ResourceChange, ResourceKind,
   MirrorConfig, MirrorSaveResult, MirrorNotesData,
 } from '../types/container'
 
@@ -31,9 +32,17 @@ export const connect = (id: string, creds?: ContainerConnectCreds) =>
 export const disconnect = (id: string) => ContainerDisconnect(id)
 export const list = (id: string) => ContainerList(id) as Promise<ContainerInfo[]>
 export const inspect = (id: string, cid: string) => ContainerInspect(id, cid) as Promise<InspectResult>
+export const volumeLinks = (id: string, ns: string, ids: string[]) => ContainerVolumeLinks(id, ns, ids) as Promise<{ id: string; volume: string }[]>
+export const batch = (id: string, ns: string, kind: string, action: string, targets: string[]) =>
+  ContainerBatch(id, ns, kind, action, targets) as Promise<{ target: string; error: string }[]>
 export const action = (id: string, cid: string, act: string) => ContainerAction(id, cid, act)
 export const rename = (id: string, cid: string, name: string) => ContainerRename(id, cid, name)
 export const stats = (id: string) => ContainerStats(id) as Promise<ContainerStatsInfo[]>
+export const capabilities = (id: string) => getCapabilities(id) as Promise<ContainerCapabilities>
+export const resources = (id: string, kind: ResourceKind) => ContainerResources(id, kind) as Promise<ContainerResource[]>
+export const inspectResource = (id: string, kind: ResourceKind, name: string) => ContainerResourceInspect(id, kind, name)
+export const changeResource = (id: string, opts: ResourceChange) =>
+  ContainerChangeResource(id, { subnet: '', gateway: '', container: '', ...opts })
 export const images = (id: string) => ContainerImages(id) as Promise<ContainerImage[]>
 export const removeImage = (id: string, imageID: string) => ContainerRemoveImage(id, imageID)
 export const create = (id: string, opts: ContainerCreateOptions) => ContainerCreate(id, opts as any)

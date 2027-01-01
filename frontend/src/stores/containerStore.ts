@@ -4,7 +4,7 @@ import type { ContainerConnectCreds } from '../services/containerClient'
 import { usePanelStore } from './panelStore'
 import { useTabStore } from './tabStore'
 import { useSessionStore } from './sessionStore'
-import type { ContainerTab, ContainerInfo, ContainerImage, InspectResult, ImageLayer, RuntimeInfo } from '../types/container'
+import type { ContainerTab, ContainerInfo, ContainerImage, InspectResult, ImageLayer, RuntimeInfo, ContainerCapabilities, ContainerResource, ResourceKind } from '../types/container'
 
 export interface ContainerSession {
   connId: string
@@ -13,11 +13,40 @@ export interface ContainerSession {
   images: ContainerImage[]
   namespaces: string[]
   namespace: string
+  batchBusy: boolean
+  switching: boolean
+  caps: ContainerCapabilities | null
+  volume: ContainerResource[]
+  network: ContainerResource[]
+  errors: Partial<Record<ListKey, string>>
+  pending: Partial<Record<ListKey, boolean>>
   loading: boolean
-  refreshing: boolean
-  imagesLoading: boolean
   error: string
   info: RuntimeInfo | null
+}
+
+type ListKey = 'containers' | 'images' | ResourceKind
+const requests = new WeakMap<ContainerSession, Partial<Record<ListKey, Promise<void>>>>()
+
+// A new namespace invalidates all outstanding reads, even when switching back to the same name.
+function loadList<K extends ListKey>(s: ContainerSession, key: K, fetch: () => Promise<ContainerSession[K]>, force = false) {
+  const active = requests.get(s) ?? {}
+  requests.set(s, active)
+  if (!force && active[key]) return active[key]
+  s.pending[key] = true
+  const task = fetch().then(rows => {
+    if (requests.get(s)?.[key] !== task) return
+    s[key] = rows ?? []
+    delete s.errors[key]
+  }).catch(err => {
+    if (requests.get(s)?.[key] === task) s.errors[key] = err?.message || String(err)
+  }).finally(() => {
+    if (requests.get(s)?.[key] !== task) return
+    delete active[key]
+    s.pending[key] = false
+  })
+  active[key] = task
+  return task
 }
 
 export const useContainerStore = defineStore('container', {
@@ -27,7 +56,8 @@ export const useContainerStore = defineStore('container', {
       this.sessions[tab.id] = {
         connId: tab.connectionId, runtime: tab.runtime,
         containers: [], images: [], namespaces: [], namespace: 'default',
-        loading: true, refreshing: false, imagesLoading: false, error: '',
+        loading: true, error: '', batchBusy: false, switching: false, caps: null,
+        volume: [], network: [], pending: {}, errors: {},
         info: null,
       }
       // 读回响应式代理再操作：直接改闭包里的原始对象不会触发视图更新
@@ -47,8 +77,10 @@ export const useContainerStore = defineStore('container', {
         }
         // 连接成功即结束"连接中"状态，列表各自异步加载：
         // 大节点上 docker ps -a 可能要几十秒，不能让整页卡在加载屏。
+        s.caps = await client.capabilities(s.connId)
+        if (this.sessions[tab.id] !== s) return
         s.loading = false
-        if (tab.runtime === 'nerdctl') {
+        if (s.caps.namespaces) {
           this.loadNamespaces(tab.id)
         }
         await this.refresh(tab.id)
@@ -58,45 +90,34 @@ export const useContainerStore = defineStore('container', {
         s.loading = false
       }
     },
-    async refresh(tabId: string) {
+    async refresh(tabId: string, force = false) {
       const s = this.sessions[tabId]
-      if (!s || s.refreshing) return // 防止手动连点叠加并发 SSH 会话
-      s.refreshing = true
-      try {
-        s.containers = await client.list(s.connId)
-        s.error = ''
-      } catch (e: any) {
-        s.error = e?.message || String(e)
-      } finally {
-        s.refreshing = false
-      }
+      if (s) await loadList(s, 'containers', () => client.list(s.connId), force)
     },
     async action(tabId: string, cid: string, act: string) {
       const s = this.sessions[tabId]
       if (!s) return
       await client.action(s.connId, cid, act)
-      await this.refresh(tabId)
+      await this.refresh(tabId, true)
     },
     async rename(tabId: string, cid: string, name: string) {
       const s = this.sessions[tabId]
       if (!s) return
       await client.rename(s.connId, cid, name)
-      await this.refresh(tabId)
+      await this.refresh(tabId, true)
     },
     async loadDetail(tabId: string, cid: string): Promise<InspectResult | null> {
       const s = this.sessions[tabId]
       if (!s) return null
       return await client.inspect(s.connId, cid)
     },
-    async loadImages(tabId: string) {
+    async loadImages(tabId: string, force = false) {
       const s = this.sessions[tabId]
-      if (!s) return
-      s.imagesLoading = true
-      try {
-        s.images = await client.images(s.connId)
-      } finally {
-        s.imagesLoading = false
-      }
+      if (s) await loadList(s, 'images', () => client.images(s.connId), force)
+    },
+    async loadResources(tabId: string, kind: ResourceKind, force = false) {
+      const s = this.sessions[tabId]
+      if (s) await loadList(s, kind, () => client.resources(s.connId, kind), force)
     },
     async loadInfo(tabId: string) {
       const s = this.sessions[tabId]
@@ -128,17 +149,30 @@ export const useContainerStore = defineStore('container', {
     },
     async setNamespace(tabId: string, ns: string) {
       const s = this.sessions[tabId]
-      if (!s) return
-      s.namespace = ns
-      await client.setNamespace(s.connId, ns)
-      s.refreshing = false
-      await this.refresh(tabId)
+      if (!s || !ns || s.batchBusy || s.switching || s.namespace === ns) return
+      s.switching = true
+      try {
+        await client.setNamespace(s.connId, ns)
+        if (this.sessions[tabId] !== s) return
+        requests.delete(s)
+        s.pending = {}
+        s.errors = {}
+        s.containers = []
+        s.images = []
+        s.volume = []
+        s.network = []
+        s.namespace = ns
+        await Promise.all([this.refresh(tabId), this.loadImages(tabId),
+          this.loadResources(tabId, 'volume'), this.loadResources(tabId, 'network')])
+      } finally {
+        s.switching = false
+      }
     },
     async createContainer(tabId: string, opts: Parameters<typeof client.create>[1]) {
       const s = this.sessions[tabId]
       if (!s) return
       await client.create(s.connId, opts)
-      await this.refresh(tabId)
+      await this.refresh(tabId, true)
     },
     // Mirrors K8sTabContent.openTerminal: exec params go on the panel config so
     // Panel.vue / TabItem.vue can redial the stream on reconnect / duplicate.

@@ -19,11 +19,12 @@ func withNS(rt Runtime, ns string, argv ...string) []string {
 const jsonFormat = "{{json .}}"
 
 // Explicit field templates for the docker CLI. Two reasons to avoid `{{json .}}`:
-//   1. Docker 1.13 (and other old CLIs) has formatter contexts with only methods
-//      and no exported fields, so `json .` marshals to `{}` for images/stats.
-//   2. psFormatDocker deliberately omits .Size: `{{json .}}` includes Size and
-//      forces the CLI to query per-container filesystem usage, which can take
-//      tens of seconds on busy nodes. Custom formats are as fast as the table.
+//  1. Older Docker versions (including 1.13) have formatter contexts with only methods
+//     and no exported fields, so `json .` marshals to `{}` for images/stats.
+//  2. psFormatDocker deliberately omits .Size: `{{json .}}` includes Size and
+//     forces the CLI to query per-container filesystem usage, which can take
+//     tens of seconds on busy nodes. Custom formats are as fast as the table.
+//
 // Field values never contain "|", so it is safe as a separator.
 const (
 	psFormatDocker     = "{{.ID}}|{{.Image}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.CreatedAt}}"
@@ -290,6 +291,9 @@ func createArgs(rt Runtime, ns string, o CreateOptions) []string {
 			v += "/" + p.Protocol
 		}
 		argv = append(argv, "-p", v)
+	}
+	if o.Network != "" {
+		argv = append(argv, "--network", o.Network)
 	}
 	for _, v := range o.Volumes {
 		argv = append(argv, "-v", v)

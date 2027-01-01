@@ -8,7 +8,7 @@
         :class="{ selected: modelValue === item.key }"
         @click="$emit('update:modelValue', item.key)"
       >
-        <component :is="item.icon" class="table-icon" :size="'0.875rem'" />
+        <component :is="item.icon" class="table-icon" :size="14" />
         <span class="table-name">{{ t('container.' + item.key) }}</span>
       </div>
     </div>
@@ -16,10 +16,9 @@
 </template>
 
 <script setup lang="ts">
-import { Gauge, Boxes, Layers, Container } from '@lucide/vue'
+import { Gauge, Boxes, Layers, Container, HardDrive, Network } from '@lucide/vue'
 import { useI18n } from '../i18n'
 
-// 四个一级视图：总览、容器、镜像、镜像源；key 对应 container.* 的 i18n key。
 defineProps<{ modelValue: string }>()
 defineEmits<{ (e: 'update:modelValue', key: string): void }>()
 
@@ -29,6 +28,8 @@ const items = [
   { key: 'overview', icon: Gauge },
   { key: 'containers', icon: Boxes },
   { key: 'images', icon: Layers },
+  { key: 'volumes', icon: HardDrive },
+  { key: 'networks', icon: Network },
   { key: 'registries', icon: Container },
 ]
 </script>

@@ -224,7 +224,11 @@ func normalizeState(state, status string) string {
 func ParseContainers(rt Runtime, out []byte) ([]Container, error) {
 	// docker 走竖线分隔的字段模板（见 psFormatDocker 的说明）
 	if rt == RuntimeDocker {
-		return parseDockerPS(out), nil
+		rows := parseDockerPS(out)
+		if len(rows) == 0 && len(bytes.TrimSpace(out)) != 0 {
+			return nil, fmt.Errorf("unexpected docker ps format")
+		}
+		return rows, nil
 	}
 	var list []Container
 	jsonLines(out, func(m map[string]any) {
@@ -356,28 +360,52 @@ func parseDockerImages(out []byte) []Image {
 
 func ParseImages(rt Runtime, out []byte) ([]Image, error) {
 	if rt == RuntimeDocker {
-		return parseDockerImages(out), nil
+		rows := parseDockerImages(out)
+		if len(rows) == 0 && len(bytes.TrimSpace(out)) != 0 {
+			return nil, fmt.Errorf("unexpected docker images format")
+		}
+		return rows, nil
 	}
 	var list []Image
 	jsonLines(out, func(m map[string]any) {
 		repo := pickStr(m, "Repository", "repository")
-		if names := pickStrList(m, "Repository", "repository", "Names", "names"); repo == "" && len(names) > 0 {
-			repo = names[0]
-		}
 		tag := pickStr(m, "Tag", "tag")
+		base := Image{
+			ID:        pickStr(m, "ID", "Id", "id"),
+			Size:      pickSize(m),
+			CreatedAt: pickCreated(m),
+		}
+		// Older Podman reports every alias of an image in one array. Treat
+		// each tag as a distinct target, preserving registry port numbers.
+		if rt == RuntimePodman && repo == "" {
+			names := pickStrList(m, "RepoTags")
+			if len(names) == 0 {
+				names = pickStrList(m, "Names", "names", "Repository", "repository")
+			}
+			if len(names) > 0 {
+				for _, name := range names {
+					img := base
+					img.Reference = name
+					img.Repository, img.Tag = name, "<none>"
+					if pos := strings.LastIndex(name, ":"); pos > strings.LastIndex(name, "/") && !strings.Contains(name, "@") {
+						img.Repository, img.Tag = name[:pos], name[pos+1:]
+					}
+					list = append(list, img)
+				}
+				return
+			}
+		}
 		if repo == "" {
-			repo = "<none>"
+			if names := pickStrList(m, "Repository", "repository", "Names", "names"); len(names) > 0 {
+				repo = names[0]
+			}
 		}
-		if tag == "" {
-			tag = "<none>"
+		base.Repository = orDefault(repo, "<none>")
+		base.Tag = orDefault(tag, "<none>")
+		if rt == RuntimeNerdctl {
+			base.Reference = pickStr(m, "Name")
 		}
-		list = append(list, Image{
-			ID:         pickStr(m, "ID", "Id", "id"),
-			Repository: repo,
-			Tag:        tag,
-			Size:       pickSize(m),
-			CreatedAt:  pickCreated(m),
-		})
+		list = append(list, base)
 	})
 	return list, nil
 }
@@ -635,7 +663,11 @@ func parseDockerStats(out []byte) []Stats {
 
 func ParseStats(rt Runtime, out []byte) ([]Stats, error) {
 	if rt == RuntimeDocker {
-		return parseDockerStats(out), nil
+		rows := parseDockerStats(out)
+		if len(rows) == 0 && len(bytes.TrimSpace(out)) != 0 {
+			return nil, fmt.Errorf("unexpected docker stats format")
+		}
+		return rows, nil
 	}
 	var list []Stats
 	jsonLines(out, func(m map[string]any) {
@@ -644,7 +676,7 @@ func ParseStats(rt Runtime, out []byte) ([]Stats, error) {
 			name = names[0]
 		}
 		list = append(list, Stats{
-			ID:         pickStr(m, "ID", "Container", "ContainerID", "id"),
+			ID:         pickStr(m, "ID", "Id", "Container", "ContainerID", "id"),
 			Name:       name,
 			CPUPercent: pickStr(m, "CPUPerc", "CPUPercent", "cpu_percent"),
 			MemUsage:   pickStr(m, "MemUsage", "mem_usage"),
