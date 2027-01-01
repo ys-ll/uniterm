@@ -22,8 +22,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go.bug.st/serial"
-
 	"github.com/google/uuid"
 	"github.com/ys-ll/uniterm/backend/ai/mcp"
 	"github.com/ys-ll/uniterm/backend/log"
@@ -127,47 +125,6 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	// history from byte 0 rather than only output arriving after the first call.
 	if mcpTerminalAllowed(mcp.ModeForeground, sessionType) {
 		a.sessionCaptureFor(s)
-	}
-
-	// Apply serial config; connection itself is handled by the async goroutine
-	// below (same pattern as SSH/Local). Calling serialSess.Connect here as
-	// well would open the port a second time in the goroutine and immediately
-	// fail with "Serial port busy" once the first handle is still live.
-	if serialSess, ok := s.(*session.SerialSession); ok {
-		var sb serial.StopBits
-		switch config.SerialStopBits {
-		case 1.5:
-			sb = serial.OnePointFiveStopBits
-		case 2:
-			sb = serial.TwoStopBits
-		default:
-			sb = serial.OneStopBit
-		}
-
-		parityMap := map[string]serial.Parity{
-			"none":  serial.NoParity,
-			"odd":   serial.OddParity,
-			"even":  serial.EvenParity,
-			"mark":  serial.MarkParity,
-			"space": serial.SpaceParity,
-		}
-		par, ok := parityMap[strings.ToLower(config.SerialParity)]
-		if !ok {
-			par = serial.NoParity
-		}
-
-		dataBits := config.SerialDataBits
-		if dataBits == 0 {
-			dataBits = 8
-		}
-
-		serialSess.SetSerialConfig(session.SerialConfig{
-			PortName: config.SerialPort,
-			BaudRate: config.SerialBaudRate,
-			DataBits: dataBits,
-			StopBits: sb,
-			Parity:   par,
-		})
 	}
 
 	// SFTP/SCP concurrency limit
@@ -886,7 +843,40 @@ func (a *App) SessionWriteBinary(sessionID string, base64Data string) error {
 	if err != nil {
 		return fmt.Errorf("decode base64: %w", err)
 	}
+	if port, ok := s.(*session.SerialSession); ok {
+		return port.WriteBinary(data)
+	}
 	return s.Write(data)
+}
+
+func (a *App) SerialPortDetails() ([]session.SerialDevice, error) {
+	return session.SerialPortDetails()
+}
+
+func (a *App) serialSession(id string) (*session.SerialSession, error) {
+	if a.sessionManager != nil {
+		s, ok := a.sessionManager.Get(id)
+		if port, isSerial := s.(*session.SerialSession); ok && isSerial && port.IsConnected() {
+			return port, nil
+		}
+	}
+	return nil, fmt.Errorf("serial port not connected")
+}
+
+func (a *App) SerialBreak(id string) error {
+	port, err := a.serialSession(id)
+	if err != nil {
+		return err
+	}
+	return port.SendBreak()
+}
+
+func (a *App) SerialConfigure(id string, config session.ConnectionConfig) error {
+	port, err := a.serialSession(id)
+	if err != nil {
+		return err
+	}
+	return port.Configure(config)
 }
 
 func (a *App) ReadFileBase64(path string) (string, error) {

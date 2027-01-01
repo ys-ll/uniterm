@@ -316,3 +316,19 @@ it('forwards raw-input navigation and text without shell history or inline hints
   expect(input.lineBuffer.value).toBe('')
   expect(scheduleGhostText).not.toHaveBeenCalled()
 })
+
+describe('serial controls', () => {
+  it('follows the active terminal session across connection and reconnect', () => {
+    const expression = script.match(/const serialConnected = computed\(([\s\S]*?)\n\)/)![1]
+    const panel = { value: { type: 'serial', status: 'disconnected' } }
+    const props = { sessionId: 'first' }
+    const sessionStore = { getStatus: (id: string) => id === 'first' ? 'connected' : 'connecting' }
+    const connected = runInNewContext(`[${expression}][0]`, { panel, props, sessionStore })
+    expect(connected()).toBe(true)
+    props.sessionId = 'next'
+    expect(connected()).toBe(false)
+    props.sessionId = 'first'
+    panel.value.type = 'ssh'
+    expect(connected()).toBe(false)
+  })
+})

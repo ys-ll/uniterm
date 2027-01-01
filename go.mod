@@ -30,6 +30,7 @@ require (
 	github.com/kevinburke/ssh_config v1.4.0
 	github.com/masterzen/winrm v0.0.0-20261203182748-da935e8e1142
 	github.com/mattn/go-ieproxy v0.0.12
+	github.com/mattn/go-runewidth v0.0.19
 	github.com/microsoft/go-mssqldb v1.10.0
 	github.com/minio/selfupdate v0.6.0
 	github.com/modelcontextprotocol/go-sdk v1.6.1
@@ -114,7 +115,6 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	github.com/masterzen/simplexml v0.0.0-20190410153822-31eea3082786 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/mattn/go-runewidth v0.0.19 // indirect
 	github.com/montanaflynn/stats v0.7.1 // indirect
 	github.com/muesli/cancelreader v0.2.2 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
@@ -164,3 +164,5 @@ replace github.com/refraction-networking/utls => github.com/ys-ll/utls v1.8.3-0.
 // Verbatim mirror of gitee.com/GBase8s/go-gbase8s at v1.0.2 (GRSL license,
 // unmodified fork); upstream sync is manual.
 replace gitee.com/GBase8s/go-gbase8s => github.com/ys-ll/go-gbase8s v1.0.2
+
+replace go.bug.st/serial => github.com/ys-ll/go-serial v1.7.2-0.20270101125906-14de7f8b6f7c

@@ -194,11 +194,18 @@ type ConnectionConfig struct {
 	// panes.
 	LocalDir string `json:"localDir,omitempty"`
 	// Serial port configuration
-	SerialPort     string  `json:"serialPort,omitempty"`
-	SerialBaudRate int     `json:"serialBaudRate,omitempty"`
-	SerialDataBits int     `json:"serialDataBits,omitempty"`
-	SerialStopBits float64 `json:"serialStopBits,omitempty"`
-	SerialParity   string  `json:"serialParity,omitempty"`
+	SerialPort        string  `json:"serialPort,omitempty"`
+	SerialBaudRate    int     `json:"serialBaudRate,omitempty"`
+	SerialDataBits    int     `json:"serialDataBits,omitempty"`
+	SerialStopBits    float64 `json:"serialStopBits,omitempty"`
+	SerialParity      string  `json:"serialParity,omitempty"`
+	SerialFlowControl string  `json:"serialFlowControl,omitempty"`
+	SerialDTR         string  `json:"serialDTR,omitempty"`
+	SerialRTS         string  `json:"serialRTS,omitempty"`
+	SerialReceiveMode string  `json:"serialReceiveMode,omitempty"`
+	SerialSendMode    string  `json:"serialSendMode,omitempty"`
+	SerialCharDelay   int     `json:"serialCharDelay,omitempty"`
+	SerialLineDelay   int     `json:"serialLineDelay,omitempty"`
 	// Database-specific fields
 	DBType   string `json:"dbType,omitempty"`   // "mysql", "postgres", "rqlite", "oracle", "sqlserver", "dm", "redis", "mongodb", "elasticsearch"
 	DBName   string `json:"dbName,omitempty"`   // default database name

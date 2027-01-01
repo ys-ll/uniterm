@@ -376,43 +376,14 @@
               <el-form-item :label="t('serial.portLabel')" required>
                 <div style="display:flex;gap:0.5rem;width:100%">
                   <el-select v-model="form.serialPort" :placeholder="portPlaceholder" :disabled="serialPorts.length === 0 || serialScanning" :loading="serialScanning" style="flex:1">
-                    <el-option v-for="p in serialPorts" :key="p" :label="p" :value="p" />
+                    <el-option v-for="p in serialPorts" :key="p.name" :label="p.label" :value="p.name" />
                   </el-select>
-                  <el-button :icon="RefreshCw" :loading="serialScanning" @click="scanSerialPorts">
+                  <el-button :icon="RefreshCw" :loading="serialScanning" @click="scanSerialPorts()">
                     {{ t('serial.scan') }}
                   </el-button>
                 </div>
               </el-form-item>
-              <el-form-item :label="t('serial.baudRate')">
-                <el-autocomplete
-                  v-model="serialBaudRateInput"
-                  :fetch-suggestions="queryBaudRateSuggestions"
-                  :placeholder="t('serial.baudRate')"
-                  clearable
-                  style="width:100%"
-                />
-              </el-form-item>
-              <div class="field-row">
-                <el-form-item :label="t('serial.dataBits')">
-                  <el-select v-model="serialDataBitsValue">
-                    <el-option v-for="b in [5,6,7,8]" :key="b" :label="String(b)" :value="b" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item :label="t('serial.stopBits')">
-                  <el-select v-model="serialStopBitsValue">
-                    <el-option v-for="b in [1,1.5,2]" :key="b" :label="String(b)" :value="b" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item :label="t('serial.parity')">
-                  <el-select v-model="serialParityValue">
-                    <el-option :label="t('serial.parityNone')" value="none" />
-                    <el-option :label="t('serial.parityOdd')" value="odd" />
-                    <el-option :label="t('serial.parityEven')" value="even" />
-                    <el-option :label="t('serial.parityMark')" value="mark" />
-                    <el-option :label="t('serial.paritySpace')" value="space" />
-                  </el-select>
-                </el-form-item>
-              </div>
+              <SerialFields :form="form" section="basic" />
             </template>
             <div v-if="form.type === 'smb'" class="field-row">
               <el-form-item :label="t('conn.smbDomain')" required>
@@ -608,6 +579,7 @@
               </div>
               <div v-if="advancedTab === 'protocol' && advGroupProtocol" class="adv-tab-pane" role="tabpanel">
               <div class="adv-grid">
+                <SerialFields v-if="form.type === 'serial'" :form="form" section="protocol" />
                 <div v-if="form.type === 'local' || form.type === 'wsl'" class="field-row">
                   <el-form-item :label="t('conn.shellArgs')">
                     <el-input v-model="form.shellArgs" :placeholder="t('conn.shellArgsPlaceholder')" clearable />
@@ -1008,7 +980,7 @@
                     <el-form-item :label="t('conn.localEcho')">
                       <el-switch v-model="form.localEcho" />
                     </el-form-item>
-                    <el-form-item :label="t('conn.newlineMode')">
+                    <el-form-item :label="t(form.type === 'serial' ? 'serial.tx' : 'conn.newlineMode')">
                       <el-select v-model="form.newlineMode">
                         <el-option label="CR" value="cr" />
                         <el-option label="CR+LF" value="crlf" />
@@ -1016,6 +988,33 @@
                       </el-select>
                     </el-form-item>
                   </div>
+                  <template v-if="form.type === 'serial'">
+                    <div class="field-row">
+                      <el-form-item :label="t('serial.rx')">
+                        <el-select v-model="form.serialReceiveMode" :placeholder="t('serial.auto')">
+                          <el-option :label="t('serial.auto')" value="auto" />
+                          <el-option :label="t('serial.raw')" value="raw" />
+                          <el-option label="CR" value="cr" />
+                          <el-option label="LF" value="lf" />
+                          <el-option label="CR+LF" value="crlf" />
+                        </el-select>
+                      </el-form-item>
+                      <el-form-item :label="t('conn.telnetSendMode')">
+                        <el-select v-model="form.serialSendMode" :placeholder="t('conn.telnetSendModeChar')">
+                          <el-option :label="t('conn.telnetSendModeChar')" value="character" />
+                          <el-option :label="t('conn.telnetSendModeLine')" value="line" />
+                        </el-select>
+                      </el-form-item>
+                    </div>
+                    <div class="field-row">
+                      <el-form-item :label="t('serial.charDelay')">
+                        <el-input-number v-model="form.serialCharDelay" :min="0" :max="60000" :precision="0" placeholder="0" />
+                      </el-form-item>
+                      <el-form-item :label="t('serial.lineDelay')">
+                        <el-input-number v-model="form.serialLineDelay" :min="0" :max="60000" :precision="0" placeholder="0" />
+                      </el-form-item>
+                    </div>
+                  </template>
                 </template>
                 <template v-if="supportsTerminalScene">
                   <div class="field-row">
@@ -1164,11 +1163,12 @@ import { useProxyStore } from '../stores/proxyStore'
 import { isBbs } from '../services/bbs'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
-import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, GetAllFonts, ListSerialPorts, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, GetAllFonts, SerialPortDetails, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
 import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, SquareTerminal } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
+import SerialFields from './SerialFields.vue'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
 import IdentityEditDialog from './IdentityEditDialog.vue'
@@ -1517,38 +1517,30 @@ const TESTABLE_TYPES = ['ssh', 'telnet', 'winrm', 'ftp', 'sftp', 'scp', 's3', 'w
 const testStatus = ref<'idle' | 'checking' | 'success' | 'error'>('idle')
 const canTest = computed(() => TESTABLE_TYPES.includes(form.type))
 
-// Serial port config (separate refs so allow-create doesn't produce strings)
-const serialPorts = ref<string[]>([])
+const serialPorts = ref<{ name: string; label: string }[]>([])
 const serialScanning = ref(false)
-const serialBaudRateInput = ref('')
-const serialDataBitsValue = ref(8)
-const serialStopBitsValue = ref(1)
-const serialParityValue = ref('none')
-
+let scanPending = false
 const portPlaceholder = computed(() => {
   if (serialScanning.value) return t('serial.scanning')
   if (serialPorts.value.length === 0) return t('serial.noPorts')
   return t('serial.portLabel')
 })
 
-async function scanSerialPorts() {
-  serialScanning.value = true
+async function scanSerialPorts(quiet = false) {
+  if (scanPending) return
+  scanPending = true
+  serialScanning.value = !quiet
   try {
-    serialPorts.value = await ListSerialPorts()
-  } catch {
-    serialPorts.value = []
+    const ports: { name: string; product: string; vid: string; pid: string }[] = await SerialPortDetails()
+    serialPorts.value = ports.map(({ name, product, vid, pid }) => ({
+      name,
+      label: [name, product, vid && pid ? [vid, pid].join(':') : ''].filter(Boolean).join(' · '),
+    }))
+  } catch (error) {
+    if (!quiet) msg.error(String(error))
   } finally {
-    serialScanning.value = false
+    scanPending = serialScanning.value = false
   }
-}
-
-const baudRatePresets = [300, 1200, 2400, 4800, 9600, 14400, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1000000, 1500000, 2000000, 3000000, 4000000]
-
-function queryBaudRateSuggestions(queryString: string, cb: (results: { value: string }[]) => void) {
-  const suggestions = baudRatePresets
-    .filter(r => String(r).includes(queryString))
-    .map(r => ({ value: String(r) }))
-  cb(suggestions)
 }
 
 const props = defineProps<{
@@ -2050,7 +2042,7 @@ const advGroupNetwork = computed(() =>
   showProxy.value || showTunnel.value
 )
 const advGroupProtocol = computed(() =>
-  ['database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'ftp', 'vnc', 'telnet', 'winrm', 'mosh', 'rdp', 'local', 'wsl',
+  ['database', 'mongodb', 'redis', 'elasticsearch', 'opensearch', 'valkey', 'ftp', 'vnc', 'serial', 'telnet', 'winrm', 'mosh', 'rdp', 'local', 'wsl',
    's3', 'smb', 'webdav', 'container', 'local-file', 'wsl-file'].includes(form.type) ||
   isSSHAlgoType.value
 )
@@ -2343,12 +2335,6 @@ watch(() => props.editConfig, (config) => {
     form.redisKeySeparator = config.redisKeySeparator ?? ':'
     postLoginMode.value = (config.postLoginExpectSteps?.length || 0) > 0 ? 'expect' : 'script'
     selectedGroupId.value = config.groupId || undefined
-    // Sync serial refs from config
-    if (config.serialBaudRate) serialBaudRateInput.value = String(config.serialBaudRate)
-    if (config.serialDataBits) serialDataBitsValue.value = config.serialDataBits
-    if (config.serialStopBits) serialStopBitsValue.value = config.serialStopBits
-    if (config.serialParity) serialParityValue.value = config.serialParity
-    if (config.type === 'serial') scanSerialPorts()
     // Sync k8s source-mode radio from restored config
     if (config.type === 'k8s') {
       k8sSourceMode.value = config.k8sConfigInline ? 'inline' : 'file'
@@ -2448,10 +2434,21 @@ watch(() => form.type, (newType) => {
   if (newType === 'wsl-file' && wslShellOptions.value.length > 0) {
     form.shellPath = wslShellOptions.value[0].value
   }
-  if (newType === 'serial') {
-    scanSerialPorts()
-  }
 })
+
+watch(() => visible.value && form.type === 'serial', (active, _, onCleanup) => {
+  if (!active) return
+  form.serialBaudRate ||= 115200
+  form.serialDataBits ||= 8
+  form.serialStopBits ||= 1
+  form.serialParity ||= 'none'
+  form.serialFlowControl ||= 'none'
+  form.serialReceiveMode ||= 'auto'
+  form.serialSendMode ||= 'character'
+  void scanSerialPorts()
+  const timer = window.setInterval(() => void scanSerialPorts(true), 2000)
+  onCleanup(() => window.clearInterval(timer))
+}, { immediate: true })
 
 // WinRM swaps between the standard HTTP (5985) and HTTPS (5986) ports when
 // the HTTPS switch changes and the port still holds one of those defaults.
@@ -2596,7 +2593,11 @@ function resetForm() {
   form.serialDataBits = 8
   form.serialStopBits = 1
   form.serialParity = 'none'
-  serialBaudRateInput.value = ''
+  form.serialFlowControl = undefined
+  form.serialReceiveMode = undefined
+  form.serialSendMode = undefined
+  form.serialDTR = form.serialRTS = undefined
+  form.serialCharDelay = form.serialLineDelay = undefined
   form.tunnelSSHConnId = undefined
   form.proxyId = undefined
   form.logOnConnect = false
@@ -2802,15 +2803,10 @@ function generateUniqueName(name: string): string {
 }
 
 function normalizeForm(): ConnectionConfig {
-  // Sync serial refs into form before normalization
-  if (form.type === 'serial') {
-    form.serialBaudRate = parseInt(serialBaudRateInput.value, 10) || 115200
-    serialBaudRateInput.value = String(form.serialBaudRate)
-    form.serialDataBits = serialDataBitsValue.value
-    form.serialStopBits = serialStopBitsValue.value
-    form.serialParity = serialParityValue.value
-  }
   const normalized = { ...form }
+  if (normalized.type === 'serial') {
+    if (!normalized.serialPort?.trim()) throw new Error(t('serial.selectPort'))
+  }
   if (!canSetSendEncoding.value || !normalized.sendEncoding) normalized.sendEncoding = undefined
   if (bbsEnabled.value) normalized.bbsMode = 'on'
   else {

@@ -109,6 +109,13 @@ export interface ConnectionConfig {
   serialDataBits?: number
   serialStopBits?: number
   serialParity?: string
+  serialFlowControl?: 'none' | 'rtscts' | 'xonxoff'
+  serialDTR?: 'default' | 'on' | 'off'
+  serialRTS?: 'default' | 'on' | 'off'
+  serialReceiveMode?: 'auto' | 'raw' | 'cr' | 'lf' | 'crlf'
+  serialSendMode?: 'character' | 'line'
+  serialCharDelay?: number
+  serialLineDelay?: number
   dbType?: string   // database type key — SQL family only (mysql/postgres/oracle/sqlserver/rqlite/sqlite, sqlite keeps the file path in host); Redis/MongoDB/Elasticsearch are standalone types
   dbName?: string   // default database name
   dbParams?: string // extra DSN query parameters, e.g. "sslmode=require&connect_timeout=30"
