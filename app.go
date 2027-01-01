@@ -1176,13 +1176,20 @@ func (a *App) SaveFavoriteConnections(ids []string) error {
 // ConnectionStore methods
 
 func (a *App) SaveConnections(data session.ConnectionStoreData) error {
+	if err := a.saveConnections(data); err != nil {
+		return err
+	}
+	a.triggerAutoSync()
+	return nil
+}
+
+func (a *App) saveConnections(data session.ConnectionStoreData) error {
 	if a.connectionStore == nil {
 		return fmt.Errorf("connection store not initialized")
 	}
 	err := a.connectionStore.Save(data)
 	if err == nil {
 		a.emit("store:connections:changed", data)
-		a.triggerAutoSync()
 	}
 	return err
 }
@@ -1231,72 +1238,82 @@ func (a *App) SaveProxies(data session.ProxyStoreData) error {
 	return a.proxyStore.Save(data)
 }
 
-// ExportConnections writes the full store to destPath as a .utm file. Every
-// identity-referencing connection is materialized first — the identity store
-// itself is not exported, so the credentials travel inside the connections
-// and the file never depends on this machine's identity store — and all
-// manifest-declared secret fields are encrypted with password.
-func (a *App) ExportConnections(destPath, password string) error {
-	if a.connectionStore == nil {
-		return fmt.Errorf("connection store not initialized")
-	}
+type ExportOptions struct {
+	ConnectionIDs  []string `json:"connectionIds"`
+	GroupIDs       []string `json:"groupIds"`
+	IdentityIDs    []string `json:"identityIds"`
+	TunnelIDs      []string `json:"tunnelIds"`
+	TunnelGroupIDs []string `json:"tunnelGroupIds"`
+	QuickCommands  bool     `json:"quickCommands"`
+}
+
+func (a *App) ExportConnections(destPath, password string, options ExportOptions) error {
 	destPath, err := a.confineLocalPath(destPath)
 	if err != nil {
 		return err
 	}
-	data, err := a.connectionStore.Load()
-	if err != nil {
-		return err
-	}
-	resolve, err := a.identityResolver()
-	if err != nil {
-		return err
-	}
-	data, err = importer.MaterializeForExport(data, resolve)
-	if err != nil {
-		return err
-	}
-	qc, err := a.loadQuickCommandsForExport()
-	if err != nil {
-		return err
-	}
-	out, err := importer.ExportUnitermWithQuickCommands(data, password, qc)
+	out, err := a.exportArchive(password, options)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(destPath, out, 0600)
 }
 
-// ExportConnectionsData renders the .utm archive in memory and returns it
-// base64-encoded — the web-server-mode replacement for ExportConnections,
-// which writes through a native save dialog the headless server build does
-// not have (issue #1423). The browser turns the bytes into a download via
-// saveBase64FileInBrowser.
-func (a *App) ExportConnectionsData(password string) (string, error) {
-	if a.connectionStore == nil {
-		return "", fmt.Errorf("connection store not initialized")
-	}
-	data, err := a.connectionStore.Load()
-	if err != nil {
-		return "", err
-	}
-	resolve, err := a.identityResolver()
-	if err != nil {
-		return "", err
-	}
-	data, err = importer.MaterializeForExport(data, resolve)
-	if err != nil {
-		return "", err
-	}
-	qc, err := a.loadQuickCommandsForExport()
-	if err != nil {
-		return "", err
-	}
-	out, err := importer.ExportUnitermWithQuickCommands(data, password, qc)
+// ExportConnectionsData returns the same archive for browser downloads.
+func (a *App) ExportConnectionsData(password string, options ExportOptions) (string, error) {
+	out, err := a.exportArchive(password, options)
 	if err != nil {
 		return "", err
 	}
 	return base64.StdEncoding.EncodeToString(out), nil
+}
+
+func (a *App) exportArchive(password string, options ExportOptions) ([]byte, error) {
+	var data session.ConnectionStoreData
+	var err error
+	hasTunnels := len(options.TunnelIDs)+len(options.TunnelGroupIDs) > 0
+	if len(options.ConnectionIDs)+len(options.GroupIDs) > 0 {
+		data, err = a.LoadConnections()
+		if err != nil {
+			return nil, err
+		}
+	} else if !hasTunnels && len(options.IdentityIDs) == 0 && !options.QuickCommands {
+		return nil, fmt.Errorf("select data to export")
+	}
+	var tunnels *session.TunnelStoreData
+	if hasTunnels {
+		ts, err := a.LoadTunnels()
+		if err != nil {
+			return nil, err
+		}
+		tunnels, err = importer.SelectTunnels(ts, options.TunnelIDs, options.TunnelGroupIDs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	data, err = importer.SelectConnections(data, options.ConnectionIDs, options.GroupIDs, tunnels)
+	if err != nil {
+		return nil, err
+	}
+	var identities *session.IdentityStoreData
+	if len(options.IdentityIDs) > 0 || len(data.Connections) > 0 {
+		ids, err := a.LoadIdentities()
+		if err != nil {
+			return nil, err
+		}
+		data, identities, err = importer.SelectIdentities(data, ids, options.IdentityIDs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var qc *store.QuickCommandData
+	if options.QuickCommands {
+		qc, err = a.loadQuickCommandsForExport()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return importer.ExportArchive(data, password, qc, identities, tunnels)
 }
 
 // loadQuickCommandsForExport returns nil when the store is unavailable so an
@@ -1323,23 +1340,54 @@ func (a *App) ParseImportFile(format, srcPath, password string) (*importer.Impor
 	return importer.Parse(format, srcPath, importer.ParseOptions{Password: password})
 }
 
-// ApplyImport merges parsed connections into the existing store and saves,
-// reusing existing groups by path. Quick commands from an own-format .utm are
-// appended by name to the local store; other formats pass nil. The saved
-// result is broadcast via the existing store:connections:changed event.
-func (a *App) ApplyImport(data session.ConnectionStoreData, quickCommands *store.QuickCommandData) error {
-	if a.connectionStore == nil {
-		return fmt.Errorf("connection store not initialized")
+// ApplyImport saves dependencies first. Imported IDs are fresh, so same-name
+// credentials on the destination never replace the ones used by the archive.
+func (a *App) ApplyImport(result importer.ImportResult) error {
+	var merged session.ConnectionStoreData
+	hasConnections := len(result.Groups) > 0 || len(result.Connections) > 0
+	if hasConnections {
+		existing, err := a.LoadConnections()
+		if err != nil {
+			return err
+		}
+		merged = importer.MergeImported(existing, session.ConnectionStoreData{Groups: result.Groups, Connections: result.Connections})
 	}
-	existing, err := a.connectionStore.Load()
-	if err != nil {
+	var err error
+	var tunnels session.TunnelStoreData
+	if incoming := result.Tunnels; incoming != nil {
+		tunnels, err = a.LoadTunnels()
+		if err != nil {
+			return err
+		}
+		tunnels.Groups = append(tunnels.Groups, incoming.Groups...)
+		tunnels.Tunnels = append(tunnels.Tunnels, incoming.Tunnels...)
+	}
+	if incoming := result.Identities; incoming != nil && len(incoming.Identities) > 0 {
+		ids, err := a.LoadIdentities()
+		if err != nil {
+			return err
+		}
+		ids.Identities = append(ids.Identities, incoming.Identities...)
+		if err := a.SaveIdentities(ids); err != nil {
+			return err
+		}
+		a.emit("store:identities:changed", ids)
+	}
+	if hasConnections {
+		if err := a.saveConnections(merged); err != nil {
+			return err
+		}
+	}
+	if result.Tunnels != nil {
+		if err := a.SaveTunnels(tunnels); err != nil {
+			return err
+		}
+	}
+	if err := a.mergeImportedQuickCommands(result.QuickCommands); err != nil {
 		return err
 	}
-	merged := importer.MergeImported(existing, data)
-	if err := a.SaveConnections(merged); err != nil {
-		return err
-	}
-	return a.mergeImportedQuickCommands(quickCommands)
+	a.triggerAutoSync()
+	return nil
 }
 
 // mergeImportedQuickCommands appends imported commands by name, skipping ones

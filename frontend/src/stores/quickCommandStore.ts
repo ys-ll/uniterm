@@ -60,7 +60,10 @@ export const useQuickCommandStore = defineStore('quickCommands', () => {
   )
 
   async function load() {
-    if (loaded.value) return
+    if (!loaded.value) await reload()
+  }
+
+  async function reload() {
     try {
       const data: QuickCommandData = await LoadQuickCommands()
       // sortOrder is authoritative for group order; the sort is stable so
@@ -230,7 +233,7 @@ export const useQuickCommandStore = defineStore('quickCommands', () => {
 
   return {
     groups, commands, loaded,
-    load, save,
+    load, reload, save,
     addGroup, renameGroup, deleteGroup, moveGroup,
     addCommand, updateCommand, deleteCommand, moveCommand,
     getCommandsByGroup,
