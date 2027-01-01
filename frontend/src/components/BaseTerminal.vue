@@ -209,10 +209,11 @@
     <TerminalScreenPreview :session-id="props.sessionId || ''" />
 
     <!-- Recording indicator: independent of menu state, click to stop. -->
-    <div v-if="recordingActive" class="rec-badge" :title="t('record.stop')" @click="toggleRecording">
+    <button v-if="recordingActive" type="button" class="rec-badge" :title="t('record.stop')" @click="toggleRecording">
       <span class="rec-dot"></span>
       REC {{ recordingElapsed }}
-    </div>
+      <CircleStop :size="14" /> {{ t('record.stop') }}
+    </button>
 
     <!-- Terminal session recording list + replay dialog -->
     <RecordList v-model:visible="recordListVisible" />
@@ -3481,6 +3482,7 @@ defineExpose({
   background: color-mix(in srgb, var(--danger, #e5484d) 14%, transparent);
 }
 .rec-badge {
+  border: 0;
   position: absolute;
   top: 8px;
   right: 12px;

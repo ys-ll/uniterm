@@ -2772,6 +2772,8 @@
   "record.pauseBtn": "Пауза",
   "record.playBtn": "Воспроизвести",
   "record.speed": "Скорость",
+  "record.nextOutput": "К следующему выводу",
+  "record.skipIdle": "Пропускать простой после 2 секунд",
   "record.loadFailed": "Ошибка загрузки: {error}",
   "record.sensitiveWarning": "Запись может содержать конфиденциальную информацию. Храните в безопасности.",
   "record.menu": "Запись",

@@ -2794,6 +2794,8 @@
   "record.pauseBtn": "Pause",
   "record.playBtn": "Play",
   "record.speed": "Speed",
+  "record.nextOutput": "Next output",
+  "record.skipIdle": "Skip idle time after 2 seconds",
   "record.loadFailed": "Load failed: {error}",
   "record.sensitiveWarning": "The recording may contain sensitive information. Please keep it safe.",
   "record.start": "Start Recording",

@@ -2772,6 +2772,8 @@
   "record.pauseBtn": "일시정지",
   "record.playBtn": "재생",
   "record.speed": "배속",
+  "record.nextOutput": "다음 출력",
+  "record.skipIdle": "2초를 초과하는 대기 시간 건너뛰기",
   "record.loadFailed": "로드 실패: {error}",
   "record.sensitiveWarning": "녹화 내용에 민감한 정보가 포함될 수 있습니다. 안전하게 보관하세요.",
   "record.menu": "녹화",

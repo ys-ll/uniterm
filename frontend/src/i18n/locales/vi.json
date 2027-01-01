@@ -2772,6 +2772,8 @@
   "record.pauseBtn": "Tạm dừng",
   "record.playBtn": "Phát",
   "record.speed": "Tốc độ",
+  "record.nextOutput": "Đầu ra tiếp theo",
+  "record.skipIdle": "Bỏ qua thời gian chờ sau 2 giây",
   "record.loadFailed": "Tải thất bại: {error}",
   "record.sensitiveWarning": "Bản ghi có thể chứa thông tin nhạy cảm. Vui lòng giữ an toàn.",
   "record.menu": "Ghi hình",

@@ -2788,6 +2788,8 @@
   "record.pauseBtn": "Pausar",
   "record.playBtn": "Reproducir",
   "record.speed": "Velocidad",
+  "record.nextOutput": "Siguiente salida",
+  "record.skipIdle": "Saltar la inactividad después de 2 segundos",
   "record.loadFailed": "Error al cargar: {error}",
   "record.sensitiveWarning": "La grabación puede contener información confidencial. Consérvela de forma segura.",
   "record.menu": "Grabación",

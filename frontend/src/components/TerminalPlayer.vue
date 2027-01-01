@@ -24,7 +24,7 @@
         <span class="player-time">{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
 
         <el-slider
-          v-model="progressPercent"
+          :model-value="progressPercent"
           :min="0"
           :max="100"
           :step="0.1"
@@ -38,7 +38,6 @@
           v-model="speed"
           size="small"
           class="player-speed"
-          @change="onSpeedChange"
         >
           <el-option :value="0.5" label="0.5x" />
           <el-option :value="1" label="1x" />
@@ -47,6 +46,12 @@
         </el-select>
       </div>
 
+      <div class="player-controls">
+        <el-button size="small" :disabled="!ready || !hasNext" @click="jumpToNext">
+          {{ t('record.nextOutput') }}
+        </el-button>
+        <el-checkbox v-model="skipIdle" size="small">{{ t('record.skipIdle') }}</el-checkbox>
+      </div>
       <div v-if="warning" class="player-warning">{{ warning }}</div>
     </div>
   </el-dialog>
@@ -60,7 +65,8 @@ import '@xterm/xterm/css/xterm.css'
 import { useI18n } from '../i18n'
 
 import { RecorderGetContent } from '../../bindings/github.com/ys-ll/uniterm/app'
-import { parseCastContent, type CastEvent, type ParsedCastHeader } from '../services/terminalRecorder'
+import { parseCastContent, type ParsedCastHeader } from '../services/terminalRecorder'
+import { useTerminalPlayback } from '../composables/useTerminalPlayback'
 import { getXtermTheme } from '../composables/useTerminal'
 import { useSettingsStore } from '../stores/settingsStore'
 
@@ -80,29 +86,19 @@ let terminal: Terminal | null = null
 let fitAddon: FitAddon | null = null
 
 const ready = ref(false)
-const playing = ref(false)
-const currentTime = ref(0)
-const duration = ref(0)
-const speed = ref(1)
-const progressPercent = ref(0)
 const warning = ref('')
-const events = ref<CastEvent[]>([])
 const header = ref<ParsedCastHeader | null>(null)
-
-let playTimerId: ReturnType<typeof setTimeout> | null = null
-let nextEventIdx = 0
+const {
+  events, playing, currentTime, duration, speed, skipIdle, progressPercent, hasNext,
+  load, togglePlay, seek, jumpToNext,
+} = useTerminalPlayback(data => terminal?.write(data), () => terminal?.reset())
 
 
 async function onOpen() {
   warning.value = ''
   ready.value = false
-  playing.value = false
-  currentTime.value = 0
-  duration.value = 0
-  progressPercent.value = 0
-  events.value = []
+  load([], 0)
   header.value = null
-  nextEventIdx = 0
 
   // 加载 cast 文件
   let content: string
@@ -113,9 +109,8 @@ async function onOpen() {
     return
   }
   const parsed = parseCastContent(content)
-  events.value = parsed.events
+  load(parsed.events, parsed.duration)
   header.value = parsed.header
-  duration.value = parsed.duration || 0
   if (events.value.length === 0) {
     warning.value = t('record.emptyList')
     return
@@ -158,97 +153,19 @@ async function onOpen() {
 }
 
 function onClosed() {
-  stopPlay()
+  load([], 0)
   if (terminal) {
     terminal.dispose()
     terminal = null
   }
   fitAddon = null
   ready.value = false
-  playing.value = false
-  events.value = []
-}
-
-function togglePlay() {
-  if (playing.value) {
-    pause()
-  } else {
-    play()
-  }
-}
-
-function play() {
-  if (!terminal || events.value.length === 0) return
-  playing.value = true
-  warning.value = ''
-  scheduleNextFrame()
-}
-
-function pause() {
-  playing.value = false
-  if (playTimerId) {
-    clearTimeout(playTimerId)
-    playTimerId = null
-  }
-}
-
-function stopPlay() {
-  pause()
-}
-
-function scheduleNextFrame() {
-  if (!playing.value || !terminal) return
-  if (nextEventIdx >= events.value.length) {
-    playing.value = false
-    currentTime.value = duration.value
-    progressPercent.value = 100
-    return
-  }
-  const ev = events.value[nextEventIdx]
-  // 计算到下一帧的等待时间（毫秒），按倍速缩放。
-  const waitMs = Math.max(0, (ev.time - currentTime.value) * 1000 / speed.value)
-  playTimerId = setTimeout(() => {
-    if (!playing.value || !terminal) return
-    // 写入当前帧（仅 "o" 类型，"i" 是输入回放，此处也写入以忠实重现）
-    if (ev.type === 'o' || ev.type === 'i') {
-      terminal!.write(ev.data)
-    }
-    currentTime.value = ev.time
-    progressPercent.value = duration.value > 0 ? (ev.time / duration.value) * 100 : 0
-    nextEventIdx++
-    scheduleNextFrame()
-  }, waitMs)
 }
 
 function onSeekInput(val: number | number[]) {
-  if (!terminal || events.value.length === 0) return
-  const v = Array.isArray(val) ? val[0] : val
-  pause()
-  const targetTime = duration.value > 0 ? (v / 100) * duration.value : 0
-  // 重置终端并快速重放到 targetTime
-  terminal.reset()
-  let i = 0
-  for (; i < events.value.length; i++) {
-    if (events.value[i].time > targetTime) break
-    const ev = events.value[i]
-    if (ev.type === 'o' || ev.type === 'i') {
-      terminal.write(ev.data)
-    }
-  }
-  nextEventIdx = i
-  currentTime.value = targetTime
-  progressPercent.value = v
-}
-
-function onSpeedChange() {
-  // 倍速改变后，若在播放，重新调度下一帧以应用新速率。
-  if (playing.value) {
-    if (playTimerId) {
-      clearTimeout(playTimerId)
-      playTimerId = null
-    }
-    scheduleNextFrame()
-  }
+  if (!terminal || !events.value.length) return
+  const percent = Array.isArray(val) ? val[0] : val
+  seek((percent / 100) * duration.value)
 }
 
 function formatTime(sec: number): string {

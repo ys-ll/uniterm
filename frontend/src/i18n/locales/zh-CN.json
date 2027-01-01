@@ -2794,6 +2794,8 @@
   "record.pauseBtn": "暂停",
   "record.playBtn": "播放",
   "record.speed": "倍速",
+  "record.nextOutput": "跳到下一次输出",
+  "record.skipIdle": "自动跳过超过 2 秒的空闲时间",
   "record.loadFailed": "加载失败：{error}",
   "record.sensitiveWarning": "录制内容可能包含敏感信息，请妥善保管",
   "record.start": "开始录制",
