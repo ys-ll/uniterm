@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -1293,5 +1294,128 @@ func TestResolveExplorerTarget(t *testing.T) {
 
 	if _, _, err := resolveExplorerTarget("   "); err == nil {
 		t.Fatal("expected error for empty path")
+	}
+}
+
+func TestArchiveMigration(t *testing.T) {
+	source := newRekeyHarness(t, credentials.ModeKeychain, "").app()
+	dest := newRekeyHarness(t, credentials.ModeKeychain, "").app()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(source.SaveIdentities(session.IdentityStoreData{Identities: []session.Identity{
+		{ID: "i1", AuthType: "keyText", KeyContent: "private-text", Password: "key-pass", TOTPSecret: "otp-secret", TOTPEnabled: true},
+		{ID: "unused", AuthType: "password", Password: "unused-pass"},
+	}}))
+	check(source.SaveConnections(session.ConnectionStoreData{Connections: []session.ConnectionConfig{
+		{ID: "c1", Type: "ssh", AuthType: "identity", IdentityId: "i1", TunnelSSHConnID: "jump"},
+		{ID: "jump", Type: "ssh", AuthType: "identity", IdentityId: "i1"},
+	}}))
+	ts, err := source.LoadTunnels()
+	check(err)
+	ts.Groups = []session.TunnelGroup{{ID: "g", Name: "prod"}}
+	ts.Tunnels[0].GroupID = "g"
+	ts.Groups = append(ts.Groups, session.TunnelGroup{ID: "ignored", Name: "not exported"})
+	ts.Tunnels = append(ts.Tunnels, session.Tunnel{ID: "ignored", GroupID: "ignored", SSHConnID: "not-selected"})
+	check(source.SaveTunnels(ts))
+
+	path := filepath.Join(t.TempDir(), "export.utm")
+	b64, err := source.ExportConnectionsData("pass", ExportOptions{ConnectionIDs: []string{"c1", "jump"}, IdentityIDs: []string{"i1", "unused"}, TunnelIDs: []string{"t1"}})
+	check(err)
+	raw, err := base64.StdEncoding.DecodeString(b64)
+	check(err)
+	for _, secret := range []string{"private-text", "key-pass", "otp-secret", "unused-pass", "pw-tunnel"} {
+		if strings.Contains(string(raw), secret) {
+			t.Fatal("plaintext secret in archive")
+		}
+	}
+	check(os.WriteFile(path, raw, 0600))
+	if _, err := dest.ParseImportFile("uniterm", path, "wrong"); err == nil {
+		t.Fatal("accepted wrong password")
+	}
+	result, err := dest.ParseImportFile("uniterm", path, "pass")
+	check(err)
+	check(dest.ApplyImport(*result))
+	ids, err := dest.LoadIdentities()
+	check(err)
+	conns, err := dest.LoadConnections()
+	check(err)
+	tunnels, err := dest.LoadTunnels()
+	check(err)
+	if len(ids.Identities) != 3 || ids.Identities[0].Password != "pw-ident" || ids.Identities[2].Password != "unused-pass" || len(conns.Connections) != 3 || len(tunnels.Tunnels) != 2 || len(tunnels.Groups) != 1 {
+		t.Fatal("migration lost existing or incoming records")
+	}
+	id, c, jump, tun := ids.Identities[1], conns.Connections[1], conns.Connections[2], tunnels.Tunnels[1]
+	if id.ID == "i1" || id.KeyContent != "private-text" || id.Password != "key-pass" || id.TOTPSecret != "otp-secret" || c.AuthType != "identity" || c.IdentityId != id.ID || jump.IdentityId != id.ID || c.TunnelSSHConnID != jump.ID {
+		t.Fatal("identity or jump host not restored")
+	}
+	if tun.ID == "t1" || c.ID == "c1" || tun.SSHConnID != c.ID || tun.GroupID == "g" || tun.GroupID != tunnels.Groups[0].ID || tun.Upstream.Pass != "pw-tunnel" {
+		t.Fatal("tunnel not restored")
+	}
+
+	check(source.ExportConnections(path, "pass", ExportOptions{
+		ConnectionIDs: []string{"c1", "jump"}, IdentityIDs: []string{"unused"}, TunnelIDs: []string{"t1"},
+	}))
+	partial, err := dest.ParseImportFile("uniterm", path, "pass")
+	check(err)
+	if partial.Identities == nil || len(partial.Identities.Identities) != 1 || partial.Identities.Identities[0].Password != "unused-pass" {
+		t.Fatal("expected only the selected vault entry")
+	}
+	if partial.Connections[0].IdentityId != "" || partial.Connections[0].KeyContent != "private-text" {
+		t.Fatal("unselected identity must be materialized")
+	}
+	if partial.Tunnels == nil || len(partial.Tunnels.Tunnels) != 1 || len(partial.Tunnels.Groups) != 1 || partial.Tunnels.Groups[0].Name != "prod" {
+		t.Fatal("unselected tunnel or group in archive")
+	}
+
+	check(source.ExportConnections(path, "pass", ExportOptions{ConnectionIDs: []string{"c1", "jump"}}))
+	plain, err := dest.ParseImportFile("uniterm", path, "pass")
+	check(err)
+	if plain.Identities != nil || plain.Tunnels != nil || plain.Connections[0].IdentityId != "" || plain.Connections[0].KeyContent != "private-text" {
+		t.Fatal("connections-only export must be self-contained")
+	}
+}
+
+func TestArchiveScope(t *testing.T) {
+	a := newRekeyHarness(t, credentials.ModeKeychain, "").app()
+	parent, child := "parent", "child"
+	if err := a.SaveConnections(session.ConnectionStoreData{
+		Groups: []session.ConnectionGroup{{ID: parent}, {ID: child, ParentId: &parent}, {ID: "excluded"}},
+		Connections: []session.ConnectionConfig{
+			{ID: "ssh", Name: "included", GroupId: &child},
+			{ID: "extra", Name: "unselected", GroupId: &child, Password: "secret"},
+			{ID: "workspace", WorkspaceMembers: []session.SavedWorkspaceMember{{ConnectionID: "ssh"}}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, opts := range []ExportOptions{{}, {ConnectionIDs: []string{"workspace"}}, {ConnectionIDs: []string{"deleted"}}, {TunnelIDs: []string{"t1"}}} {
+		if _, err := a.exportArchive("pw", opts); err == nil {
+			t.Fatalf("accepted invalid selection %+v", opts)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "selection.utm")
+	if err := a.ExportConnections(path, "pw", ExportOptions{ConnectionIDs: []string{"ssh", "workspace"}}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.ParseImportFile("uniterm", path, "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Groups) != 2 || len(result.Connections) != 2 || result.Connections[0].Name != "included" || *result.Groups[1].ParentId != result.Groups[0].ID || *result.Connections[0].GroupId != result.Groups[1].ID || result.Connections[1].WorkspaceMembers[0].ConnectionID != result.Connections[0].ID {
+		t.Fatal("wrong scope or references")
+	}
+	if err := a.ExportConnections(path, "pw", ExportOptions{IdentityIDs: []string{"i1"}}); err != nil {
+		t.Fatal(err)
+	}
+	result, err = a.ParseImportFile("uniterm", path, "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Groups)+len(result.Connections) != 0 || result.Identities == nil || result.Tunnels != nil || result.QuickCommands != nil {
+		t.Fatal("vault-only export included unrelated data")
 	}
 }

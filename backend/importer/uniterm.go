@@ -25,6 +25,8 @@ type utmFile struct {
 	Encrypted bool    `json:"encrypted"`
 	KDF       *utmKDF `json:"kdf,omitempty"`
 	session.ConnectionStoreData
+	Identities *session.IdentityStoreData `json:"identities,omitempty"`
+	Tunnels    *session.TunnelStoreData   `json:"tunnels,omitempty"`
 	// QuickCommands rides along as plaintext JSON by design: they are shell
 	// snippets the user typed, not credentials, and a backup should be
 	// auditable. nil means the source .utm predates this field, so importing
@@ -48,10 +50,15 @@ func ExportUniterm(data session.ConnectionStoreData, password string) ([]byte, e
 // predate the field); commands are written as plaintext JSON — unlike the
 // connection secrets, they carry no machine-bound credential material.
 func ExportUnitermWithQuickCommands(data session.ConnectionStoreData, password string, quickCommands *store.QuickCommandData) ([]byte, error) {
+	return ExportArchive(data, password, quickCommands, nil, nil)
+}
+
+// ExportArchive preserves identity references when the vault is included.
+func ExportArchive(data session.ConnectionStoreData, password string, quickCommands *store.QuickCommandData, identities *session.IdentityStoreData, tunnels *session.TunnelStoreData) ([]byte, error) {
 	if password == "" {
 		return nil, errors.New("export password required")
 	}
-	raw, err := json.Marshal(data)
+	raw, err := json.Marshal([]any{data, identities, tunnels})
 	if err != nil {
 		return nil, err
 	}
@@ -70,10 +77,22 @@ func ExportUnitermWithQuickCommands(data session.ConnectionStoreData, password s
 		KDF:                 &utmKDF{Algo: kdfAlgo, Iterations: kdfIterations, Salt: encodeSalt(salt)},
 		ConnectionStoreData: data,
 		QuickCommands:       quickCommands,
+		Identities:          identities,
+		Tunnels:             tunnels,
 	}
 	ps := exportCipher{pass: password, salt: salt}
 	if err := store.EncryptSecretFields(connectionsManifestFile, &f.ConnectionStoreData, ps); err != nil {
 		return nil, err
+	}
+	if f.Identities != nil {
+		if err := store.EncryptSecretFields("identities.json", f.Identities, ps); err != nil {
+			return nil, err
+		}
+	}
+	if f.Tunnels != nil {
+		if err := store.EncryptSecretFields("tunnels.json", f.Tunnels, ps); err != nil {
+			return nil, err
+		}
 	}
 	return json.MarshalIndent(f, "", "  ")
 }
@@ -107,9 +126,13 @@ func (c exportCipher) Unlocked() bool { return true }
 // referenced it — degrades to a connection without credentials, keeping the
 // username already on the connection (it never came from the identity).
 func MaterializeForExport(data session.ConnectionStoreData, resolve session.IdentityResolver) (session.ConnectionStoreData, error) {
+	return materializeForExport(data, resolve, nil)
+}
+
+func materializeForExport(data session.ConnectionStoreData, resolve session.IdentityResolver, retained map[string]bool) (session.ConnectionStoreData, error) {
 	for i := range data.Connections {
 		c := &data.Connections[i]
-		if c.AuthType != "identity" {
+		if c.AuthType != "identity" || retained[c.IdentityId] {
 			continue
 		}
 		id, ok := resolve(c.IdentityId)
@@ -157,6 +180,16 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 		if _, err := store.DecryptSecretFields(connectionsManifestFile, &f.ConnectionStoreData, ps); err != nil {
 			return nil, fmt.Errorf("wrong import password")
 		}
+		if f.Identities != nil {
+			if _, err := store.DecryptSecretFields("identities.json", f.Identities, ps); err != nil {
+				return nil, fmt.Errorf("wrong import password")
+			}
+		}
+		if f.Tunnels != nil {
+			if _, err := store.DecryptSecretFields("tunnels.json", f.Tunnels, ps); err != nil {
+				return nil, fmt.Errorf("wrong import password")
+			}
+		}
 	}
 
 	// Remap group ids, then connection ids + groupId references.
@@ -175,15 +208,51 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 			}
 		}
 	}
+	identityIDs := map[string]string{}
+	if f.Identities != nil {
+		for i := range f.Identities.Identities {
+			id := &f.Identities.Identities[i]
+			id.ID = remapID(identityIDs, id.ID, "identity")
+		}
+	}
+	// Allocate all IDs first: a jump host may follow its dependent.
+	connIDs := map[string]string{}
+	for i := range f.Connections {
+		c := &f.Connections[i]
+		c.ID = remapID(connIDs, c.ID, "conn")
+	}
 	connections := make([]session.ConnectionConfig, len(f.Connections))
 	for i, c := range f.Connections {
-		c.ID = newConnectionID()
+		c.TunnelSSHConnID = connIDs[c.TunnelSSHConnID]
+		c.ContainerSSHConnID = connIDs[c.ContainerSSHConnID]
+		for j := range c.WorkspaceMembers {
+			member := &c.WorkspaceMembers[j]
+			member.ConnectionID = connIDs[member.ConnectionID]
+		}
+		c.IdentityId = identityIDs[c.IdentityId]
+		if c.AuthType == "identity" && c.IdentityId == "" {
+			c.AuthType = "password"
+		}
 		if c.GroupId != nil {
 			if nid, ok := groupIDMap[*c.GroupId]; ok {
 				c.GroupId = &nid
 			}
 		}
 		connections[i] = c
+	}
+
+	if f.Tunnels != nil {
+		groupIDs := map[string]string{}
+		for i := range f.Tunnels.Groups {
+			g := &f.Tunnels.Groups[i]
+			g.ID = remapID(groupIDs, g.ID, "tg")
+		}
+		for i := range f.Tunnels.Tunnels {
+			t := &f.Tunnels.Tunnels[i]
+			t.ID = newID("tunnel")
+			t.GroupID = groupIDs[t.GroupID]
+			t.SSHConnID = connIDs[t.SSHConnID]
+		}
 	}
 
 	// Quick commands use their own id space, separate from connection groups.
@@ -216,5 +285,13 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 		quickCommands = &qc
 	}
 
-	return &ImportResult{Groups: groups, Connections: connections, QuickCommands: quickCommands}, nil
+	return &ImportResult{Identities: f.Identities, Tunnels: f.Tunnels, Groups: groups, Connections: connections, QuickCommands: quickCommands}, nil
+}
+
+func remapID(ids map[string]string, old, prefix string) string {
+	id := newID(prefix)
+	if old != "" {
+		ids[old] = id
+	}
+	return id
 }

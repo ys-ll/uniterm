@@ -26,6 +26,16 @@ async function loadStore(groups: QuickCommandGroup[], commands: QuickCommand[]) 
   return store
 }
 
+it('refreshes an already loaded panel after importing commands', async () => {
+  setActivePinia(createPinia())
+  const store = await loadStore([], [cmd('existing', undefined, 0)])
+  backend.LoadQuickCommands.mockResolvedValue({
+    version: 1, groups: [], commands: [cmd('existing', undefined, 0), cmd('imported', undefined, 1)],
+  })
+  await store.reload()
+  expect(store.commands.map(c => c.id)).toEqual(['existing', 'imported'])
+})
+
 describe('expandedFromCollapsed', () => {
   it('expands all ids by default when nothing is collapsed', () => {
     const result = expandedFromCollapsed(['a', 'b', '__ungrouped__'], [])

@@ -55,6 +55,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useI18n } from '../i18n'
+import { useQuickCommandStore } from '../stores/quickCommandStore'
 import { msg } from '../services/message'
 import { ParseImportFile, ApplyImport, OpenFileDialogFiltered, OpenDirectoryDialog } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { isWebServerMode, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -63,6 +64,7 @@ const props = defineProps<{ visible: boolean }>()
 const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'done', count: number): void }>()
 
 const { t } = useI18n()
+const quickCommands = useQuickCommandStore()
 const format = ref('uniterm')
 const srcPath = ref('')
 const password = ref('')
@@ -132,16 +134,24 @@ async function onImport() {
     const path = ((format.value === 'dbeaver' || format.value === 'finalshell') && !srcPath.value) ? '' : srcPath.value
     const result = await ParseImportFile(format.value, path,
       (format.value === 'uniterm' || format.value === 'windterm' || format.value === 'mremoteng' || format.value === 'nyaterm') ? password.value : '')
-    await ApplyImport({ groups: result.groups || [], connections: result.connections || [] } as any, result.quickCommands || null)
+    if (!result) return
+    await ApplyImport(result)
+    if (result.quickCommands && quickCommands.loaded) {
+      await quickCommands.reload()
+    }
     const count = (result.connections || []).length
     if (result.warnings && result.warnings.length) {
       msg.warning(result.warnings.join('\n'))
     }
-    msg.success(t('importExport.importedCount', { count }))
-    const qcCount = (result.quickCommands?.commands || []).length
-    if (qcCount) {
-      msg.success(t('importExport.importedCommandsCount', { count: qcCount }))
-    }
+    const counts = []
+    if (count) counts.push(t('importExport.importedCount', { count }))
+    const qcCount = result.quickCommands?.commands?.length || 0
+    if (qcCount) counts.push(t('importExport.importedCommandsCount', { count: qcCount }))
+    const tunnelCount = result.tunnels?.tunnels?.length || 0
+    const identityCount = result.identities?.identities?.length || 0
+    if (tunnelCount) counts.push(t('settings.tunnels') + ' × ' + tunnelCount)
+    if (identityCount) counts.push(t('settings.identities') + ' × ' + identityCount)
+    msg.success(counts.join(' · ') || t('importExport.importedCount', { count }))
     emit('done', count)
     emit('update:visible', false)
   } catch (e: any) {
