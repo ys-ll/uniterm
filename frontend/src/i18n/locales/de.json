@@ -2171,6 +2171,7 @@
   "unlock.resetConfirm": "Alle gespeicherten Passwörter, privaten Schlüssel und API-Schlüssel werden gelöscht (Verbindungen bleiben erhalten), und die Verschlüsselung muss neu eingerichtet werden. Dies kann nicht rückgängig gemacht werden. Fortfahren?",
   "unlock.decryptFailedHint": "Die gespeicherten Daten lassen sich mit dem aktuellen Schlüssel dieses Rechners nicht entschlüsseln. Geben Sie das Master-Passwort dieser Daten ein; lässt es sich nicht wiederherstellen, können die Zugangsdaten gelöscht und neu eingerichtet werden.",
   "unlock.modeUnknownHint": "Der Verschlüsselungsmodus dieses Verzeichnisses konnte nicht ermittelt werden (die Zugangsdaten-Metadaten fehlen oder sind unlesbar). Nur das Löschen der Zugangsdaten und eine Neueinrichtung sind möglich; gespeicherte Passwörter gehen verloren.",
+  "unlock.keychainUnavailable": "Der Systemschlüsselbund ist nicht verfügbar. Prüfe den Dienst, entsperre den Schlüsselbund und versuche es erneut.",
   "unlock.quit": "Abbrechen und beenden",
   "unlock.title": "Anmeldedaten entsperren",
   "settings.storageSecurity": "Speicher & Sicherheit",

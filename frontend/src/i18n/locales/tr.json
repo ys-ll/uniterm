@@ -2172,6 +2172,7 @@
   "unlock.resetConfirm": "Bu, kayıtlı tüm parolaları, özel anahtarları ve API anahtarlarını temizler (bağlantılar korunur) ve şifrelemeyi yeniden ayarlamayı gerektirir. Bu işlem geri alınamaz. Devam edilsin mi?",
   "unlock.decryptFailedHint": "Kayıtlı veriler bu makinenin mevcut anahtarıyla şifresi çözülemiyor. Bu veriler için ana parolayı girin; kurtarılamıyorsa kimlik bilgilerini temizleyip yeniden ayarlayın.",
   "unlock.modeUnknownHint": "Bu veri dizininin şifreleme modu belirlenemedi (kimlik bilgisi meta verileri eksik veya okunamıyor). Yalnızca kimlik bilgilerini temizleyip yeniden ayarlamak mümkün; kayıtlı parolalar kaybolacak.",
+  "unlock.keychainUnavailable": "Sistem anahtarlığına erişilemiyor. Hizmeti kontrol edin, anahtarlığın kilidini açın ve tekrar deneyin.",
   "unlock.quit": "İptal et ve çık",
   "keychainLost.title": "Kimlik bilgilerinin kilidi açılamıyor",
   "keychainLost.desc": "Şifreleme anahtarı bu makinenin anahtarlığında saklanıyor ancak bulunamadı — örneğin uygulama dizini taşındığı veya kopyalandığı, sistem yeniden yüklendiği ya da anahtarlık temizlendiği için. Kayıtlı parolaların burada şifresi çözülemez; çıkıp dizini özgün konumuna geri taşıyabilir veya kimlik bilgilerini temizleyip yeniden ayarlayabilirsiniz.",

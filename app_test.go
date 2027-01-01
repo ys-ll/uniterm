@@ -351,7 +351,7 @@ type memKeychainStub struct{ entries map[string]string }
 func (k memKeychainStub) Get(key string) (string, error) {
 	v, ok := k.entries[key]
 	if !ok {
-		return "", errors.New("not found")
+		return "", credentials.ErrKeychainNotFound
 	}
 	return v, nil
 }

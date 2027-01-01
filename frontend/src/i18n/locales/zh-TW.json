@@ -2196,6 +2196,7 @@
   "unlock.resetConfirm": "將清除所有已儲存的密碼、私鑰和 API 金鑰（連線本身保留），並需要重新設定加密方式。清除後無法復原。繼續？",
   "unlock.decryptFailedHint": "已儲存的資料無法用本機目前金鑰解密。請輸入這份資料的主密碼；若無法找回，可清空憑證後重新設定。",
   "unlock.modeUnknownHint": "無法確定本目錄的加密方式（憑證中繼資料缺失或不可讀）。只能清空憑證後重新設定，已儲存的密碼將遺失。",
+  "unlock.keychainUnavailable": "暫時無法存取系統鑰匙圈。請檢查鑰匙圈服務並解鎖鑰匙圈，然後重試。",
   "unlock.quit": "取消並離開",
   "unlock.title": "解鎖憑證",
   "settings.storageSecurity": "儲存與安全",

@@ -2183,6 +2183,7 @@
   "unlock.resetConfirm": "Se borrarán todas las contraseñas, claves privadas y claves API guardadas (las conexiones se conservan) y habrá que configurar de nuevo el cifrado. No se puede deshacer. ¿Continuar?",
   "unlock.decryptFailedHint": "Los datos guardados no se pueden descifrar con la clave actual de esta máquina. Introduzca la contraseña maestra de estos datos; si no se puede recuperar, borre las credenciales y configure de nuevo.",
   "unlock.modeUnknownHint": "No se pudo determinar el modo de cifrado de este directorio (faltan los metadatos de credenciales o no se pueden leer). Solo es posible borrar las credenciales y configurar de nuevo; las contraseñas guardadas se perderán.",
+  "unlock.keychainUnavailable": "El llavero del sistema no está disponible. Comprueba el servicio, desbloquea el llavero y vuelve a intentarlo.",
   "unlock.quit": "Cancelar y salir",
   "unlock.title": "Desbloquear credenciales",
   "settings.storageSecurity": "Almacenamiento y seguridad",

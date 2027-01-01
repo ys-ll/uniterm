@@ -56,7 +56,9 @@ func (transientKeychain) Get(string) (string, error) {
 }
 func (transientKeychain) Set(string, string) error { return nil }
 func (transientKeychain) Delete(string) error      { return nil }
-func (transientKeychain) List() ([]string, error)  { return nil, errors.New("keychain temporarily unavailable") }
+func (transientKeychain) List() ([]string, error) {
+	return nil, errors.New("keychain temporarily unavailable")
+}
 
 func TestSetupKeychainMode(t *testing.T) {
 	dir := t.TempDir()
@@ -302,7 +304,7 @@ func TestTransientKeychainReadSkipsRecovery(t *testing.T) {
 	if err := s.AutoUnlock(); err == nil {
 		t.Fatal("transient keychain failure must be reported, not swallowed")
 	}
-	if st := s.Status(); st.KeychainLost {
+	if st := s.Status(); st.KeychainLost || st.NeedsSetup || st.Mode != ModeKeychain {
 		t.Fatalf("transient failure must not look like a lost key: %+v", st)
 	}
 }
@@ -616,5 +618,73 @@ func TestAutoUnlockMasterPasswordSurvivesViaMasterKeyCache(t *testing.T) {
 	_ = s2.AutoUnlock()
 	if err := s2.Unlock("pw"); err != nil {
 		t.Fatalf("password must still derive the key: %v", err)
+	}
+}
+
+type unavailableKeychain struct{ transientKeychain }
+
+func (unavailableKeychain) Set(string, string) error { return errors.New("no secret service") }
+
+func TestMasterPasswordWithoutKeychain(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir, unavailableKeychain{})
+	if err := s.Setup(ModeMasterPassword, "correct"); err != nil {
+		t.Fatal(err)
+	}
+	enc, err := s.Encrypt("secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, withData := range []bool{false, true} {
+		if withData {
+			if err := os.WriteFile(filepath.Join(dir, "connections.json"), []byte(`{"password":"`+enc+`"}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		restarted := New(dir, unavailableKeychain{})
+		restarted.SetSecretFiles([]string{"connections.json"})
+		if err := restarted.AutoUnlock(); err != nil {
+			t.Fatal(err)
+		}
+		if st := restarted.Status(); st.Mode != ModeMasterPassword || st.Unlocked || st.DecryptFailed || st.NeedsSetup {
+			t.Fatalf("%+v", st)
+		}
+		if err := restarted.Unlock("wrong"); !errors.Is(err, ErrWrongMasterPassword) {
+			t.Fatalf("wrong password: %v", err)
+		}
+		if err := restarted.Unlock("correct"); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := restarted.Decrypt(enc); err != nil || got != "secret" {
+			t.Fatalf("decrypt: %q %v", got, err)
+		}
+	}
+}
+
+func TestKeychainSetupDoesNotOverwriteOnReadFailure(t *testing.T) {
+	dir := t.TempDir()
+	s := New(dir, transientKeychain{})
+	if err := s.Setup(ModeKeychain, ""); err == nil {
+		t.Fatal("accepted unavailable keychain")
+	}
+	if meta, err := ReadMeta(dir); err != nil || meta != nil {
+		t.Fatalf("unexpected meta: %v %v", meta, err)
+	}
+}
+
+func TestRetryTransientKeychain(t *testing.T) {
+	dir := t.TempDir()
+	kc := newFakeKeychain()
+	original := New(dir, kc)
+	if err := original.Setup(ModeKeychain, ""); err != nil {
+		t.Fatal(err)
+	}
+	s := New(dir, transientKeychain{})
+	if err := s.AutoUnlock(); err == nil {
+		t.Fatal("expected failure")
+	}
+	s.keychain = kc
+	if err := s.Unlock(""); err != nil || !s.Unlocked() {
+		t.Fatalf("retry: %v", err)
 	}
 }

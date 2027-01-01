@@ -9,7 +9,7 @@ vi.mock('../stores/credentialStore', () => ({ useCredentialStore: () => ({ setup
 vi.mock('../utils/platform', () => ({ isMobilePlatform: () => false }))
 // Server mode offers only master-password setup, so the password fields show
 // without driving the mode picker.
-vi.mock('../services/webSftpBridge', () => ({ isWebServerMode: () => Promise.resolve(true) }))
+vi.mock('../services/webSftpBridge', () => ({ isWebServerMode: () => Promise.resolve(serverMode) }))
 vi.mock('../services/quitGuard', () => ({ flushAIForExit: vi.fn(async () => true) }))
 
 import EncryptionModeDialog from './EncryptionModeDialog.vue'
@@ -21,7 +21,9 @@ const passthrough = (tag: string) => defineComponent({
   setup: (_, { slots }) => () => h(tag, [slots.default?.(), slots.footer?.()]),
 })
 
-async function mount() {
+let serverMode = true
+async function mount(server = true) {
+  serverMode = server
   const state = reactive({ visible: false, existingSecrets: 0 })
   const root = document.createElement('div')
   document.body.append(root)
@@ -73,4 +75,22 @@ describe('EncryptionModeDialog', () => {
     await type(pw2, 'secret-1')
     expect(root.querySelector('.form-error')).toBeNull()
   })
+})
+
+it('offers password setup after desktop keychain setup fails', async () => {
+  setup.mockRejectedValueOnce(new Error('unavailable'))
+  const root = await mount(false)
+  const confirm = () => Array.from(root.querySelectorAll('button')).find(b => b.textContent === 'common.confirm')!.click()
+  confirm()
+  await Promise.resolve()
+  await nextTick()
+  expect(root.querySelector('.form-error')?.textContent).toBe('unavailable')
+  root.querySelector<HTMLButtonElement>('button[link]')!.click()
+  await nextTick()
+  expect(root.querySelector('.form-error')).toBeNull()
+  const inputs = root.querySelectorAll('input')
+  await type(inputs[0], 'password')
+  await type(inputs[1], 'password')
+  confirm()
+  expect(setup).toHaveBeenLastCalledWith('master-password', 'password')
 })

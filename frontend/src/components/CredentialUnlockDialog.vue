@@ -9,20 +9,21 @@
     :show-close="false"
   >
     <p v-if="cred.status.decryptFailed" class="form-hint">{{ t('unlock.decryptFailedHint') }}</p>
+    <p v-else-if="retryKeychain" class="form-hint">{{ t('unlock.keychainUnavailable') }}</p>
     <p v-else-if="cred.status.mode === 'keychain'" class="form-hint">{{ t('keychainLost.desc') }}</p>
     <p v-else-if="!cred.status.mode" class="form-hint">{{ t('unlock.modeUnknownHint') }}</p>
     <el-input v-if="cred.status.mode === 'master-password'" v-model="pw" type="password" show-password :placeholder="t('unlock.password')" @keyup.enter="onUnlock" />
     <div v-if="errorMsg" class="form-error">{{ errorMsg }}</div>
     <template #footer>
       <el-button @click="onQuit">{{ t('unlock.quit') }}</el-button>
-      <el-button @click="onReset">{{ t('unlock.reset') }}</el-button>
-      <el-button v-if="cred.status.mode === 'master-password'" type="primary" :loading="submitting" @click="onUnlock">{{ t('unlock.confirm') }}</el-button>
+      <el-button v-if="!retryKeychain" @click="onReset">{{ t('unlock.reset') }}</el-button>
+      <el-button v-if="retryKeychain || cred.status.mode === 'master-password'" type="primary" :loading="submitting" @click="onUnlock">{{ t('unlock.confirm') }}</el-button>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from '../i18n'
 import { QuitApp } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { flushAIForExit } from '../services/quitGuard'
@@ -33,6 +34,8 @@ const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'done'):
 
 const { t } = useI18n()
 const cred = useCredentialStore()
+const retryKeychain = computed(() => cred.status.mode === 'keychain' && !cred.status.unlocked &&
+  !cred.status.keychainLost && !cred.status.decryptFailed)
 const pw = ref('')
 const submitting = ref(false)
 const errorMsg = ref('')
@@ -45,6 +48,7 @@ async function onUnlock() {
     emit('done')
     emit('update:visible', false)
   } catch (e: any) {
+    if (retryKeychain.value) await cred.loadStatus()
     errorMsg.value = e?.message || String(e)
   } finally {
     submitting.value = false
