@@ -910,26 +910,7 @@ func (a *App) resetWindowGeometry() {
 	if win == nil || a.app == nil {
 		return
 	}
-	win.UnMaximise()
-
-	const stdW, stdH = 1200, 800
-	screen := a.app.Screen.GetPrimary()
-	if screen == nil {
-		// Screen API unavailable — at least centre it on the default screen.
-		win.SetSize(stdW, stdH)
-		win.Center()
-	} else {
-		wa := screen.WorkArea
-		w, h := stdW, stdH
-		if w > wa.Width {
-			w = wa.Width
-		}
-		if h > wa.Height {
-			h = wa.Height
-		}
-		win.SetSize(w, h)
-		win.SetPosition(wa.X+(wa.Width-w)/2, wa.Y+(wa.Height-h)/2)
-	}
+	centerDefaultWindow(win, a.app.Screen.GetPrimary())
 
 	// Persist so a restart doesn't resurrect the lost position. Deferred so
 	// the window manager settles the move/resize first.
@@ -938,6 +919,22 @@ func (a *App) resetWindowGeometry() {
 	// The whole point is recovering a lost window — raise it to the
 	// foreground last so the repositioned result is what the user sees.
 	showMainWindow(win)
+}
+
+func centerDefaultWindow(win *application.WebviewWindow, screen *application.Screen) {
+	win.UnMaximise()
+	const stdW, stdH = 1200, 800
+	if screen == nil {
+		win.SetSize(stdW, stdH)
+		win.Center()
+		return
+	}
+	wa := screen.WorkArea
+	w, h := min(stdW, wa.Width), min(stdH, wa.Height)
+	win.SetBounds(application.Rect{
+		X: wa.X + (wa.Width-w)/2, Y: wa.Y + (wa.Height-h)/2,
+		Width: w, Height: h,
+	})
 }
 
 // IsForeground reports whether the app window is currently in the

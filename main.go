@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -467,7 +468,10 @@ func main() {
 		startPos = application.WindowXY
 	}
 	startState := application.WindowStateNormal
-	if savedMaxed {
+	// Wails on Windows maximises before applying X/Y, which can move an
+	// already maximised window off screen. Maximise on first show
+	// instead, once the normal window is on a known display.
+	if savedMaxed && runtime.GOOS != "windows" {
 		startState = application.WindowStateMaximised
 	}
 
@@ -520,14 +524,25 @@ func main() {
 		OpenInspectorOnStartup: true,
 	}))
 
-	// The screen list is empty until Run() populates it (see #1335), so the
-	// saved rect can only be validated here, on first show: a window restored
-	// on a since-disconnected monitor is moved back onto the primary instead of
-	// staying out of reach.
+	// Run populates the screen list. Check the saved placement once,
+	// then use the live bounds for subsequent shows from the tray.
+	var shown atomic.Bool
 	window.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+		screens := w3app.Screen.GetAll()
+		if runtime.GOOS == "windows" && !shown.Swap(true) {
+			saved := application.Rect{X: savedX, Y: savedY, Width: winW, Height: winH}
+			if startPos == application.WindowXY && !windowPlacementValid(saved, screens) {
+				centerDefaultWindow(window, w3app.Screen.GetPrimary())
+				return
+			}
+			if savedMaxed {
+				window.Maximise()
+				return
+			}
+		}
 		x, y := window.Position()
 		w, h := window.Size()
-		if windowGeometryVisible(x, y, w, h, w3app.Screen.GetAll()) {
+		if windowGeometryVisible(x, y, w, h, screens) {
 			return
 		}
 		if screen := w3app.Screen.GetPrimary(); screen != nil {
@@ -723,6 +738,22 @@ func main() {
 	// servers, sessions, tunnels, webview data dir) already ran synchronously in
 	// shutdown().
 	os.Exit(0)
+}
+
+// A disconnected monitor can leave a grab-sized strip on the primary.
+// Check the centre in Wails logical coordinates, since a maximised window's
+// outer frame can extend a few pixels beyond the monitor on every side.
+func windowPlacementValid(bounds application.Rect, screens []*application.Screen) bool {
+	if len(screens) == 0 {
+		return true
+	}
+	center := application.Point{X: bounds.X + bounds.Width/2, Y: bounds.Y + bounds.Height/2}
+	for _, screen := range screens {
+		if screen.WorkArea.Contains(center) {
+			return true
+		}
+	}
+	return false
 }
 
 // windowGeometryVisible reports whether the rect (x, y, w, h) overlaps at least

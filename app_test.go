@@ -641,6 +641,26 @@ func TestWindowGeometryVisible_Offscreen(t *testing.T) {
 	}
 }
 
+func TestWindowPlacementValid(t *testing.T) {
+	// 125% primary, 150% virtual display to its left, in DIPs.
+	primary := &application.Screen{WorkArea: application.Rect{Width: 2048, Height: 1232}}
+	left := &application.Screen{WorkArea: application.Rect{X: -1707, Width: 1707, Height: 1027}}
+	saved := application.Rect{X: -1714, Y: 206, Width: 2063, Height: 1247}
+	if windowPlacementValid(saved, []*application.Screen{primary}) {
+		t.Fatal("a 349 DIP strip on the primary must not restore the missing display")
+	}
+	if !windowPlacementValid(saved, []*application.Screen{primary, left}) {
+		t.Fatal("the same placement should restore when the left display is attached")
+	}
+	frame := application.Rect{X: -7, Y: -7, Width: 2062, Height: 1246}
+	if !windowPlacementValid(frame, []*application.Screen{primary}) {
+		t.Fatal("maximised frame extending past the primary should restore")
+	}
+	if !windowPlacementValid(saved, nil) {
+		t.Fatal("missing screen data should preserve the saved placement")
+	}
+}
+
 // TestWindowGeometryVisible_OnScreen: a saved position on an attached screen
 // keeps its exact coordinates.
 func TestWindowGeometryVisible_OnScreen(t *testing.T) {
