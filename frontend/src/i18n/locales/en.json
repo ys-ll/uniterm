@@ -2289,6 +2289,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "Unsaved changes",
   "sftp.editExternal": "Open in External Editor",
+  "sftp.configureExternalEditor": "Configure External Editor",
   "sftp.editExternalStart": "Editing {path} in external editor",
   "sftp.editExternalUploaded": "Auto-uploaded to remote: {path}",
   "sftp.editExternalNotConfigured": "No external editor configured. Set one in Settings.",

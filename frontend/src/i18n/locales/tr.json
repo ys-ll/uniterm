@@ -2289,6 +2289,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "Kaydedilmemiş değişiklikler",
   "sftp.editExternal": "Harici düzenleyicide aç",
+  "sftp.configureExternalEditor": "Harici düzenleyiciyi yapılandır",
   "sftp.editExternalStart": "{path} harici düzenleyicide düzenleniyor",
   "sftp.editExternalUploaded": "Uzağa otomatik yüklendi: {path}",
   "sftp.editExternalNotConfigured": "Harici düzenleyici yapılandırılmadı. Ayarlar'dan bir tane belirleyin.",

@@ -2264,6 +2264,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "未保存の変更",
   "sftp.editExternal": "外部エディタで開く",
+  "sftp.configureExternalEditor": "外部エディターを設定",
   "sftp.editExternalStart": "外部エディタで {path} を編集中",
   "sftp.editExternalUploaded": "リモートへ自動アップロードしました: {path}",
   "sftp.editExternalNotConfigured": "外部エディタが設定されていません。設定で指定してください。",

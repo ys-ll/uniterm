@@ -2289,6 +2289,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "未儲存的變更",
   "sftp.editExternal": "以外部編輯器開啟",
+  "sftp.configureExternalEditor": "設定外部編輯器",
   "sftp.editExternalStart": "正在外部編輯器中編輯 {path}",
   "sftp.editExternalUploaded": "已自動上傳至遠端：{path}",
   "sftp.editExternalNotConfigured": "尚未設定外部編輯器，請在設定中設定。",
