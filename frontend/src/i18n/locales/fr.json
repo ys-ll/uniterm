@@ -2183,6 +2183,7 @@
   "unlock.resetConfirm": "Tous les mots de passe, clés privées et clés API enregistrés seront supprimés (les connexions sont conservées) et le chiffrement devra être reconfiguré. Action irréversible. Continuer ?",
   "unlock.decryptFailedHint": "Les données enregistrées ne peuvent pas être déchiffrées avec la clé actuelle de cette machine. Saisissez le mot de passe maître de ces données ; s'il est introuvable, vous pouvez effacer les identifiants et reconfigurer.",
   "unlock.modeUnknownHint": "Impossible de déterminer le mode de chiffrement de ce dossier (métadonnées d'identifiants manquantes ou illisibles). Seuls l'effacement des identifiants et une reconfiguration sont possibles ; les mots de passe enregistrés seront perdus.",
+  "unlock.keychainUnavailable": "Le trousseau système est indisponible. Vérifiez le service, déverrouillez le trousseau et réessayez.",
   "unlock.quit": "Annuler et quitter",
   "unlock.title": "Déverrouiller les identifiants",
   "settings.storageSecurity": "Stockage et sécurité",

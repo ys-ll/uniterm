@@ -15,15 +15,17 @@ const (
 )
 
 // Meta is the on-disk shape of credentials.meta: plaintext JSON holding the
-// encryption mode and (master-password mode only) the PBKDF2 salt.
+// encryption mode and (master-password mode only) the salt and optional encrypted check.
 type Meta struct {
-	Mode string
-	Salt []byte
+	Mode     string
+	Salt     []byte
+	KeyCheck string
 }
 
 type metaJSON struct {
-	Mode string `json:"mode"`
-	Salt string `json:"salt,omitempty"`
+	Mode     string `json:"mode"`
+	Salt     string `json:"salt,omitempty"`
+	KeyCheck string `json:"keyCheck,omitempty"`
 }
 
 // MetaPath returns the path of credentials.meta inside dataDir.
@@ -42,7 +44,7 @@ func ReadMeta(dataDir string) (*Meta, error) {
 	if err := json.Unmarshal(data, &mj); err != nil {
 		return nil, err
 	}
-	m := &Meta{Mode: mj.Mode}
+	m := &Meta{Mode: mj.Mode, KeyCheck: mj.KeyCheck}
 	if mj.Salt != "" {
 		salt, err := base64.StdEncoding.DecodeString(mj.Salt)
 		if err != nil {
@@ -55,7 +57,7 @@ func ReadMeta(dataDir string) (*Meta, error) {
 
 // WriteMeta writes credentials.meta (base64-encodes the salt).
 func WriteMeta(dataDir string, m *Meta) error {
-	mj := metaJSON{Mode: m.Mode}
+	mj := metaJSON{Mode: m.Mode, KeyCheck: m.KeyCheck}
 	if len(m.Salt) > 0 {
 		mj.Salt = base64.StdEncoding.EncodeToString(m.Salt)
 	}

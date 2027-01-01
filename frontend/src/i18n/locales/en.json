@@ -2172,6 +2172,7 @@
   "unlock.resetConfirm": "This clears all saved passwords, private keys and API keys (connections are kept) and requires setting up encryption again. This cannot be undone. Continue?",
   "unlock.decryptFailedHint": "The saved data cannot be decrypted with this machine's current key. Enter the master password for this data; if it cannot be recovered, clear the credentials and set up again.",
   "unlock.modeUnknownHint": "The encryption mode of this data directory could not be determined (the credential metadata is missing or unreadable). Only clearing the credentials and setting up again is possible; saved passwords will be lost.",
+  "unlock.keychainUnavailable": "The system keychain is unavailable. Check the keyring service, unlock the keychain, and try again.",
   "unlock.quit": "Cancel and quit",
   "keychainLost.title": "Cannot unlock credentials",
   "keychainLost.desc": "The encryption key is stored in this machine's keychain but could not be found — for example because the app directory was moved or copied, the system was reinstalled, or the keychain was cleared. The saved passwords cannot be decrypted here; you can quit and move the directory back to its original location, or clear the credentials and set up again.",

@@ -2147,6 +2147,7 @@
   "unlock.resetConfirm": "Isso apaga todas as senhas salvas, chaves privadas e chaves de API (as conexões são mantidas) e exige configurar a criptografia novamente. Não é possível desfazer. Continuar?",
   "unlock.decryptFailedHint": "Os dados salvos não podem ser descriptografados com a chave atual desta máquina. Insira a senha mestra desses dados; se não for possível recuperá-la, apague as credenciais e configure novamente.",
   "unlock.modeUnknownHint": "Não foi possível determinar o modo de criptografia deste diretório (os metadados das credenciais estão ausentes ou ilegíveis). Só é possível apagar as credenciais e configurar novamente; as senhas salvas serão perdidas.",
+  "unlock.keychainUnavailable": "O chaveiro do sistema está indisponível. Verifique o serviço, desbloqueie o chaveiro e tente novamente.",
   "unlock.quit": "Cancelar e sair",
   "keychainLost.title": "Não foi possível desbloquear as credenciais",
   "keychainLost.desc": "A chave de criptografia está armazenada no chaveiro desta máquina, mas não pôde ser encontrada — por exemplo, porque o diretório do aplicativo foi movido ou copiado, o sistema foi reinstalado ou o chaveiro foi limpo. Não é possível descriptografar as senhas salvas aqui: saia do aplicativo e devolva o diretório ao local original, ou apague as credenciais e configure novamente.",

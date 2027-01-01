@@ -2147,6 +2147,7 @@
   "unlock.resetConfirm": "Thao tác này xóa tất cả mật khẩu, khóa riêng và API key đã lưu (các kết nối được giữ lại) và yêu cầu thiết lập lại mã hóa. Không thể hoàn tác. Tiếp tục?",
   "unlock.decryptFailedHint": "Dữ liệu đã lưu không thể giải mã bằng khóa hiện tại của máy này. Hãy nhập mật khẩu chính cho dữ liệu này; nếu không thể khôi phục, hãy xóa thông tin xác thực và thiết lập lại.",
   "unlock.modeUnknownHint": "Không thể xác định chế độ mã hóa của thư mục dữ liệu này (siêu dữ liệu xác thực bị thiếu hoặc không đọc được). Chỉ có thể xóa thông tin xác thực và thiết lập lại; các mật khẩu đã lưu sẽ mất.",
+  "unlock.keychainUnavailable": "Không thể truy cập khoá hệ thống. Hãy kiểm tra dịch vụ quản lý khoá, mở khoá rồi thử lại.",
   "unlock.quit": "Hủy và thoát",
   "keychainLost.title": "Không thể mở khóa thông tin xác thực",
   "keychainLost.desc": "Khóa mã hóa được lưu trong keychain của máy này nhưng không tìm thấy — ví dụ do thư mục ứng dụng đã bị di chuyển hoặc sao chép, cài lại hệ thống hoặc xóa keychain. Không thể giải mã các mật khẩu đã lưu tại đây: hãy thoát ứng dụng và đưa thư mục về vị trí ban đầu, hoặc xóa thông tin xác thực và thiết lập lại.",
