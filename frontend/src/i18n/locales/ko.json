@@ -2264,6 +2264,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "저장되지 않은 변경사항",
   "sftp.editExternal": "외부 편집기로 열기",
+  "sftp.configureExternalEditor": "외부 편집기 설정",
   "sftp.editExternalStart": "외부 편집기에서 {path} 편집 중",
   "sftp.editExternalUploaded": "원격으로 자동 업로드됨: {path}",
   "sftp.editExternalNotConfigured": "외부 편집기가 구성되지 않았습니다. 설정에서 지정하세요.",

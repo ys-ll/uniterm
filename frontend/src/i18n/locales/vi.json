@@ -2264,6 +2264,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "Có thay đổi chưa lưu",
   "sftp.editExternal": "Mở bằng trình chỉnh sửa ngoài",
+  "sftp.configureExternalEditor": "Cấu hình trình chỉnh sửa ngoài",
   "sftp.editExternalStart": "Đang chỉnh sửa {path} trong trình chỉnh sửa ngoài",
   "sftp.editExternalUploaded": "Đã tự động tải lên máy chủ: {path}",
   "sftp.editExternalNotConfigured": "Chưa cấu hình trình chỉnh sửa ngoài. Hãy thiết lập trong Cài đặt.",

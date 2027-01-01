@@ -744,23 +744,11 @@
 
           <!-- No local CLI editors on mobile; a browser has no local editors either -->
           <SettingCard v-if="!isMobile && !webServerMode" :title="t('settings.externalEditor')" :description="t('settings.externalEditorDesc')">
-            <el-select
+            <ExternalEditorInput
+              class="editor-control"
               :model-value="localStateStore.state.externalEditor"
-              class="editor-select"
-              filterable
-              allow-create
-              default-first-option
-              clearable
-              placeholder='code -w'
-              @update:model-value="(v: string) => localStateStore.update({ externalEditor: v as string })"
-            >
-              <el-option
-                v-for="p in detectedEditors"
-                :key="p.value"
-                :label="p.label"
-                :value="p.value"
-              />
-            </el-select>
+              @change="localStateStore.update({ externalEditor: $event })"
+            />
           </SettingCard>
         </SettingGroup>
       </SettingsSection>
@@ -1898,6 +1886,7 @@
 </template>
 
 <script setup lang="ts">
+import ExternalEditorInput from './ExternalEditorInput.vue'
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
 import { Settings, Monitor, Bot, Info, Cloud, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, WandSparkles, SquareSlash, SquareTerminal, FolderOpen, Key, KeyRound, Route, ChevronLeft, ChevronRight, ChevronDown, Plug, ServerCog, ArrowRightLeft, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check } from '@lucide/vue'
 import { msg } from '../services/message'
@@ -1908,7 +1897,7 @@ import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from
 // MCP server exposure); resolve once at setup and reuse in templates.
 const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
-import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, ListExternalEditors, GenerateMCPTokenWithScope, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, GenerateMCPTokenWithScope, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { GetLoginStartup, SetLoginStartup } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
@@ -2047,10 +2036,6 @@ async function updateLoginStartup(enabled: boolean, startInTray: boolean) {
 }
 
 const isMac = computed(() => platform.value === 'darwin')
-
-// Editors detected on this host (from the backend). The dropdown shows exactly
-// these; empty means no editor was found installed, so nothing is listed.
-const detectedEditors = ref<{ label: string; value: string }[]>([])
 
 // ── Config management (data dir + encryption mode) ──
 const credStore = useCredentialStore()
@@ -2718,14 +2703,6 @@ onMounted(async () => {
     }
   } catch {
     platform.value = ''
-  }
-  // Populate the external-editor dropdown with editors actually installed on
-  // this host; fall back to the curated presets if detection returns nothing.
-  try {
-    const editors = await ListExternalEditors()
-    detectedEditors.value = (editors || []).map(e => ({ label: e.label, value: e.value }))
-  } catch {
-    detectedEditors.value = []
   }
   try {
     const fonts = await GetAllFonts()
@@ -4359,7 +4336,7 @@ async function onToggleSystemTitleBar(v: boolean) {
 }
 
 .settings-tab.narrow :deep(.setting-control .el-select),
-.settings-tab.narrow :deep(.setting-control .editor-select.el-select) {
+.settings-tab.narrow .editor-control {
   width: 100%;
 }
 
@@ -4498,9 +4475,7 @@ async function onToggleSystemTitleBar(v: boolean) {
   box-sizing: border-box;
 }
 
-/* Keep the external-editor combobox the same width as the other select
-   controls instead of the default 100% (the free-input form stretches). */
-.settings-tab :deep(.setting-control .editor-select.el-select) {
+.editor-control {
   width: 13.125rem;
 }
 

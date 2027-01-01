@@ -158,7 +158,10 @@
           <MenuSubmenu :label="t('sftp.openMenu')" :icon="FolderOpen">
             <MenuItem iconic :icon="Pencil" @click="doEdit">{{ t('sftp.edit') }}</MenuItem>
             <!-- No external editor / system-app association in the mobile sandbox, none in a browser either -->
-            <MenuItem v-if="!isMobilePlatform() && !webServerMode" iconic :icon="SquarePen" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
+            <template v-if="!isMobilePlatform() && !webServerMode">
+              <MenuItem iconic :icon="SquarePen" @click="doEditExternal">{{ t('sftp.editExternal') }}</MenuItem>
+              <MenuItem iconic :icon="Settings" @click="doConfigureExternalEditor">{{ t('sftp.configureExternalEditor') }}</MenuItem>
+            </template>
             <MenuItem v-if="!isMobilePlatform() && !webServerMode" iconic :icon="ExternalLink" @click="doOpenWithSystem">{{ t('sftp.openWithSystem') }}</MenuItem>
             <MenuItem v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" iconic :icon="FolderOpen" @click="doOpenInExplorer">{{ t('sftp.revealInExplorer') }}</MenuItem>
           </MenuSubmenu>
@@ -287,6 +290,8 @@
       </MenuItem>
     </Menu>
 
+    <ExternalEditorDialog v-if="editorDialogVisible" @close="editorDialogVisible = false" />
+
     <!-- Column visibility menu (header right-click, Explorer-style). The name
          column is the identity of the list and always shown. -->
     <Menu ref="columnMenuRef" v-model:visible="columnMenuVisible">
@@ -302,8 +307,9 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import ExternalEditorDialog from './ExternalEditorDialog.vue'
 import { isWebServerMode } from '../services/webSftpBridge'
-import { Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp, Pencil, SquarePen, ExternalLink, FolderOpen, Copy, Scissors, ClipboardPaste, ListChecks, Send, Download, SquareTerminal, Share2, Trash2, ShieldCheck, ArrowLeftRight } from '@lucide/vue'
+import { Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp, Pencil, SquarePen, Settings, ExternalLink, FolderOpen, Copy, Scissors, ClipboardPaste, ListChecks, Send, Download, SquareTerminal, Share2, Trash2, ShieldCheck, ArrowLeftRight } from '@lucide/vue'
 import { rowTypeVisual } from '../utils/fileTypeIcons'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
@@ -900,6 +906,11 @@ function doDelete() { emit('delete', [...selectedItems.value]); ctxMenuVisible.v
 function doChmod() { emit('chmod', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doShareLink() { emit('shareLink', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doEdit() { emit('edit', selectedItems.value[0]); ctxMenuVisible.value = false }
+const editorDialogVisible = ref(false)
+function doConfigureExternalEditor() {
+  ctxMenuVisible.value = false
+  editorDialogVisible.value = true
+}
 function doEditExternal() { emit('editExternal', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doOpenWithSystem() { emit('openWithSystem', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doOpenInExplorer() {

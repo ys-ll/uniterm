@@ -2264,6 +2264,7 @@
   "db.null": "NULL",
   "db.unsavedChanges": "Несохранённые изменения",
   "sftp.editExternal": "Открыть во внешнем редакторе",
+  "sftp.configureExternalEditor": "Настроить внешний редактор",
   "sftp.editExternalStart": "Редактирование {path} во внешнем редакторе",
   "sftp.editExternalUploaded": "Автоматически загружено на удалённый сервер: {path}",
   "sftp.editExternalNotConfigured": "Внешний редактор не настроен. Укажите его в настройках.",
