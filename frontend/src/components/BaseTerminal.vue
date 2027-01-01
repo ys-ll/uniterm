@@ -1717,11 +1717,6 @@ onMounted(() => {
   // least one visible component drives it — a deactivated panel's buffer is
   // frozen because the live session:data handler below gates on isActive.
   markTerminalActive(props.sessionId || '', terminalInstanceRef, true)
-  // Keyword highlighting scans the parsed buffer and overlays decorations;
-  // the enable switch is re-read on every refresh, so toggling the setting
-  // takes effect live. Applies to every terminal type.
-  if (!bbs.value) attachOverlayHighlighter(terminal)
-
   // Load WebLinksAddon per-component (has custom callbacks)
   let hoverEl: HTMLDivElement | null = null
   const webLinksAddon = new WebLinksAddon(
@@ -1767,6 +1762,8 @@ onMounted(() => {
 
   // Attach terminal DOM to this component's container
   attachTerminal(props.sessionId || '', terminalRef.value)
+  // open() creates the DOM renderer used by the pre-paint highlighter.
+  if (!bbs.value) attachOverlayHighlighter(terminal)
   mountGhostText()
 
   // Touch panning: only wired on touch devices (see block above bindListeners)
