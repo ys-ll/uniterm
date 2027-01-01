@@ -51,7 +51,7 @@
 
     <SerialStatus v-if="panel?.type === 'serial' && panel.config && props.sessionId"
       :key="props.sessionId" ref="serialStatus" :session-id="props.sessionId"
-      :config="panel.config" :connected="panel.status === 'connected'" />
+      :config="panel.config" :connected="serialConnected" />
 
     <div v-if="dragOver" class="drop-overlay">
       <span>{{ t('sftp.dropHere') }}</span>
@@ -119,7 +119,7 @@
       </MenuItem>
 
       <!-- ② 查找 / 视图 / 记录 -->
-      <template v-if="panel?.type === 'serial' && panel.status === 'connected'">
+      <template v-if="serialConnected">
         <MenuDivider />
         <MenuItem iconic :icon="Settings2" @click="serialStatus?.open()">{{ t('serial.settings') }}</MenuItem>
         <MenuItem iconic :icon="Activity" @click="serialStatus?.sendBreak()">{{ t('serial.break') }}</MenuItem>
@@ -3072,6 +3072,9 @@ async function pasteToSession(text: string, skipMultilineConfirm = false) {
 // ── Terminal right-click menu context (mirrors the tab-level menu) ──
 const serialStatus = ref<InstanceType<typeof SerialStatus>>()
 const panel = computed(() => (props.panelId ? panelStore.getPanel(props.panelId) : undefined))
+const serialConnected = computed(() =>
+  panel.value?.type === 'serial' && !!props.sessionId && sessionStore.getStatus(props.sessionId) === 'connected',
+)
 const isSsh = computed(() => panel.value?.type === 'ssh')
 const supportsOutputLog = computed(() =>
   !!panel.value && ['ssh', 'telnet', 'winrm', 'serial', 'mosh', 'local', 'wsl'].includes(panel.value.type),
