@@ -83,6 +83,9 @@ var Methods = map[string]Group{
 	// localServices
 	"GetAvailableShells": GroupLocalServices,
 	"ListSerialPorts":    GroupLocalServices,
+	"SerialPortDetails":  GroupLocalServices,
+	"SerialBreak":        GroupLocalServices,
+	"SerialConfigure":    GroupLocalServices,
 	"StartFTPServer":     GroupLocalServices,
 	"StartHTTPServer":    GroupLocalServices,
 	"StartNFSServer":     GroupLocalServices,
