@@ -595,6 +595,23 @@ func (s *SSHSession) dialTerminal(config ConnectionConfig, reused bool) (*ssh.Cl
 	return client, nil
 }
 
+func sshTerminalModes(backspaceKey string) ssh.TerminalModes {
+	modes := ssh.TerminalModes{
+		ssh.TTY_OP_ISPEED: 38400,
+		ssh.TTY_OP_OSPEED: 38400,
+		ssh.ECHO:          1,
+	}
+	// Match applyBackspaceKey for canonical input (e.g. shell read).
+	// VT220 sends a multi-byte sequence that VERASE cannot represent.
+	switch backspaceKey {
+	case "bs":
+		modes[ssh.VERASE] = 0x08
+	case "", "del":
+		modes[ssh.VERASE] = 0x7f
+	}
+	return modes
+}
+
 // attach opens a session channel on an authenticated client and wires this
 // SSHSession to it: PTY, pipes, shell start, read loops and post-login
 // automation. Shared by the dial path (own client) and channel clones
@@ -632,12 +649,7 @@ func (s *SSHSession) attach(client *ssh.Client, config ConnectionConfig) error {
 	}
 
 	// Start a native, echo-on login shell. Cwd discovery never writes stdin.
-	modes := ssh.TerminalModes{
-		ssh.TTY_OP_ISPEED: 38400,
-		ssh.TTY_OP_OSPEED: 38400,
-		ssh.ECHO:          1,
-	}
-
+	modes := sshTerminalModes(config.BackspaceKey)
 	cols, rows := s.getInitialSize(80, 24)
 
 	// X11 forwarding: per RFC 4254 §6.3.1, x11-req is a *channel request*
