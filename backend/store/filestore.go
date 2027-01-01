@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ys-ll/uniterm/backend/credentials"
+	"github.com/ys-ll/uniterm/backend/log"
 )
 
 // This file is the single source of truth for which JSON config files carry
@@ -365,6 +366,43 @@ func writeJSONFile(path string, v interface{}) error {
 	return atomicWriteFile(path, data, 0600)
 }
 
+// Keep diagnostics specific to the three files involved in settings migration.
+// Never log the JSON payload, credential values or full filesystem paths.
+func logSettingsFailure(file, stage string, err error) {
+	switch file {
+	case settingsFileName, localStateFileName, aiConfigFileName:
+		log.Writef("[settings] %s %s failed: %s", file, stage, settingsErrorReason(err))
+	}
+}
+
+func settingsErrorReason(err error) string {
+	var pathErr *os.PathError
+	var linkErr *os.LinkError
+	var typeErr *json.UnmarshalTypeError
+	var syntaxErr *json.SyntaxError
+	switch {
+	case errors.As(err, &pathErr):
+		return fmt.Sprintf("%s: %v", pathErr.Op, pathErr.Err)
+	case errors.As(err, &linkErr):
+		return fmt.Sprintf("%s: %v", linkErr.Op, linkErr.Err)
+	case errors.As(err, &typeErr):
+		return fmt.Sprintf("invalid type for %s at byte %d", typeErr.Field, typeErr.Offset)
+	case errors.As(err, &syntaxErr):
+		return fmt.Sprintf("invalid JSON at byte %d", syntaxErr.Offset)
+	case errors.Is(err, ErrNoCipher):
+		return "credential store not initialized"
+	case err.Error() == "credentials locked":
+		return "credentials locked"
+	case strings.HasPrefix(err.Error(), "decrypt:"):
+		return "credential decryption failed"
+	case strings.HasPrefix(err.Error(), "decode nonce:"), strings.HasPrefix(err.Error(), "decode ciphertext:"),
+		strings.HasPrefix(err.Error(), "invalid nonce length"), err.Error() == "malformed encrypted field":
+		return "malformed encrypted field"
+	default:
+		return fmt.Sprintf("%T", err)
+	}
+}
+
 // forceWrite seeds saveEncryptedFile's hash-skip with a value no computed
 // hash can match, forcing the write through. Use when the content to persist
 // equals what was just loaded (lazy re-encryption of legacy plaintext): the
@@ -385,15 +423,18 @@ const forceWrite = ""
 func saveEncryptedFile[T any](file, path string, data *T, ps PasswordStore, lastSavedHash string) (string, error) {
 	h, err := jsonHash(*data)
 	if err != nil {
+		logSettingsFailure(file, "save/hash", err)
 		return lastSavedHash, err
 	}
 	if h == lastSavedHash {
 		return lastSavedHash, nil
 	}
 	if err := EncryptSecretFields(file, data, ps); err != nil {
+		logSettingsFailure(file, "save/encrypt", err)
 		return lastSavedHash, err
 	}
 	if err := writeJSONFile(path, *data); err != nil {
+		logSettingsFailure(file, "save/write", err)
 		return lastSavedHash, err
 	}
 	return h, nil
@@ -447,24 +488,63 @@ func loadEncryptedFileBase[T any](file, path string, base T, ps PasswordStore) (
 		if os.IsNotExist(err) {
 			return zero, DecryptResult{}, "", false, nil
 		}
+		logSettingsFailure(file, "load/read", err)
 		return zero, DecryptResult{}, "", false, err
 	}
 	out := base
+	repaired := false
 	if err := json.Unmarshal(raw, &out); err != nil {
-		quarantineCorrupt(path)
-		// existed=true: the file was there, the caller's !existed branch
-		// (missing file) must not swallow the quarantine error.
-		return zero, DecryptResult{}, "", true, fmt.Errorf("%w: %v", errUnparseableConfig, err)
+		clean := repairAISelection(file, raw)
+		out = base
+		if clean != nil {
+			err = json.Unmarshal(clean, &out)
+		}
+		if err != nil {
+			if quarantineCorrupt(path) != "" {
+				logSettingsFailure(file, "load/parse (quarantined)", err)
+			} else {
+				logSettingsFailure(file, "load/parse (quarantine failed)", err)
+			}
+			return zero, DecryptResult{}, "", true, fmt.Errorf("%w: %v", errUnparseableConfig, err)
+		}
+		log.Writef("[settings] %s repaired invalid ai.activeModelId in memory", file)
+		repaired = true
 	}
 	res, err := DecryptSecretFields(file, &out, ps)
 	if err != nil {
+		logSettingsFailure(file, "load/decrypt", err)
 		return out, res, "", true, err
+	}
+	if repaired {
+		// The disk content still differs. Do not skip the next normal save.
+		return out, res, "", true, nil
 	}
 	h, err := jsonHash(out)
 	if err != nil {
+		logSettingsFailure(file, "load/hash", err)
 		return out, res, "", true, err
 	}
 	return out, res, h, true, nil
+}
+
+// A malformed selection must not quarantine an otherwise usable settings
+// file during migration. Keep all other fields for full validation on retry.
+func repairAISelection(file string, raw []byte) []byte {
+	if file != settingsFileName && file != localStateFileName {
+		return nil
+	}
+	var root, ai map[string]json.RawMessage
+	if json.Unmarshal(raw, &root) != nil || json.Unmarshal(root["ai"], &ai) != nil {
+		return nil
+	}
+	var id string
+	if value, ok := ai["activeModelId"]; !ok || json.Unmarshal(value, &id) == nil {
+		return nil
+	}
+	delete(ai, "activeModelId")
+	root["ai"], _ = json.Marshal(ai)
+	clean, _ := json.Marshal(root)
+	return clean
 }
 
 // atomicWriteFile writes data to path via a temp file in the same directory,
@@ -528,6 +608,7 @@ func quarantineCorrupt(path string) string {
 	ts := time.Now().UTC().Format("20060102T150405")
 	target := path + ".corrupt-" + ts
 	if err := os.Rename(path, target); err != nil {
+		logSettingsFailure(filepath.Base(path), "load/quarantine", err)
 		return ""
 	}
 	return target

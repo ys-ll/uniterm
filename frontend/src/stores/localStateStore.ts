@@ -192,10 +192,12 @@ export const useLocalStateStore = defineStore('localState', () => {
   async function ensureAISelection(modelIds: string[], legacyId = '') {
     await init()
     const previous = state.value.ai
-    const requested = previous?.activeModelId ?? legacyId
-    const activeModelId = modelIds.includes(requested) ? requested : (modelIds[0] || '')
+    // A removed or disabled local choice must not hide a valid legacy choice.
+    const validIds = modelIds.filter(id => typeof id === 'string' && id.trim())
+    const activeModelId = [previous?.activeModelId, legacyId].find(id => id && validIds.includes(id))
+      || validIds[0] || ''
     const ai: AILocalState = { activeModelId, modelPreferences: previous?.modelPreferences || {} }
-    if (previous?.activeModelName) ai.activeModelName = previous.activeModelName
+    if (previous?.activeModelId === activeModelId && previous.activeModelName) ai.activeModelName = previous.activeModelName
     if (JSON.stringify(ai) !== savedAIJson) {
       if (!await update({ ai })) throw new Error('Could not save AI selection')
     }

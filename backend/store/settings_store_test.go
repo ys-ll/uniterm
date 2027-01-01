@@ -1,12 +1,62 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestSettingsErrorReason(t *testing.T) {
+	for _, test := range []struct {
+		err  error
+		want string
+	}{
+		{&os.LinkError{Op: "rename", Old: "sensitive", New: "private", Err: os.ErrPermission}, "rename: permission denied"},
+		{&os.PathError{Op: "open", Path: "private", Err: os.ErrPermission}, "open: permission denied"},
+		{&json.UnmarshalTypeError{Field: "ai.activeModelId", Offset: 42, Value: "sensitive"}, "invalid type for ai.activeModelId at byte 42"},
+		{fmt.Errorf("credentials locked"), "credentials locked"},
+		{fmt.Errorf("decrypt: sensitive"), "credential decryption failed"},
+	} {
+		if got := settingsErrorReason(test.err); got != test.want {
+			t.Errorf("got %q, want %q", got, test.want)
+		}
+	}
+}
+
+func TestRepairMalformedAISelection(t *testing.T) {
+	dir := t.TempDir()
+	for name, data := range map[string]string{
+		settingsFileName:   `{"theme":"light","ai":{"activeModelId":123,"models":[{"id":"valid"}]}}`,
+		localStateFileName: `{"sidebarWidth":321,"ai":{"activeModelId":{},"modelPreferences":{"valid":{"reasoningEffort":"high"}}}}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settings, err := NewSettingsStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := settings.Load()
+	if err != nil || cfg.Theme != "light" || cfg.AI.ActiveModelID != "" || len(cfg.AI.Models) != 1 || cfg.AI.Models[0].ID != "valid" {
+		t.Fatalf("failed to recover settings: %+v, %v", cfg, err)
+	}
+	local := NewLocalStateStore(dir)
+	state, err := local.Load()
+	if err != nil || state.SidebarWidth != 321 || state.AI == nil || state.AI.ActiveModelID != "" || state.AI.ModelPreferences["valid"].ReasoningEffort != "high" {
+		t.Fatalf("failed to recover local state: %+v, %v", state, err)
+	}
+	if err := local.Save(state); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(local.filePath())
+	if err != nil || strings.Contains(string(raw), `"activeModelId":{}`) {
+		t.Fatalf("repair not persisted: %s, %v", raw, err)
+	}
+}
 
 func TestMCPRemoteAccessSetting(t *testing.T) {
 	if DefaultMCPSettings().AllowRemote {

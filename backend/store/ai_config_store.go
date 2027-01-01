@@ -127,7 +127,9 @@ func (s *AIConfigStore) Load() (AIStoreData, error) {
 	if needsSave {
 		// Force: the legacy-plaintext case changes nothing in the plaintext
 		// content, so the hash-skip would swallow the lazy encryption.
-		_ = s.ForceSave(cfg)
+		if err := s.ForceSave(cfg); err != nil {
+			logSettingsFailure(aiConfigFileName, "migration/write-back", err)
+		}
 	} else {
 		s.lastSavedHash = hash
 	}
