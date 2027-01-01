@@ -515,6 +515,25 @@ func probeTestConfig(addr string) ConnectionConfig {
 	return cfg
 }
 
+func TestSSHTerminalModesBackspace(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		want uint32
+		set  bool
+	}{
+		{"", 0x7f, true},
+		{"del", 0x7f, true},
+		{"bs", 0x08, true},
+		{"vt220", 0, false},
+		{"unknown", 0, false},
+	} {
+		got, set := sshTerminalModes(tc.mode)[ssh.VERASE]
+		if got != tc.want || set != tc.set {
+			t.Errorf("backspace %q: VERASE = (%#x, %t), want (%#x, %t)", tc.mode, got, set, tc.want, tc.set)
+		}
+	}
+}
+
 func TestSSHConnectPreservesCLIOnlySession(t *testing.T) {
 	addr, conns := startProbeTrackingServer(t, true)
 	s := NewSSHSession(t.Name())

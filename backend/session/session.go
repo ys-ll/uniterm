@@ -371,9 +371,8 @@ type ConnectionConfig struct {
 	// (see EffectiveSSHKeepAliveInterval).
 	SSHKeepAliveInterval int `json:"sshKeepAliveInterval,omitempty"`
 	// Backspace key byte sequence for terminal-stream types (ssh/telnet/serial).
-	// The translation happens on the frontend in applyBackspaceKey before the
-	// byte hits SessionWrite, so the backend does not read this field — it is
-	// kept here so the Wails binding reflects the full connection contract.
+	// The frontend translates input in applyBackspaceKey. SSH also requests
+	// the matching PTY VERASE for single-byte modes.
 	// ""(default) | "del"(0x7F) | "bs"(0x08) | "vt220"(ESC[3~)
 	BackspaceKey string `json:"backspaceKey,omitempty"`
 	// Mosh-specific fields
