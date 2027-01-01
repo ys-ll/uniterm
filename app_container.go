@@ -363,6 +363,54 @@ func (a *App) ContainerStats(connectionID string) ([]container.Stats, error) {
 	return p.Stats(a.ctx)
 }
 
+func (a *App) ContainerVolumeLinks(connectionID, namespace string, ids []string) ([]container.VolumeLink, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return nil, err
+	}
+	return p.VolumeLinks(a.ctx, namespace, ids)
+}
+
+func (a *App) ContainerBatch(connectionID, namespace, kind, action string, targets []string) ([]container.BatchFailure, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return nil, err
+	}
+	return p.Batch(a.ctx, namespace, kind, action, targets)
+}
+
+func (a *App) ContainerCapabilities(connectionID string) (container.Capabilities, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return container.Capabilities{}, err
+	}
+	return p.Capabilities(), nil
+}
+
+func (a *App) ContainerResources(connectionID, kind string) ([]container.Resource, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return nil, err
+	}
+	return p.Resources(a.ctx, kind)
+}
+
+func (a *App) ContainerResourceInspect(connectionID, kind, name string) (container.ResourceDetail, error) {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return container.ResourceDetail{}, err
+	}
+	return p.ResourceInspect(a.ctx, kind, name)
+}
+
+func (a *App) ContainerChangeResource(connectionID string, change container.ResourceChange) error {
+	p, err := a.containerManager.Provider(connectionID)
+	if err != nil {
+		return err
+	}
+	return p.ChangeResource(a.ctx, change)
+}
+
 func (a *App) ContainerImages(connectionID string) ([]container.Image, error) {
 	p, err := a.containerManager.Provider(connectionID)
 	if err != nil {

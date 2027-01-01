@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ys-ll/uniterm/backend/session"
 )
@@ -68,6 +69,8 @@ func (p *Provider) Rename(ctx context.Context, id, newName string) error {
 }
 
 func (p *Provider) Stats(ctx context.Context) ([]Stats, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	out, err := p.runner.Run(ctx, statsArgs(p.rt, p.ns))
 	if err != nil {
 		return nil, err

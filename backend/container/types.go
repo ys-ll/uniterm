@@ -95,6 +95,7 @@ type InspectResult struct {
 }
 
 type Image struct {
+	Reference  string `json:"reference"`
 	ID         string `json:"id"`
 	Repository string `json:"repository"`
 	Tag        string `json:"tag"`
@@ -157,6 +158,7 @@ type LoginOptions struct {
 }
 
 type CreateOptions struct {
+	Network     string        `json:"network"`
 	Interactive bool          `json:"interactive"` // Keep stdin open (-i).
 	TTY         bool          `json:"tty"`         // Allocate a pseudo-terminal (-t).
 	Image       string        `json:"image"`

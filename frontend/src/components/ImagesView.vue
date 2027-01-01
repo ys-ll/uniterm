@@ -2,17 +2,7 @@
   <div class="view-wrap">
     <div class="container-toolbar">
       <slot name="toggle" />
-      <el-select
-        v-if="session?.runtime === 'nerdctl'"
-        :model-value="session.namespace"
-        size="small"
-        style="width: 8.75rem"
-        filterable
-        allow-create
-        @change="onNamespaceChange"
-      >
-        <el-option v-for="ns in namespaceOptions" :key="ns" :label="ns" :value="ns" />
-      </el-select>
+      <ContainerNamespace :tab-id="tab.id" />
       <el-input
         v-model="filter"
         size="small"
@@ -21,17 +11,18 @@
         style="width: 12.5rem"
       />
       <div class="toolbar-spacer" />
-      <el-button v-if="session?.runtime === 'docker'" size="small" @click="archiveOpen = true">{{ t('container.loadArchive') }}</el-button>
+      <el-button v-if="session?.caps?.imageArchive" size="small" @click="archiveOpen = true">{{ t('container.loadArchive') }}</el-button>
       <el-button size="small" :icon="ArrowDownToLine" @click="openTransfer('pull')">{{ t('container.pull') }}</el-button>
       <el-button size="small" @click="loginOpen = true">{{ t('container.login') }}</el-button>
       <el-button size="small" @click="onPrune">{{ t('container.prune') }}</el-button>
       <el-button size="small" :icon="RefreshCw" @click="store.refresh(tab.id); store.loadImages(tab.id)" />
     </div>
 
+    <ContainerBatchBar :batch="batch" />
     <div class="container-table-wrap">
       <div class="table-flex">
       <el-table
-        v-loading="!session?.images.length && !!session?.imagesLoading"
+        v-loading="!session?.images.length && !!session?.pending.images"
         :data="filteredImages"
         size="small"
         height="100%"
@@ -39,44 +30,42 @@
         border
         @row-click="openDetail"
       >
-        <el-table-column :label="t('container.colRepository')" :min-width="uiPx(200)" sortable :sort-method="(a, b) => a.repository.localeCompare(b.repository)" show-overflow-tooltip>
+        <ContainerSelectionColumn :batch="batch" />
+        <el-table-column :label="t('container.colRepository')" :min-width="uiPx(200)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.repository.localeCompare(b.repository)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.repository }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colTag')" :min-width="uiPx(120)" sortable :sort-method="(a, b) => a.tag.localeCompare(b.tag)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colTag')" :min-width="uiPx(120)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.tag.localeCompare(b.tag)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.tag }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colId')" :width="uiPx(120)">
           <template #default="{ row }">{{ shortId(row.id) }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colSize')" :width="uiPx(100)" sortable :sort-method="(a, b) => a.size.localeCompare(b.size)">
+        <el-table-column :label="t('container.colSize')" :width="uiPx(100)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.size.localeCompare(b.size)">
           <template #default="{ row }">{{ row.size }}</template>
         </el-table-column>
-        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(120)" sortable :sort-method="(a, b) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
+        <el-table-column :label="t('container.colCreated')" :min-width="uiPx(120)" sortable :sort-method="(a: ContainerImage, b: ContainerImage) => a.createdAt.localeCompare(b.createdAt)" show-overflow-tooltip>
           <template #default="{ row }">{{ row.createdAt }}</template>
         </el-table-column>
         <el-table-column :label="t('container.colRelated')" :width="uiPx(90)" align="center">
           <template #default="{ row }">
-            <button
-              v-if="relatedCount(row) > 0"
-              type="button"
-              class="related-link"
-              @click="$emit('view-related', imageRef(row))"
-            >{{ relatedCount(row) }}</button>
+            <ContainerRelatedCount kind="image" :name="imageRef(row)"
+              :rows="session?.pending.containers || session?.errors.containers ? undefined : related(imageRef(row), row.id)"
+              @open="$emit('view-related', $event)" />
           </template>
         </el-table-column>
         <el-table-column :label="t('common.actions')" :width="uiPx(120)" fixed="right" class-name="k8s-action-cell">
           <template #default="{ row }">
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.create')" @click.stop="onRunImage(row)">
-              <Play :size="'0.875rem'" />
+              <Play :size="14" />
             </button>
-            <button v-if="session?.runtime !== 'wslc'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.tag')" @click.stop="onTag(row)">
-              <Tag :size="'0.875rem'" />
+            <button v-if="session?.caps?.imageTag" class="btn btn-ghost btn-icon btn-sm" :title="t('container.tag')" @click.stop="onTag(row)">
+              <Tag :size="14" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.push')" @click.stop="openTransfer('push', imageRef(row))">
-              <ArrowUpFromLine :size="'0.875rem'" />
+              <ArrowUpFromLine :size="14" />
             </button>
             <button class="btn btn-ghost btn-icon btn-sm danger" :title="t('container.removeImage')" @click.stop="onRemoveImage(row)">
-              <Trash2 :size="'0.875rem'" />
+              <Trash2 :size="14" />
             </button>
           </template>
         </el-table-column>
@@ -96,8 +85,8 @@
           <div v-for="tk in tasks" :key="tk.id" class="task-row">
             <div class="task-main" @click="expandedTaskId = expandedTaskId === tk.id ? null : tk.id">
               <span class="task-kind" :data-kind="tk.kind">
-                <ArrowDownToLine v-if="tk.kind === 'pull'" :size="'0.75rem'" />
-                <ArrowUpFromLine v-else :size="'0.75rem'" />
+                <ArrowDownToLine v-if="tk.kind === 'pull'" :size="12" />
+                <ArrowUpFromLine v-else :size="12" />
               </span>
               <span class="task-image" :title="tk.image">{{ tk.image }}</span>
               <span class="task-bar" v-if="tk.status === 'running'">
@@ -109,13 +98,13 @@
                 <span class="task-elapsed">{{ elapsedText(tk) }}</span>
                 <span class="task-actions" @click.stop>
                   <button class="btn btn-ghost btn-icon btn-sm" :title="t('container.logs')" @click.stop="expandedTaskId = expandedTaskId === tk.id ? null : tk.id">
-                    <ScrollText :size="'0.75rem'" />
+                    <ScrollText :size="12" />
                   </button>
                   <button v-if="tk.status === 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('container.stop')" @click.stop="stopTask(tk)">
-                    <Square :size="'0.75rem'" />
+                    <Square :size="12" />
                   </button>
                   <button v-if="tk.status !== 'running'" class="btn btn-ghost btn-icon btn-sm" :title="t('k8s.logClear')" @click.stop="clearTask(tk)">
-                    <Trash2 :size="'0.75rem'" />
+                    <Trash2 :size="12" />
                   </button>
                 </span>
               </span>
@@ -126,14 +115,14 @@
       </div>
     </div>
 
-    <ImageArchiveDialog v-model="archiveOpen" :conn-id="session?.connId || ''" @loaded="store.loadImages(tab.id)" />
+    <ImageArchiveDialog v-model="archiveOpen" :conn-id="session?.connId || ''" @loaded="store.loadImages(tab.id, true)" />
     <ImageDetailDrawer
       :mode="drawerMode"
       :tab-id="tab.id"
       :target="drawerTarget"
       @close="drawerMode = null"
     />
-    <ContainerCreateDialog v-model="createOpen" :tab-id="tab.id" :initial-image="createImage" @created="onCreated" />
+    <ContainerCreateDialog v-model="createOpen" :tab-id="tab.id" :initial-image="createImage" />
     <RegistryLoginDialog v-model="loginOpen" :conn-id="session?.connId || ''" :runtime="session?.runtime || ''" :preset-registry="loginRegistry" />
     <ImageTransferDialog
       v-model="transferOpen"
@@ -149,6 +138,11 @@
 </template>
 
 <script setup lang="ts">
+import ContainerBatchBar from './ContainerBatchBar.vue'
+import ContainerSelectionColumn from './ContainerSelectionColumn.vue'
+import { useContainerBatch, imageRef } from '../composables/useContainerBatch'
+import ContainerRelatedCount from './ContainerRelatedCount.vue'
+import { imageRelations, type RelatedFilter } from '../utils/containerRelations'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshCw, Play, Tag, ArrowUpFromLine, ArrowDownToLine, Trash2, Square, ScrollText, BrushCleaning, Copy } from '@lucide/vue'
@@ -159,12 +153,13 @@ import * as client from '../services/containerClient'
 import type { StreamHandle } from '../services/containerClient'
 import ImageArchiveDialog from './ImageArchiveDialog.vue'
 import ImageDetailDrawer from './ImageDetailDrawer.vue'
+import ContainerNamespace from './ContainerNamespace.vue'
 import ContainerCreateDialog from './ContainerCreateDialog.vue'
 import RegistryLoginDialog from './RegistryLoginDialog.vue'
 import ImageTransferDialog from './ImageTransferDialog.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
-import type { ContainerImage, ContainerInfo, ContainerTab, ContainerTransferOptions } from '../types/container'
+import type { ContainerImage, ContainerTab, ContainerTransferOptions } from '../types/container'
 import { uiPx } from '../utils/uiScale'
 
 // 任务日志右键复制选中文本（与 ContainerDetailDrawer 的日志面板一致）
@@ -188,28 +183,12 @@ async function onCopyMenu() {
 }
 
 const props = defineProps<{ tab: ContainerTab; session: ReturnType<typeof useContainerStore>['sessions'][string] | undefined }>()
-defineEmits<{ (e: 'view-related', ref: string): void }>()
+defineEmits<{ (e: 'view-related', filter: RelatedFilter): void }>()
 
 const archiveOpen = ref(false)
 const { t } = useI18n()
 const store = useContainerStore()
 
-const namespaceOptions = computed(() => {
-  const s = props.session
-  if (!s) return []
-  const set = new Set(s.namespaces.length ? s.namespaces : [s.namespace])
-  set.add('default')
-  return [...set]
-})
-
-async function onNamespaceChange(ns: string) {
-  try {
-    await store.setNamespace(props.tab.id, ns)
-    await store.loadImages(props.tab.id)
-  } catch (e: any) {
-    ElMessage.error(String(e?.message || e))
-  }
-}
 
 // ── search / filter ────────────────────────────────────────────
 const filter = ref('')
@@ -227,23 +206,8 @@ function shortId(id: string) {
   return raw.length > 12 ? raw.slice(0, 12) : raw
 }
 
-function imageRef(img: ContainerImage) {
-  if (img.tag && img.tag !== '<none>') return `${img.repository}:${img.tag}`
-  return img.id
-}
-
-// 关联容器数：ps 输出的 image 列是 "repo:tag"，悬空镜像显示 ID。
-function matchesImage(c: ContainerInfo, img: ContainerImage) {
-  const ref = imageRef(img)
-  if (c.image === ref) return true
-  const id = img.id.replace(/^sha256:/, '')
-  if (id && c.image.replace(/^sha256:/, '').startsWith(id)) return true
-  return false
-}
-
-function relatedCount(img: ContainerImage) {
-  return (props.session?.containers || []).filter(c => matchesImage(c, img)).length
-}
+const batch = useContainerBatch(props.tab.id, 'image', () => filteredImages.value)
+const related = computed(() => imageRelations(props.session?.containers || []))
 
 // ── pull/push 传输对话框（platform/allTags 仅 pull 有意义）─────
 const transferOpen = ref(false)
@@ -282,9 +246,6 @@ function onRunImage(img: ContainerImage) {
   createOpen.value = true
 }
 
-function onCreated() {
-  store.refresh(props.tab.id)
-}
 
 async function onTag(img: ContainerImage) {
   try {
@@ -302,7 +263,7 @@ async function onTag(img: ContainerImage) {
     if (!value || value.trim() === imageRef(img)) return
     await client.tagImage(props.session!.connId, imageRef(img), value.trim())
     ElMessage.success(t('container.tagDone'))
-    await store.loadImages(props.tab.id)
+    await store.loadImages(props.tab.id, true)
   } catch (e: any) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(String(e?.message || e))
   }
@@ -311,13 +272,13 @@ async function onTag(img: ContainerImage) {
 async function onRemoveImage(img: ContainerImage) {
   try {
     await ElMessageBox.confirm(
-      t('container.removeImageConfirm', { name: `${img.repository}:${img.tag}` }),
+      t('container.removeImageConfirm', { name: imageRef(img) }),
       t('common.confirm'),
       { type: 'warning', confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel') },
     )
     if (!props.session) return
-    await client.removeImage(props.session.connId, img.id)
-    await store.loadImages(props.tab.id)
+    await client.removeImage(props.session.connId, imageRef(img))
+    await store.loadImages(props.tab.id, true)
   } catch (e: any) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(String(e?.message || e))
   }
@@ -333,7 +294,7 @@ async function onPrune() {
     if (!props.session) return
     await client.imagePrune(props.session.connId)
     ElMessage.success(t('container.pruneDone'))
-    await store.loadImages(props.tab.id)
+    await store.loadImages(props.tab.id, true)
   } catch (e: any) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(String(e?.message || e))
   }
@@ -447,7 +408,7 @@ async function startTransfer(kind: 'pull' | 'push', image: string, opts: Contain
       if (isAuthError(err)) promptLogin(image)
     } else {
       tk.status = 'done'
-      if (kind === 'pull') store.loadImages(props.tab.id)
+      if (kind === 'pull') store.loadImages(props.tab.id, true)
     }
   }
   try {
@@ -479,9 +440,7 @@ function clearFinishedTasks() {
   expandedTaskId.value = null
 }
 
-// 首次进入镜像视图时拉取列表；store.open 只加载容器列表。
 onMounted(() => {
-  store.loadImages(props.tab.id)
   // 任务面板的已用时间刷新
   tickTimer = window.setInterval(() => { nowTick.value = Date.now() }, 1000)
 })
@@ -559,19 +518,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.related-link {
-  font-size: 0.8125rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--el-color-primary);
-  font-family: inherit;
-  cursor: pointer;
-}
 
-.related-link:hover {
-  color: var(--el-color-primary-light-3);
-}
 
 /* 拉取/推送任务面板 */
 .task-panel {

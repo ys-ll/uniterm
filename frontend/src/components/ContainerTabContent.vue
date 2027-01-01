@@ -3,7 +3,7 @@
     <div v-if="session?.error" class="container-error">{{ session.error }}</div>
     <div v-else-if="!session || session.loading" class="container-loading">{{ t('container.loading') }}</div>
 
-    <div v-else class="db-main" :class="{ 'm-tree-host': isNarrowScreen }">
+    <div v-else class="db-main" :inert="session.batchBusy" :class="{ 'm-tree-host': isNarrowScreen }">
       <div v-if="isNarrowScreen && treeOpen" class="m-tree-overlay" @click="treeOpen = false" />
       <div
         v-show="isNarrowScreen || treeOpen"
@@ -15,6 +15,7 @@
       </div>
       <div v-if="!isNarrowScreen && treeOpen" class="db-resizer" @mousedown="onResizeStart" />
       <div class="db-right">
+        <el-alert v-for="message in listErrors" :key="message" type="error" :closable="false" :title="message" />
         <OverviewView
           v-if="view === 'overview'"
           :tab="tab"
@@ -28,18 +29,19 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft :size="14" />
             </button>
           </template>
         </OverviewView>
         <!-- v-show 常驻：切换视图不销毁组件，进行中的拉取/推送任务面板跨视图存活 -->
         <ContainersView
+          :key="session.namespace"
           v-show="view === 'containers'"
           :tab="tab"
           :session="session"
-          :image-filter="imageFilter"
+          :related-filter="relatedFilter"
           :state-filter="stateFilter"
-          @clear-image-filter="imageFilter = ''"
+          @clear-related-filter="relatedFilter = null"
           @clear-state-filter="stateFilter = ''"
         >
           <template #toggle>
@@ -48,7 +50,7 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft :size="14" />
             </button>
           </template>
         </ContainersView>
@@ -64,10 +66,25 @@
               :title="treeOpen ? t('common.collapse') : t('common.expand')"
               @click="treeOpen = !treeOpen"
             >
-              <PanelLeft :size="'0.875rem'" />
+              <PanelLeft :size="14" />
             </button>
           </template>
         </ImagesView>
+        <ResourcesView
+          v-if="view === 'volumes' || view === 'networks'"
+          :key="view + session.namespace"
+          :kind="view === 'volumes' ? 'volume' : 'network'"
+          @view-related="onViewRelated"
+          :tab-id="tab.id"
+          :session="session"
+        >
+          <template #toggle>
+            <button class="btn btn-ghost btn-icon btn-sm m-tree-toggle"
+              :title="treeOpen ? t('common.collapse') : t('common.expand')" @click="treeOpen = !treeOpen">
+              <PanelLeft :size="14" />
+            </button>
+          </template>
+        </ResourcesView>
         <MirrorsView
           v-if="view === 'registries'"
           :tab="tab"
@@ -100,7 +117,9 @@ import ContainerTree from './ContainerTree.vue'
 import OverviewView from './OverviewView.vue'
 import ContainersView from './ContainersView.vue'
 import ImagesView from './ImagesView.vue'
+import ResourcesView from './ResourcesView.vue'
 import MirrorsView from './MirrorsView.vue'
+import type { RelatedFilter } from '../utils/containerRelations'
 import type { ContainerTab } from '../types/container'
 
 const props = defineProps<{ tab: ContainerTab }>()
@@ -137,8 +156,15 @@ async function openWithCredentials() {
 }
 
 // ── view switch（左树：总览分组 + 概览/容器/镜像）──────────────
-const view = ref<'overview' | 'containers' | 'images' | 'registries'>('overview')
-const imageFilter = ref('')
+const view = ref<'overview' | 'containers' | 'images' | 'volumes' | 'networks' | 'registries'>('overview')
+const listErrors = computed(() => {
+  const e = session.value?.errors
+  if (!e) return []
+  if (view.value === 'overview' || view.value === 'images') return [e.containers, e.images].filter(Boolean)
+  return view.value === 'containers' && e.containers ? [e.containers] : []
+})
+const relatedFilter = ref<RelatedFilter | null>(null)
+watch(() => session.value?.namespace, () => { relatedFilter.value = null })
 const stateFilter = ref('')
 
 // Narrow screens turn the tree into an overlay drawer (closed by default);
@@ -148,9 +174,8 @@ watch(view, () => {
   if (isNarrowScreen.value) treeOpen.value = false
 })
 
-// 镜像列表「关联容器」点击：切到容器页并按镜像过滤。
-function onViewRelated(ref: string) {
-  imageFilter.value = ref
+function onViewRelated(filter: RelatedFilter) {
+  relatedFilter.value = filter
   stateFilter.value = ''
   view.value = 'containers'
 }
@@ -158,7 +183,7 @@ function onViewRelated(ref: string) {
 // 概览页状态统计点击：切到容器页并按状态过滤。
 function onShowState(state: string) {
   stateFilter.value = state
-  imageFilter.value = ''
+  relatedFilter.value = null
   view.value = 'containers'
 }
 
