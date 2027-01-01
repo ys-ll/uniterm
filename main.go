@@ -26,6 +26,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/packetcap"
+	"github.com/ys-ll/uniterm/backend/platform"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 	"github.com/ys-ll/uniterm/backend/webproxy"
@@ -199,6 +200,11 @@ func main() {
 	// elevated broker process and any goroutine panic the recover below
 	// cannot see. No-op under a console (dev) or explicit redirection.
 	log.CaptureStderr()
+
+	// Both the desktop app and the elevated broker can spawn local shells.
+	if err := platform.RestoreCtrlC(); err != nil {
+		log.Writef("startup: failed to restore Ctrl+C handling: %v", err)
+	}
 
 	// Administrator-shell broker mode: an elevated copy of uniTerm launched
 	// via the "runas" verb relays ConPTY I/O for admin local terminals (see
