@@ -643,6 +643,53 @@ func TestAnthropicEmptyToolInput(t *testing.T) {
 	}
 }
 
+func TestOpenAIStreamCompletion(t *testing.T) {
+	const text = `data: {"choices":[{"delta":{"content":"Writing:"}}]}` + "\n\n"
+	const first = `data: {"choices":[{"delta":{"tool_calls":[{"id":"t","function":{"name":"run","arguments":"{"}}]}}]}` + "\n\n"
+	for _, tt := range []struct{ name, last, want string }{
+		{"single", first + `data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}`, "tool_use"},
+		{"mixed", strings.Replace(first, `"id":"t"`, `"index":3,"id":"t"`, 1) + `data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"}"}}]},"finish_reason":"stop"}]}`, "tool_use"},
+		{"parallel missing index", `data: {"choices":[{"delta":{"tool_calls":[{"id":"t","function":{"name":"run"}},{"id":"u","function":{"name":"run"}}]},"finish_reason":"tool_calls"}]}`, ""},
+		{"truncated call", first + `data: {"choices":[{"delta":{},"finish_reason":"length"}]}`, ""},
+		{"missing", `data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`, ""},
+		{"ambiguous", first + `data: {"choices":[{"delta":{"tool_calls":[{"id":"other","function":{"name":"run","arguments":"}"}}]},"finish_reason":"stop"}]}`, ""},
+		{"length", `data: {"choices":[{"delta":{},"finish_reason":"length"}]}`, "max_tokens"},
+		{"normal", `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, "end_turn"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &http.Client{Transport: llmRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(text + tt.last + "\n\ndata: [DONE]\n\n"))}, nil
+			})}
+			result, err := (&App{}).chatCompletionOpenAI("k", "https://example.com", "model", map[string]interface{}{}, "test", "", "", client)
+			if tt.want == "" {
+				if err == nil {
+					t.Fatalf("accepted malformed stream: %s", result)
+				}
+				return
+			}
+			var msg struct {
+				StopReason string `json:"stop_reason"`
+				Content    []struct {
+					Type, ID, Name string
+					Input          json.RawMessage
+				}
+			}
+			if err != nil || json.Unmarshal([]byte(result), &msg) != nil || msg.StopReason != tt.want {
+				t.Fatalf("got %s, %v", result, err)
+			}
+			if tt.want == "tool_use" {
+				if len(msg.Content) != 2 {
+					t.Fatal(result)
+				}
+				call := msg.Content[1]
+				if call.Type != "tool_use" || call.ID != "t" || call.Name != "run" || string(call.Input) != "{}" {
+					t.Fatal(result)
+				}
+			}
+		})
+	}
+}
+
 func TestOpenAIProtocolsEmptyToolInput(t *testing.T) {
 	streams := map[string]string{
 		"openai":    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"t1\",\"function\":{\"name\":\"interrupt_command\",\"arguments\":\"\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n",

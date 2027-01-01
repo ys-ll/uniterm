@@ -702,6 +702,20 @@ describe('request retry and recovery', () => {
     useAIStore().createSession()
   })
 
+  it.each(['max_tokens', 'tool_use'])('keeps partial output and reports incomplete %s turns', async (reason) => {
+    const store = useAIStore()
+    const completed = vi.spyOn(store, 'markSessionCompleted')
+    vi.mocked(chat).mockImplementationOnce(async (opts) => {
+      opts.onChunk?.('Writing:')
+      opts.onStopReason?.(reason)
+    })
+    await runAgent('inspect')
+    expect(completed).not.toHaveBeenCalled()
+    expect(store.failedRequest).toBeTruthy()
+    expect(store.messages[store.messages.length - 1]?.content).toContain('Writing:')
+    expect(chat).toHaveBeenCalledTimes(1)
+  })
+
   it('resumes the exact failed call without replaying completed tools or adding a user turn', async () => {
     const store = useAIStore()
     mockExecuteCommand.mockResolvedValue({ output: 'done', exitCode: 0, timedOut: false })

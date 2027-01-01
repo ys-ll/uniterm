@@ -22,6 +22,17 @@ beforeEach(() => {
   vi.mocked(ChatCompletion).mockResolvedValue(JSON.stringify({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] }))
 })
 
+it('forwards the stop reason without losing partial text', async () => {
+  vi.mocked(ChatCompletion).mockResolvedValueOnce(JSON.stringify({
+    content: [{ type: 'text', text: 'Writing:' }], stop_reason: 'max_tokens'
+  }))
+  const onStopReason = vi.fn()
+  const onChunk = vi.fn()
+  await chat({ system: 'rules', messages: [], onChunk, onStopReason })
+  expect(onChunk).toHaveBeenCalledWith('Writing:')
+  expect(onStopReason).toHaveBeenCalledWith('max_tokens')
+})
+
 describe('model request timeout', () => {
   it.each([[undefined, 600], [0, 600], [-1, 600], [86401, 600], [NaN, 600], [1.5, 600], [1200, 1200]])('sends the normalized timeout (%s) as backend-only metadata', async (value, expected) => {
     Object.assign(settings.activeModel!, { requestTimeoutSeconds: value })
