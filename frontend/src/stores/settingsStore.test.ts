@@ -14,10 +14,11 @@ vi.hoisted(() => {
 vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn(() => () => {}) } }))
 vi.mock('../i18n', () => ({ setLocale: vi.fn() }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
+  FrontendLog: vi.fn(),
   LoadSettings: vi.fn(), SaveSettings: vi.fn(), LoadLocalState: vi.fn(), SaveLocalState: vi.fn(),
   LoadAIModels: vi.fn(), SaveAIModels: vi.fn(), GetAvailableShells: vi.fn(), SetDefaultSessionLogDir: vi.fn(),
 }))
-import { LoadSettings, SaveSettings, LoadLocalState, SaveLocalState, LoadAIModels, SaveAIModels, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { FrontendLog, LoadSettings, SaveSettings, LoadLocalState, SaveLocalState, LoadAIModels, SaveAIModels, GetAvailableShells, SetDefaultSessionLogDir } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from './settingsStore'
 import { useLocalStateStore } from './localStateStore'
 import { useAIConfigStore } from './aiConfigStore'
@@ -39,6 +40,7 @@ describe('active AI model migration', () => {
   it('saves the old choice locally before removing it from settings', async () => {
     const store = useSettingsStore()
     await store.init()
+    expect(FrontendLog).not.toHaveBeenCalled()
     expect(store.activeModelId).toBe('b')
     expect(useLocalStateStore().state.sidebarVisible).toBe(false)
     expect(vi.mocked(SaveLocalState).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(SaveSettings).mock.invocationCallOrder[0])
@@ -56,10 +58,45 @@ describe('active AI model migration', () => {
     expect(useSettingsStore().activeModelId).toBe('a')
   })
 
-  it('preserves legacy settings when the local migration cannot be saved', async () => {
-    vi.mocked(SaveLocalState).mockRejectedValueOnce(new Error('disk full'))
-    await expect(useSettingsStore().init()).rejects.toThrow('Could not save AI selection')
+  it.each(['init', 'reload'] as const)('repairs an obsolete local choice on %s', async action => {
+    vi.mocked(LoadLocalState).mockResolvedValue({ ai: { activeModelId: 'removed', modelPreferences: {} } } as any)
+    const store = useSettingsStore()
+    await store[action]()
+    expect(store.activeModelId).toBe('b')
+    expect(SaveLocalState).toHaveBeenCalledWith(expect.objectContaining({
+      ai: { activeModelId: 'b', modelPreferences: {} },
+    }))
+    expect(vi.mocked(SaveSettings).mock.calls[0][0].ai).not.toHaveProperty('activeModelId')
+  })
+
+  it('keeps the legacy id during local write failures and retries without restarting', async () => {
+    vi.mocked(SaveLocalState).mockRejectedValueOnce(new Error('busy')).mockRejectedValueOnce(new Error('busy'))
+    const store = useSettingsStore()
+    await store.init()
     expect(SaveSettings).not.toHaveBeenCalled()
+    expect(FrontendLog).toHaveBeenCalledWith('settings', expect.stringContaining('AI selection migration failed'))
+    store.settings.theme = 'dark'
+    store.settings.sidebarTabs.monitor = false
+    await store.save()
+    expect(vi.mocked(SaveSettings).mock.calls[0][0]).toMatchObject({
+      theme: 'dark', sidebarTabs: { monitor: false }, ai: { activeModelId: 'b' },
+    })
+    await store.save()
+    expect(SaveLocalState).toHaveBeenCalledTimes(3)
+    expect(vi.mocked(SaveSettings).mock.calls[1][0].ai).not.toHaveProperty('activeModelId')
+    expect(store.activeModelId).toBe('b')
+  })
+
+  it('recovers when only the legacy field cleanup failed', async () => {
+    vi.mocked(SaveSettings).mockRejectedValueOnce(new Error('busy'))
+    const store = useSettingsStore()
+    await store.init()
+    expect(FrontendLog).toHaveBeenCalledWith('settings', expect.stringContaining('cleanup failed'))
+    store.settings.terminal.theme = 'dracula'
+    await store.save()
+    expect(SaveLocalState).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(SaveSettings).mock.calls[1][0].terminal.theme).toBe('dracula')
+    expect(vi.mocked(SaveSettings).mock.calls[1][0].ai).not.toHaveProperty('activeModelId')
   })
 
   it('defers migration when settings cannot be read until unlock', async () => {
@@ -67,8 +104,23 @@ describe('active AI model migration', () => {
     const store = useSettingsStore()
     await store.init()
     expect(SaveLocalState).not.toHaveBeenCalled()
+    await store.save()
+    await store.save()
+    expect(SaveSettings).not.toHaveBeenCalled()
+    expect(FrontendLog).toHaveBeenCalledWith('settings', expect.stringContaining('init/load failed'))
+    expect(FrontendLog).toHaveBeenCalledWith('settings', expect.stringContaining('save skipped: settings not ready'))
+    expect(FrontendLog).toHaveBeenCalledTimes(2)
     await store.reload()
     expect(store.activeModelId).toBe('b')
+  })
+
+  it('logs save failures without forwarding the IPC payload', async () => {
+    const store = useSettingsStore()
+    await store.init()
+    vi.mocked(SaveSettings).mockRejectedValueOnce(new Error('secret-sentinel'))
+    await store.save()
+    expect(FrontendLog).toHaveBeenCalledWith('settings', 'settings.json save failed.')
+    expect(JSON.stringify(vi.mocked(FrontendLog).mock.calls)).not.toContain('secret-sentinel')
   })
 })
 

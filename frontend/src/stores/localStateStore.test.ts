@@ -33,6 +33,17 @@ describe('local AI preferences', () => {
     expect(store.state.ai?.activeModelId).toBe('b')
   })
 
+  it('replaces stale selections and drops the old variant when falling back', async () => {
+    vi.mocked(LoadLocalState).mockResolvedValue({ ai: {
+      activeModelId: 'removed', activeModelName: 'old-variant', modelPreferences: {},
+    } } as any)
+    const store = useLocalStateStore()
+    await store.ensureAISelection(['', ' ', 'a'], 'disabled')
+    expect(store.state.ai).toEqual({ activeModelId: 'a', modelPreferences: {} })
+    await store.ensureAISelection([], 'disabled')
+    expect(store.state.ai?.activeModelId).toBe('')
+  })
+
   it('keeps the reasoning effort when switching models and persists it across restart', async () => {
     const store = useLocalStateStore()
     await store.ensureAISelection(['a', 'b'])

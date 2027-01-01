@@ -592,7 +592,9 @@ func (s *SettingsStore) Load() (AppSettings, error) {
 	if needsSave {
 		// Force: the legacy-plaintext case changes nothing in the plaintext
 		// content, so the hash-skip would swallow the lazy encryption.
-		_ = s.ForceSave(settings)
+		if err := s.ForceSave(settings); err != nil {
+			logSettingsFailure(settingsFileName, "migration/write-back", err)
+		}
 	} else {
 		s.mu.Lock()
 		s.lastSavedHash = hash
