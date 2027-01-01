@@ -7,8 +7,8 @@ const (
 	execChStdin  byte = 0
 	execChStdout byte = 1
 	execChStderr byte = 2
-	execChResize byte = 3
-	execChError  byte = 4
+	execChError  byte = 3
+	execChResize byte = 4
 )
 
 func encodeStdin(data []byte) []byte {
