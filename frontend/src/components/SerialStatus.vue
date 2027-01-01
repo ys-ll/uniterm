@@ -13,8 +13,11 @@
       <SerialFields :form="draft" />
     </el-form>
     <template #footer>
+      <el-button v-if="profile" :loading="busy && saving" :disabled="busy || !connected" @click="apply(true)">
+        {{ t('serial.saveProfile') }}
+      </el-button>
       <el-button :disabled="busy" @click="visible = false">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="busy" @click="apply">{{ t('common.confirm') }}</el-button>
+      <el-button type="primary" :loading="busy && !saving" :disabled="busy || !connected" @click="apply(false)">{{ t('serial.apply') }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -23,15 +26,22 @@
 import { computed, ref } from 'vue'
 import { Settings2 } from '@lucide/vue'
 import { SerialBreak, SerialConfigure } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { useConnectionStore } from '../stores/connectionStore'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
 import type { ConnectionConfig } from '../types/session'
 import SerialFields from './SerialFields.vue'
 
 const props = defineProps<{ sessionId: string; config: ConnectionConfig; connected: boolean }>()
+const emit = defineEmits<{ saved: [settings: Partial<ConnectionConfig>] }>()
+const store = useConnectionStore()
+const profile = computed(() => props.config.id && store.connections.find(c =>
+  c.type === 'serial' && c.id === props.config.id,
+))
 const { t } = useI18n()
 const visible = ref(false)
 const busy = ref(false)
+const saving = ref(false)
 const live = ref({
   serialBaudRate: props.config.serialBaudRate || 115200,
   serialDataBits: props.config.serialDataBits || 8,
@@ -56,11 +66,22 @@ function open() {
   visible.value = true
 }
 
-async function apply() {
+async function apply(save: boolean) {
+  if (busy.value || !props.connected || (save && !profile.value)) return
+  const settings = { ...draft.value }
+  const id = props.config.id
+  saving.value = save
   busy.value = true
   try {
-    await SerialConfigure(props.sessionId, draft.value as Parameters<typeof SerialConfigure>[1])
-    live.value = { ...draft.value }
+    await SerialConfigure(props.sessionId, settings as Parameters<typeof SerialConfigure>[1])
+    live.value = settings
+    if (save) {
+      if (!profile.value || profile.value.id !== id || !await store.update(id, settings)) {
+        msg.error(t('serial.notSaved'))
+        return
+      }
+      emit('saved', settings)
+    }
     visible.value = false
   } catch (e) {
     msg.error(String(e))

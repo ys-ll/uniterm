@@ -51,7 +51,8 @@
 
     <SerialStatus v-if="panel?.type === 'serial' && panel.config && props.sessionId"
       :key="props.sessionId" ref="serialStatus" :session-id="props.sessionId"
-      :config="panel.config" :connected="serialConnected" />
+      :config="panel.config" :connected="serialConnected"
+      @saved="panelStore.updatePanelConfig(panel.id, $event)" />
 
     <div v-if="dragOver" class="drop-overlay">
       <span>{{ t('sftp.dropHere') }}</span>
