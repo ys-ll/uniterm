@@ -2791,6 +2791,8 @@
   "record.pauseBtn": "Duraklat",
   "record.playBtn": "Oynat",
   "record.speed": "Hız",
+  "record.nextOutput": "Sonraki çıktı",
+  "record.skipIdle": "2 saniyeden uzun beklemeleri atla",
   "record.loadFailed": "Yükleme başarısız: {error}",
   "record.sensitiveWarning": "Kayıt hassas bilgiler içerebilir. Lütfen güvenli bir şekilde saklayın.",
   "record.start": "Kaydı Başlat",

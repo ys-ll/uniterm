@@ -2791,6 +2791,8 @@
   "record.pauseBtn": "暫停",
   "record.playBtn": "播放",
   "record.speed": "倍速",
+  "record.nextOutput": "跳到下一次輸出",
+  "record.skipIdle": "自動略過超過 2 秒的閒置時間",
   "record.loadFailed": "載入失敗：{error}",
   "record.sensitiveWarning": "錄製內容可能包含敏感資訊，請妥善保管",
   "record.menu": "錄製",

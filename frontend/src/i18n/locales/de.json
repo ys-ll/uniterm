@@ -2769,6 +2769,8 @@
   "record.pauseBtn": "Pause",
   "record.playBtn": "Wiedergeben",
   "record.speed": "Geschwindigkeit",
+  "record.nextOutput": "Nächste Ausgabe",
+  "record.skipIdle": "Leerlauf nach 2 Sekunden überspringen",
   "record.loadFailed": "Laden fehlgeschlagen: {error}",
   "record.sensitiveWarning": "Die Aufzeichnung kann sensible Informationen enthalten. Bitte sicher aufbewahren.",
   "record.menu": "Aufnahme",

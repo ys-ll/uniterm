@@ -2785,6 +2785,8 @@
   "record.pauseBtn": "Pause",
   "record.playBtn": "Lire",
   "record.speed": "Vitesse",
+  "record.nextOutput": "Sortie suivante",
+  "record.skipIdle": "Ignorer les périodes d’inactivité après 2 secondes",
   "record.loadFailed": "Échec du chargement : {error}",
   "record.sensitiveWarning": "L'enregistrement peut contenir des informations sensibles. Veuillez le conserver en sécurité.",
   "record.menu": "Enregistrement",

@@ -2769,6 +2769,8 @@
   "record.pauseBtn": "一時停止",
   "record.playBtn": "再生",
   "record.speed": "倍速",
+  "record.nextOutput": "次の出力へ",
+  "record.skipIdle": "2 秒を超える待機時間をスキップ",
   "record.loadFailed": "読み込みに失敗しました：{error}",
   "record.sensitiveWarning": "録画内容に機密情報が含まれている可能性があります。安全に保管してください。",
   "record.menu": "録画",
