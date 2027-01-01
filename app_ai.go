@@ -1270,28 +1270,21 @@ func anthropicToolToResponses(t map[string]interface{}) map[string]interface{} {
 }
 
 // convertAnthropicMessageToResponses converts one Anthropic-format message to
-// Responses API input items. Text turns become message items with
-// input_text/output_text; tool_use becomes function_call; tool_result becomes
-// function_call_output.
+// Responses API input items. Use simple string content for assistant history.
+// vLLM validates output_text parts as full output messages, which require
+// provider-generated metadata such as id and status that we don't store (#562).
 func convertAnthropicMessageToResponses(msg map[string]interface{}) []map[string]interface{} {
 	role, _ := msg["role"].(string)
 	content := msg["content"]
 
 	var results []map[string]interface{}
 
-	textType := "input_text"
-	if role == "assistant" {
-		textType = "output_text"
-	}
-
 	if contentStr, ok := content.(string); ok {
 		if contentStr != "" {
-			results = append(results, map[string]interface{}{
-				"role": role,
-				"content": []map[string]interface{}{
-					{"type": textType, "text": contentStr},
-				},
-			})
+			if role != "assistant" {
+				content = []map[string]interface{}{{"type": "input_text", "text": contentStr}}
+			}
+			results = append(results, map[string]interface{}{"role": role, "content": content})
 		}
 		return results
 	}
@@ -1301,6 +1294,7 @@ func convertAnthropicMessageToResponses(msg map[string]interface{}) []map[string
 		return results
 	}
 
+	var assistantText strings.Builder
 	var textParts []map[string]interface{}
 	for _, block := range contentBlocks {
 		b, ok := block.(map[string]interface{})
@@ -1310,7 +1304,11 @@ func convertAnthropicMessageToResponses(msg map[string]interface{}) []map[string
 		switch b["type"] {
 		case "text":
 			if txt, _ := b["text"].(string); txt != "" {
-				textParts = append(textParts, map[string]interface{}{"type": textType, "text": txt})
+				if role == "assistant" {
+					assistantText.WriteString(txt)
+				} else {
+					textParts = append(textParts, map[string]interface{}{"type": "input_text", "text": txt})
+				}
 			}
 		case "image":
 			// Images are only ever sent by the user; the Responses API takes a
@@ -1349,13 +1347,11 @@ func convertAnthropicMessageToResponses(msg map[string]interface{}) []map[string
 		}
 	}
 
-	if len(textParts) > 0 {
-		msgItem := map[string]interface{}{"role": role, "content": textParts}
-		if role == "assistant" {
-			results = append([]map[string]interface{}{msgItem}, results...)
-		} else {
-			results = append(results, msgItem)
-		}
+	if assistantText.Len() > 0 {
+		msgItem := map[string]interface{}{"role": role, "content": assistantText.String()}
+		results = append([]map[string]interface{}{msgItem}, results...)
+	} else if len(textParts) > 0 {
+		results = append(results, map[string]interface{}{"role": role, "content": textParts})
 	}
 
 	return results

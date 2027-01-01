@@ -908,6 +908,35 @@ func TestConvertAnthropicMessageToResponses_TextOnlyUnchanged(t *testing.T) {
 	}
 }
 
+func TestConvertAnthropicMessageToResponsesAssistantHistory(t *testing.T) {
+	// #562: vLLM rejects output_text parts on a simple assistant input message.
+	var messages []map[string]interface{}
+	if err := json.Unmarshal([]byte(`[
+		{"role":"assistant","content":"Earlier answer"},
+		{"role":"assistant","content":[
+			{"type":"text","text":"Checking "},
+			{"type":"text","text":"time"},
+			{"type":"tool_use","id":"call_1","name":"execute_command","input":{"command":"timedatectl status"}}
+		]},
+		{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_1","content":"NTP active"}]}
+	]`), &messages); err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]interface{}
+	for _, msg := range messages {
+		got = append(got, convertAnthropicMessageToResponses(msg)...)
+	}
+	want := []map[string]interface{}{
+		{"role": "assistant", "content": "Earlier answer"},
+		{"role": "assistant", "content": "Checking time"},
+		{"type": "function_call", "call_id": "call_1", "name": "execute_command", "arguments": `{"command":"timedatectl status"}`},
+		{"type": "function_call_output", "call_id": "call_1", "output": "NTP active"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unexpected Responses history: %#v", got)
+	}
+}
+
 // TestValidateRequestAttachments covers the size / format / count boundaries.
 func TestValidateRequestAttachments(t *testing.T) {
 	// A valid PNG whose header declares a huge frame: small in bytes, legal
