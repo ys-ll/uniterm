@@ -387,6 +387,7 @@ import WindowControls from './WindowControls.vue'
 import PanelToggleIcon from './icons/PanelToggleIcon.vue'
 import TabsList from './TabsList.vue'
 import { useLazyMount } from '../composables/useLazyMount'
+import { useWindowMaximised } from '../composables/useWindowMaximised'
 
 const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
 const ExportDialog = defineAsyncComponent(() => import('./ExportDialog.vue'))
@@ -701,7 +702,7 @@ function disconnectMcpSession(id: string, status: string) {
 }
 
 const platform = ref(detectPlatformSync())
-const isMaximised = ref(false)
+const { isMaximised, updateMaximisedState } = useWindowMaximised()
 
 // The app draws its own window controls on every platform — but not when the
 // user opted into the OS native title bar at startup, which already provides
@@ -734,14 +735,6 @@ const showBrandMark = computed(() =>
   !isPhoneLayout.value &&
   !(systemTitleBarAtStartup.value ?? localStateStore.state.systemTitleBar)
 )
-
-async function updateMaximisedState() {
-  try {
-    isMaximised.value = await Window.IsMaximised()
-  } catch {
-    // ignore
-  }
-}
 
 function onMinimise() {
   // Minimize-to-tray (issue #1556): hide the window instead of minimising so
@@ -850,7 +843,6 @@ function onDblClick(e: MouseEvent) {
 }
 
 function onWindowResize() {
-  updateMaximisedState()
   // Debounce save to avoid frequent writes during drag-resize
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(saveWindowState, 500)
@@ -868,7 +860,6 @@ onMounted(async () => {
   } catch {
     platform.value = 'windows'
   }
-  updateMaximisedState()
   window.addEventListener('resize', onWindowResize)
 })
 
