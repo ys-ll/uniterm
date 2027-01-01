@@ -749,6 +749,19 @@ func TestPtyAdapterForwardsExecFilterEncoding(t *testing.T) {
 	}
 }
 
+type networkDeviceStub struct{ session.Session }
+
+func (networkDeviceStub) RemoteDistro() string { return "huawei" }
+
+func TestPtyAdapterForwardsNetworkVendor(t *testing.T) {
+	if got := (ptyAdapter{s: networkDeviceStub{}}).RemoteDistro(); got != "huawei" {
+		t.Fatalf("adapter dropped SSH vendor: %q", got)
+	}
+	if got := (ptyAdapter{s: execFilterStub{}}).RemoteDistro(); got != "" {
+		t.Fatalf("unexpected vendor for non-SSH session: %q", got)
+	}
+}
+
 type foregroundInterruptSession struct {
 	*session.SSHSession
 	writes   []string
