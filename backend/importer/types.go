@@ -28,6 +28,8 @@ type ParseOptions struct {
 // ImportResult is the normalized output of every provider. IDs are already
 // regenerated; Warnings records non-fatal issues (e.g. "password not imported").
 type ImportResult struct {
+	JumpChains  []session.JumpChain        `json:"jumpChains,omitempty"`
+	Proxies     *session.ProxyStoreData    `json:"proxies,omitempty"`
 	Identities  *session.IdentityStoreData `json:"identities,omitempty"`
 	Tunnels     *session.TunnelStoreData   `json:"tunnels,omitempty"`
 	Groups      []session.ConnectionGroup  `json:"groups"`

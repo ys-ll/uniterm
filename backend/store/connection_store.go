@@ -19,6 +19,7 @@ type PasswordStore interface {
 }
 
 type ConnectionStore struct {
+	JumpChains    JumpChainStore
 	configDir     string
 	passwordStore PasswordStore        // nil = encrypted fields pass through untouched (backward compat)
 	legacy        LegacyPasswordSource // optional fallback to pre-enc:v1 keychain entries
@@ -30,13 +31,14 @@ func NewConnectionStore(configDir string) (*ConnectionStore, error) {
 	if err := os.MkdirAll(configDir, 0755); err != nil {
 		return nil, err
 	}
-	return &ConnectionStore{configDir: configDir}, nil
+	return &ConnectionStore{configDir: configDir, JumpChains: JumpChainStore{path: filepath.Join(configDir, jumpChainFile)}}, nil
 }
 
 // SetPasswordStore sets the external password store. Once set, secret fields
 // are written encrypted and decrypted on load.
 func (s *ConnectionStore) SetPasswordStore(ps PasswordStore) {
 	s.passwordStore = ps
+	s.JumpChains.cipher = ps
 }
 
 // SetLegacyKeychain wires the pre-enc:v1 keychain so a connection that lacks

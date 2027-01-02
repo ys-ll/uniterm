@@ -47,6 +47,7 @@ var defaultSyncedFiles = []string{
 	"tunnels.json",
 	"identities.json",
 	"proxies.json",
+	"jumpChains.json",
 }
 
 // syncableFiles is the full menu offered by the sync-scope picker: the

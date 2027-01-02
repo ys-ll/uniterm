@@ -77,6 +77,7 @@ export const SYNC_FILE_ITEMS: { file: string; label: string }[] = [
   { file: 'tunnels.json', label: 'settings.tunnels' },
   { file: 'identities.json', label: 'settings.identities' },
   { file: 'proxies.json', label: 'settings.proxies' },
+  { file: 'jumpChains.json', label: 'settings.jumpChains' },
   { file: 'ai.json', label: 'settings.ai' },
   { file: 'skills.json', label: 'sync.skills' },
   { file: 'commands.json', label: 'sync.commands' },

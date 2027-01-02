@@ -409,14 +409,11 @@ func (a *App) setupJumpHostTunnel(sessionID string, sessionType string, config *
 // Each hop uses its own identity; temporary credentials on the child only
 // fill missing fields on its immediate parent and never override identities.
 func (a *App) sessionJumpHostChain(config session.ConnectionConfig) ([]session.ConnectionConfig, error) {
-	data, err := a.connectionStore.Load()
+	data, err := a.LoadConnections()
 	if err != nil {
 		return nil, fmt.Errorf("load connections for tunnel: %w", err)
 	}
-	index := make(map[string]session.ConnectionConfig, len(data.Connections))
-	for _, c := range data.Connections {
-		index[c.ID] = c
-	}
+	index := data.SSHIndex()
 	chain, err := session.BuildHopChain(config.TunnelSSHConnID, func(id string) (session.ConnectionConfig, bool) {
 		c, ok := index[id]
 		return c, ok

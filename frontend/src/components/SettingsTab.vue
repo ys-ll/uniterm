@@ -894,6 +894,10 @@
         <IdentityEditDialog v-model:visible="identityDialogVisible" :identity="editingIdentity" @saved="identityStore.load()" />
       </SettingsSection>
 
+      <SettingsSection v-if="settingsStore.activeCategory === 'jump-chains'" :title="t('settings.jumpChains')" :description="t('conn.tunnelChainHint')">
+        <JumpChainSettings />
+      </SettingsSection>
+
       <!-- 代理 -->
       <SettingsSection v-if="settingsStore.activeCategory === 'proxies'" :title="t('settings.proxies')" :description="t('settings.proxiesDesc')">
         <el-button type="primary" @click="openProxyDialog()">{{ t('settings.addProxy') }}</el-button>
@@ -1908,7 +1912,7 @@
 <script setup lang="ts">
 import ExternalEditorInput from './ExternalEditorInput.vue'
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, Bot, Info, Cloud, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, WandSparkles, SquareSlash, SquareTerminal, FolderOpen, Key, KeyRound, Route, ChevronLeft, ChevronRight, ChevronDown, Plug, ServerCog, ArrowRightLeft, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check } from '@lucide/vue'
+import { Settings, Monitor, Bot, Info, Cloud, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, WandSparkles, SquareSlash, SquareTerminal, FolderOpen, Key, KeyRound, Network, Route, ChevronLeft, ChevronRight, ChevronDown, Plug, ServerCog, ArrowRightLeft, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -1959,6 +1963,7 @@ import CustomThemeEditor from './CustomThemeEditor.vue'
 import HighlightColorsDialog from './HighlightColorsDialog.vue'
 import DataDirDialog from './DataDirDialog.vue'
 import IdentityEditDialog from './IdentityEditDialog.vue'
+import JumpChainSettings from './JumpChainSettings.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import JdbcPluginEditDialog from './JdbcPluginEditDialog.vue'
 import { JdbcGetEnv, JdbcListJars, JdbcGetPlugins, JdbcDeletePlugin, JdbcOpenPluginDir } from '../../bindings/github.com/ys-ll/uniterm/app'
@@ -2869,7 +2874,7 @@ async function pickSftpDownloadDir() {
 }
 
 watch(() => settingsStore.openCategory, (cat) => {
-  if (cat && (cat === 'basic' || cat === 'terminal' || cat === 'ai' || cat === 'sync' || cat === 'about' || (cat === 'keyboard' && !isMobile) || cat === 'identities' || cat === 'proxies' || (cat === 'tunnels' && !webServerMode.value))) {
+  if (cat && (cat === 'basic' || cat === 'terminal' || cat === 'ai' || cat === 'sync' || cat === 'about' || (cat === 'keyboard' && !isMobile) || cat === 'identities' || cat === 'proxies' || cat === 'jump-chains' || (cat === 'tunnels' && !webServerMode.value))) {
     settingsStore.activeCategory = cat
     settingsStore.openCategory = null
   }
@@ -3348,6 +3353,7 @@ const categories = computed(() => {
     // the operator enables the group, so keep the server-mode hide as well.
     ...(!isMobile && features.enabled('mcpServer') && !webServerMode.value ? [{ key: 'mcp', label: t('settings.mcp'), icon: ServerCog, group: 'ai' }] : []),
     { key: 'identities', label: t('settings.identities'), icon: KeyRound, group: 'net' },
+    { key: 'jump-chains', label: t('settings.jumpChains'), icon: Network, group: 'net' },
     { key: 'proxies', label: t('settings.proxies'), icon: Route, group: 'net' },
     // Tunnels bind their forward ports on the worker host — desktop-only.
     ...(!webServerMode.value ? [{ key: 'tunnels', label: t('settings.tunnels'), icon: ArrowRightLeft, group: 'net' }] : []),

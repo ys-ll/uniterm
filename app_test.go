@@ -441,6 +441,11 @@ func newRekeyHarness(t *testing.T, startMode, startPass string) rekeyHarness {
 		ID: "c1", Type: "ssh", Host: "h", Port: 22, AuthType: "password", Password: "pw-conn"}}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := connStore.JumpChains.Save(store.JumpChainData{JumpChains: []session.JumpChain{{
+		ID: "jumpchain-test", Name: "test", Hops: []session.ConnectionConfig{{Type: "ssh", Host: "gateway", Port: 22, User: "user", AuthType: "password", Password: "pw-hop"}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := identStore.Save(session.IdentityStoreData{Identities: []session.Identity{{
 		ID: "i1", AuthType: "password", Password: "pw-ident"}}}); err != nil {
 		t.Fatal(err)

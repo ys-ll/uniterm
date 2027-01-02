@@ -42,6 +42,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strconv"
 	"strings"
 	stdsync "sync"
@@ -1198,7 +1199,33 @@ func (a *App) LoadConnections() (session.ConnectionStoreData, error) {
 	if a.connectionStore == nil {
 		return session.ConnectionStoreData{}, fmt.Errorf("connection store not initialized")
 	}
-	return a.connectionStore.Load()
+	data, err := a.connectionStore.Load()
+	if err != nil {
+		return data, err
+	}
+	chains, err := a.connectionStore.JumpChains.Load()
+	data.JumpChains = chains.JumpChains
+	return data, err
+}
+
+func (a *App) SaveJumpChains(chains []session.JumpChain) error {
+	if a.connectionStore == nil {
+		return fmt.Errorf("connection store not initialized")
+	}
+	data, err := a.connectionStore.Load()
+	if err != nil {
+		return err
+	}
+	data.JumpChains = chains
+	if err := data.ValidateJumpChains(); err != nil {
+		return err
+	}
+	if err := a.connectionStore.JumpChains.Save(store.JumpChainData{JumpChains: chains}); err != nil {
+		return err
+	}
+	a.emit("store:jumpChains:changed", chains)
+	a.triggerAutoSync()
+	return nil
 }
 
 // GetTOTPCode returns the current code for a decrypted TOTP secret. Bastion
@@ -1239,6 +1266,8 @@ func (a *App) SaveProxies(data session.ProxyStoreData) error {
 }
 
 type ExportOptions struct {
+	JumpChainIDs   []string `json:"jumpChainIds"`
+	ProxyIDs       []string `json:"proxyIds"`
 	ConnectionIDs  []string `json:"connectionIds"`
 	GroupIDs       []string `json:"groupIds"`
 	IdentityIDs    []string `json:"identityIds"`
@@ -1272,12 +1301,12 @@ func (a *App) exportArchive(password string, options ExportOptions) ([]byte, err
 	var data session.ConnectionStoreData
 	var err error
 	hasTunnels := len(options.TunnelIDs)+len(options.TunnelGroupIDs) > 0
-	if len(options.ConnectionIDs)+len(options.GroupIDs) > 0 {
+	if len(options.ConnectionIDs)+len(options.GroupIDs)+len(options.JumpChainIDs) > 0 {
 		data, err = a.LoadConnections()
 		if err != nil {
 			return nil, err
 		}
-	} else if !hasTunnels && len(options.IdentityIDs) == 0 && !options.QuickCommands {
+	} else if !hasTunnels && len(options.IdentityIDs)+len(options.ProxyIDs) == 0 && !options.QuickCommands {
 		return nil, fmt.Errorf("select data to export")
 	}
 	var tunnels *session.TunnelStoreData
@@ -1291,12 +1320,28 @@ func (a *App) exportArchive(password string, options ExportOptions) ([]byte, err
 			return nil, err
 		}
 	}
+	var source session.ProxyStoreData
+	if len(options.ProxyIDs) > 0 {
+		source, err = a.LoadProxies()
+		if err != nil {
+			return nil, err
+		}
+	}
+	data, proxies, err := importer.SelectNetwork(data, source, options.JumpChainIDs, options.ProxyIDs)
+	if err != nil {
+		return nil, err
+	}
 	data, err = importer.SelectConnections(data, options.ConnectionIDs, options.GroupIDs, tunnels)
 	if err != nil {
 		return nil, err
 	}
+	for _, c := range data.Connections {
+		if c.ProxyId != "" && c.ProxyId != "system" && !slices.Contains(options.ProxyIDs, c.ProxyId) {
+			return nil, fmt.Errorf("missing proxy for %s", c.Name)
+		}
+	}
 	var identities *session.IdentityStoreData
-	if len(options.IdentityIDs) > 0 || len(data.Connections) > 0 {
+	if len(options.IdentityIDs) > 0 || len(data.Connections)+len(data.JumpChains) > 0 {
 		ids, err := a.LoadIdentities()
 		if err != nil {
 			return nil, err
@@ -1313,7 +1358,7 @@ func (a *App) exportArchive(password string, options ExportOptions) ([]byte, err
 			return nil, err
 		}
 	}
-	return importer.ExportArchive(data, password, qc, identities, tunnels)
+	return importer.ExportArchive(data, password, qc, identities, tunnels, proxies)
 }
 
 // loadQuickCommandsForExport returns nil when the store is unavailable so an
@@ -1344,13 +1389,13 @@ func (a *App) ParseImportFile(format, srcPath, password string) (*importer.Impor
 // credentials on the destination never replace the ones used by the archive.
 func (a *App) ApplyImport(result importer.ImportResult) error {
 	var merged session.ConnectionStoreData
-	hasConnections := len(result.Groups) > 0 || len(result.Connections) > 0
+	hasConnections := len(result.JumpChains) > 0 || len(result.Groups) > 0 || len(result.Connections) > 0
 	if hasConnections {
 		existing, err := a.LoadConnections()
 		if err != nil {
 			return err
 		}
-		merged = importer.MergeImported(existing, session.ConnectionStoreData{Groups: result.Groups, Connections: result.Connections})
+		merged = importer.MergeImported(existing, session.ConnectionStoreData{JumpChains: result.JumpChains, Groups: result.Groups, Connections: result.Connections})
 	}
 	var err error
 	var tunnels session.TunnelStoreData
@@ -1361,6 +1406,17 @@ func (a *App) ApplyImport(result importer.ImportResult) error {
 		}
 		tunnels.Groups = append(tunnels.Groups, incoming.Groups...)
 		tunnels.Tunnels = append(tunnels.Tunnels, incoming.Tunnels...)
+	}
+	if incoming := result.Proxies; incoming != nil && len(incoming.Proxies) > 0 {
+		ps, err := a.LoadProxies()
+		if err != nil {
+			return err
+		}
+		ps.Proxies = append(ps.Proxies, incoming.Proxies...)
+		if err := a.SaveProxies(ps); err != nil {
+			return err
+		}
+		a.emit("store:proxies:changed", ps)
 	}
 	if incoming := result.Identities; incoming != nil && len(incoming.Identities) > 0 {
 		ids, err := a.LoadIdentities()
@@ -1374,6 +1430,12 @@ func (a *App) ApplyImport(result importer.ImportResult) error {
 		a.emit("store:identities:changed", ids)
 	}
 	if hasConnections {
+		if len(result.JumpChains) > 0 {
+			if err := a.SaveJumpChains(merged.JumpChains); err != nil {
+				return err
+			}
+		}
+		merged.JumpChains = nil
 		if err := a.saveConnections(merged); err != nil {
 			return err
 		}
@@ -1490,14 +1552,11 @@ func (a *App) LoadTunnels() (session.TunnelStoreData, error) {
 // connResolver returns a resolver over the current saved connections so the
 // tunnel layer can look up the exit connection and recurse its jump hosts.
 func (a *App) connResolver() (session.ConnResolver, error) {
-	conns, err := a.connectionStore.Load()
+	conns, err := a.LoadConnections()
 	if err != nil {
 		return nil, err
 	}
-	index := make(map[string]session.ConnectionConfig, len(conns.Connections))
-	for _, c := range conns.Connections {
-		index[c.ID] = c
-	}
+	index := conns.SSHIndex()
 	idResolve, err := a.identityResolver()
 	if err != nil {
 		return nil, err
@@ -1973,7 +2032,7 @@ func (a *App) ClearBackgroundImage() error {
 func (a *App) syncableStores() []sync.SyncableStore {
 	stores := make([]sync.SyncableStore, 0, 8)
 	if a.connectionStore != nil {
-		stores = append(stores, a.connectionStore)
+		stores = append(stores, a.connectionStore, &a.connectionStore.JumpChains)
 	}
 	if a.identityStore != nil {
 		stores = append(stores, a.identityStore)
@@ -2021,6 +2080,9 @@ func (a *App) syncableStores() []sync.SyncableStore {
 // and emits events so the frontend refreshes without a restart.
 func (a *App) reloadStoresAfterSync() {
 	if a.connectionStore != nil {
+		if data, err := a.connectionStore.JumpChains.Load(); err == nil {
+			a.emit("store:jumpChains:changed", data.JumpChains)
+		}
 		if data, err := a.connectionStore.Load(); err == nil {
 			a.emit("store:connections:changed", data)
 		}
@@ -3273,6 +3335,10 @@ func (a *App) reencryptAll(cs *credentials.Store, oldKey, newKey []byte) error {
 	if err != nil {
 		return err
 	}
+	chains, err := a.connectionStore.JumpChains.Load()
+	if err != nil {
+		return err
+	}
 	proxies, err := a.proxyStore.Load()
 	if err != nil {
 		return err
@@ -3294,6 +3360,7 @@ func (a *App) reencryptAll(cs *credentials.Store, oldKey, newKey []byte) error {
 		func() error { return a.settingsStore.ForceSave(settings) },
 		func() error { return a.identityStore.ForceSave(idents) },
 		func() error { return a.proxyStore.ForceSave(proxies) },
+		func() error { return a.connectionStore.JumpChains.ForceSave(chains) },
 		func() error { return a.aiConfigStore.ForceSave(ai) },
 		func() error { return a.mcpClientStore.ForceSave(mcpClients) },
 		func() error { return a.tunnelStore.ForceSave(tunnels) },

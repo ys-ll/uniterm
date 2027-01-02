@@ -228,7 +228,7 @@ type ConnectionConfig struct {
 	PostLoginScript string `json:"postLoginScript,omitempty"`
 	// Post-login expect/send automation: interactive steps executed after login.
 	PostLoginExpectSteps []PostLoginExpectStep `json:"postLoginExpectSteps,omitempty"`
-	// SSH tunnel: reference to an existing SSH connection used as a jump host.
+	// SSH tunnel: reference to a saved SSH connection or a jump-chain ID.
 	// When set, the connection goes through local port forwarding:
 	//   127.0.0.1:auto-port → tunnel SSH → target Host:Port
 	TunnelSSHConnID string `json:"tunnelSSHConnId,omitempty"`
@@ -613,7 +613,14 @@ type SavedWorkspaceLayoutNode struct {
 }
 
 // ConnectionStoreData is the top-level structure persisted to connections.json.
+type JumpChain struct {
+	ID   string             `json:"id"`
+	Name string             `json:"name"`
+	Hops []ConnectionConfig `json:"hops"` // entry first, exit last
+}
+
 type ConnectionStoreData struct {
+	JumpChains  []JumpChain        `json:"jumpChains,omitempty"`
 	Groups      []ConnectionGroup  `json:"groups"`
 	Connections []ConnectionConfig `json:"connections"`
 }

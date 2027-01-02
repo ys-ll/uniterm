@@ -271,56 +271,8 @@
                 <el-input v-model="form.sentinelPassword" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.sentinelAuthHint')" />
               </el-form-item>
             </div>
-            <el-form-item v-if="!webServerMode && form.authType === 'key' && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyPath')">
-              <el-input v-model="form.keyPath" :placeholder="t('conn.keyPathPlaceholder')">
-                <template #append>
-                  <div class="key-path-actions">
-                    <el-tooltip :content="t('conn.selectKeyFile')" placement="top">
-                      <el-button :aria-label="t('conn.selectKeyFile')" @click="selectKeyFile">
-                        <el-icon size="1rem"><FolderOpen /></el-icon>
-                      </el-button>
-                    </el-tooltip>
-                    <span class="key-path-divider" aria-hidden="true"></span>
-                    <el-tooltip :content="t('conn.useDefaultKey')" placement="top">
-                      <el-button :aria-label="t('conn.useDefaultKey')" @click="useDefaultKeyPath">
-                        <el-icon size="1rem"><KeyRound /></el-icon>
-                      </el-button>
-                    </el-tooltip>
-                  </div>
-                </template>
-              </el-input>
-            </el-form-item>
-            <el-form-item v-if="form.authType === 'keyText' && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyContent')">
-              <template v-if="!keyContentRevealed">
-                <el-button size="small" @click="keyContentRevealed = true">
-                  <el-icon size="0.875rem"><Eye /></el-icon>
-                  <span style="margin-left: 0.25rem">{{ t('conn.keyTextReveal') }}</span>
-                </el-button>
-              </template>
-              <template v-else>
-                <el-input
-                  v-model="form.keyContent"
-                  type="textarea"
-                  :rows="7"
-                  class="key-text-area mono"
-                  :placeholder="t('conn.keyContentPlaceholder')"
-                  spellcheck="false"
-                />
-                <div class="key-content-actions">
-                  <el-button size="small" @click="keyContentRevealed = false">
-                    <el-icon size="0.875rem"><EyeOff /></el-icon>
-                    <span style="margin-left: 0.25rem">{{ t('conn.keyTextHide') }}</span>
-                  </el-button>
-                  <el-button size="small" @click="importKeyText">
-                    <el-icon size="0.875rem"><FolderOpen /></el-icon>
-                    <span style="margin-left: 0.25rem">{{ t('conn.importFromFile') }}</span>
-                  </el-button>
-                </div>
-              </template>
-            </el-form-item>
-            <el-form-item v-if="(form.authType === 'key' || form.authType === 'keyText') && (form.type === 'ssh' || form.type === 'scp' || form.type === 'sftp' || form.type === 'mosh' || form.type === 'x11-desktop')" :label="t('conn.keyPassphrase')">
-              <el-input v-model="form.password" type="password" show-password :key="passwordInputKey" :placeholder="t('conn.keyPassphrasePlaceholder')" />
-            </el-form-item>
+            <SSHKeyFields v-if="isSSHAlgoType && (form.authType === 'key' || form.authType === 'keyText')"
+              :key="passwordInputKey" :form="form" :web-server-mode="webServerMode" />
             <template v-if="isSSHAlgoType && form.authType !== 'kerberos' && otpEnabled">
               <el-form-item :label="t('conn.otpType')">
                 <el-select v-model="otpType">
@@ -1083,7 +1035,17 @@
               <div class="adv-grid">
                 <div class="field-row">
                   <el-form-item v-if="showTunnel" :label="t('conn.tunnel')">
-                    <el-select
+                    <el-radio-group v-model="jumpMode" style="margin-bottom: .5rem" @change="form.tunnelSSHConnId = undefined">
+                      <el-radio-button value="ssh">{{ t('tunnels.sshConn') }}</el-radio-button>
+                      <el-radio-button value="chain">{{ t('conn.jumpChain') }}</el-radio-button>
+                    </el-radio-group>
+                    <el-select v-if="jumpMode === 'chain'" :model-value="form.tunnelSSHConnId" clearable filterable
+                      :placeholder="t('conn.jumpChain')" style="width: 100%" @change="selectChain">
+                      <el-option value="__new__" :label="'+ ' + t('settings.addJumpChain')" />
+                      <el-option v-for="chain in connectionStore.jumpChains" :key="chain.id" :value="chain.id"
+                        :label="chain.name + ' · ' + chain.hops.map(h => h.host + ':' + h.port).join(' → ')" />
+                    </el-select>
+                    <el-select v-else
                       v-model="form.tunnelSSHConnId"
                       :placeholder="t('conn.tunnelPlaceholder')"
                       clearable
@@ -1145,7 +1107,8 @@
 
   <!-- New identity / keychain dialog (reuses the settings one) -->
   <IdentityEditDialog v-model:visible="identityDialogVisible" :identity="null" @saved="onIdentitySaved" />
-  <!-- New proxy dialog (reuses the settings one) -->
+  <!-- Reuse the settings editors for quick creation. -->
+  <JumpChainEditDialog v-model:visible="chainDialog" :chain="null" @saved="form.tunnelSSHConnId = $event.id" />
   <ProxyEditDialog v-model:visible="proxyDialogVisible" :proxy="null" @saved="onProxySaved" />
   <!-- SSH algorithm editor for custom mode -->
   <SSHAlgorithmsDialog v-model:visible="sshAlgoDialogVisible" :config="form.sshAlgorithms" @save="onSSHAlgoSaved" />
@@ -1163,16 +1126,18 @@ import { useProxyStore } from '../stores/proxyStore'
 import { isBbs } from '../services/bbs'
 import { useI18n } from '../i18n'
 import type { ConnectionConfig, ConnectionGroup, PostLoginExpectStep, SSHAlgoConfig } from '../types/session'
-import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubeconfigFile, GetPlatform, GetAllFonts, SerialPortDetails, TestConnection, GetDefaultSSHKeyPaths } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { OpenFileDialog, OpenFileDialogFiltered, OpenKubeconfigFile, GetPlatform, GetAllFonts, SerialPortDetails, TestConnection } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
-import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound, Check, Database, SquareTerminal } from '@lucide/vue'
+import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, Check, Database, SquareTerminal } from '@lucide/vue'
 import { listContexts } from '../services/k8sClient'
 import SerialFields from './SerialFields.vue'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
 import IdentityEditDialog from './IdentityEditDialog.vue'
 import GroupDialog from './GroupDialog.vue'
+import SSHKeyFields from './SSHKeyFields.vue'
+import JumpChainEditDialog from './JumpChainEditDialog.vue'
 import ProxyEditDialog from './ProxyEditDialog.vue'
 import SSHAlgorithmsDialog from './SSHAlgorithmsDialog.vue'
 import TotpCodePanel from './TotpCodePanel.vue'
@@ -1204,13 +1169,7 @@ const panelStore = usePanelStore()
 const identityStore = useIdentityStore()
 const proxyStore = useProxyStore()
 
-// Gates the keyText paste area: the private key stays hidden behind a single
-// "show" button until the user reveals it. Declared early (top of setup) so
-// resetForm — fired by an immediate watch during setup — can read it without
-// hitting the temporal dead zone (a late declaration there caused a ReferenceError
-// that blanked the whole form in dev).
-const keyContentRevealed = ref(false)
-// Gates the inline kubeconfig paste area, mirroring keyContentRevealed: hidden
+// Gates the inline kubeconfig paste area, hidden
 // behind a single "show" button so a stored kubeconfig isn't dumped on screen
 // the moment the form opens.
 const k8sConfigRevealed = ref(false)
@@ -1624,6 +1583,13 @@ const category = computed(() => {
   if (form.type === 'database') return isSqlDbType(form.dbType) ? 'sql' : 'nosql'
   return connectionTypeInfo(form.type)?.category || 'terminal'
 })
+
+const jumpMode = ref<'ssh' | 'chain'>('ssh')
+const chainDialog = ref(false)
+function selectChain(id?: string) {
+  if (id === '__new__') chainDialog.value = true
+  else form.tunnelSSHConnId = id
+}
 
 const sshConnections = computed(() =>
   connectionStore.connections
@@ -2281,6 +2247,7 @@ watch(() => props.editConfig, (config) => {
     // password) don't leak values from a previously edited connection. Then
     // merge the config over the clean defaults.
     resetForm()
+    jumpMode.value = config.tunnelSSHConnId?.startsWith('jumpchain-') ? 'chain' : 'ssh'
     hydrating.value = true
     Object.assign(form, { ...config, postLoginExpectSteps: cloneExpectSteps(config.postLoginExpectSteps || []) })
     if (!form.vncSecurity) form.vncSecurity = 'auto'
@@ -2487,12 +2454,6 @@ watch(() => form.authType, (val) => {
 })
 
 function resetForm() {
-  // Always re-hide the keyText paste area when the dialog (re)opens, whether
-  // editing an existing connection or creating a new one, so a prior reveal
-  // can't leak the previous connection's PEM into a fresh edit.
-  keyContentRevealed.value = false
-  // Same for the inline kubeconfig area — a stored kubeconfig is sensitive
-  // material just like a private key.
   k8sConfigRevealed.value = false
   form.id = ''
   form.name = ''
@@ -2598,6 +2559,7 @@ function resetForm() {
   form.serialSendMode = undefined
   form.serialDTR = form.serialRTS = undefined
   form.serialCharDelay = form.serialLineDelay = undefined
+  jumpMode.value = 'ssh'
   form.tunnelSSHConnId = undefined
   form.proxyId = undefined
   form.logOnConnect = false
@@ -2659,22 +2621,6 @@ async function reloadK8sContexts() {
   }
 }
 
-async function selectKeyFile() {
-  try {
-    // Web mode: stage the picked key into the worker's keep/ area so the
-    // path stored in the config survives beyond the current session.
-    if (await isWebServerMode()) {
-      const staged = await pickAndStageLocalFileInBrowser('*/*', { keep: true })
-      if (staged) form.keyPath = staged.stagedPath
-      return
-    }
-    const selected = await OpenFileDialog('~/.ssh')
-    if (selected) form.keyPath = selected
-  } catch (e) {
-    console.error('select key file:', e)
-  }
-}
-
 // Pick the local SQLite database file for a sqlite connection; the path is
 // stored in the Host field.
 async function selectSqliteFile() {
@@ -2688,45 +2634,6 @@ async function selectSqliteFile() {
     if (selected) form.host = selected
   } catch (e) {
     console.error('select sqlite file:', e)
-  }
-}
-
-// Fill the key path with a local default private key (~/.ssh/id_ed25519,
-// ~/.ssh/id_rsa, etc.). The backend resolves the home directory and returns
-// only the standard keys that exist, in preference order. Repeated clicks
-// cycle through them (wrapping around); if the field holds a non-default path
-// the first click resets it to the preferred default.
-async function useDefaultKeyPath() {
-  try {
-    const paths = await GetDefaultSSHKeyPaths()
-    if (!paths?.length) return
-    const current = form.keyPath.trim()
-    const idx = paths.indexOf(current)
-    form.keyPath = idx >= 0 ? paths[(idx + 1) % paths.length] : paths[0]
-  } catch (e) {
-    console.error('default key paths:', e)
-  }
-}
-
-async function importKeyText() {
-  try {
-    // Web mode: read the key content in the browser instead of the Go-side
-    // dialog (which errors in server mode).
-    if (await isWebServerMode()) {
-      const [file] = await pickBrowserFiles()
-      if (file) {
-        form.keyContent = await readBrowserFileAsText(file)
-        keyContentRevealed.value = true
-      }
-      return
-    }
-    const content = await OpenPrivateKeyFile()
-    if (content) {
-      form.keyContent = content
-      keyContentRevealed.value = true
-    }
-  } catch (e: any) {
-    msg.error(backendErrorText(e))
   }
 }
 
@@ -3126,27 +3033,6 @@ function onConnect() {
 </script>
 
 <style scoped>
-/* Key-path field: the folder-picker and use-default buttons share one append
-   slot. Element Plus styles a single append button with `margin: 0 -20px` to
-   cancel the slot's padding; with two buttons that negative margin makes them
-   overlap each other, so neutralise it and let the pair flow side by side. */
-.key-path-actions {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  margin: 0 -20px;
-}
-.key-path-actions :deep(.el-button) {
-  margin: 0;
-}
-/* Thin vertical divider between the two append buttons, slightly inset so it
-   reads as a separator rather than a border of either button. */
-.key-path-divider {
-  width: 1px;
-  align-self: stretch;
-  margin: 6px 0;
-  background: var(--el-input-border-color);
-}
 /* Inline kubeconfig YAML editor (replaces the former plain textarea). */
 .kubeconfig-editor {
   height: 8.75rem;
@@ -3159,11 +3045,6 @@ function onConnect() {
 }
 .test-status-btn.test-error :deep(.el-icon) {
   color: var(--error);
-}
-/* KeyText paste area renders in a monospace font so PEM blocks stay aligned;
-   the textarea only appears after the user reveals the private key. */
-.key-text-area :deep(textarea) {
-  font-family: var(--font-mono, ui-monospace, "JetBrains Mono", monospace);
 }
 .key-content-actions {
   margin-top: 0.375rem;

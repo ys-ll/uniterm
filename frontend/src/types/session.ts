@@ -30,6 +30,12 @@ export interface SSHAlgoConfig {
   hostKeys?: string[]
 }
 
+export interface JumpChain {
+  id: string
+  name: string
+  hops: ConnectionConfig[]
+}
+
 export interface ConnectionConfig {
   id: string
   name: string

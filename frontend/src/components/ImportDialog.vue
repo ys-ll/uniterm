@@ -147,6 +147,8 @@ async function onImport() {
     if (count) counts.push(t('importExport.importedCount', { count }))
     const qcCount = result.quickCommands?.commands?.length || 0
     if (qcCount) counts.push(t('importExport.importedCommandsCount', { count: qcCount }))
+    if (result.jumpChains?.length) counts.push(t('settings.jumpChains') + ' × ' + result.jumpChains.length)
+    if (result.proxies?.proxies?.length) counts.push(t('settings.proxies') + ' × ' + result.proxies.proxies.length)
     const tunnelCount = result.tunnels?.tunnels?.length || 0
     const identityCount = result.identities?.identities?.length || 0
     if (tunnelCount) counts.push(t('settings.tunnels') + ' × ' + tunnelCount)

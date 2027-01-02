@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/ys-ll/uniterm/backend/credentials"
 	"github.com/ys-ll/uniterm/backend/session"
@@ -25,6 +26,7 @@ type utmFile struct {
 	Encrypted bool    `json:"encrypted"`
 	KDF       *utmKDF `json:"kdf,omitempty"`
 	session.ConnectionStoreData
+	Proxies    *session.ProxyStoreData    `json:"proxies,omitempty"`
 	Identities *session.IdentityStoreData `json:"identities,omitempty"`
 	Tunnels    *session.TunnelStoreData   `json:"tunnels,omitempty"`
 	// QuickCommands rides along as plaintext JSON by design: they are shell
@@ -50,15 +52,15 @@ func ExportUniterm(data session.ConnectionStoreData, password string) ([]byte, e
 // predate the field); commands are written as plaintext JSON — unlike the
 // connection secrets, they carry no machine-bound credential material.
 func ExportUnitermWithQuickCommands(data session.ConnectionStoreData, password string, quickCommands *store.QuickCommandData) ([]byte, error) {
-	return ExportArchive(data, password, quickCommands, nil, nil)
+	return ExportArchive(data, password, quickCommands, nil, nil, nil)
 }
 
 // ExportArchive preserves identity references when the vault is included.
-func ExportArchive(data session.ConnectionStoreData, password string, quickCommands *store.QuickCommandData, identities *session.IdentityStoreData, tunnels *session.TunnelStoreData) ([]byte, error) {
+func ExportArchive(data session.ConnectionStoreData, password string, quickCommands *store.QuickCommandData, identities *session.IdentityStoreData, tunnels *session.TunnelStoreData, proxies *session.ProxyStoreData) ([]byte, error) {
 	if password == "" {
 		return nil, errors.New("export password required")
 	}
-	raw, err := json.Marshal([]any{data, identities, tunnels})
+	raw, err := json.Marshal([]any{data, identities, tunnels, proxies})
 	if err != nil {
 		return nil, err
 	}
@@ -79,10 +81,16 @@ func ExportArchive(data session.ConnectionStoreData, password string, quickComma
 		QuickCommands:       quickCommands,
 		Identities:          identities,
 		Tunnels:             tunnels,
+		Proxies:             proxies,
 	}
 	ps := exportCipher{pass: password, salt: salt}
 	if err := store.EncryptSecretFields(connectionsManifestFile, &f.ConnectionStoreData, ps); err != nil {
 		return nil, err
+	}
+	if f.Proxies != nil {
+		if err := store.EncryptSecretFields("proxies.json", f.Proxies, ps); err != nil {
+			return nil, err
+		}
 	}
 	if f.Identities != nil {
 		if err := store.EncryptSecretFields("identities.json", f.Identities, ps); err != nil {
@@ -130,25 +138,31 @@ func MaterializeForExport(data session.ConnectionStoreData, resolve session.Iden
 }
 
 func materializeForExport(data session.ConnectionStoreData, resolve session.IdentityResolver, retained map[string]bool) (session.ConnectionStoreData, error) {
-	for i := range data.Connections {
-		c := &data.Connections[i]
-		if c.AuthType != "identity" || retained[c.IdentityId] {
-			continue
+	lists := [][]session.ConnectionConfig{data.Connections}
+	for _, chain := range data.JumpChains {
+		lists = append(lists, chain.Hops)
+	}
+	for _, list := range lists {
+		for i := range list {
+			c := &list[i]
+			if c.AuthType != "identity" || retained[c.IdentityId] {
+				continue
+			}
+			id, ok := resolve(c.IdentityId)
+			if !ok {
+				c.AuthType = "password"
+				c.IdentityId = ""
+				continue
+			}
+			mc, err := session.MaterializeIdentity(*c, func(string) (session.Identity, bool) { return id, true })
+			if err != nil {
+				return session.ConnectionStoreData{}, fmt.Errorf("connection %s: %w", c.ID, err)
+			}
+			// Runtime materialization keeps the reference; the export must not —
+			// the credential now travels inside the connection itself.
+			mc.IdentityId = ""
+			*c = mc
 		}
-		id, ok := resolve(c.IdentityId)
-		if !ok {
-			c.AuthType = "password"
-			c.IdentityId = ""
-			continue
-		}
-		mc, err := session.MaterializeIdentity(*c, func(string) (session.Identity, bool) { return id, true })
-		if err != nil {
-			return session.ConnectionStoreData{}, fmt.Errorf("connection %s: %w", c.ID, err)
-		}
-		// Runtime materialization keeps the reference; the export must not —
-		// the credential now travels inside the connection itself.
-		mc.IdentityId = ""
-		*c = mc
 	}
 	return data, nil
 }
@@ -185,6 +199,11 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 				return nil, fmt.Errorf("wrong import password")
 			}
 		}
+		if f.Proxies != nil {
+			if _, err := store.DecryptSecretFields("proxies.json", f.Proxies, ps); err != nil {
+				return nil, fmt.Errorf("wrong import password")
+			}
+		}
 		if f.Tunnels != nil {
 			if _, err := store.DecryptSecretFields("tunnels.json", f.Tunnels, ps); err != nil {
 				return nil, fmt.Errorf("wrong import password")
@@ -216,13 +235,37 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 		}
 	}
 	// Allocate all IDs first: a jump host may follow its dependent.
+	proxyIDs := map[string]string{}
+	if f.Proxies != nil {
+		for i := range f.Proxies.Proxies {
+			p := &f.Proxies.Proxies[i]
+			p.ID = remapID(proxyIDs, p.ID, "px")
+		}
+	}
 	connIDs := map[string]string{}
+	for i := range f.JumpChains {
+		chain := &f.JumpChains[i]
+		chain.ID = remapID(connIDs, chain.ID, "jumpchain")
+		for j := range chain.Hops {
+			h := &chain.Hops[j]
+			h.IdentityId = identityIDs[h.IdentityId]
+			if h.AuthType == "identity" && h.IdentityId == "" {
+				return nil, fmt.Errorf("missing identity for SSH jump chain %s", chain.Name)
+			}
+		}
+	}
 	for i := range f.Connections {
 		c := &f.Connections[i]
 		c.ID = remapID(connIDs, c.ID, "conn")
 	}
 	connections := make([]session.ConnectionConfig, len(f.Connections))
 	for i, c := range f.Connections {
+		if id, ok := proxyIDs[c.ProxyId]; ok && c.ProxyId != "system" {
+			c.ProxyId = id
+		}
+		if strings.HasPrefix(c.TunnelSSHConnID, session.JumpChainPrefix) && connIDs[c.TunnelSSHConnID] == "" {
+			return nil, fmt.Errorf("missing SSH jump chain for %s", c.Name)
+		}
 		c.TunnelSSHConnID = connIDs[c.TunnelSSHConnID]
 		c.ContainerSSHConnID = connIDs[c.ContainerSSHConnID]
 		for j := range c.WorkspaceMembers {
@@ -285,7 +328,7 @@ func parseUniterm(data []byte, opts ParseOptions) (*ImportResult, error) {
 		quickCommands = &qc
 	}
 
-	return &ImportResult{Identities: f.Identities, Tunnels: f.Tunnels, Groups: groups, Connections: connections, QuickCommands: quickCommands}, nil
+	return &ImportResult{JumpChains: f.JumpChains, Proxies: f.Proxies, Identities: f.Identities, Tunnels: f.Tunnels, Groups: groups, Connections: connections, QuickCommands: quickCommands}, nil
 }
 
 func remapID(ids map[string]string, old, prefix string) string {

@@ -11,6 +11,11 @@ import (
 func SelectConnections(data session.ConnectionStoreData, ids, groups []string, tunnels *session.TunnelStoreData) (session.ConnectionStoreData, error) {
 	var out session.ConnectionStoreData
 	selected := idSet(ids)
+	chains := map[string]bool{}
+	for _, chain := range data.JumpChains {
+		chains[chain.ID] = true
+	}
+	out.JumpChains = data.JumpChains
 	parents := make(map[string]*string, len(data.Groups))
 	for _, g := range data.Groups {
 		parents[g.ID] = g.ParentId
@@ -37,7 +42,7 @@ func SelectConnections(data session.ConnectionStoreData, ids, groups []string, t
 			continue
 		}
 		for _, ref := range []string{c.TunnelSSHConnID, c.ContainerSSHConnID} {
-			if ref != "" && !selected[ref] {
+			if ref != "" && !selected[ref] && !chains[ref] {
 				return out, fmt.Errorf("missing SSH connection for %s", c.Name)
 			}
 		}
@@ -124,4 +129,29 @@ func SelectIdentities(data session.ConnectionStoreData, source session.IdentityS
 		return data, nil, err
 	}
 	return data, &out, err
+}
+
+// SelectNetwork limits exported credentials to explicitly checked resources.
+func SelectNetwork(data session.ConnectionStoreData, source session.ProxyStoreData, chainIDs, proxyIDs []string) (session.ConnectionStoreData, *session.ProxyStoreData, error) {
+	chains, proxies := idSet(chainIDs), idSet(proxyIDs)
+	var selected []session.JumpChain
+	for _, chain := range data.JumpChains {
+		if chains[chain.ID] {
+			selected = append(selected, chain)
+		}
+	}
+	data.JumpChains = selected
+	out := &session.ProxyStoreData{}
+	for _, p := range source.Proxies {
+		if proxies[p.ID] {
+			out.Proxies = append(out.Proxies, p)
+		}
+	}
+	if len(selected) != len(chains) || len(out.Proxies) != len(proxies) {
+		return data, nil, fmt.Errorf("network selection changed, reopen export")
+	}
+	if len(proxies) == 0 {
+		out = nil
+	}
+	return data, out, nil
 }

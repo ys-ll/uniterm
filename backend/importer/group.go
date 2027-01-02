@@ -64,6 +64,7 @@ func MergeImported(existing, imported session.ConnectionStoreData) session.Conne
 	}
 	idRemap := map[string]string{} // imported id -> final id
 	out := session.ConnectionStoreData{
+		JumpChains:  append(append([]session.JumpChain{}, existing.JumpChains...), imported.JumpChains...),
 		Groups:      append([]session.ConnectionGroup{}, existing.Groups...),
 		Connections: append([]session.ConnectionConfig{}, existing.Connections...),
 	}
