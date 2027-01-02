@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -41,24 +42,33 @@ func TestTerminalHistoryDebounceCoalesces(t *testing.T) {
 }
 
 func TestTerminalHistoryDebounceTimer(t *testing.T) {
-	dir := t.TempDir()
-	s := NewTerminalHistoryStore(dir)
-	defer s.Close()
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s := NewTerminalHistoryStore(dir)
+		defer s.Close()
 
-	if err := s.Save([]HistoryEntry{{ID: "1", Command: "echo"}}); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
+		if err := s.Save([]HistoryEntry{{ID: "1", Command: "echo"}}); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
 
-	// Wait past the debounce window for the timer goroutine to fire.
-	time.Sleep(terminalHistoryDebounce + 200*time.Millisecond)
+		// Advance virtual time to the boundary and wait for the timer callback,
+		// including its atomic write, instead of assuming a wall-clock I/O budget.
+		time.Sleep(terminalHistoryDebounce - time.Nanosecond)
+		synctest.Wait()
+		if _, err := os.Stat(s.filePath()); !os.IsNotExist(err) {
+			t.Fatalf("history written before debounce deadline: %v", err)
+		}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
 
-	entries, err := s.Load()
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if len(entries) != 1 || entries[0].Command != "echo" {
-		t.Fatalf("expected one entry 'echo', got %+v", entries)
-	}
+		entries, err := s.Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if len(entries) != 1 || entries[0].Command != "echo" {
+			t.Fatalf("expected one entry 'echo', got %+v", entries)
+		}
+	})
 }
 
 func TestTerminalHistoryCloseFlushesPending(t *testing.T) {
