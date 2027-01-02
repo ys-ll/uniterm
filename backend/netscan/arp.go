@@ -19,8 +19,8 @@ const arpTableTimeout = 4 * time.Second
 // `ip neigh` where arp is missing. The parser matches only the IP/MAC pair
 // pattern, so it is immune to localized column headers and layout differences
 // (e.g. German or Chinese `arp -a` output).
-func readARPTable() map[string]string {
-	ctx, cancel := context.WithTimeout(context.Background(), arpTableTimeout)
+func readARPTable(parent context.Context) map[string]string {
+	ctx, cancel := context.WithTimeout(parent, arpTableTimeout)
 	defer cancel()
 	if out, err := arpCommand(ctx).Output(); err == nil {
 		return parseARPTable(string(out))

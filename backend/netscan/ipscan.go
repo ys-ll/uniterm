@@ -107,7 +107,7 @@ func (m *Manager) runIPScan(ctx context.Context, id string, lo, hi uint32, total
 	// The TCP probes above already triggered ARP resolution for live hosts, so
 	// the table is warm by now.
 	if ctx.Err() == nil && len(hosts) > 0 {
-		if macs := readARPTable(); len(macs) > 0 {
+		if macs := readARPTable(ctx); len(macs) > 0 {
 			for i := range hosts {
 				mac, ok := macs[hosts[i].IP]
 				if !ok || mac == "" || hosts[i].MAC == mac {

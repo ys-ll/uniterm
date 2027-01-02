@@ -1,0 +1,21 @@
+/* ── Per-section control row: sits directly above its own result table ── */
+.scan-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.octet-input { width: 2.75rem; }
+/* Wide enough for 3 digits next to the right-side up/down controls. */
+.octet-range { width: 5.5rem; }
+.octet-input :deep(.el-input__inner),
+.octet-range :deep(.el-input__inner) {
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.host-ip { font-family: var(--font-mono); }
+.clickable { cursor: pointer; }
