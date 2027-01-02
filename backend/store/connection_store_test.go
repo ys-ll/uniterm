@@ -28,7 +28,7 @@ func TestConnectionStoreSyncRoundTrip(t *testing.T) {
 	a := mustConnStore(t)
 	seed := session.ConnectionStoreData{
 		Groups:      []session.ConnectionGroup{{ID: "g1", Name: "grp"}},
-		Connections: []session.ConnectionConfig{{ID: "c1", Type: "ssh", AuthType: "password", Password: "secret"}},
+		Connections: []session.ConnectionConfig{{ID: "c1", Type: "ssh", AuthType: "password", Password: "secret", AIPrompt: "Switch\nUse VRP commands"}},
 	}
 	if err := a.Save(seed); err != nil {
 		t.Fatalf("Save: %v", err)
@@ -51,7 +51,7 @@ func TestConnectionStoreSyncRoundTrip(t *testing.T) {
 	if len(got.Groups) != 1 || got.Groups[0].ID != "g1" {
 		t.Fatalf("groups lost: %+v", got.Groups)
 	}
-	if len(got.Connections) != 1 || got.Connections[0].ID != "c1" || got.Connections[0].Password != "secret" {
+	if len(got.Connections) != 1 || got.Connections[0].ID != "c1" || got.Connections[0].Password != "secret" || got.Connections[0].AIPrompt != seed.Connections[0].AIPrompt {
 		t.Fatalf("connections lost: %+v", got.Connections)
 	}
 }

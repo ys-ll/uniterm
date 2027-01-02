@@ -529,6 +529,11 @@
                   @click="advancedTab = tab.key"
                 >{{ t(tab.labelKey) }}</button>
               </div>
+              <div v-if="advancedTab === 'aiPrompt' && advGroupAIPrompt" class="adv-tab-pane" role="tabpanel">
+                <el-input v-model="form.aiPrompt" type="textarea" :rows="5"
+                          :aria-label="t('conn.aiPrompt')" :placeholder="t('conn.aiPromptPlaceholder')" />
+                <div class="field-hint">{{ t('conn.aiPromptHint') }}</div>
+              </div>
               <div v-if="advancedTab === 'protocol' && advGroupProtocol" class="adv-tab-pane" role="tabpanel">
               <div class="adv-grid">
                 <SerialFields v-if="form.type === 'serial'" :form="form" section="protocol" />
@@ -1651,6 +1656,7 @@ const form = reactive<ConnectionConfig>({
   id: '',
   name: '',
   remark: '',
+  aiPrompt: '',
   color: '',
   customIcon: '',
   customIconColor: undefined,
@@ -2023,7 +2029,8 @@ const vncDefaultViewOnly = computed<boolean>({
   },
 })
 
-type AdvancedTab = 'protocol' | 'terminal' | 'postLogin' | 'network'
+const advGroupAIPrompt = computed(() => advGroupTerminal.value || form.type === 'winrm')
+type AdvancedTab = 'protocol' | 'terminal' | 'postLogin' | 'network' | 'aiPrompt'
 interface AdvancedTabItem { key: AdvancedTab; labelKey: string }
 const advancedTab = ref<AdvancedTab>('protocol')
 const advGroupPostLogin = computed(() =>
@@ -2035,6 +2042,7 @@ const visibleAdvancedTabs = computed<AdvancedTabItem[]>(() => {
   if (advGroupPostLogin.value) tabs.push({ key: 'postLogin', labelKey: 'conn.advGroupLogin' })
   if (advGroupTerminal.value) tabs.push({ key: 'terminal', labelKey: 'conn.advGroupTerminal' })
   if (advGroupNetwork.value) tabs.push({ key: 'network', labelKey: 'conn.advGroupNetwork' })
+  if (advGroupAIPrompt.value) tabs.push({ key: 'aiPrompt', labelKey: 'conn.aiPrompt' })
   return tabs
 })
 watch(visibleAdvancedTabs, (tabs) => {
@@ -2458,6 +2466,7 @@ function resetForm() {
   form.id = ''
   form.name = ''
   form.remark = ''
+  form.aiPrompt = ''
   form.color = ''
   form.customIcon = ''
   form.customIconColor = undefined
@@ -2711,6 +2720,7 @@ function generateUniqueName(name: string): string {
 
 function normalizeForm(): ConnectionConfig {
   const normalized = { ...form }
+  normalized.aiPrompt = advGroupAIPrompt.value ? normalized.aiPrompt?.trim() || undefined : undefined
   if (normalized.type === 'serial') {
     if (!normalized.serialPort?.trim()) throw new Error(t('serial.selectPort'))
   }
@@ -3481,6 +3491,7 @@ function onConnect() {
 
 .adv-tab-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.125rem;
   border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 0.625rem;

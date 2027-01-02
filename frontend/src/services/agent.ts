@@ -429,10 +429,11 @@ function buildDynamicContext(sessionId: string): string {
   const multiple = panels.length > 1
   let idx = 1
   for (const p of panels) {
+    const prompt = p.config?.aiPrompt?.trim()
     const shellPath = panelShellPath(p)
     const shellName = shellPath
       ? getShellName(shellPath)
-      : (p.type === 'ssh' ? (isWindowsOpenSSHPanel(p) ? 'SSH (Windows OpenSSH)' : 'SSH (Unix-like)') : 'Unknown')
+      : (p.type === 'ssh' ? (isWindowsOpenSSHPanel(p) ? 'SSH (Windows OpenSSH)' : prompt ? 'SSH' : 'SSH (Unix-like)') : 'Unknown')
 
     const displayName = titleCounts.get(p.title)! > 1
       ? `${p.title} (id: ${p.id})`
@@ -445,6 +446,8 @@ function buildDynamicContext(sessionId: string): string {
       lineParts.push(` [SSH: ${p.config.user}@${p.config.host}:${p.config.port}]`)
     }
     if (!p.sessionId) lineParts.push(' (no active session)')
+    // Quote multiline instructions so they cannot create another panel entry.
+    if (prompt) lineParts.push(` Panel instructions: ${JSON.stringify(prompt)}`)
 
     parts.push(lineParts.join(''))
     idx++
@@ -490,7 +493,11 @@ function buildSystemPrompt(sessionId?: string): string {
     shellPath.toLowerCase().includes('cmd')
   )
   const isWindowsOpenSSH = isWindowsOpenSSHPanel(activePanel)
-  return store.systemPrompt + getShellGuidance(shellPath, isWindowsShell, isWindowsOpenSSH) + buildSkillIndex()
+  // An unidentified SSH or serial device may have its own CLI instead of a Unix shell.
+  const guidance = activePanel?.config?.aiPrompt?.trim() && !shellPath && !isWindowsOpenSSH
+    ? '\n\nUse the target panel’s device-specific command syntax. Do not assume a Unix shell.'
+    : getShellGuidance(shellPath, isWindowsShell, isWindowsOpenSSH)
+  return store.systemPrompt + guidance + buildSkillIndex()
 }
 
 /**

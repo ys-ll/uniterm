@@ -679,6 +679,7 @@ export namespace session {
 	    id: string;
 	    name: string;
 	    remark?: string;
+	    aiPrompt?: string;
 	    type: string;
 	    host: string;
 	    port: number;
@@ -764,6 +765,7 @@ export namespace session {
 	        this.id = source["id"];
 	        this.name = source["name"];
 	        this.remark = source["remark"];
+	        this.aiPrompt = source["aiPrompt"];
 	        this.type = source["type"];
 	        this.host = source["host"];
 	        this.port = source["port"];

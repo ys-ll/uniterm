@@ -40,6 +40,7 @@ export interface ConnectionConfig {
   id: string
   name: string
   remark?: string
+  aiPrompt?: string
   /** Optional preset tab colour key (red/orange/yellow/green/cyan/blue/purple/pink/brown/gray). Empty = no tint. */
   color?: string
   // Optional custom icon catalog key (see utils/iconCatalog) overriding the
