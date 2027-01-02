@@ -190,6 +190,46 @@ func (a *App) SftpListLocalDrives(sessionID string) ([]session.FileItem, error) 
 	return fs.ListLocalDrives()
 }
 
+// directoryScans tracks active on-demand directory size scans keyed by
+// [session ID, request ID] so the frontend can cancel them.
+var directoryScans sync.Map
+
+func (a *App) SftpCancelDirectorySize(sessionID, requestID string) {
+	if cancel, ok := directoryScans.Load([2]string{sessionID, requestID}); ok {
+		cancel.(context.CancelFunc)()
+	}
+}
+
+func (a *App) SftpLocalDirectorySize(sessionID, requestID, dir string) (int64, error) {
+	confined, err := a.confineLocalPath(dir)
+	if err != nil {
+		return 0, err
+	}
+	return a.directorySize(sessionID, requestID, confined, true)
+}
+
+func (a *App) SftpRemoteDirectorySize(sessionID, requestID, dir string) (int64, error) {
+	return a.directorySize(sessionID, requestID, dir, false)
+}
+
+func (a *App) directorySize(sessionID, requestID, dir string, local bool) (int64, error) {
+	fs, err := a.getSftp(sessionID)
+	if err != nil {
+		return 0, err
+	}
+	key := [2]string{sessionID, requestID}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, loaded := directoryScans.LoadOrStore(key, cancel); loaded {
+		return 0, fmt.Errorf("directory scan already running")
+	}
+	defer directoryScans.Delete(key)
+	if local {
+		return session.LocalDirectorySize(ctx, dir)
+	}
+	return session.RemoteDirectorySize(ctx, fs, dir)
+}
+
 func (a *App) SftpMakeDir(sessionID, dir string) error {
 	fs, err := a.getSftp(sessionID)
 	if err != nil {

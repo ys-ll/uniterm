@@ -15,6 +15,7 @@
           <span>{{ t('sftp.dropHere') }}</span>
         </div>
         <FileList
+          :session-id="panel?.sessionId"
           mode="local"
           breadcrumb-mode="local"
           :breadcrumb-path="localCwd"
@@ -77,6 +78,7 @@
           <span>{{ t('sftp.dropHere') }}</span>
         </div>
         <FileList
+          :session-id="panel?.sessionId"
           mode="remote"
           breadcrumb-mode="remote"
           :breadcrumb-path="cwd"
