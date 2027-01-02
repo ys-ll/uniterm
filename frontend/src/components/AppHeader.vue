@@ -303,6 +303,7 @@
              user's machine. -->
         <MenuSubmenu :label="t('menu.networkToolbox')" :icon="Network">
           <MenuItem iconic :icon="Radar" @click="openNetscan">{{ t('netscan.title') }}</MenuItem>
+          <MenuItem iconic :icon="Activity" @click="emit('open-group-ping'); closeSettingsMenu()">{{ t('groupPing.title') }}</MenuItem>
           <MenuItem v-if="features.enabled('localServices')" iconic :icon="Server" @click="openLocalServices">{{ t('localsrv.title') }}</MenuItem>
           <MenuItem v-if="features.enabled('packetCapture')" iconic :icon="RadioTower" @click="openPacketcap">{{ t('packetcap.title') }}</MenuItem>
           <MenuItem v-if="features.enabled('firewall')" iconic :icon="Shield" @click="openFirewall">{{ t('firewall.title') }}</MenuItem>
@@ -366,7 +367,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
-import { Menu as MenuIcon, Check, CircleX, Monitor, Moon, Sun, Palette, Terminal, Languages, LayoutPanelLeft, SquarePlus, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, LockKeyhole, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Check, CircleX, Monitor, Moon, Sun, Palette, Terminal, Languages, LayoutPanelLeft, SquarePlus, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, LockKeyhole, KeyRound, Activity, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
 import { lockNow } from '../stores/appLock'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
@@ -685,6 +686,7 @@ const emit = defineEmits<{
   'toggle-bottom-panel': []
   'toggle-sidebar': []
   'open-settings': [category?: string]
+  'open-group-ping': []
   'open-netscan': []
   'open-tools': []
   'open-packetcap': []

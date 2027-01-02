@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -115,11 +116,17 @@ func dialSSHTCP(addr string, clientConfig *ssh.ClientConfig, upstream *SocksProx
 // 与 ssh_session 的交互式拨号共享认证与密钥交换配置。启用 TOTP 时，
 // keyboard-interactive 自动应答已知提示；其他问题直接失败，不等待手动输入。
 func DialSSHClient(config ConnectionConfig) (*ssh.Client, error) {
-	client, _, err := withAppendedOTP(config, otpInteraction{}, dialSSHClientOnce)
+	return dialSSHClientContext(context.Background(), config)
+}
+
+func dialSSHClientContext(ctx context.Context, config ConnectionConfig) (*ssh.Client, error) {
+	client, _, err := withAppendedOTP(config, otpInteraction{}, func(cfg ConnectionConfig, _ bool) (*ssh.Client, error) {
+		return dialSSHClientOnce(ctx, cfg)
+	})
 	return client, err
 }
 
-func dialSSHClientOnce(config ConnectionConfig, _ bool) (*ssh.Client, error) {
+func dialSSHClientOnce(ctx context.Context, config ConnectionConfig) (*ssh.Client, error) {
 	addr := net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
 	newConfig := func(challenge ssh.KeyboardInteractiveChallenge) sshClientConfigFactory {
 		return func() (*ssh.ClientConfig, func(), error) {
@@ -141,13 +148,23 @@ func dialSSHClientOnce(config ConnectionConfig, _ bool) (*ssh.Client, error) {
 		return nil, err
 	}
 	factory := newConfig(nil)
-	return dialSSHWithAuthRetry(addr, sets, factory, factory, func() (net.Conn, error) {
-		// Honor a materialized proxy (x11-desktop and container-SSH runners
-		// route through here too); fall back to a direct dial.
-		if config.Proxy != nil {
-			return dialFirstHop(addr, config.Proxy)
+	// Keep cancellation connected to the underlying socket through the SSH
+	// handshake. Once connected, the caller owns the client's lifetime.
+	var stop func() bool
+	defer func() {
+		if stop != nil {
+			stop()
 		}
-		return net.DialTimeout("tcp", addr, 30*time.Second)
+	}()
+	return dialSSHWithAuthRetry(addr, sets, factory, factory, func() (net.Conn, error) {
+		if stop != nil {
+			stop()
+		}
+		conn, err := dialFirstHopContext(ctx, addr, config.Proxy)
+		if err == nil && ctx.Done() != nil {
+			stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
+		}
+		return conn, err
 	})
 }
 

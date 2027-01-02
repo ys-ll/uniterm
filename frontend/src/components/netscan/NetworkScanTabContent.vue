@@ -289,12 +289,11 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Events } from '@wailsio/runtime'
 import { Search, CircleCheck } from '@lucide/vue'
-import { StartIPScan, StopIPScan, StartPortScan, StopPortScan, SaveFileDialogFiltered, WriteFileBase64, GetLocalSubnet } from '../../../bindings/github.com/ys-ll/uniterm/app'
+import { StartIPScan, StopIPScan, StartPortScan, StopPortScan, GetLocalSubnet } from '../../../bindings/github.com/ys-ll/uniterm/app'
 import { msg } from '../../services/message'
 import { useI18n } from '../../i18n'
 import { uiPx } from '../../utils/uiScale'
-import { utf8ToBase64 } from '../../utils/base64'
-import { isWebServerMode, saveFileInBrowser } from '../../services/webSftpBridge'
+import { saveScanCsv } from './saveScanCsv'
 import SimpleProgress from '../SimpleProgress.vue'
 
 defineOptions({ name: 'NetworkScanTabContent' })
@@ -668,22 +667,7 @@ async function exportResults(kind: 'ip' | 'port') {
   const lines = content.split('\n').map(line => line.split(sep).map(escapeCell).join(','))
   content = '﻿' + lines.join('\n') // BOM helps Excel open UTF-8 CSV
 
-  // Web-server mode: no native save dialog — hand the CSV to the browser's
-  // download manager instead of the native save dialog.
-  if (await isWebServerMode()) {
-    saveFileInBrowser(fileName, 'text/csv', content)
-    return
-  }
-
-  // Ask the user where to save via the native save dialog, then write the file.
-  try {
-    const path = await SaveFileDialogFiltered(t('netscan.export.title'), fileName, t('netscan.export.filterCsv'), '*.csv')
-    if (!path) return // user dismissed the dialog
-    await WriteFileBase64(path, utf8ToBase64(content))
-    msg.success(t('netscan.export.saved'))
-  } catch (e) {
-    msg.error(`${t('netscan.export.failed')} ${(e as Error)?.message ?? ''}`)
-  }
+  await saveScanCsv(fileName, content, t)
 }
 
 // Copy the visible result table (IP or port) to the clipboard as
@@ -853,6 +837,7 @@ onUnmounted(() => {
 })
 </script>
 
+<style scoped src="./scanControls.css"></style>
 <style scoped>
 /* Fill the dialog body; the body is a flex item with a definite height, so
    percentage height gives the two sections room to lay out inside. */
@@ -884,24 +869,6 @@ onUnmounted(() => {
   background: var(--bg-elevated);
 }
 
-/* ── Per-section control row: sits directly above its own result table ── */
-.scan-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.4375rem;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--border-subtle);
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-.octet-input { width: 2.75rem; }
-/* Wide enough for 3 digits next to the right-side up/down controls. */
-.octet-range { width: 5.5rem; }
-.octet-input :deep(.el-input__inner),
-.octet-range :deep(.el-input__inner) {
-  text-align: center;
-  font-family: var(--font-mono);
-}
 .port-host-input { width: 9.5rem; }
 .port-num { width: 6.25rem; }
 .workers-num { width: 5rem; }
@@ -953,12 +920,9 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-.host-ip,
 .port-num-text {
   font-family: var(--font-mono);
 }
-
-.clickable { cursor: pointer; }
 
 /* Service cells: a green circle-check icon = port open (click to open the
    connection form); dim dash pair = closed. */

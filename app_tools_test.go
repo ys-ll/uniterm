@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -587,5 +588,28 @@ func TestSaveFileEncodeErrorsAndCleanup(t *testing.T) {
 	}
 	if _, err := app.ComputeFileEncode("j", []string{src}, "yaml", false); err == nil {
 		t.Fatal("expected error for unsupported encoding")
+	}
+}
+
+func TestPingRejectsInvalidTargetsBeforeDial(t *testing.T) {
+	for _, tc := range []struct {
+		location, base string
+		first, last    int
+	}{
+		{"local", "172.22.1", 1, 33},
+		{"", "172.22.1", 1, 1},
+		{"ssh-id", "172.22.1", 0, 0},
+		{"ssh-id", "172.22.1", 254, 255},
+		{"ssh-id", "172.22.1", 3, 2},
+		{"ssh-id", "172.22.1", 1, 33},
+		{"ssh-id", "172.22.1.1", 1, 1},
+		{"ssh-id", "172.22.1; id", 1, 1},
+		{"ssh-id", "example.org", 1, 1},
+		{"ssh-id", "0.0.0", 1, 1},
+		{"ssh-id", "224.0.0", 1, 1},
+	} {
+		if _, err := (&App{}).Ping(context.Background(), tc.location, tc.base, tc.first, tc.last, "", ""); err == nil {
+			t.Errorf("accepted %+v", tc)
+		}
 	}
 }

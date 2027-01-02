@@ -7,6 +7,7 @@
       @toggle-right-panel="onToggleRightPanel"
       @toggle-sidebar="sidebarVisible = !sidebarVisible"
       @open-settings="openSettings"
+      @open-group-ping="groupPingVisible = true"
       @open-netscan="openNetscan"
       @open-tools="openTools"
       @open-packetcap="openPacketcap"
@@ -213,6 +214,7 @@
     <EncryptionModeDialog v-if="encryptMounted" v-model:visible="encryptVisible" :existing-secrets="credStore.status.existingSecrets" @done="onEncryptDone" />
     <CredentialUnlockDialog v-if="unlockMounted" v-model:visible="unlockVisible" @done="onUnlockDone" @reset="onReset" />
     <MobileKeyBar v-if="keyBarSessionId" :key="keyBarSessionId" :session-id="keyBarSessionId" />
+    <GroupPingDialog v-if="groupPingVisible" :web-server-mode="webServerMode" @close="groupPingVisible = false" />
     <NetworkScanTabContent v-if="netscanMounted" v-model:visible="netscanVisible" @new-connection="onNetscanNewConnection" />
     <!-- Policy-gated panels: mounted only when the server policy bound their
          feature group, so a default-deny web deployment never calls an
@@ -284,6 +286,7 @@ const ElasticsearchTabContent = defineAsyncComponent(() => import('./components/
 const MonitorTabContent = defineAsyncComponent(() => import('./components/MonitorTabContent.vue'))
 const K8sTabContent = defineAsyncComponent(() => import('./components/K8sTabContent.vue'))
 const ContainerTabContent = defineAsyncComponent(() => import('./components/ContainerTabContent.vue'))
+const GroupPingDialog = defineAsyncComponent(() => import('./components/netscan/GroupPingDialog.vue'))
 const NetworkScanTabContent = defineAsyncComponent(() => import('./components/netscan/NetworkScanTabContent.vue'))
 const PacketCaptureTabContent = defineAsyncComponent(() => import('./components/packetcap/PacketCaptureTabContent.vue'))
 const FirewallTabContent = defineAsyncComponent(() => import('./components/firewall/FirewallTabContent.vue'))
@@ -585,6 +588,7 @@ const credStore = useCredentialStore()
 const dataDirVisible = ref(false)
 const encryptVisible = ref(false)
 const unlockVisible = ref(false)
+const groupPingVisible = ref(false)
 const netscanVisible = ref(false)
 const packetcapVisible = ref(false)
 const firewallVisible = ref(false)

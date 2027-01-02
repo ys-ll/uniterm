@@ -21,15 +21,17 @@ func TestDefaultsAllowOnlySafeGroups(t *testing.T) {
 	}
 
 	allowed := []string{
-		"CreateSession",      // remote sessions (local/local-file stay blocked inside)
-		"TestConnection",     // remote probe; container local transport guarded inside
-		"K8sConnect",         // K8s
-		"K8sRequest",         // K8s
-		"ChatCompletion",     // AI
-		"CancelAIRequest",    // request-scoped AI cancellation
-		"SyncNow",            // sync
-		"LoadSettings",       // settings store
-		"SaveSettings",       // settings store
+		"CreateSession",   // remote sessions (local/local-file stay blocked inside)
+		"TestConnection",  // remote probe; container local transport guarded inside
+		"K8sConnect",      // K8s
+		"K8sRequest",      // K8s
+		"ChatCompletion",  // AI
+		"CancelAIRequest", // request-scoped AI cancellation
+		"SyncNow",         // sync
+		"LoadSettings",    // settings store
+		"SaveSettings",    // settings store
+		"LocalPingRanges", // network toolbox, independent of local service listeners
+		"Ping",
 		"StartIPScan",        // netscan
 		"StartPortScan",      // netscan
 		"ContainerConnect",   // filter must allow it so the transport guard can run
