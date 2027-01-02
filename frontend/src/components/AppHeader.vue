@@ -335,7 +335,7 @@
         <MenuDivider />
 
         <!-- 设置 / 云同步 / 关于 / 检查更新 -->
-        <MenuItem v-if="!webServerMode && !isMobilePlatform(platform)" iconic :icon="LockKeyhole" shortcut="Ctrl+Alt+L" @click="closeSettingsMenu(); lockNow()">{{ t('appLock.now') }}</MenuItem>
+        <MenuItem v-if="!webServerMode && !isMobilePlatform(platform)" iconic :icon="LockKeyhole" :shortcut="menuShortcut('lockApp')" @click="closeSettingsMenu(); lockNow()">{{ t('appLock.now') }}</MenuItem>
         <MenuItem iconic :icon="Settings" :shortcut="menuShortcut('openSettings')" @click="openCategory('basic')">{{ t('settings.title') }}</MenuItem>
         <MenuItem iconic :icon="Cloud" @click="openCategory('sync')">{{ t('settings.sync') }}</MenuItem>
         <MenuItem iconic :icon="Info" @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>

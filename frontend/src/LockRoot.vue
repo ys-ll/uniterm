@@ -108,8 +108,7 @@ function activity(event: Event) {
     return
   }
   if (!canLock.value) return
-  if (expired() || (event instanceof KeyboardEvent && event.type === 'keydown' &&
-    event.ctrlKey && event.altKey && event.code === 'KeyL')) {
+  if (expired()) {
     event.preventDefault()
     event.stopImmediatePropagation()
     void lockNow()
