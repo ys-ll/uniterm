@@ -1,5 +1,111 @@
 # Changelog
 
+## v2.4.0
+
+### What's Changed
+
+**New Features**
+
+- Security: app lock — lock the interface with a separate password or the master password; optionally require it at startup, lock when the computer locks, or lock after an idle timeout (1–1440 minutes); a trusted computer can skip startup verification, and "Lock app" locks immediately (the shortcut is configurable in keyboard shortcuts, default Ctrl+Alt+L). Sessions keep running while locked.
+- SSH: reusable jump chains — named multi-hop jump chains with per-hop host, port, user and authentication can be defined in Settings and selected on a connection; jump chains are included in import/export and cloud sync.
+- Sync: configurable sync strategy and direction — Smart merge, Keep both sides or Overwrite, with automatic direction detection or explicit sync to remote / to local; unless "Allow automatic sync to overwrite data" is enabled, background sync only applies safe additions and other changes are synced manually.
+- SSH: append one-time codes to the password — for servers such as RHEL IdM / FreeIPA that expect password and code as a single password, the code can be generated from the TOTP secret or asked in the terminal; an optional reuse window applies to SFTP, monitoring, tunnels and sudo prompts on the same host, and the setting can be shared through an identity. (@Munchkin5819)
+- MCP: batch connect — the `connect` tool can open up to 8 sessions or terminal tabs in one call, with a single approval for the whole batch and per-target results. (@hshloveyy)
+- VNC: added VeNCrypt/TLS negotiation (with optional skip-verify for self-signed certificates), selectable authentication, preferred encoding, image quality and compression levels, remote session resize, view-only default, and detailed connection diagnostics when the handshake fails. (@surenwuyuwuqiu)
+- Serial: flow control (RTS/CTS, XON/XOFF) and signal control, send and receive newline modes, character and line delays, live port settings from the session status bar with optional saving back to the connection profile, Send Break and local line editing in the terminal.
+- Network scan: Group Ping — ping a private IPv4 range from the local machine or an SSH server, choose the octet range, view results as a latency grid or table with yellow/red thresholds, click a cell to copy the IP and export results as CSV.
+- Containers: manage volumes and networks alongside containers — list, inspect, create and remove volumes and networks, connect or disconnect containers, batch start / stop / restart / delete with protection for running containers, resource usage with a configurable refresh interval, and volume / bind mounts with a read-only option when creating containers.
+- Import / Export: choose which connections, SSH tunnels and vault entries to migrate; connections required by selected tunnels can be included with one click, and credentials from unchecked vault entries are still encrypted into the exported connections.
+- Files: file and directory properties dialog — path, type, size, modified time, editable permissions, owner and group, with on-demand directory size calculation; the external editor can be configured from the file context menu.
+- Connections: per-connection AI prompt — a prompt saved with the connection is sent to the model along with the terminal details when the connection is attached to an AI chat.
+
+**Improvements**
+
+- Connections: new brand icons for Inspur, Hillstone Networks, Qianxin and Sangfor, plus an updated OceanBase icon; hand-picked brand icons now use the brand's official color when the color is automatic. (@etanman)
+- Tabs: the tab close button position defaults to follow the system (left on macOS, right elsewhere) and remains configurable.
+- Sidebar: the connection of the current active tab is highlighted in the connection list (previously clicked rows fade when the sidebar is unfocused), and an option can switch the sidebar to Files automatically when opening a file-capable connection. (@surenwuyuwuqiu)
+- Terminal: recording playback adds a "Skip idle time after 2 seconds" option, and playback progress keeps moving during idle periods.
+
+**Bug Fixes**
+
+- Terminal: keyword highlights are applied before xterm paints each row, so highlights no longer appear late.
+- Terminal: SSH and Telnet input now uses the connection's send encoding, and Windows IME input no longer commits characters twice. (@urbigleaf)
+- Terminal: BBS classic colors, key and mouse navigation are restored, and BBS connections can enable an optional keepalive (Ctrl+@ every 30 seconds). (@urbigleaf)
+- SSH: the PTY erase character now matches the configured Backspace key.
+- Linux: system keyring unlock failures now offer a retry instead of forcing a reset, and a master password can be set up when the keyring is unavailable.
+- AI: the Responses API now sends assistant history as text, fixing providers that use the Responses API.
+- AI: OpenAI-compatible streams where a local server omits the tool call index are handled (previously fragmented tool calls were dropped), and incomplete turns — output truncated at the token limit, or a tool call with no call returned — are reported with a clear error.
+- AI: fetching the model list now probes multiple endpoint conventions (version suffixes, Anthropic-compatible subpaths, custom gateway prefixes and provider aliases), so more compatible gateways list their models.
+- Settings: preferences remain writable when the AI selection migration fails instead of becoming read-only.
+- MCP: approval dialogs, OS alerts and pending state stay in sync with the app, and approval requests that have already expired or been handled show a clear message. (@hshloveyy)
+- MCP: shell completion commands are no longer echoed when running commands on network devices.
+- Deep links: `uniterm://quick` and `uniterm://new` are now dispatched when uniTerm is already running or launched from the command line. (@surenwuyuwuqiu)
+- Tabs: companion SFTP and monitor tabs restore with their original kind after restart. (@surenwuyuwuqiu)
+- Tabs: startup tab restore waits for the restore dialog to close, and tab titles no longer change weight when switching tabs.
+- K8s: Pod terminal resize frames are sent on the correct channel, fixing terminal size in `kubectl exec` sessions.
+- Windows: restored window placement is validated before maximising so an off-screen position is brought back on screen, the maximised state stays in sync after restoring from minimisation, and the main window is no longer shown when starting hidden.
+- Windows: Ctrl+C works again in local shells after an in-app update relaunches the app.
+- Web: proxied pages keep their original cookie paths and absolute URLs, redirects with an explicit default port stay inside the proxy, and the built-in browser opened over an SSH tunnel matches desktop TLS defaults.
+- Docker: the Linux server binary is now built statically, fixing the server failing to start on arm64 with exit code 127. (@surenwuyuwuqiu)
+
+**Notes**
+
+- As this open-source software has not purchased a code-signing certificate, the unsigned executable may trigger false positives in some antivirus engines (e.g. Windows Defender). This is a known issue with Go/Wails applications (see [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)). You can add an exclusion rule in your antivirus to allow it. Please download only from the official open-source channels — GitHub and Gitee. If you are still concerned about malware, you can download the source code and build and run it locally yourself.
+
+Thanks to @surenwuyuwuqiu, @etanman, @urbigleaf, @hshloveyy and @Munchkin5819 for their contributions to this release.
+
+### 更新内容
+
+**新功能**
+
+- 安全：应用锁——可使用独立密码或主密码锁定应用界面；可选启动时需要密码、系统锁屏时自动锁定以及空闲超时自动锁定（1～1440 分钟）；可信任此电脑以跳过启动验证，也可通过「锁定应用」立即锁定（快捷键可在快捷键设置中修改，默认 Ctrl+Alt+L）。锁定后会话继续运行。
+- SSH：可复用的跳板链——可在设置中创建命名的多级跳板链（每一跳配置主机、端口、用户与认证方式），连接时直接选择跳板链；跳板链同样纳入导入 / 导出与云同步。
+- 同步：可配置同步策略与方向——支持智能合并、保留双方数据或覆盖同步，同步方向可自动检测，也可手动选择同步到远端 / 同步到本地；未开启「允许自动同步时覆盖数据」时，后台仅同步安全的新增项，其他变更需手动同步。
+- SSH：支持将一次性验证码附加到密码——适配 RHEL IdM / FreeIPA 等要求“密码+验证码”作为一个密码提交的服务器，验证码可由 TOTP 密钥自动生成或在终端中询问；可设置验证码复用时间，用于同一主机上的 SFTP、监控、隧道与 sudo 提示；该设置也可在身份中统一配置。(@Munchkin5819)
+- MCP：批量连接——`connect` 工具一次调用最多可打开 8 个会话或终端标签页，整批只需一次审批，并逐个返回结果。(@hshloveyy)
+- VNC：新增 VeNCrypt/TLS 协商（可跳过自签名证书校验）、可选认证方式、首选编码、图像质量与压缩级别、自适应远程分辨率、默认只读模式，以及握手失败时的详细连接诊断。(@surenwuyuwuqiu)
+- 串口：新增流控制（RTS/CTS、XON/XOFF）与信号控制、发送 / 接收换行模式、字符延迟与行间延迟，可在会话状态栏中实时调整串口参数并保存回连接配置，支持发送 Break 与终端本地行编辑。
+- 网络扫描：新增群 Ping——可从本机或 SSH 服务器 Ping 私有 IPv4 网段，选择末段范围，以延迟网格或表格查看结果并设置黄 / 红阈值，点击格子复制 IP，并可将结果导出为 CSV。
+- 容器：除容器外还可管理存储卷与网络——可查看、检视、创建和删除存储卷与网络，连接或断开容器，批量启动 / 停止 / 重启 / 删除（对运行中的容器有保护），可配置刷新间隔查看资源占用，创建容器时可配置存储卷 / 绑定路径与只读挂载。
+- 导入 / 导出：可选择要迁移的连接、SSH 隧道与密钥库条目；勾选的隧道所依赖的连接可一键包含，未勾选密钥库条目的凭据仍会加密写入导出的连接。
+- 文件：新增文件与目录属性对话框——显示路径、类型、大小、修改时间、可编辑的权限、所有者与所属组，并可按需计算目录大小；可在文件右键菜单中配置外部编辑器。
+- 连接：新增按连接的 AI 提示词——此连接关联到 AI 对话时，提示词会随终端信息一并发送给模型。
+
+**改进**
+
+- 连接：新增浪潮 Inspur、山石网科 Hillstone Networks、奇安信 Qianxin 与深信服 Sangfor 品牌图标，更新 OceanBase 图标；手选的品牌图标在颜色为自动时使用该品牌的官方色。(@etanman)
+- 标签页：标签关闭按钮位置默认改为跟随系统（macOS 在左侧，其他系统在右侧），仍可手动配置。
+- 侧栏：连接列表中会高亮当前活动标签页对应的连接（侧栏未聚焦时，之前点击过的行会淡化），并新增可选设置：打开支持文件传输的连接时自动将侧栏切换到文件视图。(@surenwuyuwuqiu)
+- 终端：录屏回放新增「跳过 2 秒以上的空闲时间」选项，空闲时回放进度也会继续前进。
+
+**问题修复**
+
+- 终端：关键字高亮在 xterm 绘制每行之前应用，高亮不再延迟出现。
+- 终端：SSH 与 Telnet 输入会按连接的发送编码发送，Windows 输入法不再重复提交字符。(@urbigleaf)
+- 终端：恢复 BBS 经典配色、按键与鼠标导航，BBS 连接可选开启防呆（每 30 秒发送 Ctrl+@）。(@urbigleaf)
+- SSH：PTY 擦除字符现在与所配置的退格键一致。
+- Linux：系统钥匙串解锁异常时会提供重试而不是只能重置；钥匙串不可用时也可改用主密码。
+- AI：Responses API 请求中的助手历史改为以文本发送，修复使用 Responses API 的服务商兼容问题。
+- AI：兼容省略工具调用 index 的 OpenAI 兼容流（此前会丢弃分片的工具调用）；输出达到 Token 上限被截断或模型请求工具却未返回调用等不完整回合会给出明确报错。
+- AI：获取模型列表时会依次探测多种端点约定（版本后缀、Anthropic 兼容子路径、自定义网关前缀与服务商别名），更多兼容网关可以列出模型。
+- 设置：AI 选择迁移失败时偏好设置仍保持可写，不会变成只读。
+- MCP：审批对话框、系统提醒与待处理状态会与应用内保持同步，已过期或已处理的审批请求会给出明确提示。(@hshloveyy)
+- MCP：在网络设备上执行命令时不再回显补全命令。
+- 深链接：应用已在运行或通过命令行启动时，`uniterm://quick` 与 `uniterm://new` 也能正确派发。(@surenwuyuwuqiu)
+- 标签页：重启后恢复标签时会保留伴随的 SFTP 与监控标签的原始类型。(@surenwuyuwuqiu)
+- 标签页：启动恢复标签会等待恢复对话框关闭后再进行，切换标签时标题字重不再变化。
+- K8s：Pod 终端尺寸调整帧改在正确的通道发送，修复 `kubectl exec` 会话终端尺寸不生效的问题。
+- Windows：最大化前会先校验恢复的窗口位置，屏幕外的位置会被移回可视区域；从最小化恢复后最大化状态保持同步；以隐藏状态启动时不再先显示主窗口。
+- Windows：通过应用内更新重启后，本地 Shell 的 Ctrl+C 恢复正常。
+- Web：代理页面会保留原始 Cookie 路径与绝对 URL，带显式默认端口的重定向继续留在代理内；通过 SSH 隧道打开的内置浏览器与桌面端 TLS 默认设置一致。
+- Docker：Linux 服务端二进制改为静态构建，修复 arm64 上服务端以退出码 127 无法启动的问题。(@surenwuyuwuqiu)
+
+**说明**
+
+- 本软件未购买代码签名证书，未签名的可执行文件可能被部分杀毒引擎（如 Windows Defender）误报。这是 Go/Wails 应用的已知问题（见 [wailsapp/wails#3308](https://github.com/wailsapp/wails/issues/3308)）。可在杀毒软件中添加排除规则放行；请务必从官方开源渠道——GitHub 和 Gitee——下载。如仍有顾虑，可自行下载源码本地构建运行。
+
+感谢 @surenwuyuwuqiu、@etanman、@urbigleaf、@hshloveyy、@Munchkin5819 对本版本发布的贡献。
+
 ## v2.3.1
 
 ### What's Changed
