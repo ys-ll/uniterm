@@ -312,6 +312,7 @@ export type ShortcutAction =
   | 'duplicateSession'
   | 'terminalSearch'
   | 'openSettings'
+  | 'lockApp'
   | 'copy'
   | 'paste'
   | 'toggleLineNumbers'
@@ -371,6 +372,7 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   duplicateSession: 'shortcut.duplicateSession',
   terminalSearch: 'shortcut.terminalSearch',
   openSettings: 'shortcut.openSettings',
+  lockApp: 'appLock.now',
   copy: 'shortcut.copy',
   paste: 'shortcut.paste',
   toggleLineNumbers: 'shortcut.toggleLineNumbers',
@@ -403,6 +405,7 @@ export const DEFAULT_KEYBOARD: KeyboardSettings = {
   duplicateSession: { ctrl: true, shift: true, alt: false, key: 'd' },
   terminalSearch: { ctrl: true, shift: true, alt: false, key: 'f' },
   openSettings: { ctrl: true, shift: false, alt: false, key: ',' },
+  lockApp: { ctrl: true, shift: false, alt: true, key: 'l' },
   copy: { ctrl: true, shift: true, alt: false, key: 'c' },
   paste: { ctrl: true, shift: true, alt: false, key: 'v' },
   toggleLineNumbers: { ctrl: true, shift: true, alt: false, key: 'g' },
@@ -433,6 +436,13 @@ export function normalizeKeyBindings(kb: KeyboardSettings): KeyboardSettings {
       delete migrated.meta
       out[key] = migrated
     }
+  }
+  // Older profiles may already assign the new default to another action.
+  const lock = out.lockApp
+  if (!kb.lockApp && lock && Object.entries(out).some(([action, b]) =>
+    action !== 'lockApp' && b?.key?.toLowerCase() === lock.key &&
+    b.ctrl === lock.ctrl && b.shift === lock.shift && b.alt === lock.alt)) {
+    out.lockApp = { ctrl: false, shift: false, alt: false, key: '' }
   }
   return out
 }

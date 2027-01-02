@@ -5,7 +5,7 @@ import {
   digitModifierCollides, isRebinding, setRebinding, isTabRenameShortcut,
   matchTabCycleShortcut,
 } from './useKeyboardShortcuts'
-import { DEFAULT_KEYBOARD } from '../types/settings'
+import { DEFAULT_KEYBOARD, normalizeKeyBindings } from '../types/settings'
 import type { KeyboardSettings } from '../types/settings'
 
 function fakeKey(partial: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; key: string; code: string; isComposing: boolean; keyCode: number }>): KeyboardEvent {
@@ -16,6 +16,39 @@ function fakeKey(partial: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey
     ...partial,
   } as any
 }
+
+describe('app lock shortcut', () => {
+  it('supports the default, rebind, clear and restore', () => {
+    const lockApp = vi.fn()
+    const handlers = { lockApp } as unknown as Parameters<typeof loadKeybindings>[1]
+    const pressDefault = () => onGlobalKeydown(fakeKey({ ctrlKey: true, altKey: true, key: 'l' }))
+    const custom = { ctrl: true, shift: true, alt: false, key: 'y' }
+    const cleared = { ctrl: false, shift: false, alt: false, key: '' }
+    const defaults = normalizeKeyBindings({})
+    expect(formatKeyBinding(defaults.lockApp!, false)).toBe('Ctrl+Alt+L')
+    loadKeybindings(defaults, handlers)
+    pressDefault()
+    expect(lockApp).toHaveBeenCalledTimes(1)
+    loadKeybindings(normalizeKeyBindings({ lockApp: custom }), handlers)
+    pressDefault()
+    expect(lockApp).toHaveBeenCalledTimes(1)
+    onGlobalKeydown(fakeKey({ ctrlKey: true, shiftKey: true, key: 'Y' }))
+    expect(lockApp).toHaveBeenCalledTimes(2)
+    loadKeybindings(normalizeKeyBindings({ lockApp: cleared }), handlers)
+    pressDefault()
+    onGlobalKeydown(fakeKey({ ctrlKey: true, shiftKey: true, key: 'Y' }))
+    expect(lockApp).toHaveBeenCalledTimes(2)
+    loadKeybindings(DEFAULT_KEYBOARD, handlers)
+    pressDefault()
+    expect(lockApp).toHaveBeenCalledTimes(3)
+  })
+
+  it('respects an existing assignment in a profile predating app lock', () => {
+    const bindings = normalizeKeyBindings({ openSettings: { ctrl: true, alt: true, shift: false, key: 'l' } })
+    expect(bindings.lockApp?.key).toBe('')
+    expect(bindings.openSettings?.key).toBe('l')
+  })
+})
 
 describe('useKeyboardShortcuts — font zoom bindings', () => {
   it('fires the handler on Ctrl+= (zoom in)', () => {

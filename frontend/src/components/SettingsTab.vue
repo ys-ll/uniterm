@@ -2902,7 +2902,7 @@ const rebindingTrayHotkey = ref(false)
 // a sub-heading so the long list stays scannable. The two digit-modifier
 // rows are hardcoded in the 'tabs' section (custom edit/clear controls).
 // Every ShortcutAction must appear exactly once.
-// Computed (not a plain const): the web-mode filter for toggleTunnels must
+// Computed (not a plain const): the filter for desktop-only actions must
 // re-evaluate once isWebServerMode() resolves — at setup time it is still
 // false even in a browser.
 const shortcutCategories = computed<{ key: string; label: string; actions: ShortcutAction[] }[]>(() => [
@@ -2914,7 +2914,12 @@ const shortcutCategories = computed<{ key: string; label: string; actions: Short
   {
     key: 'sidebar',
     label: 'shortcut.catSidebar',
-    actions: ['toggleSidebar', 'openQuickCommands', 'toggleNotes', 'focusAI', 'toggleFilePanel', 'toggleMonitor', ...(!webServerMode.value ? ['toggleTunnels'] : []), 'toggleHistory', 'toggleCommandSend', 'openSettings'],
+    actions: [
+      'toggleSidebar', 'openQuickCommands', 'toggleNotes', 'focusAI', 'toggleFilePanel', 'toggleMonitor',
+      ...(!webServerMode.value ? ['toggleTunnels' as const] : []),
+      'toggleHistory', 'toggleCommandSend', 'openSettings',
+      ...(!webServerMode.value && !isMobile ? ['lockApp' as const] : []),
+    ],
   },
   {
     key: 'terminal',
@@ -2943,10 +2948,14 @@ function isDefaultBinding(action: ShortcutAction): boolean {
 }
 
 function resetBinding(action: ShortcutAction) {
-  settingsStore.settings.keyboard = {
-    ...settingsStore.settings.keyboard,
-    [action]: { ...(DEFAULT_KEYBOARD[action] ?? CLEARED_BINDING) }
-  }
+  assignBinding(action, DEFAULT_KEYBOARD[action] ?? CLEARED_BINDING)
+}
+
+function assignBinding(action: ShortcutAction, binding: KeyBinding) {
+  const conflict = binding.key ? findConflict(binding, action) : null
+  const kb = { ...settingsStore.settings.keyboard, [action]: { ...binding } }
+  if (conflict) kb[conflict] = { ...CLEARED_BINDING }
+  settingsStore.settings.keyboard = kb
   settingsStore.save()
 }
 
@@ -3010,23 +3019,15 @@ function onRebindKeydown(e: KeyboardEvent) {
     key: key.toLowerCase(),
   }
 
-  // Check for conflicts and clear them
-  const conflictAction = findConflict(binding)
-  const kb = { ...settingsStore.settings.keyboard }
-  kb[rebindingAction.value] = binding
-  if (conflictAction) {
-    kb[conflictAction] = { ctrl: false, shift: false, alt: false, key: '' }
-  }
-  settingsStore.settings.keyboard = kb as KeyboardSettings
-  settingsStore.save()
+  assignBinding(rebindingAction.value, binding)
   stopRebind()
 }
 
-function findConflict(binding: KeyBinding): ShortcutAction | null {
+function findConflict(binding: KeyBinding, exclude: ShortcutAction): ShortcutAction | null {
   const targetKey = bindingKey(binding)
   const kb = settingsStore.settings.keyboard
   for (const [action, b] of Object.entries(kb) as [ShortcutAction, KeyBinding][]) {
-    if (action === rebindingAction.value) continue
+    if (action === exclude) continue
     if (!b.key) continue
     if (bindingKey(b) === targetKey) return action
   }

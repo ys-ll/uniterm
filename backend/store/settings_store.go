@@ -704,6 +704,7 @@ func defaultKeyboard() map[string]KeyBinding {
 		"navigatePrev":     {Ctrl: false, Shift: false, Alt: true, Key: "arrowleft"},
 		"navigateNext":     {Ctrl: false, Shift: false, Alt: true, Key: "arrowright"},
 		"openSettings":     {Ctrl: true, Shift: false, Alt: false, Key: ","},
+		"lockApp":          {Ctrl: true, Shift: false, Alt: true, Key: "l"},
 	}
 }
 

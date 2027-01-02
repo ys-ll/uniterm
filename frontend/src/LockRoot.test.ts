@@ -1,6 +1,7 @@
 ﻿// @vitest-environment jsdom
 import { createApp, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
+import { installGlobalListener, loadKeybindings, uninstallGlobalListener } from './composables/useKeyboardShortcuts'
 import LockRoot from './LockRoot.vue'
 import AppLockSettings from './components/AppLockSettings.vue'
 import { lockNow, lockState, setupRequested } from './stores/appLock'
@@ -73,7 +74,15 @@ it('defers loading until verified, preserves sessions and blocks shortcuts while
     expect(api.init).toHaveBeenCalledTimes(1)
     const session = root.querySelector('main')
     expect(session).toBeTruthy()
-    document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, altKey: true, code: 'KeyL' }))
+    // App.vue is stubbed here. Install its normal shortcut dispatcher with a custom binding.
+    loadKeybindings({ lockApp: { ctrl: true, shift: true, alt: false, key: 'y' } },
+      { lockApp: lockNow } as unknown as Parameters<typeof loadKeybindings>[1])
+    installGlobalListener()
+    document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, altKey: true, code: 'KeyL', key: 'l' }))
+    expect(api.LockApp).not.toHaveBeenCalled()
+    expect(shortcut).toHaveBeenCalledTimes(1)
+    shortcut.mockClear()
+    document.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, shiftKey: true, key: 'Y' }))
     await vi.waitFor(() => expect(dialog.open).toBe(true))
     expect(root.querySelector('input[type=checkbox]')).toBeNull()
     input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'x' }))
@@ -83,6 +92,7 @@ it('defers loading until verified, preserves sessions and blocks shortcuts while
     expect(root.querySelector('main')).toBe(session)
     expect(api.init).toHaveBeenCalledTimes(1)
   } finally {
+    uninstallGlobalListener()
     document.removeEventListener('keydown', shortcut)
     app.unmount()
     root.remove()

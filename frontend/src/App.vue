@@ -325,6 +325,7 @@ import { useFeaturesStore } from './stores/featuresStore'
 import type { SidebarView } from './stores/uiLayoutStore'
 import { useContainerStore } from './stores/containerStore'
 import { useSyncStore } from './stores/syncStore'
+import { lockNow, setupRequested } from './stores/appLock'
 import { useCredentialStore } from './stores/credentialStore'
 import { disposeSessionStore } from './stores/sessionStore'
 import { useUpdateCheck } from './composables/useUpdateCheck'
@@ -1666,6 +1667,9 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
   navigatePrev: () => navigatePanel(-1),
   navigateNext: () => navigatePanel(1),
   openSettings: () => openSettings(),
+  lockApp: () => {
+    if (credStore.status.unlocked && !setupRequested.value) void lockNow()
+  },
   duplicateSession: () => {
     // Same logic as the tab context menu's "复制会话": delegate to the shared
     // duplicate routine so both entry points behave identically.
@@ -1691,7 +1695,9 @@ const actionHandlers: Record<ShortcutAction, () => void> = {
 function applyKeybindings() {
   // Digit shortcuts (Ctrl/Cmd+digit → tab, Alt/Option+digit → workspace
   // panel) are fixed platform bindings handled by onPlatformSystemShortcut.
-  loadKeybindings(settingsStore.settings.keyboard, actionHandlers)
+  const bindings = { ...settingsStore.settings.keyboard }
+  if (isMobile || webServerMode.value) delete bindings.lockApp
+  loadKeybindings(bindings, actionHandlers)
 }
 
 onUnmounted(() => {
@@ -2736,7 +2742,7 @@ watch(sidebarVisible, async () => {
   localStateStore.update({ sidebarVisible: sidebarVisible.value })
 })
 
-watch(() => settingsStore.settings.keyboard, () => {
+watch([() => settingsStore.settings.keyboard, webServerMode], () => {
   applyKeybindings()
 }, { deep: true })
 
