@@ -11,6 +11,7 @@ vi.mock('../services/webSftpBridge', () => ({ isWebServerMode: async () => true,
 vi.mock('../utils/androidSave', () => ({ androidSaveAvailable: () => false }))
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   ExportConnectionsData: vi.fn(async () => ''),
+  LoadProxies: async () => ({ proxies: [{ id: 'px1', name: 'Office' }] }),
   LoadTunnels: async () => ({
     groups: [{ id: 'tg1', name: 'Forwarding' }],
     tunnels: [
@@ -22,10 +23,11 @@ vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
 }))
 vi.mock('../stores/connectionStore', () => ({ useConnectionStore: () => {
   const exit = { id: 'exit', name: 'Exit', tunnelSSHConnId: 'jump', authType: 'identity', identityId: 'second' }
-  const jump = { id: 'jump', name: 'Jump' }
+  const jump = { id: 'jump', name: 'Jump', tunnelSSHConnId: 'jumpchain-1', proxyId: 'px1' }
   const other = { id: 'other', name: 'Other' }
   return {
     connections: [exit, jump, other],
+    jumpChains: [{ id: 'jumpchain-1', name: 'Bastions', hops: [] }],
     groupedConnections: {
       roots: [{ group: { id: 'group', name: 'Group' }, connections: [exit, other], children: [] }],
       ungrouped: [jump],
@@ -95,11 +97,12 @@ it('exports only reviewed connections and requires explicit inclusion of jump ho
     await nextTick()
     expect(ExportConnectionsData).toHaveBeenCalledWith('pass', {
       connectionIds: ['exit', 'jump'], groupIds: [], quickCommands: false, identityIds: ['first'],
+      jumpChainIds: ['jumpchain-1'], proxyIds: ['px1'],
       tunnelIds: ['one'], tunnelGroupIds: ['tg1'],
     })
-    vault.click()
-    tunnels.click()
-    connections.click()
+    all.click()
+    await nextTick()
+    all.click()
     await nextTick()
     expect(tree.style.display).toBe('none')
     expect(submit().disabled).toBe(true)
@@ -127,6 +130,7 @@ it('exports only reviewed connections and requires explicit inclusion of jump ho
     submit().click()
     await nextTick()
     expect(ExportConnectionsData).toHaveBeenCalledWith('pass', {
+      jumpChainIds: ['jumpchain-1'], proxyIds: ['px1'],
       connectionIds: ['exit', 'jump'], groupIds: [], quickCommands: false, identityIds: [], tunnelIds: [], tunnelGroupIds: [],
     })
   } finally {

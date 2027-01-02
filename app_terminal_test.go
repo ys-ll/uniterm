@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/ys-ll/uniterm/backend/credentials"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 	"golang.org/x/crypto/ssh"
@@ -291,7 +292,93 @@ func sessionChainTestHop(t *testing.T, name, expectedHost, forwardAddr string) i
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
+func TestJumpChainArchiveAndSync(t *testing.T) {
+	h := newRekeyHarness(t, credentials.ModeKeychain, "")
+	source := h.app()
+	dest := newRekeyHarness(t, credentials.ModeKeychain, "").app()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	chain := session.JumpChain{ID: "jumpchain-prod", Name: "prod", Hops: []session.ConnectionConfig{
+		{Type: "ssh", Host: "entry", Port: 8322, AuthType: "identity", IdentityId: "i1"},
+		{Type: "ssh", Host: "exit", Port: 22, AuthType: "keyText", KeyContent: "private-hop-key", Password: "hop-secret"},
+	}}
+	check(source.SaveJumpChains([]session.JumpChain{chain}))
+	check(source.SaveConnections(session.ConnectionStoreData{Connections: []session.ConnectionConfig{{ID: "target", Type: "ssh", TunnelSSHConnID: chain.ID, ProxyId: "px1"}}}))
+	if source.SaveJumpChains(nil) == nil {
+		t.Fatal("deleted referenced chain")
+	}
+	options := ExportOptions{ConnectionIDs: []string{"target"}}
+	if _, err := source.exportArchive("pass", options); err == nil {
+		t.Fatal("missing chain accepted")
+	}
+	options.JumpChainIDs = []string{chain.ID}
+	if _, err := source.exportArchive("pass", options); err == nil {
+		t.Fatal("missing proxy accepted")
+	}
+	options.ProxyIDs = []string{"px1"}
+	options.IdentityIDs = []string{"i1"}
+	path := filepath.Join(t.TempDir(), "network.utm")
+	check(source.ExportConnections(path, "pass", options))
+	for _, file := range []string{path, filepath.Join(h.dir, "jumpChains.json")} {
+		raw, err := os.ReadFile(file)
+		check(err)
+		for _, secret := range []string{"private-hop-key", "hop-secret", "pw-proxy", "pw-ident"} {
+			if strings.Contains(string(raw), secret) {
+				t.Fatalf("plaintext secret in %s", file)
+			}
+		}
+	}
+	result, err := dest.ParseImportFile("uniterm", path, "pass")
+	check(err)
+	check(dest.ApplyImport(*result))
+	data, err := dest.LoadConnections()
+	check(err)
+	proxies, err := dest.LoadProxies()
+	check(err)
+	if len(data.JumpChains) != 2 || len(data.Connections) != 2 || len(proxies.Proxies) != 2 {
+		t.Fatal("lost network data")
+	}
+	c, p := data.Connections[1], proxies.Proxies[1]
+	if c.ProxyId != p.ID || p.ID == "px1" || p.Pass != "pw-proxy" || c.TunnelSSHConnID != data.JumpChains[1].ID || c.TunnelSSHConnID == chain.ID {
+		t.Fatal("network reference not remapped")
+	}
+	hops, err := dest.sessionJumpHostChain(c)
+	check(err)
+	if len(hops) != 2 || hops[0].Port != 8322 || hops[0].Password != "pw-ident" || hops[1].KeyContent != "private-hop-key" {
+		t.Fatal("hop credentials lost")
+	}
+	for _, st := range source.syncableStores() {
+		if st.BlobName() == "connections.json" {
+			raw, err := st.ExportPlain()
+			check(err)
+			if strings.Contains(string(raw), "hop-secret") {
+				t.Fatal("chain secrets in connection scope")
+			}
+		}
+		if st.BlobName() == "jumpChains.json" {
+			raw, err := st.ExportPlain()
+			check(err)
+			check(dest.connectionStore.JumpChains.ImportPlain(raw))
+			synced, err := dest.connectionStore.JumpChains.Load()
+			check(err)
+			if len(synced.JumpChains) != 1 || synced.JumpChains[0].Hops[1].Password != "hop-secret" {
+				t.Fatal("sync lost hops")
+			}
+			return
+		}
+	}
+	t.Fatal("missing sync store")
+}
+
 func TestSessionJumpHostChainTraffic(t *testing.T) {
+	t.Run("connections", func(t *testing.T) { testJumpTraffic(t, false) })
+	t.Run("custom", func(t *testing.T) { testJumpTraffic(t, true) })
+}
+func testJumpTraffic(t *testing.T, custom bool) {
 	exitPort := sessionChainTestHop(t, "exit", "target.internal.invalid", "")
 	entryPort := sessionChainTestHop(t, "entry", "exit.internal.invalid", net.JoinHostPort("127.0.0.1", strconv.Itoa(exitPort)))
 	connections, err := store.NewConnectionStore(t.TempDir())
@@ -299,15 +386,24 @@ func TestSessionJumpHostChainTraffic(t *testing.T) {
 		t.Fatal(err)
 	}
 	connections.SetPasswordStore(stubPasswordStore{})
-	if err := connections.Save(session.ConnectionStoreData{Connections: []session.ConnectionConfig{
+	hops := []session.ConnectionConfig{
 		{ID: "entry", Type: "ssh", Host: "127.0.0.1", Port: entryPort, User: "entry", AuthType: "password", Password: "entry-password"},
 		{ID: "exit", Type: "ssh", Host: "exit.internal.invalid", Port: exitPort, User: "exit", AuthType: "password", Password: "exit-password", TunnelSSHConnID: "entry"},
-	}}); err != nil {
+	}
+	exitID := "exit"
+	if custom {
+		exitID = "jumpchain-local"
+		hops[1].TunnelSSHConnID = ""
+		err = connections.JumpChains.Save(store.JumpChainData{JumpChains: []session.JumpChain{{ID: exitID, Name: "local", Hops: hops}}})
+	} else {
+		err = connections.Save(session.ConnectionStoreData{Connections: hops})
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	a := &App{connectionStore: connections, tunnelService: session.NewTunnelService()}
 	t.Cleanup(a.tunnelService.Shutdown)
-	config := session.ConnectionConfig{Type: "tcp", Host: "target.internal.invalid", Port: 2222, TunnelSSHConnID: "exit"}
+	config := session.ConnectionConfig{Type: "tcp", Host: "target.internal.invalid", Port: 2222, TunnelSSHConnID: exitID}
 	if err := a.setupJumpHostTunnel("test-chain", "tcp", &config); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +423,7 @@ func TestSessionJumpHostChainTraffic(t *testing.T) {
 	if config.TunnelTargetHost != "target.internal.invalid" || config.TunnelTargetPort != 2222 {
 		t.Fatal("lost original target")
 	}
-	if _, err := a.TestConnection(session.ConnectionConfig{Type: "tcp", Host: "target.internal.invalid", Port: 2222, TunnelSSHConnID: "exit"}); err != nil {
+	if _, err := a.TestConnection(session.ConnectionConfig{Type: "tcp", Host: "target.internal.invalid", Port: 2222, TunnelSSHConnID: exitID}); err != nil {
 		t.Fatalf("test connection uses a different route: %v", err)
 	}
 }

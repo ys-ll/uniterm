@@ -17,13 +17,17 @@
           @change="toggleRoot('t', Boolean($event))">{{ t('settings.tunnels') }}</el-checkbox>
         <el-checkbox :disabled="loading || !identityNodes.length" :model-value="visibleRoots.includes('i')"
           @change="toggleRoot('i', Boolean($event))">{{ t('settings.identities') }}</el-checkbox>
+        <el-checkbox :disabled="loading || !chainNodes.length" :model-value="visibleRoots.includes('j')"
+          @change="toggleRoot('j', Boolean($event))">{{ t('settings.jumpChains') }}</el-checkbox>
+        <el-checkbox :disabled="loading || !proxyNodes.length" :model-value="visibleRoots.includes('p')"
+          @change="toggleRoot('p', Boolean($event))">{{ t('settings.proxies') }}</el-checkbox>
       </div>
       <ElTree v-show="nodes.length" ref="tree" class="export-tree" node-key="key" show-checkbox
-        :data="nodes" :default-expanded-keys="['c', 't', 'i']" @check="updateSelection" />
+        :data="nodes" :default-expanded-keys="['c', 't', 'i', 'j', 'p']" @check="updateSelection" />
       <p v-if="missing.length" class="vault-hint">
         {{ t('importExport.requiredConnections') }}
         <el-button link type="primary" @click="includeRequired">{{ t('importExport.selectRequired') }}</el-button>
-        <br>{{ missing.map(c => c.name || c.host).join(', ') }}
+        <br>{{ missing.map(c => c.label).join(', ') }}
       </p>
       <p v-if="usesInlineCredentials" class="vault-hint">{{ t('importExport.inlineCredentials') }}</p>
       <el-form-item :label="t('importExport.configPassword')">
@@ -45,10 +49,11 @@ import { computed, ref, watch } from 'vue'
 import { ElTree } from 'element-plus'
 import { useConnectionStore, type GroupTreeNode } from '../stores/connectionStore'
 import type { ConnectionConfig } from '../types/session'
+import type { Proxy } from '../types/proxy'
 import type { Identity } from '../types/identity'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
-import { LoadIdentities, LoadTunnels, ExportConnections, ExportConnectionsData, SaveFileDialogFiltered } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { LoadIdentities, LoadProxies, LoadTunnels, ExportConnections, ExportConnectionsData, SaveFileDialogFiltered } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { androidSaveAvailable, finishAndroidSave, stageAndroidSave } from '../utils/androidSave'
 import { isWebServerMode, saveBase64FileInBrowser } from '../services/webSftpBridge'
 
@@ -61,6 +66,8 @@ const tree = ref<InstanceType<typeof ElTree>>()
 const checked = ref<string[]>([])
 const visibleRoots = ref<string[]>([])
 const loading = ref(false)
+const chainNodes = computed<ExportNode[]>(() => connections.jumpChains.map(c => ({ key: 'j:' + c.id, label: c.name })))
+const proxyNodes = ref<ExportNode[]>([])
 const tunnelNodes = ref<ExportNode[]>([])
 const identityNodes = ref<ExportNode[]>([])
 const tunnelHosts = new Map<string, string>()
@@ -89,6 +96,8 @@ const connectionNodes = computed(() => {
 const roots = computed(() => [
   { key: 'c', label: t('header.connections'), children: connectionNodes.value },
   { key: 't', label: t('settings.tunnels'), children: tunnelNodes.value },
+  { key: 'j', label: t('settings.jumpChains'), children: chainNodes.value },
+  { key: 'p', label: t('settings.proxies'), children: proxyNodes.value },
   { key: 'i', label: t('settings.identities'), children: identityNodes.value },
 ].filter(root => root.children.length))
 const nodes = computed(() => roots.value.filter(root => visibleRoots.value.includes(root.key)))
@@ -132,7 +141,9 @@ const connectionIds = computed(() => ids('c:'))
 const selected = computed(() => new Set(connectionIds.value))
 const usesInlineCredentials = computed(() => {
   const identities = new Set(ids('i:'))
-  return connections.connections.some(c => selected.value.has(c.id) && c.authType === 'identity' &&
+  const chains = new Set(ids('j:'))
+  const hops = connections.jumpChains.filter(c => chains.has(c.id)).flatMap(c => c.hops)
+  return [...hops, ...connections.connections.filter(c => selected.value.has(c.id))].some(c => c.authType === 'identity' &&
     !identities.has(c.identityId || ''))
 })
 const allSelected = computed(() => quickCommands.value && roots.value.every(root => checked.value.includes(root.key)))
@@ -140,6 +151,7 @@ const hasSelection = computed(() => quickCommands.value || checked.value.length 
 const missing = computed(() => {
   const byId = new Map(connections.connections.map(c => [c.id, c]))
   const required = new Set(connectionIds.value)
+  const network = new Set<string>()
   for (const id of ids('t:')) {
     const host = tunnelHosts.get(id)
     if (host) required.add(host)
@@ -147,22 +159,27 @@ const missing = computed(() => {
   // Set iteration visits newly added jump hosts and terminates even for cycles.
   for (const id of required) {
     const c = byId.get(id)
-    if (c?.tunnelSSHConnId) required.add(c.tunnelSSHConnId)
+    if (c?.tunnelSSHConnId?.startsWith('jumpchain-')) network.add('j:' + c.tunnelSSHConnId)
+    else if (c?.tunnelSSHConnId) required.add(c.tunnelSSHConnId)
+    if (c?.proxyId && c.proxyId !== 'system') network.add('p:' + c.proxyId)
     if (c?.containerSSHConnId) required.add(c.containerSSHConnId)
     for (const member of c?.workspaceMembers || []) {
       if (member.connectionId) required.add(member.connectionId)
     }
   }
-  return connections.connections.filter(c => required.has(c.id) && !selected.value.has(c.id))
+  const hosts = connections.connections.filter(c => required.has(c.id) && !selected.value.has(c.id)).map(connectionNode)
+  const resources = [...chainNodes.value, ...proxyNodes.value].filter(n => network.has(n.key) && !checked.value.includes(n.key))
+  return [...hosts, ...resources]
 })
 const canExport = computed(() => !loading.value && hasSelection.value && !missing.value.length)
 
 function includeRequired() {
-  const keys = [...checked.value, ...missing.value.map(c => 'c:' + c.id)]
-  if (visibleRoots.value.includes('c')) setKeys(keys)
+  const keys = missing.value.map(n => n.key)
+  const roots = new Set([...visibleRoots.value, ...keys.map(k => k[0])])
+  if (roots.size === visibleRoots.value.length) setKeys([...checked.value, ...keys])
   else {
-    visibleRoots.value.push('c')
-    checked.value = keys
+    checked.value = [...checked.value, ...keys]
+    visibleRoots.value = [...roots]
   }
 }
 
@@ -178,12 +195,14 @@ watch(() => props.visible, async (visible, _, onCleanup) => {
   confirmPassword.value = ''
   loading.value = true
   toggleAll(false)
+  proxyNodes.value = []
   tunnelNodes.value = []
   identityNodes.value = []
   tunnelHosts.clear()
   try {
-    const [ts, vault] = await Promise.all([LoadTunnels(), LoadIdentities()])
+    const [ts, vault, proxies] = await Promise.all([LoadTunnels(), LoadIdentities(), LoadProxies()])
     if (stale) return
+    proxyNodes.value = (proxies.proxies || []).map((p: Proxy) => ({ key: 'p:' + p.id, label: p.name || p.host }))
     const groups = new Map<string, ExportNode>()
     for (const group of ts.groups || []) {
       groups.set(group.id, { key: 'tg:' + group.id, label: group.name, children: [] })
@@ -211,6 +230,7 @@ function onCancel() { emit('update:visible', false) }
 async function onExport() {
   if (!canExport.value) return
   const options = {
+    jumpChainIds: ids('j:'), proxyIds: ids('p:'),
     connectionIds: connectionIds.value, groupIds: ids('cg:'),
     identityIds: ids('i:'), quickCommands: quickCommands.value,
     tunnelIds: ids('t:'), tunnelGroupIds: ids('tg:'),

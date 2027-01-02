@@ -4,11 +4,17 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
 func TestEffectiveSyncFilesNilScopeKeepsLegacy(t *testing.T) {
 	got := EffectiveSyncFiles(nil)
+	for _, name := range []string{"jumpChains.json", "proxies.json"} {
+		if !slices.Contains(got, name) {
+			t.Fatalf("%s not synced by default", name)
+		}
+	}
 	if !reflect.DeepEqual(got, defaultSyncedFiles) {
 		t.Fatalf("nil scope = %v, want legacy %v", got, defaultSyncedFiles)
 	}

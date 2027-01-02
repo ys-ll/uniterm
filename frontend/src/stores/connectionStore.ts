@@ -1,15 +1,16 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
-import { SaveConnections, LoadConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
+import { SaveConnections, LoadConnections, SaveJumpChains } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
 import { msg } from '../services/message'
 import { backendErrorText } from '../utils/backendError'
 import { warmPinyinCache, compareByName } from '../utils/pinyinSearch'
-import type { ConnectionConfig, ConnectionGroup } from '../types/session'
+import type { ConnectionConfig, ConnectionGroup, JumpChain } from '../types/session'
 
 // Module-level un-subscriber for the cross-window store:connections:changed listener.
 // Tracked at module scope so re-imports under HMR can detach the previous
 // listener before re-subscribing (FE-03).
+let unsubChainsChanged: (() => void) | null = null
 let unsubConnectionsChanged: (() => void) | null = null
 
 export interface GroupTreeNode {
@@ -39,6 +40,7 @@ export function migrateLegacyDatabaseTypes(connections: ConnectionConfig[]): Con
 
 export const useConnectionStore = defineStore('connection', () => {
   const connections = ref<ConnectionConfig[]>([])
+  const jumpChains = ref<JumpChain[]>([])
   const groups = ref<ConnectionGroup[]>([])
   const loading = ref(false)
 
@@ -54,7 +56,7 @@ export const useConnectionStore = defineStore('connection', () => {
   async function load() {
     loading.value = true
     try {
-      const data = await LoadConnections() as { groups?: ConnectionGroup[]; connections?: ConnectionConfig[] }
+      const data = await LoadConnections() as { jumpChains?: JumpChain[]; groups?: ConnectionGroup[]; connections?: ConnectionConfig[] }
       const loadedGroups = data.groups || []
       // Repair data written by the #1683 bug: the "(无分组)" sentinel could
       // land in parentId as a literal "__none__", hiding the group from every
@@ -64,6 +66,7 @@ export const useConnectionStore = defineStore('connection', () => {
         if ((g as any).parentId === '__none__') (g as any).parentId = undefined
       }
       groups.value = loadedGroups
+      jumpChains.value = data.jumpChains ?? []
       connections.value = migrateLegacyDatabaseTypes((data.connections || []) as ConnectionConfig[])
     } catch (e) {
       console.error('Failed to load connections:', e)
@@ -474,19 +477,36 @@ export const useConnectionStore = defineStore('connection', () => {
 
   // Listen for cross-window connection sync
   unsubConnectionsChanged?.()
-  unsubConnectionsChanged =Events.On('store:connections:changed', (ev) => { const data: { groups?: ConnectionGroup[]; connections?: ConnectionConfig[] } = ev.data; 
-    if (data) {
-      if (data.groups) groups.value = data.groups
-      if (data.connections) connections.value = data.connections
-    }
-   })
+  unsubConnectionsChanged = Events.On('store:connections:changed', (ev) => {
+    if (ev.data?.groups) groups.value = ev.data.groups
+    if (ev.data?.connections) connections.value = ev.data.connections
+  })
+  unsubChainsChanged?.()
+  unsubChainsChanged = Events.On('store:jumpChains:changed', (ev) => {
+    jumpChains.value = ev.data ?? []
+  })
 
   function dispose() {
     unsubConnectionsChanged?.()
     unsubConnectionsChanged = null
+    unsubChainsChanged?.()
+    unsubChainsChanged = null
+  }
+
+  async function saveJumpChains(next: JumpChain[]) {
+    try {
+      await SaveJumpChains(next)
+      jumpChains.value = next
+      return true
+    } catch (e) {
+      msg.error(backendErrorText(e) || String(e))
+      return false
+    }
   }
 
   return {
+    jumpChains,
+    saveJumpChains,
     connections,
     groups,
     loading,

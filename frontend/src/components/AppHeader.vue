@@ -294,6 +294,7 @@
           <MenuItem iconic :icon="Plus" @click="openNewConnection">{{ t('header.newConnection') }}</MenuItem>
           <MenuItem iconic :icon="KeyRound" @click="openCategory('identities')">{{ t('settings.identities') }}</MenuItem>
           <MenuItem iconic :icon="Route" @click="openCategory('proxies')">{{ t('settings.proxies') }}</MenuItem>
+          <MenuItem iconic :icon="Network" @click="openCategory('jump-chains')">{{ t('settings.jumpChains') }}</MenuItem>
         </MenuSubmenu>
 
         <!-- 网络工具箱子菜单：网络扫描 / 本地服务 / SSH隧道。Server deployments

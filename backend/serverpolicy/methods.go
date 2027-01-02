@@ -269,6 +269,7 @@ var Methods = map[string]Group{
 	"SaveMacros":                 GroupTenantStore,
 	"SaveMirrorNotes":            GroupTenantStore,
 	"SaveNotes":                  GroupTenantStore,
+	"SaveJumpChains":             GroupTenantStore,
 	"SaveProxies":                GroupTenantStore,
 	"SaveQuickCommands":          GroupTenantStore,
 	"SaveSettings":               GroupTenantStore,
