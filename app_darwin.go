@@ -38,9 +38,29 @@ func additionalWindowOptions(options application.WebviewWindowOptions) applicati
 // is Windows-specific (batch-file shims spawning cmd.exe). See app_windows.go.
 func hideProcWindow(cmd *exec.Cmd) {}
 
-func (a *App) subclassMainWindow() {}
+func (a *App) subclassMainWindow() {
+	sel := objc.RegisterName
+	callback := sel("screenLocked:")
+	class, err := objc.RegisterClass("UniTermScreenLockObserver", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
+		{Cmd: callback, Fn: func(_ objc.ID, _ objc.SEL, _ objc.ID) { go a.lockForSession() }},
+	})
+	if err != nil {
+		return
+	}
+	observer := objc.ID(class).Send(sel("new"))
+	center := objc.ID(objc.GetClass("NSDistributedNotificationCenter")).Send(sel("defaultCenter"))
+	center.Send(sel("addObserver:selector:name:object:suspensionBehavior:"), observer, callback, darwinNSString("com.apple.screenIsLocked"), objc.ID(0), uintptr(4))
+	a.appLock.stopWatching = func() {
+		center.Send(sel("removeObserver:"), observer)
+		observer.Send(sel("release"))
+	}
+}
 
-func (a *App) unsubclassMainWindow() {}
+func (a *App) unsubclassMainWindow() {
+	if stop := a.appLock.stopWatching; stop != nil {
+		stop()
+	}
+}
 
 // bringMainWindowToFront is a no-op on non-Windows platforms: the relaunched-
 // window-behind-others issue is Windows-specific and does not occur here.

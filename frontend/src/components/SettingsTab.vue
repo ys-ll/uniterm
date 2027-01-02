@@ -333,6 +333,11 @@
 
       </SettingsSection>
 
+      <SettingsSection v-if="!isMobile && !webServerMode && settingsStore.activeCategory === 'app-lock'"
+        :title="t('appLock.title')" :description="t('appLock.description')">
+        <AppLockSettings />
+      </SettingsSection>
+
       <!-- 本地数据: where the configuration lives (data dir) and how it is
            protected (encryption mode, master password). Desktop-only tab — on
            mobile the data dir is OS-managed and keychain encryption is the
@@ -1878,6 +1883,7 @@
           <div class="verify-field">
             <el-input v-model="verifyPw" type="password" show-password />
             <div class="switch-mode-hint">{{ t('config.verifyCurrentHint') }}</div>
+            <div v-if="lockState.policy.mode === 'master'" class="switch-mode-hint">{{ t('appLock.switchWarning') }}</div>
           </div>
         </el-form-item>
       </el-form>
@@ -1912,7 +1918,7 @@
 <script setup lang="ts">
 import ExternalEditorInput from './ExternalEditorInput.vue'
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
-import { Settings, Monitor, Bot, Info, Cloud, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, WandSparkles, SquareSlash, SquareTerminal, FolderOpen, Key, KeyRound, Network, Route, ChevronLeft, ChevronRight, ChevronDown, Plug, ServerCog, ArrowRightLeft, HardDrive, DatabaseCheck, Database, Moon, Sun, X, Check } from '@lucide/vue'
+import { Settings, Monitor, Bot, Info, Cloud, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, WandSparkles, SquareSlash, SquareTerminal, FolderOpen, Key, KeyRound, Network, Route, ChevronLeft, ChevronRight, ChevronDown, Plug, ServerCog, ArrowRightLeft, HardDrive, LockKeyhole, DatabaseCheck, Database, Moon, Sun, X, Check } from '@lucide/vue'
 import { msg } from '../services/message'
 import { writeClipboard } from '../composables/useClipboardWrite'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -1940,6 +1946,8 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import MenuDivider from './MenuDivider.vue'
+import { lockState } from '../stores/appLock'
+import AppLockSettings from './AppLockSettings.vue'
 import SettingCard from './SettingCard.vue'
 import SettingGroup from './SettingGroup.vue'
 import SettingsSection from './SettingsSection.vue'
@@ -3369,7 +3377,10 @@ const categories = computed(() => {
     // encryption is the only supported mode, so nothing is configurable there.
     // Local data (data dir / encryption mode / master password) is managed
     // by the gateway in server mode — the tab has nothing to configure there.
-    ...(!isMobile && !webServerMode.value ? [{ key: 'local-data', label: t('settings.localData'), icon: HardDrive, group: 'data' }] : []),
+    ...(!isMobile && !webServerMode.value ? [
+      { key: 'local-data', label: t('settings.localData'), icon: HardDrive, group: 'data' },
+      { key: 'app-lock', label: t('appLock.title'), icon: LockKeyhole, group: 'data' },
+    ] : []),
     { key: 'sync', label: t('settings.sync'), icon: Cloud, group: 'data' },
     { key: 'about', label: t('settings.about'), icon: Info, group: 'other' },
   ]
@@ -3403,8 +3414,8 @@ watch(categories, (cats) => {
   // hides keyboard/local-data/mcp tabs; server mode hides the MCP server)
   // would render an empty settings page — fall back to basic.
   const hidden = isMobile
-    ? ['keyboard', 'local-data', 'mcp-client', 'mcp']
-    : (webServerMode.value ? ['mcp', 'local-data'] : [])
+    ? ['keyboard', 'local-data', 'app-lock', 'mcp-client', 'mcp']
+    : (webServerMode.value ? ['mcp', 'local-data', 'app-lock'] : [])
   if (hidden.includes(settingsStore.activeCategory) && !cats.some(c => c.key === settingsStore.activeCategory)) {
     settingsStore.activeCategory = 'basic'
   }

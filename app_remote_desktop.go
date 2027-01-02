@@ -346,6 +346,11 @@ func (a *App) setDesktopKeyboardCapture(sessionID, captureID string, enabled boo
 		}
 		return false, nil
 	}
+	a.appLock.Lock()
+	defer a.appLock.Unlock()
+	if a.appLock.locked {
+		return false, nil
+	}
 	if captureID == "" || a.sessionManager == nil {
 		return false, fmt.Errorf("%s session unavailable", strings.ToUpper(sessionType))
 	}
@@ -370,6 +375,7 @@ func (a *App) setDesktopKeyboardCapture(sessionID, captureID string, enabled boo
 		a.rdpKeyboard = capture
 	}
 	capture := a.rdpKeyboard
+	a.rdpCaptureID = captureID
 	a.rdpKeyboardMu.Unlock()
 	hwnd := a.ensureMainWindowHwnd()
 	if sessionType == "vnc" || sessionType == "spice" {

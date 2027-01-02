@@ -334,6 +334,7 @@
         <MenuDivider />
 
         <!-- 设置 / 云同步 / 关于 / 检查更新 -->
+        <MenuItem v-if="!webServerMode && !isMobilePlatform(platform)" iconic :icon="LockKeyhole" shortcut="Ctrl+Alt+L" @click="closeSettingsMenu(); lockNow()">{{ t('appLock.now') }}</MenuItem>
         <MenuItem iconic :icon="Settings" :shortcut="menuShortcut('openSettings')" @click="openCategory('basic')">{{ t('settings.title') }}</MenuItem>
         <MenuItem iconic :icon="Cloud" @click="openCategory('sync')">{{ t('settings.sync') }}</MenuItem>
         <MenuItem iconic :icon="Info" @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>
@@ -365,7 +366,8 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
-import { Menu as MenuIcon, Check, CircleX, Monitor, Moon, Sun, Palette, Terminal, Languages, LayoutPanelLeft, SquarePlus, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { Menu as MenuIcon, Check, CircleX, Monitor, Moon, Sun, Palette, Terminal, Languages, LayoutPanelLeft, SquarePlus, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, LockKeyhole, KeyRound, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
+import { lockNow } from '../stores/appLock'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'

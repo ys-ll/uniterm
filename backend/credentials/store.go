@@ -63,6 +63,7 @@ type Store struct {
 	key                 []byte
 	decryptFailed       bool
 	keychainUnavailable bool
+	requirePassword     bool
 }
 
 func New(dataDir string, kc Keychain) *Store {
@@ -77,6 +78,12 @@ func (s *Store) DirHash() string {
 	abs, _ := filepath.Abs(s.dataDir)
 	sum := sha256.Sum256([]byte(abs))
 	return hex.EncodeToString(sum[:])
+}
+
+func (s *Store) UsesMasterPassword() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mode == ModeMasterPassword
 }
 
 func (s *Store) Status() Status {
@@ -135,6 +142,13 @@ func (s *Store) AutoUnlock() error {
 		}
 		key = k
 	case ModeMasterPassword:
+		s.mu.Lock()
+		required := s.requirePassword
+		s.mu.Unlock()
+		if required {
+			s.set(meta.Mode, meta.Salt, nil)
+			return nil
+		}
 		k, err := s.getKey("master-key/" + h)
 		if err != nil {
 			// The password is authoritative. Do not enumerate an unavailable service.
@@ -291,7 +305,26 @@ func (s *Store) SetKey(key []byte) {
 	s.mu.Unlock()
 }
 
+// RequirePassword disables both reading and writing the automatic unlock cache.
+func (s *Store) RequirePassword(required bool) {
+	s.mu.Lock()
+	s.requirePassword = required
+	key := s.key
+	master := s.mode == ModeMasterPassword
+	s.mu.Unlock()
+	if required {
+		_ = s.ClearKeychainCache()
+	} else if master && key != nil {
+		s.cacheMasterKey(key)
+	}
+}
+
 func (s *Store) cacheMasterKey(key []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.requirePassword {
+		return
+	}
 	if err := s.keychain.Set("master-key/"+s.DirHash(), hex.EncodeToString(key)); err != nil {
 		log.Printf("credentials: auto-unlock cache unavailable: %v", err)
 	}

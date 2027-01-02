@@ -429,6 +429,10 @@ func (a *App) subclassMainWindow() {
 
 	cb := windows.NewCallback(func(hwnd windows.HWND, msg uint32, wparam, lparam uintptr) uintptr {
 		switch msg {
+		case 0x02B1: // WM_WTSSESSION_CHANGE
+			if wparam == 7 || wparam == 8 {
+				go a.lockForSession()
+			}
 		case WM_ENTERSIZEMOVE:
 			a.inSizeMove = true
 		case WM_EXITSIZEMOVE:
@@ -446,6 +450,7 @@ func (a *App) subclassMainWindow() {
 
 	orig, _, _ := procSetWindowLongPtrW.Call(a.mainHwnd, GWLP_WNDPROC, cb)
 	a.originalWndProc = orig
+	windows.NewLazySystemDLL("wtsapi32.dll").NewProc("WTSRegisterSessionNotification").Call(a.mainHwnd, 0)
 }
 
 func (a *App) unsubclassMainWindow() {
@@ -454,6 +459,7 @@ func (a *App) unsubclassMainWindow() {
 	}
 	user32 := windows.NewLazySystemDLL("user32.dll")
 	procSetWindowLongPtrW := user32.NewProc("SetWindowLongPtrW")
+	windows.NewLazySystemDLL("wtsapi32.dll").NewProc("WTSUnRegisterSessionNotification").Call(a.mainHwnd)
 	procSetWindowLongPtrW.Call(a.mainHwnd, GWLP_WNDPROC, a.originalWndProc)
 	a.originalWndProc = 0
 }
