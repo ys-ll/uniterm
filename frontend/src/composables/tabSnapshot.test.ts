@@ -64,7 +64,7 @@ describe('startup tab restore', () => {
     const init = settings.init()
     // Reproduce App.vue mounting after local state loads but before settings.
     await useLocalStateStore().init()
-    const confirm = vi.fn().mockResolvedValue(undefined)
+    const confirm = vi.fn().mockResolvedValue(true)
     const deps: RestoreDeps = { connectTerminal: vi.fn(), connectMember: vi.fn() }
     const restore = maybeRestoreLastTabs(confirm, deps)
     expect(settings.settings.restoreTabsPrompt).toBe(true)
@@ -96,8 +96,19 @@ describe('startup tab restore', () => {
     vi.mocked(LoadSettings).mockResolvedValue({ restoreTabsPrompt: true } as any)
     await useSettingsStore().init()
     const deps: RestoreDeps = { connectTerminal: vi.fn(), connectMember: vi.fn() }
-    await maybeRestoreLastTabs(vi.fn().mockRejectedValue('cancel'), deps)
+    await maybeRestoreLastTabs(vi.fn().mockResolvedValue(false), deps)
     expect(useLocalStateStore().state.lastTabsSnapshot).toBeNull()
+    expect(deps.connectTerminal).not.toHaveBeenCalled()
+  })
+
+  it('preserves the snapshot on a prompt error', async () => {
+    vi.mocked(LoadSettings).mockResolvedValue({ restoreTabsPrompt: true } as any)
+    await useSettingsStore().init()
+    await useLocalStateStore().init()
+    const deps = { connectTerminal: vi.fn(), connectMember: vi.fn() }
+    const confirm = vi.fn().mockRejectedValue(new Error('prompt failed'))
+    await expect(maybeRestoreLastTabs(confirm, deps)).rejects.toThrow('prompt failed')
+    expect(useLocalStateStore().state.lastTabsSnapshot).toEqual(snapshot)
     expect(deps.connectTerminal).not.toHaveBeenCalled()
   })
 
