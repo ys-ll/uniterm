@@ -194,6 +194,7 @@
           <MenuItem v-if="mode === 'remote'" iconic :icon="ShieldCheck" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
           <MenuDivider />
           <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
+          <MenuItem iconic :icon="Info" @click="doProperties">{{ t('sftp.properties') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'dir'">
           <MenuItem v-if="mode === 'local' && !isMobilePlatform() && !webServerMode" iconic :icon="FolderOpen" @click="doOpenInExplorer">{{ t('sftp.revealInExplorer') }}</MenuItem>
@@ -224,6 +225,7 @@
           <MenuItem v-if="mode === 'remote'" iconic :icon="ShieldCheck" @click="doChmod">{{ t('sftp.changePermission') }}</MenuItem>
           <MenuDivider />
           <MenuItem iconic :icon="RefreshCw" shortcut="F5" @click="doRefresh">{{ t('common.refresh') }}</MenuItem>
+          <MenuItem iconic :icon="Info" @click="doProperties">{{ t('sftp.properties') }}</MenuItem>
         </template>
         <template v-else-if="menuType === 'batch'">
           <MenuItem iconic :icon="Copy" @click="doCopyToClipboard">{{ t('common.copy') }}</MenuItem>
@@ -290,6 +292,16 @@
       </MenuItem>
     </Menu>
 
+    <FilePropertiesDialog
+      v-if="properties && sessionId"
+      :item="properties.item"
+      :path="properties.path"
+      :type-label="fileTypeLabel(properties.item)"
+      :session-id="sessionId"
+      :mode="mode"
+      @refresh="doRefresh"
+      @close="properties = null"
+    />
     <ExternalEditorDialog v-if="editorDialogVisible" @close="editorDialogVisible = false" />
 
     <!-- Column visibility menu (header right-click, Explorer-style). The name
@@ -307,9 +319,11 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import FilePropertiesDialog from './FilePropertiesDialog.vue'
+import { formatSize } from '../utils/fileSize'
 import ExternalEditorDialog from './ExternalEditorDialog.vue'
 import { isWebServerMode } from '../services/webSftpBridge'
-import { Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp, Pencil, SquarePen, Settings, ExternalLink, FolderOpen, Copy, Scissors, ClipboardPaste, ListChecks, Send, Download, SquareTerminal, Share2, Trash2, ShieldCheck, ArrowLeftRight } from '@lucide/vue'
+import { Info, Link, RefreshCw, Eye, Upload, FilePlus2, FolderPlus, MoreHorizontal, ChevronLeft, ChevronRight, CornerLeftUp, Pencil, SquarePen, Settings, ExternalLink, FolderOpen, Copy, Scissors, ClipboardPaste, ListChecks, Send, Download, SquareTerminal, Share2, Trash2, ShieldCheck, ArrowLeftRight } from '@lucide/vue'
 import { rowTypeVisual } from '../utils/fileTypeIcons'
 import { useI18n } from '../i18n'
 import { msg } from '../services/message'
@@ -335,6 +349,7 @@ export interface FileItem {
 }
 
 const props = withDefaults(defineProps<{
+  sessionId?: string | null
   files: FileItem[]
   mode: 'local' | 'remote'
   loading?: boolean
@@ -435,6 +450,10 @@ const selectedItems = ref<FileItem[]>([])
 // rebuilt with new objects, and stale ones would carry outdated fields (e.g.
 // the old permission mode when re-opening the chmod dialog).
 watch(() => props.files, (fresh) => {
+  if (properties.value) {
+    const live = fresh.find(f => f.name === properties.value!.item.name)
+    if (live) properties.value = { ...properties.value, item: live }
+  }
   if (!selectedItems.value.length) return
   selectedItems.value = selectedItems.value
     .map(sel => fresh.find(f => f.name === sel.name))
@@ -777,13 +796,6 @@ function formatDate(ts: string): string {
   })
 }
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB'
-}
-
 // File type column: based purely on the filename suffix (no MIME detection).
 // Directories and symlinks have no suffix, so label them explicitly. The '..'
 // row has no type.
@@ -903,6 +915,17 @@ async function doCopyPathToTerminal() {
 
 function doRename() { emit('rename', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doDelete() { emit('delete', [...selectedItems.value]); ctxMenuVisible.value = false }
+const properties = ref<{ item: FileItem, path: string } | null>(null)
+watch(() => props.sessionId, () => { properties.value = null })
+
+function doProperties() {
+  ctxMenuVisible.value = false
+  const item = selectedItems.value[0]
+  if (item && selectedItems.value.length === 1 && item.name !== '..') {
+    properties.value = { item, path: buildSelectedPathsText() }
+  }
+}
+
 function doChmod() { emit('chmod', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doShareLink() { emit('shareLink', selectedItems.value[0]); ctxMenuVisible.value = false }
 function doEdit() { emit('edit', selectedItems.value[0]); ctxMenuVisible.value = false }

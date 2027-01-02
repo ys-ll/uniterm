@@ -49,6 +49,7 @@
         </div>
 
         <FileList
+          :session-id="sessionId"
           mode="remote"
           breadcrumb-mode="remote"
           :show-send-to-other="false"

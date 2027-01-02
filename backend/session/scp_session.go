@@ -453,6 +453,10 @@ func (s *SCPSession) resolveSymlinkDirs(paths []string, timeout time.Duration) m
 }
 
 func (s *SCPSession) ListRemote(dir string) (FileListResult, error) {
+	return s.listRemote(dir, true)
+}
+
+func (s *SCPSession) listRemote(dir string, updateCwd bool) (FileListResult, error) {
 	if err := s.requireConnected(); err != nil {
 		return FileListResult{}, err
 	}
@@ -467,7 +471,9 @@ func (s *SCPSession) ListRemote(dir string) (FileListResult, error) {
 	}
 	// Keep later empty-path refreshes and relative operations in the directory
 	// this listing displays, including tabs opened at the terminal's cwd.
-	s.setCwd(dir)
+	if updateCwd {
+		s.setCwd(dir)
+	}
 	parsed := parseLsLongListing(out)
 	files := make([]FileItem, 0, len(parsed))
 
