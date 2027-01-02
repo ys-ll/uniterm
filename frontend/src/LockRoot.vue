@@ -1,7 +1,13 @@
 ﻿<template>
   <App v-if="started" />
   <AppLockSetupDialog v-if="setupRequested" />
-  <dialog ref="screen" aria-labelledby="lock-title" @cancel.prevent>
+  <dialog id="lock-screen" ref="screen" aria-labelledby="lock-title" @cancel.prevent>
+    <!-- AppHeader teleports its controls here during a running session. At
+         startup the rest of the workspace stays unmounted until unlock. -->
+    <div id="lock-window-controls" :class="{ mac: platform === 'darwin' }">
+      <StartupWindowControls v-if="!started && !lockState.systemTitleBar && (lockState.locked || unavailable)"
+        :platform="platform" />
+    </div>
     <form @submit.prevent="unlock">
       <LockKeyhole :size="30" />
       <h2 id="lock-title">uniTerm</h2>
@@ -28,8 +34,9 @@ import { Events } from '@wailsio/runtime'
 import { LockKeyhole } from '@lucide/vue'
 import { QuitApp, UnlockApp } from '../bindings/github.com/ys-ll/uniterm/app'
 import App from './App.vue'
+import StartupWindowControls from './components/StartupWindowControls.vue'
 import { t } from './i18n'
-import { isMobilePlatform } from './utils/platform'
+import { detectPlatformSync, isMobilePlatform } from './utils/platform'
 import { isWebServerMode } from './services/webSftpBridge'
 import { useSettingsStore } from './stores/settingsStore'
 import { useCredentialStore } from './stores/credentialStore'
@@ -38,6 +45,7 @@ import { lockState, refreshLock, lockNow, setupRequested } from './stores/appLoc
 const AppLockSetupDialog = defineAsyncComponent(() => import('./components/AppLockSetupDialog.vue'))
 const passwordLabel = computed(() => t(lockState.value.policy.mode === 'independent' ? 'appLock.password' : 'unlock.password'))
 
+const platform = detectPlatformSync()
 const screen = ref<HTMLDialogElement>()
 const field = ref<HTMLInputElement>()
 const started = ref(false)
@@ -155,6 +163,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+dialog, #lock-title, label, [role=alert] {
+  -webkit-user-select: none;
+  user-select: none;
+}
 dialog {
   --wails-draggable: drag;
   border: 0;
@@ -168,8 +180,18 @@ dialog {
   background: var(--el-bg-color, #fff);
 }
 dialog::backdrop { background: #17191e }
-form {
+#lock-window-controls {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
   --wails-draggable: no-drag;
+}
+#lock-window-controls.mac { left: 0.5rem; right: auto }
+/* The centering form spans the full height. Keep its empty space draggable. */
+#lock-screen :deep(.el-overlay), form input, form label, form button {
+  --wails-draggable: no-drag;
+}
+form {
   display: grid;
   gap: 16px;
   margin: auto;
@@ -178,10 +200,16 @@ form {
   align-content: center;
   text-align: center;
 }
-svg { margin: auto; color: var(--el-color-primary) }
+form svg { pointer-events: none; margin: auto; color: var(--el-color-primary) }
 h2 { margin: 0 0 8px }
 input[type=password], button { border-radius: 6px; padding: 10px 12px; font: inherit }
-input[type=password] { background: var(--el-fill-color-blank); color: inherit; border: 1px solid var(--el-border-color) }
+input[type=password] {
+  -webkit-user-select: text;
+  user-select: text;
+  background: var(--el-fill-color-blank);
+  color: inherit;
+  border: 1px solid var(--el-border-color);
+}
 button { cursor: pointer; border: none; background: var(--el-color-primary); color: white }
 .quit { background: transparent; color: inherit }
 label { text-align: left }

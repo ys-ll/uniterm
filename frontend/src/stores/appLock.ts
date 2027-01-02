@@ -6,7 +6,7 @@ export const defaultLockPolicy = {
 }
 
 export const lockState = ref({
-  locked: false, startup: false,
+  locked: false, startup: false, systemTitleBar: false,
   policy: { ...defaultLockPolicy },
 })
 

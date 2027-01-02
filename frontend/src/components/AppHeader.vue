@@ -6,14 +6,15 @@
     @contextmenu="onHeaderContextMenu"
   >
     <!-- macOS: custom traffic lights (Wails frameless hides the native ones) -->
-    <WindowControls
-      v-if="showWindowControls && platform === 'darwin'"
-      variant="mac"
-      :is-maximised="isMaximised"
-      @minimise="onMinimise"
-      @maximise="onMaximise"
-      @close="onClose"
-    />
+    <Teleport v-if="showWindowControls && platform === 'darwin'" to="#lock-window-controls" :disabled="!lockState.locked">
+      <WindowControls
+        variant="mac"
+        :is-maximised="isMaximised"
+        @minimise="onMinimise"
+        @maximise="onMaximise"
+        @close="onClose"
+      />
+    </Teleport>
 
     <!-- Brand mark anchors the tab strip; the panel toggles share the right
          side unless the split layout is picked (sidebar toggle on the left). -->
@@ -353,13 +354,14 @@
     <WebAccountMenu />
 
     <!-- Windows/Linux: window controls right -->
-    <WindowControls
-      v-if="showWindowControls && platform !== 'darwin'"
-      :is-maximised="isMaximised"
-      @minimise="onMinimise"
-      @maximise="onMaximise"
-      @close="onClose"
-    />
+    <Teleport v-if="showWindowControls && platform !== 'darwin'" to="#lock-window-controls" :disabled="!lockState.locked">
+      <WindowControls
+        :is-maximised="isMaximised"
+        @minimise="onMinimise"
+        @maximise="onMaximise"
+        @close="onClose"
+      />
+    </Teleport>
     <!-- Server mode: the web account widget takes the window-controls spot
          (those buttons are hidden — there is no OS window to control). -->
   </div>
@@ -368,7 +370,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, h, defineAsyncComponent } from 'vue'
 import { Menu as MenuIcon, Check, CircleX, Monitor, Moon, Sun, Palette, Terminal, Languages, LayoutPanelLeft, SquarePlus, Plug, Network, Wrench, Sparkles, FolderInput, FolderOutput, Settings, Cloud, Info, RefreshCw, LockKeyhole, KeyRound, Activity, Route, Radar, Server, RadioTower, Shield, ArrowRightLeft, Bot, WandSparkles, SquareSlash, ServerCog, Plus, Unplug } from '@lucide/vue'
-import { lockNow } from '../stores/appLock'
+import { lockNow, lockState } from '../stores/appLock'
 import LanguageGlyph from './icons/LanguageGlyph.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
 import { useI18n } from '../i18n'
@@ -400,7 +402,7 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import MenuDivider from './MenuDivider.vue'
-import { Screens, System, Window } from '@wailsio/runtime'
+import { System, Window } from '@wailsio/runtime'
 import { GetMCPStatus, SaveWindowState } from '../../bindings/github.com/ys-ll/uniterm/app'
 import type { MCPStatus } from '../types/mcp'
 
@@ -707,7 +709,7 @@ function disconnectMcpSession(id: string, status: string) {
 }
 
 const platform = ref(detectPlatformSync())
-const { isMaximised, updateMaximisedState } = useWindowMaximised()
+const { isMaximised, toggleMaximise } = useWindowMaximised()
 
 // The app draws its own window controls on every platform — but not when the
 // user opted into the OS native title bar at startup, which already provides
@@ -753,39 +755,8 @@ function onMinimise() {
   Window.Minimise()
 }
 
-async function onMaximise() {
-  if (platform.value === 'linux') {
-    await linuxMaximise()
-  } else {
-    Window.ToggleMaximise()
-  }
-  setTimeout(() => {
-    updateMaximisedState()
-    saveWindowState()
-  }, 100)
-}
-
-async function linuxMaximise() {
-  const maximised = await Window.IsMaximised()
-  if (maximised) {
-    // Restore: use native unmaximise, then clear max size constraint
-    Window.UnMaximise()
-    Window.SetMaxSize(0, 0)
-  } else {
-    // Before native maximise, set max size to current screen dimensions
-    // to prevent GTK from clamping to the wrong monitor's size.
-    try {
-      const screens = await Screens.GetAll()
-      const current = screens.find((s: { isCurrent: boolean }) => s.isCurrent) || screens[0]
-      if (current) {
-        Window.SetMaxSize(current.Size.Width, current.Size.Height)
-      }
-    } catch {
-      // Fallback: set large max size to disable any constraint
-      Window.SetMaxSize(9999, 9999)
-    }
-    Window.Maximise()
-  }
+function onMaximise() {
+  return toggleMaximise(platform.value, saveWindowState)
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -815,18 +786,23 @@ async function onClose() {
     if (!settingsStore.settings.closeAppPrompt) {
       // skip dialog, proceed to quit
     } else {
+      const locked = lockState.value.locked
       const dontShowAgain = ref(false)
 
       try {
         await ElMessageBox.confirm(
           h('div', { style: 'display:flex;flex-direction:column;gap:0.625rem' }, [
             h('span', t('app.closeConfirm')),
-            h(ElCheckbox, {
-              'onUpdate:modelValue': (v: boolean) => { dontShowAgain.value = v }
+            !locked && h(ElCheckbox, {
+              'onUpdate:modelValue': (v: boolean | string | number) => { dontShowAgain.value = v === true }
             }, () => t('app.dontShowAgain'))
           ]),
           t('app.closeTitle'),
-          { confirmButtonText: t('common.close'), cancelButtonText: t('common.cancel'), type: 'warning' }
+          {
+            confirmButtonText: t('common.close'), cancelButtonText: t('common.cancel'), type: 'warning',
+            // A modal lock makes everything outside it inert, including body-level overlays.
+            ...(locked ? { appendTo: '#lock-screen' } : {}),
+          }
         )
       } catch {
         return // user cancelled
