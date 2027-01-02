@@ -1039,11 +1039,6 @@ onMounted(async () => {
 .tab-item.active .tab-type-icon {
   color: var(--accent);
 }
-/* Semibold the active tab's title so it reads at a glance; the strip's
-   9rem min-width + ellipsis keep any width shift contained. */
-.tab-item.active .tab-name {
-  font-weight: 600;
-}
 .transfer-indicator {
   color: var(--accent);
   flex-shrink: 0;
