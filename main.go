@@ -356,6 +356,7 @@ func main() {
 	case <-deadline:
 		// Too slow — windowBackgroundColour falls back to the dark default.
 	}
+	app.systemTitleBar = systemTitleBar
 	app.closeToTray.Store(savedSettings.CloseToTray)
 
 	// Theme for the injected window.__initialTheme: same resolution as

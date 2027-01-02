@@ -8,6 +8,9 @@ import { lockNow, lockState, setupRequested } from './stores/appLock'
 
 const api = vi.hoisted(() => ({
   init: vi.fn(),
+  minimise: vi.fn(),
+  maximise: vi.fn(),
+  quit: vi.fn(),
   mode: 'independent',
   encryption: 'keychain',
   system: true,
@@ -26,20 +29,23 @@ const api = vi.hoisted(() => ({
 
 vi.mock('element-plus', () => ({ ElMessage: { success: vi.fn() } }))
 vi.mock('./App.vue', () => ({ default: { template: '<main>Session</main>' } }))
-vi.mock('./i18n', () => ({ t: (key: string) => key }))
+vi.mock('./i18n', () => ({ t: (key: string) => key, useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('./services/webSftpBridge', () => ({ isWebServerMode: async () => false }))
-vi.mock('./utils/platform', () => ({ isMobilePlatform: () => false }))
+vi.mock('./utils/platform', () => ({ isMobilePlatform: () => false, detectPlatformSync: () => 'windows' }))
 vi.mock('./stores/settingsStore', () => ({ useSettingsStore: () => ({ init: api.init }) }))
 vi.mock('./stores/credentialStore', () => ({
   useCredentialStore: () => ({ status: { unlocked: true, mode: api.encryption } }),
 }))
-vi.mock('@wailsio/runtime', () => ({ Events: { On: vi.fn() } }))
+vi.mock('@wailsio/runtime', () => ({
+  Events: { On: vi.fn() },
+  Window: { Minimise: api.minimise, ToggleMaximise: api.maximise, IsMaximised: async () => false },
+}))
 vi.mock('../bindings/github.com/ys-ll/uniterm/app', () => ({
   GetAppLock: async () => ({
-    locked: api.locked, startup: api.startup,
+    locked: api.locked, startup: api.startup, systemTitleBar: false,
     policy: { mode: api.mode, startup: api.startup, system: api.mode !== 'off' && api.system, idleEnabled: api.idleEnabled, idleMinutes: api.idleMinutes },
   }),
-  SetAppLock: api.SetAppLock, UnlockApp: api.UnlockApp, LockApp: api.LockApp, QuitApp: vi.fn(),
+  SetAppLock: api.SetAppLock, UnlockApp: api.UnlockApp, LockApp: api.LockApp, QuitApp: api.quit,
 }))
 
 it('defers loading until verified, preserves sessions and blocks shortcuts while locked', async () => {
@@ -55,6 +61,19 @@ it('defers loading until verified, preserves sessions and blocks shortcuts while
     dialog.showModal = () => { dialog.open = true }
     dialog.close = () => { dialog.open = false }
     await vi.waitFor(() => expect(dialog.open).toBe(true))
+    const controls = dialog.querySelector('#lock-window-controls')!
+    expect(controls.querySelectorAll('button')).toHaveLength(3)
+    controls.querySelector<HTMLButtonElement>('.minimise')!.click()
+    controls.querySelector<HTMLButtonElement>('.maximise')!.click()
+    controls.querySelector<HTMLButtonElement>('.close')!.click()
+    expect(api.minimise).toHaveBeenCalledOnce()
+    expect(api.maximise).toHaveBeenCalledOnce()
+    expect(api.quit).toHaveBeenCalledOnce()
+    expect(dialog.open).toBe(true)
+    lockState.value.systemTitleBar = true
+    await nextTick()
+    expect(controls.querySelector('button')).toBeNull()
+    lockState.value.systemTitleBar = false
     expect(api.init).not.toHaveBeenCalled()
     expect(root.querySelector('main')).toBeNull()
     const input = root.querySelector<HTMLInputElement>('input[type=password]')!
@@ -173,7 +192,7 @@ it('requires authentication for every switch, timeout, password change and delet
   api.system = true
   api.encryption = 'keychain'
   api.locked = api.startup = false
-  lockState.value = { locked: false, startup: false, policy: { mode: 'independent', startup: false, system: true, idleEnabled: false, idleMinutes: 5 } }
+  lockState.value = { locked: false, startup: false, systemTitleBar: false, policy: { mode: 'independent', startup: false, system: true, idleEnabled: false, idleMinutes: 5 } }
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp(AppLockSettings)

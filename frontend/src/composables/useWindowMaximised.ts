@@ -30,5 +30,36 @@ export function useWindowMaximised() {
     window.removeEventListener('resize', updateMaximisedState)
   })
 
-  return { isMaximised, updateMaximisedState }
+  async function toggleMaximise(platform: string, afterToggle?: () => void) {
+    if (platform === 'linux') await linuxMaximise()
+    else Window.ToggleMaximise()
+    setTimeout(() => {
+      void updateMaximisedState()
+      afterToggle?.()
+    }, 100)
+  }
+
+  return { isMaximised, updateMaximisedState, toggleMaximise }
+}
+
+async function linuxMaximise() {
+  const maximised = await Window.IsMaximised()
+  if (maximised) {
+    // Restore: use native unmaximise, then clear max size constraint
+    Window.UnMaximise()
+    Window.SetMaxSize(0, 0)
+  } else {
+    // Before native maximise, set max size to current screen dimensions
+    // to prevent GTK from clamping to the wrong monitor's size.
+    try {
+      const current = await Window.GetScreen()
+      if (current) {
+        Window.SetMaxSize(current.Size.Width, current.Size.Height)
+      }
+    } catch {
+      // Fallback: set large max size to disable any constraint
+      Window.SetMaxSize(9999, 9999)
+    }
+    Window.Maximise()
+  }
 }

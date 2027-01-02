@@ -137,6 +137,7 @@ type App struct {
 	// constructors. Resolved at startup; finalized by bootstrap in a later task.
 	dataDir           string
 	appLock           desktopLock
+	systemTitleBar    bool
 	credentialStore   *credentials.Store
 	storesReady       bool
 	chatCancel        atomic.Pointer[context.CancelFunc] // F-308: active stream cancellation, per-call swap so overlap is safe
@@ -2874,9 +2875,10 @@ type desktopLock struct {
 }
 
 type AppLockState struct {
-	Policy  store.AppLockSettings `json:"policy"`
-	Locked  bool                  `json:"locked"`
-	Startup bool                  `json:"startup"`
+	Policy         store.AppLockSettings `json:"policy"`
+	Locked         bool                  `json:"locked"`
+	Startup        bool                  `json:"startup"`
+	SystemTitleBar bool                  `json:"systemTitleBar"`
 }
 
 func (a *App) initAppLock(cs *credentials.Store) {
@@ -2955,7 +2957,7 @@ func (a *App) GetAppLock() AppLockState {
 	if policy.IdleMinutes == 0 {
 		policy.IdleMinutes = store.AppLockDefaultMinutes
 	}
-	return AppLockState{Policy: policy, Locked: l.locked, Startup: l.startup}
+	return AppLockState{Policy: policy, Locked: l.locked, Startup: l.startup, SystemTitleBar: a.systemTitleBar}
 }
 
 func (a *App) lockForSession() {
