@@ -821,24 +821,11 @@
                 </div>
               </div>
               <div class="sync-actions-row">
-                <el-dropdown
-                  split-button
-                  type="primary"
-                  trigger="click"
-                  :disabled="syncStore.syncing || savingSyncOptions"
-                  :loading="syncStore.syncing"
-                  @click="handleSyncNow('auto')"
-                  @command="handleSyncNow"
-                >
-                  {{ t('settings.syncNow') }}
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="auto">{{ t('settings.syncDetect') }}</el-dropdown-item>
-                      <el-dropdown-item command="push">{{ t('settings.syncPush') }}</el-dropdown-item>
-                      <el-dropdown-item command="pull">{{ t('settings.syncPull') }}</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <SyncNowButton
+                  :syncing="syncStore.syncing"
+                  :disabled="savingSyncOptions"
+                  @sync="handleSyncNow"
+                />
               </div>
               <div class="sync-auto-row">
                 <span class="sync-auto-label">{{ t('settings.syncAuto') }}</span>
@@ -1944,6 +1931,7 @@ import { formatFontFamily, normalizeFontFamilyValue, normalizeOptionalFontFamily
 import { backendErrorText } from '../utils/backendError'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import SkillsManager from './SkillsManager.vue'
+import SyncNowButton from './SyncNowButton.vue'
 import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
