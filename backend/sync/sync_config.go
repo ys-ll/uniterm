@@ -110,10 +110,13 @@ type RemoteConfig struct {
 }
 
 type SyncConfig struct {
-	RepoURL  string `json:"repoUrl"`
-	Branch   string `json:"branch"`
-	Username string `json:"username"`
-	AutoSync bool   `json:"autoSync"`
+	RepoURL            string `json:"repoUrl"`
+	Branch             string `json:"branch"`
+	Username           string `json:"username"`
+	AutoSync           bool   `json:"autoSync"`
+	MergePending       bool   `json:"mergePending,omitempty"`
+	Strategy           string `json:"strategy"`
+	AllowAutoOverwrite bool   `json:"allowAutoOverwrite"`
 	// SyncScope is this device's per-file sync selection over syncableFiles.
 	// nil/empty resolves to the default set (defaultSyncedFiles).
 	SyncScope []string `json:"syncScope,omitempty"`

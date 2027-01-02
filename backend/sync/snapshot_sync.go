@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/ys-ll/uniterm/backend/log"
@@ -19,6 +20,10 @@ import (
 // fetches the remote snapshot exactly once into a staging dir that is
 // shared by the verify and pull steps. Callers must hold s.mu.
 func (s *SyncService) syncSnapshot(b SnapshotBackend) (*SyncResult, error) {
+	return s.syncSnapshotTo(b, "auto", false)
+}
+
+func (s *SyncService) syncSnapshotTo(b SnapshotBackend, direction string, protected bool) (*SyncResult, error) {
 	config, err := s.configStore.Load()
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
@@ -42,6 +47,9 @@ func (s *SyncService) syncSnapshot(b SnapshotBackend) (*SyncResult, error) {
 	// Empty remote: publish local (bootstrap, or remote was wiped).
 	// No fetch needed.
 	if manifest == nil {
+		if direction == "pull" {
+			return &SyncResult{Code: SyncResultUpToDate}, nil
+		}
 		return s.pushSnapshot(b, files, encKey, "", nil)
 	}
 
@@ -88,6 +96,35 @@ func (s *SyncService) syncSnapshot(b SnapshotBackend) (*SyncResult, error) {
 	if err := verifyDecryptionScoped(files, stagingDir, encKey); err != nil {
 		s.updateLastSyncResult("password_mismatch", err.Error())
 		return nil, err
+	}
+
+	if config.Strategy == "overwrite" {
+		if direction == "push" {
+			return s.pushSnapshot(b, files, encKey, stagingDir, manifest.FileHashes)
+		}
+		if direction == "pull" {
+			return s.pullSnapshot(files, stagingDir, encKey, remoteHash)
+		}
+	}
+	keep := protected || config.Strategy == "keep" || config.MergePending || direction != "auto"
+	bothChanged := last != "" && last != localHash && last != remoteHash
+	if keep || (config.Strategy != "overwrite" && bothChanged && slices.Equal(config.LastSyncedScope, files)) {
+		base := s.loadSnapshotBase(last, encKey)
+		if keep || base != nil {
+			remote, err := readSyncData(files, stagingDir, encKey)
+			if err != nil {
+				return nil, err
+			}
+			pushed := false
+			result, err := s.reconcile(files, base, remote, mergePolicy{direction: direction, keep: keep, protected: protected}, manifest.UpdatedAt, func(stores []SyncableStore) (*SyncResult, error) {
+				pushed = true
+				return s.pushSnapshotStores(b, files, encKey, stagingDir, manifest.FileHashes, stores)
+			})
+			if err == nil && result.Direction != SyncConflict && result.Code != "paused" && !pushed {
+				s.setLastSyncedHash(remoteHash, files)
+			}
+			return result, err
+		}
 	}
 
 	switch {
@@ -166,30 +203,20 @@ func (s *SyncService) pullSnapshot(files []string, stagingDir string, encKey []b
 // new manifest so a narrower-scope push cannot evict another device's blob
 // from the snapshot. Callers must hold s.mu.
 func (s *SyncService) pushSnapshot(b SnapshotBackend, files []string, encKey []byte, fetchedDir string, refHashes map[string]string) (*SyncResult, error) {
-	hashes, agg, err := hashStoresScoped(s.stores, files)
+	return s.pushSnapshotStores(b, files, encKey, fetchedDir, refHashes, s.stores)
+}
+
+func (s *SyncService) pushSnapshotStores(b SnapshotBackend, files []string, encKey []byte, fetchedDir string, refHashes map[string]string, stores []SyncableStore) (*SyncResult, error) {
+	hashes, agg, err := hashStoresScoped(stores, files)
 	if err != nil {
 		s.updateLastSyncResult("failed", err.Error())
 		return nil, err
 	}
-	// The manifest describes the whole snapshot, not just this device's
-	// scope: keep every remote entry this push does not cover (the blob
-	// itself is untouched on the remote). The recorded anchor covers the
-	// carried-over entries too, so the next sync's remoteHash comparison
-	// stays consistent with this manifest's shape.
-	if refHashes != nil {
-		scoped := make(map[string]bool, len(files))
-		for _, name := range files {
-			scoped[name] = true
-		}
-		carried := false
-		for name, h := range refHashes {
-			if !scoped[name] && hashes[name] == "" {
-				hashes[name] = h
-				carried = true
-			}
-		}
-		if carried {
-			agg = aggregateHash(hashes)
+	// Keep unselected remote entries in the manifest. The local anchor
+	// above covers only this device's selected files.
+	for name, h := range refHashes {
+		if _, scoped := hashes[name]; !scoped {
+			hashes[name] = h
 		}
 	}
 
@@ -227,7 +254,7 @@ func (s *SyncService) pushSnapshot(b SnapshotBackend, files []string, encKey []b
 		s.updateLastSyncResult("failed", fmt.Sprintf("create staging: %v", err))
 		return nil, fmt.Errorf("create staging: %w", err)
 	}
-	if err := encryptStoresScoped(s.stores, files, s.repoPath, encKey, skip); err != nil {
+	if err := encryptStoresScoped(stores, files, s.repoPath, encKey, skip); err != nil {
 		s.updateLastSyncResult("failed", fmt.Sprintf("encrypt files: %v", err))
 		return nil, fmt.Errorf("encrypt files: %w", err)
 	}
@@ -281,7 +308,7 @@ func (s *SyncService) pushSnapshot(b SnapshotBackend, files []string, encKey []b
 		}, nil
 	}
 
-	s.setLastSyncedHash(agg, files)
+	s.recordSnapshotBase(agg, files, stores)
 	s.updateLastSyncResult("success", "")
 	return &SyncResult{Direction: SyncPush, Code: SyncResultPushed, Message: "配置已上传"}, nil
 }
@@ -390,6 +417,11 @@ func (s *SyncService) resolveConflictSnapshot(b SnapshotBackend, useLocal bool) 
 // every other SyncConfig field (SyncScope, AutoSync, …) intact. Best-effort
 // persistence like updateLastSyncResult.
 func (s *SyncService) setLastSyncedHash(hash string, scope []string) {
+	s.recordSnapshotBase(hash, scope, s.stores)
+}
+
+func (s *SyncService) recordSnapshotBase(hash string, scope []string, stores []SyncableStore) {
+	s.cacheSnapshotBase(hash, scope, stores)
 	config, err := s.configStore.Load()
 	if err != nil {
 		log.Writef("snapshot sync: load config for hash: %v", err)

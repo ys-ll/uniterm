@@ -15,7 +15,7 @@ import {
   SyncDeleteRepo,
 } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { Events } from '@wailsio/runtime'
-import { SyncConfig } from '../../bindings/github.com/ys-ll/uniterm/backend/sync/models'
+import { SyncConfig as BackendSyncConfig } from '../../bindings/github.com/ys-ll/uniterm/backend/sync/models'
 import { backendErrorText } from '../utils/backendError'
 // Module-level un-subscribers for sync:conflict / sync:completed listeners.
 // Tracked at module scope so re-imports under HMR can detach the previous
@@ -41,7 +41,12 @@ export function emptyRemoteConfig(): RemoteConfig {
   return { server: '', path: '', user: '', bucket: '', region: '', urlStyle: '', domain: '', share: '' }
 }
 
+export type SyncDirection = 'auto' | 'push' | 'pull'
+export type SyncStrategy = 'smart' | 'keep' | 'overwrite'
+
 export interface SyncConfig {
+  strategy: SyncStrategy
+  allowAutoOverwrite: boolean
   backend: string
   repoUrl: string
   branch: string
@@ -128,6 +133,8 @@ export const useSyncStore = defineStore('sync', () => {
     branch: 'main',
     username: '',
     autoSync: false,
+    strategy: 'smart',
+    allowAutoOverwrite: false,
     syncScope: null,
     remote: emptyRemoteConfig(),
     lastSyncedHash: '',
@@ -156,6 +163,8 @@ export const useSyncStore = defineStore('sync', () => {
         branch: cfg.branch || 'main',
         username: cfg.username || '',
         autoSync: cfg.autoSync || false,
+        strategy: cfg.strategy === 'keep' || cfg.strategy === 'overwrite' ? cfg.strategy : 'smart',
+        allowAutoOverwrite: cfg.allowAutoOverwrite === true,
         syncScope: cfg.syncScope ?? null,
         remote: {
           server: cfg.remote?.server ?? '',
@@ -180,12 +189,14 @@ export const useSyncStore = defineStore('sync', () => {
 
   async function saveConfig(token: string = '') {
     try {
-      const cfg = new SyncConfig()
+      const cfg = new BackendSyncConfig()
       cfg.backend = config.value.backend
       cfg.repoUrl = config.value.repoUrl
       cfg.branch = config.value.branch
       cfg.username = config.value.username
       cfg.autoSync = config.value.autoSync
+      cfg.strategy = config.value.strategy
+      cfg.allowAutoOverwrite = config.value.allowAutoOverwrite
       cfg.syncScope = config.value.syncScope ?? undefined
       cfg.remote = { ...config.value.remote }
       cfg.lastSyncedHash = config.value.lastSyncedHash
@@ -201,10 +212,10 @@ export const useSyncStore = defineStore('sync', () => {
     }
   }
 
-  async function doSync(): Promise<SyncResult | null> {
+  async function doSync(target: SyncDirection = 'auto'): Promise<SyncResult | null> {
     syncing.value = true
     try {
-      const result = await SyncNow()
+      const result = await SyncNow(target)
       const direction = result.direction ?? (result as any).Direction ?? 0
       if (direction === 3) {
         conflict.value = result.conflict

@@ -225,6 +225,18 @@ func (s *SyncService) GetConfig() (SyncConfig, error) {
 
 // SaveConfig persists sync configuration and stores the token if provided.
 func (s *SyncService) SaveConfig(config SyncConfig, token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	previous, err := s.configStore.Load()
+	if err != nil {
+		return err
+	}
+	config.MergePending = previous.MergePending && config.Strategy != "overwrite"
+	config.LastSyncedHash, config.LastSyncedScope = previous.LastSyncedHash, previous.LastSyncedScope
+	config.LastSyncAt, config.LastSyncStatus, config.LastSyncError = previous.LastSyncAt, previous.LastSyncStatus, previous.LastSyncError
+	if config.Strategy != "overwrite" || !config.AutoSync {
+		config.AllowAutoOverwrite = false
+	}
 	if token != "" {
 		if err := s.keychain.SetGitToken(token); err != nil {
 			return fmt.Errorf("store token: %w", err)
@@ -265,6 +277,21 @@ func (s *SyncService) effectiveFiles() []string {
 // date" is a silent pull and only a genuine both-sides edit surfaces the
 // conflict dialog.
 func (s *SyncService) Sync() (*SyncResult, error) {
+	return s.SyncTo("auto")
+}
+
+func (s *SyncService) AutoSync() (*SyncResult, error) {
+	return s.runSync("auto", true)
+}
+
+func (s *SyncService) SyncTo(direction string) (*SyncResult, error) {
+	if direction != "auto" && direction != "push" && direction != "pull" {
+		return nil, fmt.Errorf("invalid sync direction %q", direction)
+	}
+	return s.runSync(direction, false)
+}
+
+func (s *SyncService) runSync(direction string, background bool) (*SyncResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -276,6 +303,10 @@ func (s *SyncService) Sync() (*SyncResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
+	if background && !config.AutoSync {
+		return &SyncResult{}, nil
+	}
+	protected := background && config.Strategy == "overwrite" && !config.AllowAutoOverwrite
 	if config.Backend != "" && config.Backend != "git" {
 		if !snapshotConfigured(config) {
 			return nil, fmt.Errorf("sync not configured: %s remote not set", config.Backend)
@@ -286,7 +317,7 @@ func (s *SyncService) Sync() (*SyncResult, error) {
 			return nil, err
 		}
 		defer closeBackend(backend)
-		return s.syncSnapshot(backend)
+		return s.syncSnapshotTo(backend, direction, protected)
 	}
 	if config.RepoURL == "" {
 		return nil, fmt.Errorf("sync not configured: repo URL not set")
@@ -333,7 +364,46 @@ func (s *SyncService) Sync() (*SyncResult, error) {
 		return nil, fmt.Errorf("resolve heads: %w", err)
 	}
 
+	if direction == "pull" && heads.Remote == nil {
+		return &SyncResult{Code: SyncResultUpToDate}, nil
+	}
+	if heads.Remote != nil && (protected || direction != "auto" || config.Strategy == "keep" || config.MergePending) {
+		remoteDir, clean, err := s.decryptCommitToDir(files, repo, encKey, heads.Remote)
+		if err != nil {
+			return nil, err
+		}
+		defer clean()
+		if config.Strategy == "overwrite" && direction != "auto" {
+			if err := repo.ResetToRemote(config.Branch); err != nil {
+				return nil, err
+			}
+			if direction == "push" {
+				return s.pushLocalConfig(repo, encKey, username, token)
+			}
+			if err := decryptStoresScoped(s.stores, files, s.repoPath, encKey); err != nil {
+				return nil, err
+			}
+			s.updateLastSyncResult("success", "")
+			return &SyncResult{Direction: SyncPull, Code: SyncResultOverwroteLocal}, nil
+		}
+		var baseDir string
+		if heads.Local != nil {
+			base, err := repo.MergeBase(*heads.Local, *heads.Remote)
+			if err != nil {
+				return nil, err
+			}
+			dir, cleanup, err := s.decryptCommitToDir(files, repo, encKey, base)
+			if err != nil {
+				return nil, err
+			}
+			defer cleanup()
+			baseDir = dir
+		}
+		return s.mergeGit(repo, config, encKey, baseDir, remoteDir, mergePolicy{direction: direction, keep: true, protected: protected})
+	}
+
 	// 3. Bootstrap cases.
+
 	if heads.Local == nil && heads.Remote == nil {
 		// Nothing anywhere: publish the local config as the initial commit.
 		return s.pushLocalConfig(repo, encKey, username, token)
@@ -486,6 +556,9 @@ func (s *SyncService) Sync() (*SyncResult, error) {
 		return &SyncResult{Direction: SyncPull, Code: SyncResultPulled, Message: "配置已下载"}, nil
 
 	default:
+		if config.Strategy != "overwrite" {
+			return s.mergeGit(repo, config, encKey, baseDir, remoteDir, mergePolicy{direction: "auto"})
+		}
 		// Both sides changed content since the merge base — a genuine
 		// conflict; let the user pick a direction.
 		localTime, err := repo.CommitTime(*heads.Local)
@@ -599,11 +672,47 @@ func (s *SyncService) maybeCompactHistory() {
 	log.Writef("sync compaction: depth %d → %d commits", depth, compactionKeep)
 }
 
+func (s *SyncService) mergeGit(repo *GitRepo, cfg SyncConfig, key []byte, baseDir, remoteDir string, policy mergePolicy) (*SyncResult, error) {
+	files := s.effectiveFiles()
+	base, err := readSyncData(files, baseDir, nil)
+	if err != nil {
+		return nil, err
+	}
+	remote, err := readSyncData(files, remoteDir, nil)
+	if err != nil {
+		return nil, err
+	}
+	heads, err := repo.ResolveBranchHeads(cfg.Branch)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := repo.CommitTime(*heads.Remote)
+	if err != nil {
+		return nil, err
+	}
+	pushed := false
+	result, err := s.reconcile(files, base, remote, policy, updated, func(stores []SyncableStore) (*SyncResult, error) {
+		if err := repo.ResetToRemote(cfg.Branch); err != nil {
+			return nil, err
+		}
+		pushed = true
+		return s.pushGitStores(repo, key, cfg.Username, s.getToken(), stores)
+	})
+	if err == nil && result.Direction != SyncConflict && result.Code != "paused" && !pushed {
+		err = repo.ResetToRemote(cfg.Branch)
+	}
+	return result, err
+}
+
 // pushLocalConfig encrypts the local config into the repo, commits it on
 // top of the current HEAD and pushes.
 func (s *SyncService) pushLocalConfig(repo *GitRepo, encKey []byte, username, token string) (*SyncResult, error) {
+	return s.pushGitStores(repo, encKey, username, token, s.stores)
+}
+
+func (s *SyncService) pushGitStores(repo *GitRepo, encKey []byte, username, token string, stores []SyncableStore) (*SyncResult, error) {
 	files := s.effectiveFiles()
-	if err := encryptStoresScoped(s.stores, files, s.repoPath, encKey, nil); err != nil {
+	if err := encryptStoresScoped(stores, files, s.repoPath, encKey, nil); err != nil {
 		s.updateLastSyncResult("failed", fmt.Sprintf("encrypt files: %v", err))
 		return nil, fmt.Errorf("encrypt files: %w", err)
 	}
@@ -898,6 +1007,7 @@ func (s *SyncService) ConfigureRepo(repoURL, username, token, masterPassword str
 				Branch:    "main",
 				Username:  username,
 				AutoSync:  prev.AutoSync,
+				Strategy:  prev.Strategy,
 				SyncScope: prev.SyncScope,
 			}
 			if token != "" {
@@ -922,6 +1032,7 @@ func (s *SyncService) ConfigureRepo(repoURL, username, token, masterPassword str
 					Branch:    "main",
 					Username:  username,
 					AutoSync:  prev.AutoSync,
+					Strategy:  prev.Strategy,
 					SyncScope: prev.SyncScope,
 				}
 				if token != "" {
@@ -949,6 +1060,7 @@ func (s *SyncService) ConfigureRepo(repoURL, username, token, masterPassword str
 				Branch:    "main",
 				Username:  username,
 				AutoSync:  prev.AutoSync,
+				Strategy:  prev.Strategy,
 				SyncScope: prev.SyncScope,
 			}
 			if token != "" {
@@ -1006,6 +1118,7 @@ func (s *SyncService) ConfigureRepo(repoURL, username, token, masterPassword str
 		Branch:    "main",
 		Username:  username,
 		AutoSync:  prev.AutoSync,
+		Strategy:  prev.Strategy,
 		SyncScope: prev.SyncScope,
 	}
 	if token != "" {
@@ -1436,6 +1549,9 @@ func (s *SyncService) DeleteRepo() error {
 	_ = s.keychain.DeleteRemoteSecret("s3")
 	_ = s.keychain.DeleteRemoteSecret("smb")
 
+	if err := os.Remove(filepath.Join(s.configDir, "snapshot-base.enc")); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return s.configStore.Save(SyncConfig{Branch: "main"})
 }
 
