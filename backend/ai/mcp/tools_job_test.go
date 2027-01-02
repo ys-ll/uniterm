@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestForegroundToolSchemaUsesUnifiedParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string][]string{
-		"connect":                {"connection_id", "type", "shell_path", "host", "port", "user", "identity_id", "name"},
+		"connect":                {"connection_id", "type", "shell_path", "host", "port", "user", "identity_id", "name", "connections"},
 		"create_connection":      {"name", "type", "host", "port", "user", "identity_id", "group_id", "shell_path"},
 		"list_identities":        {},
 		"uniterm_exec":           {"session_id", "command", "purpose", "timeout_ms", "head_lines", "tail_lines"},
@@ -116,7 +117,7 @@ func TestForegroundConnectOpensLocalOrSavedTerminal(t *testing.T) {
 	}
 	for _, in := range []connectTerminalIn{{Type: "local"}, {ConnectionID: "serial-profile"}, {Type: "wsl", ShellPath: "wsl://Ubuntu"}} {
 		_, out, err := s.toolConnectTerminal(context.Background(), nil, in)
-		if err != nil || out.SessionID != "new-terminal" || got != in {
+		if err != nil || out.SessionID != "new-terminal" || !reflect.DeepEqual(got, in) {
 			t.Fatalf("connect %+v: %+v %v", in, out, err)
 		}
 	}

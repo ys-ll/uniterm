@@ -9,10 +9,10 @@ import (
 	"time"
 )
 
-func batchConnectTestEnv(approve func(req ApprovalRequest) (bool, error)) (Env, *int, *int, *int) {
+func batchConnectTestEnv(approve func(req ApprovalRequest) (bool, error)) (Env, *int, *atomic.Int32, *atomic.Int32) {
 	approvals := 0
-	connectCalls := 0
-	tempCalls := 0
+	var connectCalls atomic.Int32
+	var tempCalls atomic.Int32
 	env := Env{
 		ListConnections: func() []ConnectionSummary {
 			return []ConnectionSummary{
@@ -21,14 +21,14 @@ func batchConnectTestEnv(approve func(req ApprovalRequest) (bool, error)) (Env, 
 			}
 		},
 		Connect: func(connectionID string) (string, error) {
-			connectCalls++
+			connectCalls.Add(1)
 			if connectionID == "conn-bad" {
 				return "", fmt.Errorf("dial tcp 1.2.3.5:22: connection refused")
 			}
 			return "sess-" + connectionID, nil
 		},
 		ConnectTemporary: func(params TempConnectParams) (string, error) {
-			tempCalls++
+			tempCalls.Add(1)
 			return "sess-temp-" + params.Host, nil
 		},
 		Approve: func(req ApprovalRequest) (bool, error) {
@@ -69,17 +69,17 @@ func TestMCPBatchConnectOneApprovalAndFailureIsolation(t *testing.T) {
 	}
 	// Results stay in request order with failure isolation.
 	r0, r1, r2 := out.Sessions[0], out.Sessions[1], out.Sessions[2]
-	if r0.Status != "connected" || r0.SessionID != "sess-conn-a" || r0.ConnectionID != "conn-a" {
+	if r0.Status != "created" || r0.SessionID != "sess-conn-a" || r0.ConnectionID != "conn-a" {
 		t.Fatalf("unexpected first result: %+v", r0)
 	}
 	if r1.Status != "failed" || r1.SessionID != "" || !strings.Contains(r1.Error, "connection refused") {
 		t.Fatalf("unexpected failed result: %+v", r1)
 	}
-	if r2.Status != "connected" || r2.SessionID != "sess-temp-10.0.2.5" || r2.Host != "10.0.2.5" || r2.Name != "jump" {
+	if r2.Status != "created" || r2.SessionID != "sess-temp-10.0.2.5" || r2.Host != "10.0.2.5" || r2.Name != "jump" {
 		t.Fatalf("unexpected temporary result: %+v", r2)
 	}
-	if *connectCalls != 2 || *tempCalls != 1 {
-		t.Fatalf("unexpected dial counts: connect=%d temp=%d", *connectCalls, *tempCalls)
+	if connectCalls.Load() != 2 || tempCalls.Load() != 1 {
+		t.Fatalf("unexpected dial counts: connect=%d temp=%d", connectCalls.Load(), tempCalls.Load())
 	}
 }
 
@@ -110,6 +110,25 @@ func TestMCPBatchConnectApprovalCarriesTargetCards(t *testing.T) {
 	}
 }
 
+func TestMCPBatchConnectSingleTemporaryCard(t *testing.T) {
+	var got ApprovalRequest
+	env, _, _, _ := batchConnectTestEnv(func(req ApprovalRequest) (bool, error) {
+		got = req
+		return false, nil
+	})
+	_, _, err := NewServer(env).toolConnect(batchConnectCtx(), nil, connectIn{
+		Connections: []connectTargetIn{{Host: "example.org", Port: 2222, User: "deploy", Name: "jump", IdentityID: "private-id"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The dialog reads Target for batches of one and Targets for larger batches.
+	want := ApprovalTarget{Type: "ssh", Host: "example.org", Port: 2222, User: "deploy", Name: "jump"}
+	if got.Target == nil || *got.Target != want || len(got.Targets) != 1 || got.Targets[0] != want {
+		t.Fatalf("unexpected single batch card: %+v / %+v", got.Target, got.Targets)
+	}
+}
+
 func TestMCPBatchConnectDenialBlocksAllDials(t *testing.T) {
 	env, approvals, connectCalls, tempCalls := batchConnectTestEnv(func(req ApprovalRequest) (bool, error) {
 		return false, fmt.Errorf("denied by user: not today")
@@ -125,8 +144,8 @@ func TestMCPBatchConnectDenialBlocksAllDials(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "user did not approve") {
 		t.Fatalf("expected denial error, got %v", err)
 	}
-	if *approvals != 1 || *connectCalls != 0 || *tempCalls != 0 {
-		t.Fatalf("denial must block every dial: approvals=%d connect=%d temp=%d", *approvals, *connectCalls, *tempCalls)
+	if *approvals != 1 || connectCalls.Load() != 0 || tempCalls.Load() != 0 {
+		t.Fatalf("denial must block every dial: approvals=%d connect=%d temp=%d", *approvals, connectCalls.Load(), tempCalls.Load())
 	}
 }
 
@@ -144,7 +163,7 @@ func TestMCPBatchConnectBypassSkipsApproval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bypass batch connect failed: %v", err)
 	}
-	if *approvals != 0 || len(out.Sessions) != 1 || out.Sessions[0].Status != "connected" {
+	if *approvals != 0 || len(out.Sessions) != 1 || out.Sessions[0].Status != "created" {
 		t.Fatalf("unexpected bypass result: approvals=%d out=%+v", *approvals, out.Sessions)
 	}
 }
@@ -170,28 +189,32 @@ func TestMCPBatchConnectValidation(t *testing.T) {
 			t.Fatalf("%s: expected validation error", tc.name)
 		}
 	}
-	if *connectCalls != 0 || *tempCalls != 0 {
-		t.Fatalf("validation failures must not dial: connect=%d temp=%d", *connectCalls, *tempCalls)
+	if connectCalls.Load() != 0 || tempCalls.Load() != 0 {
+		t.Fatalf("validation failures must not dial: connect=%d temp=%d", connectCalls.Load(), tempCalls.Load())
 	}
 }
 
 func TestMCPBatchConnectForeground(t *testing.T) {
 	var approvals int
-	openCalls := 0
-	tempCalls := 0
+	var cards []ApprovalTarget
+	var openCalls atomic.Int32
+	var tempCalls atomic.Int32
 	srv := NewServer(Env{
 		ListConnections: func() []ConnectionSummary {
 			return []ConnectionSummary{{ID: "term-a", Name: "core", Type: "ssh", Host: "1.2.3.4", Port: 22, User: "root"}}
 		},
+		ListSessions: func() []SessionSummary {
+			return []SessionSummary{{ID: "sess-term-a", Status: "connected"}, {ID: "sess-temp", Status: "connecting"}}
+		},
 		OpenTerminal: func(connectionID, terminalType, shellPath string) (string, error) {
-			openCalls++
+			openCalls.Add(1)
 			if connectionID == "term-bad" {
 				return "", fmt.Errorf("dial tcp: timed out")
 			}
 			return "sess-" + connectionID, nil
 		},
 		ConnectTemporary: func(params TempConnectParams) (string, error) {
-			tempCalls++
+			tempCalls.Add(1)
 			if params.Type != "telnet" {
 				return "", fmt.Errorf("unexpected temp type %q", params.Type)
 			}
@@ -199,6 +222,7 @@ func TestMCPBatchConnectForeground(t *testing.T) {
 		},
 		Approve: func(req ApprovalRequest) (bool, error) {
 			approvals++
+			cards = req.Targets
 			return false, nil
 		},
 		Policy: func() Policy { return PolicyConfirmWrite },
@@ -214,14 +238,17 @@ func TestMCPBatchConnectForeground(t *testing.T) {
 	if err != nil {
 		t.Fatalf("foreground batch connect failed: %v", err)
 	}
+	if len(cards) != 3 || cards[0].Name != "core" || cards[1].Name != "term-bad" || cards[2].Host != "10.0.2.6" || cards[2].Type != "telnet" || cards[2].Port != 23 {
+		t.Fatalf("unexpected approval cards: %+v", cards)
+	}
 	if approvals != 1 {
 		t.Fatalf("expected 1 approval for the foreground batch, got %d", approvals)
 	}
-	if len(out.Sessions) != 3 || out.Sessions[0].Status != "connected" || out.Sessions[1].Status != "failed" || out.Sessions[2].Status != "connected" {
+	if len(out.Sessions) != 3 || out.Sessions[0].Status != "connected" || out.Sessions[1].Status != "failed" || out.Sessions[2].Status != "created" {
 		t.Fatalf("unexpected foreground results: %+v", out.Sessions)
 	}
-	if openCalls != 2 || tempCalls != 1 {
-		t.Fatalf("unexpected dial counts: open=%d temp=%d", openCalls, tempCalls)
+	if openCalls.Load() != 2 || tempCalls.Load() != 1 {
+		t.Fatalf("unexpected dial counts: open=%d temp=%d", openCalls.Load(), tempCalls.Load())
 	}
 
 	// Ad hoc local/wsl terminals stay single-target in a batch.
@@ -260,7 +287,7 @@ func TestMCPBatchConnectDialConcurrencyBounded(t *testing.T) {
 		t.Fatalf("batch connect failed: %v", err)
 	}
 	for i, r := range out.Sessions {
-		if r.Status != "connected" {
+		if r.Status != "created" {
 			t.Fatalf("target %d unexpectedly failed: %+v", i, r)
 		}
 	}

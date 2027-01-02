@@ -48,12 +48,12 @@ func (s *Server) registerTools(srv *mcp.Server) {
 	if s.execMode() == ModeForeground {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "connect",
-			Description: "Open a visible terminal from connection_id in list_connections (SSH, local, WSL, telnet, mosh, serial or TCP), an unsaved local/WSL terminal (type=local|wsl), or a temporary remote terminal by providing host (with optional type=ssh|telnet|mosh|tcp|winrm, port, user, identity_id from list_identities, name). Returns session_id; wait for connected status in list_sessions before executing. Pass connections (array, at most " + strconv.Itoa(mcpBatchConnectMax) + ") to open several terminals in one call: one approval covers all targets and each target's result is reported separately.",
+			Description: "Open a visible terminal from connection_id in list_connections (SSH, local, WSL, telnet, mosh, serial or TCP), an unsaved local/WSL terminal (type=local|wsl), or a temporary remote terminal by providing host (with optional type=ssh|telnet|mosh|tcp|winrm, port, user, identity_id from list_identities, name). Returns session_id; wait for connected status in list_sessions before executing. Pass connections (array, at most " + strconv.Itoa(mcpBatchConnectMax) + ") to open several terminals in one call: one approval covers all targets and each result reports created (wait for connected in list_sessions), connected, or failed.",
 		}, s.toolConnectTerminal)
 	} else {
 		mcp.AddTool(srv, &mcp.Tool{
 			Name:        "connect",
-			Description: "Open a background SSH session from a saved connectionId in list_connections, or open a temporary unsaved SSH session by providing host (with optional port, user, identityId from list_identities, name). Wait for connected status in list_sessions before executing. Pass connections (array of {connectionId} or {host, port, user, identityId, name}, at most " + strconv.Itoa(mcpBatchConnectMax) + ") to open several SSH sessions in one call: one approval covers all targets and each target's result is reported separately.",
+			Description: "Open a background SSH session from a saved connectionId in list_connections, or open a temporary unsaved SSH session by providing host (with optional port, user, identityId from list_identities, name). Wait for connected status in list_sessions before executing. Pass connections (array of {connectionId} or {host, port, user, identityId, name}, at most " + strconv.Itoa(mcpBatchConnectMax) + ") to open several SSH sessions in one call: one approval covers all targets and each result reports created (wait for connected in list_sessions), connected, or failed.",
 		}, s.toolConnect)
 	}
 
@@ -142,7 +142,7 @@ type connectTargetIn struct {
 type connectOut struct {
 	SessionID string `json:"sessionId,omitempty"`
 	// Sessions carries one result per batch target, in request order, when
-	// the batch form (connections) was used. Status is "connected" or
+	// the batch form (connections) was used. Status is "created", "connected" or
 	// "failed"; failed entries carry the error text and no sessionId.
 	Sessions []connectSessionResult `json:"sessions,omitempty"`
 }
@@ -185,6 +185,7 @@ type connectTerminalIn struct {
 
 // connectTerminalTargetIn is one target of a foreground batch connect call.
 type connectTerminalTargetIn struct {
+	Host         string `json:"host,omitempty" jsonschema:"target hostname or IP for a temporary unsaved remote terminal"`
 	ConnectionID string `json:"connection_id,omitempty" jsonschema:"saved terminal connection id from list_connections"`
 	Type         string `json:"type,omitempty" jsonschema:"remote terminal type (ssh, telnet, mosh, tcp, winrm) for a temporary terminal; defaults to ssh"`
 	Port         int    `json:"port,omitempty" jsonschema:"target port for temporary remote terminal (optional; defaults by protocol)"`
@@ -194,7 +195,7 @@ type connectTerminalTargetIn struct {
 }
 
 type connectTerminalOut struct {
-	SessionID string `json:"session_id"`
+	SessionID string `json:"session_id,omitempty"`
 	// Sessions carries one result per batch target, in request order, when
 	// the batch form (connections) was used.
 	Sessions []connectSessionResult `json:"sessions,omitempty"`
@@ -205,7 +206,7 @@ func (s *Server) toolConnectTerminal(ctx context.Context, req *mcp.CallToolReque
 		return nil, connectTerminalOut{}, err
 	}
 	if len(in.Connections) > 0 {
-		if in.ConnectionID != "" || in.Type != "" || in.ShellPath != "" || in.Host != "" || in.Port != 0 || in.User != "" || in.IdentityID != "" {
+		if in.ConnectionID != "" || in.Type != "" || in.ShellPath != "" || in.Host != "" || in.Port != 0 || in.User != "" || in.IdentityID != "" || in.Name != "" {
 			return nil, connectTerminalOut{}, fmt.Errorf("connections cannot be combined with single-target fields")
 		}
 		plans, err := s.planTerminalConnectBatch(in.Connections)
@@ -730,10 +731,25 @@ const (
 // form as the single-target path) plus the closure that opens it, already
 // bound to the right env function and parameters.
 type connectPlan struct {
-	target string
-	name   string // display name for the result row (temporary targets only)
-	host   string // display host for the result row (temporary targets only)
-	open   func() (string, error)
+	target    string
+	temporary *ApprovalTarget
+	open      func() (string, error)
+}
+
+// Build the approval card and the dial from the same temporary parameters.
+func (s *Server) temporaryConnectPlan(params TempConnectParams) connectPlan {
+	target := fmt.Sprintf("temp:%s://%s", params.Type, params.Host)
+	if params.Port > 0 {
+		target = fmt.Sprintf("%s:%d", target, params.Port)
+	}
+	return connectPlan{
+		target: target,
+		temporary: &ApprovalTarget{
+			Name: params.Name, Type: params.Type, Host: params.Host,
+			Port: params.Port, User: params.User,
+		},
+		open: func() (string, error) { return s.env.ConnectTemporary(params) },
+	}
 }
 
 // planSSHConnectBatch validates the background connect tool's batch entries
@@ -775,16 +791,7 @@ func (s *Server) planSSHConnectBatch(entries []connectTargetIn) ([]connectPlan, 
 			IdentityID: strings.TrimSpace(c.IdentityID),
 			Name:       strings.TrimSpace(c.Name),
 		}
-		target := fmt.Sprintf("temp:ssh://%s", host)
-		if params.Port > 0 {
-			target = fmt.Sprintf("%s:%d", target, params.Port)
-		}
-		plans = append(plans, connectPlan{
-			target: target,
-			name:   params.Name,
-			host:   params.Host,
-			open:   func() (string, error) { return s.env.ConnectTemporary(params) },
-		})
+		plans = append(plans, s.temporaryConnectPlan(params))
 	}
 	return plans, nil
 }
@@ -836,16 +843,7 @@ func (s *Server) planTerminalConnectBatch(entries []connectTerminalTargetIn) ([]
 			IdentityID: strings.TrimSpace(c.IdentityID),
 			Name:       strings.TrimSpace(c.Name),
 		}
-		target := fmt.Sprintf("temp:%s://%s", proto, host)
-		if params.Port > 0 {
-			target = fmt.Sprintf("%s:%d", target, params.Port)
-		}
-		plans = append(plans, connectPlan{
-			target: target,
-			name:   params.Name,
-			host:   params.Host,
-			open:   func() (string, error) { return s.env.ConnectTemporary(params) },
-		})
+		plans = append(plans, s.temporaryConnectPlan(params))
 	}
 	return plans, nil
 }
@@ -868,8 +866,10 @@ func (s *Server) connectBatch(ctx context.Context, req *mcp.CallToolRequest, pla
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			res := connectSessionResult{Name: p.name, Host: p.host}
-			if !strings.HasPrefix(p.target, "temp:") {
+			var res connectSessionResult
+			if p.temporary != nil {
+				res.Name, res.Host = p.temporary.Name, p.temporary.Host
+			} else {
 				res.ConnectionID = p.target
 			}
 			sid, err := p.open()
@@ -878,13 +878,27 @@ func (s *Server) connectBatch(ctx context.Context, req *mcp.CallToolRequest, pla
 				res.Status = "failed"
 				res.Error = err.Error()
 			} else {
-				res.Status = "connected"
+				res.Status = "created"
 				res.SessionID = sid
 			}
 			results[i] = res
 		}(i, p)
 	}
 	wg.Wait()
+	// A foreground tab can be created before its terminal starts. Only report
+	// connected when the same snapshot used by list_sessions confirms it.
+	if s.env.ListSessions != nil {
+		for _, session := range s.env.ListSessions() {
+			if session.Status != "connected" || session.ID == "" {
+				continue
+			}
+			for i := range results {
+				if results[i].SessionID == session.ID {
+					results[i].Status = "connected"
+				}
+			}
+		}
+	}
 	return results, nil
 }
 
@@ -899,8 +913,13 @@ func (s *Server) gateConnectBatch(ctx context.Context, req *mcp.CallToolRequest,
 	targets := make([]ApprovalTarget, 0, len(plans))
 	for i, p := range plans {
 		labels[i] = p.target
-		if at := s.approvalTarget(p.target); at != nil {
+		// Preserve one card per dial, even if a saved profile cannot be resolved.
+		if p.temporary != nil {
+			targets = append(targets, *p.temporary)
+		} else if at := s.approvalTarget(p.target); at != nil {
 			targets = append(targets, *at)
+		} else {
+			targets = append(targets, ApprovalTarget{Name: p.target})
 		}
 	}
 	areq := ApprovalRequest{
@@ -910,6 +929,9 @@ func (s *Server) gateConnectBatch(ctx context.Context, req *mcp.CallToolRequest,
 		Connection: strings.Join(labels, ", "),
 		Targets:    targets,
 		CreatedAt:  time.Now().UnixMilli(),
+	}
+	if len(targets) == 1 {
+		areq.Target = &targets[0]
 	}
 	_, err := s.env.Approve(areq)
 	approved := err == nil
