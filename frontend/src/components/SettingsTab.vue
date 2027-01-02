@@ -812,6 +812,7 @@
                   <span class="sync-label">{{ t('settings.syncLastSync') }}</span>
                   <span class="sync-value">{{ syncStore.formatSyncTime() }}</span>
                   <span v-if="syncStore.config.lastSyncStatus === 'success'" class="sync-tag success">{{ t('settings.syncStatusSuccess') }}</span>
+                  <span v-else-if="syncStore.config.lastSyncStatus === 'paused'" class="sync-auto-desc sync-warning">{{ t('settings.syncPaused') }}</span>
                   <span v-else-if="syncStore.config.lastSyncStatus === 'failed'" class="sync-tag failed">{{ t('settings.syncStatusFailed') }}</span>
                 </div>
                 <div v-if="syncStore.config.lastSyncStatus === 'failed' && syncStore.config.lastSyncError" class="sync-status-row sync-error">
@@ -820,18 +821,50 @@
                 </div>
               </div>
               <div class="sync-actions-row">
-                <el-button
+                <el-dropdown
+                  split-button
                   type="primary"
+                  trigger="click"
+                  :disabled="syncStore.syncing || savingSyncOptions"
                   :loading="syncStore.syncing"
-                  @click="handleSyncNow"
+                  @click="handleSyncNow('auto')"
+                  @command="handleSyncNow"
                 >
                   {{ t('settings.syncNow') }}
-                </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="auto">{{ t('settings.syncDetect') }}</el-dropdown-item>
+                      <el-dropdown-item command="push">{{ t('settings.syncPush') }}</el-dropdown-item>
+                      <el-dropdown-item command="pull">{{ t('settings.syncPull') }}</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
               <div class="sync-auto-row">
                 <span class="sync-auto-label">{{ t('settings.syncAuto') }}</span>
                 <span class="sync-auto-desc">{{ t('settings.syncAutoDesc') }}</span>
-                <el-switch v-model="syncStore.config.autoSync" @change="handleAutoSyncToggle" />
+                <el-switch v-model="syncStore.config.autoSync" :disabled="savingSyncOptions || syncStore.syncing" @change="saveSyncOptions" />
+              </div>
+              <div class="sync-auto-row">
+                <span class="sync-auto-label">{{ t('settings.syncStrategy') }}</span>
+                <span class="sync-auto-desc" :class="{ 'sync-warning': syncStore.config.strategy === 'overwrite' }">
+                  {{ t(`settings.syncStrategy.${syncStore.config.strategy}Hint`) }}
+                </span>
+                <el-select
+                  v-model="syncStore.config.strategy"
+                  :aria-label="t('settings.syncStrategy')"
+                  :disabled="savingSyncOptions || syncStore.syncing"
+                  style="width: 12rem"
+                  @change="saveSyncOptions"
+                >
+                  <el-option v-for="mode in ['smart', 'keep', 'overwrite']" :key="mode" :value="mode" :label="t(`settings.syncStrategy.${mode}`)" />
+                </el-select>
+              </div>
+              <div v-if="syncStore.config.strategy === 'overwrite' && syncStore.config.autoSync" class="sync-overwrite">
+                <el-checkbox v-model="syncStore.config.allowAutoOverwrite" :disabled="savingSyncOptions || syncStore.syncing" @change="saveSyncOptions">
+                  {{ t('settings.syncAllowOverwrite') }}
+                </el-checkbox>
+                <span v-if="!syncStore.config.allowAutoOverwrite" class="sync-auto-desc">{{ t('settings.syncProtected') }}</span>
               </div>
               <div class="sync-scope-row">
                 <div class="sync-scope-header">
@@ -1900,7 +1933,7 @@ isWebServerMode().then((v) => { webServerMode.value = v })
 import { FetchModels, ChatCompletion, GetChatGPTAccounts, SignInWithChatGPT, DisconnectChatGPTAccount, GetCopilotAccounts, BeginCopilotSignIn, CompleteCopilotSignIn, DisconnectCopilotAccount, GetPlatform, GetAllFonts, GetDefaultSessionLogDir, OpenDirectoryDialog, OpenFileDialogFiltered, SetBackgroundImage, ClearBackgroundImage, GetBackgroundImage, RelaunchApp, GenerateMCPTokenWithScope, RevokeMCPToken, ListMCPTokens, GetMCPStatus, ListMCPClients, SaveMCPClient, UpdateMCPClient, RemoveMCPClient, TestMCPClient, MCPClientStatuses } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { GetLoginStartup, SetLoginStartup } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { useSettingsStore } from '../stores/settingsStore'
-import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE } from '../stores/syncStore'
+import { useSyncStore, SYNC_FILE_ITEMS, LEGACY_SCOPE, type SyncDirection } from '../stores/syncStore'
 import { useLocalStateStore } from '../stores/localStateStore'
 import { useUpdateCheck } from '../composables/useUpdateCheck'
 import { flushAIForExit } from '../services/quitGuard'
@@ -2174,8 +2207,19 @@ const isSyncConfigured = computed(() =>
     : !!syncStore.config.repoUrl
 )
 
-async function handleSyncNow() {
-  const result = await syncStore.doSync()
+const savingSyncOptions = ref(false)
+
+async function handleSyncNow(direction: SyncDirection) {
+  if (syncStore.syncing || savingSyncOptions.value) return
+  if (syncStore.config.strategy === 'overwrite') {
+    const action = direction === 'push' ? 'sync.conflictUseLocal' : direction === 'pull' ? 'sync.conflictUseRemote' : 'settings.syncDetect'
+    try {
+      await ElMessageBox.confirm(t('settings.syncStrategy.overwriteHint'), t(action), { type: 'warning' })
+    } catch {
+      return
+    }
+  }
+  const result = await syncStore.doSync(direction)
   if (!result) {
     msg.error(syncStore.lastResult || t('settings.syncFailed'))
     return
@@ -2186,11 +2230,18 @@ async function handleSyncNow() {
   msg.success(result.message || t('settings.syncSuccess'))
 }
 
-async function handleAutoSyncToggle() {
+async function saveSyncOptions() {
+  savingSyncOptions.value = true
+  if (!syncStore.config.autoSync || syncStore.config.strategy !== 'overwrite') {
+    syncStore.config.allowAutoOverwrite = false
+  }
   try {
     await syncStore.saveConfig()
-  } catch (e) {
-    console.error('Failed to save auto sync toggle:', e)
+  } catch {
+    await syncStore.loadConfig()
+    msg.error(t('settings.syncFailed'))
+  } finally {
+    savingSyncOptions.value = false
   }
 }
 
@@ -4826,6 +4877,18 @@ async function onToggleSystemTitleBar(v: boolean) {
   padding-top: 0.875rem;
   padding-bottom: 0.875rem;
   border-top: 1px solid var(--border-subtle);
+}
+
+.sync-overwrite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  padding-bottom: 0.875rem;
+}
+
+.sync-auto-desc.sync-warning {
+  color: var(--el-color-warning);
 }
 
 .sync-auto-label {

@@ -61,6 +61,7 @@ func (s *SyncService) ConfigureRepoRemote(backend string, remote RemoteConfig, s
 			Remote:    remote,
 			Branch:    "main",
 			AutoSync:  existing.AutoSync,
+			Strategy:  existing.Strategy,
 			SyncScope: existing.SyncScope,
 		}
 		if backend == "webdav" {

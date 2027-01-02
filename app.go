@@ -605,7 +605,7 @@ func (a *App) initStores(dataDir string, upgrade bool) {
 		// Auto-sync on startup if enabled
 		if syncSvc.IsAutoSyncEnabled() {
 			go func() {
-				result, err := syncSvc.Sync()
+				result, err := syncSvc.AutoSync()
 				if err != nil {
 					log.Writef("Auto-sync on startup failed: %v", err)
 				} else if result.Direction == sync.SyncConflict {
@@ -2090,7 +2090,7 @@ func (a *App) triggerAutoSync() {
 		return
 	}
 	go func() {
-		result, err := a.syncService.Sync()
+		result, err := a.syncService.AutoSync()
 		if err != nil {
 			log.Writef("Auto-sync failed: %v", err)
 		} else if result.Direction == sync.SyncConflict {
@@ -2144,14 +2144,14 @@ func (a *App) SyncSaveConfig(config sync.SyncConfig, token string) error {
 }
 
 // SyncNow runs an immediate sync.
-func (a *App) SyncNow() (*sync.SyncResult, error) {
+func (a *App) SyncNow(direction string) (*sync.SyncResult, error) {
 	if a.syncService == nil {
 		return nil, fmt.Errorf("sync service not initialized")
 	}
 	if !a.waitSyncReady(time.Second) {
 		return nil, fmt.Errorf("sync service still initializing")
 	}
-	result, err := a.syncService.Sync()
+	result, err := a.syncService.SyncTo(direction)
 	if err != nil {
 		return nil, err
 	}
