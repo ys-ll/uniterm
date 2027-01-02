@@ -78,9 +78,10 @@ type DesktopPreferences struct {
 }
 
 type ConnectionConfig struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Remark string `json:"remark,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Remark   string `json:"remark,omitempty"`
+	AIPrompt string `json:"aiPrompt,omitempty"`
 	// Color is an optional preset key used to tint the tab background so
 	// connections to different environments can be told apart at a glance.
 	// Empty means no tint.

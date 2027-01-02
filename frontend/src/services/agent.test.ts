@@ -501,6 +501,31 @@ describe('multi-panel context directs the model to use each attached terminal', 
     useTabStore().clearAILockedPanels()
   })
 
+  it('keeps device instructions on their own panel line without assuming Unix', async () => {
+    const ids = bindThreeSshPanels()
+    const panels = usePanelStore()
+    const prompt = 'Switch running VRP 8\nUse "display"'
+    panels.getPanel(ids[0])!.config!.aiPrompt = `  ${prompt}  `
+    panels.getPanel(ids[1])!.config!.aiPrompt = '  '
+    panels.getPanel(ids[2])!.config!.aiPrompt = 'Router CLI'
+    const store = useAIStore()
+    store.createSession()
+    store.replaceBoundPanelIds(store.currentSessionId!, ids)
+    vi.mocked(chat).mockImplementationOnce(async opts => { opts.onChunk?.('done') })
+
+    await runAgent('show configuration')
+
+    const request = vi.mocked(chat).mock.calls[0][0]
+    expect(request.system).not.toContain('Use standard Unix syntax')
+    expect(request.system).not.toContain('VRP 8')
+    const context = request.messages[0].content as string
+    expect(context.split('\n')).toEqual(expect.arrayContaining([
+      `  1. "10.0.0.101" [SSH] [SSH: root@10.0.0.101:22] Panel instructions: ${JSON.stringify(prompt)}`,
+      '  2. "10.0.0.102" [SSH (Unix-like)] [SSH: root@10.0.0.102:22]',
+      '  3. "10.0.0.103" [SSH] [SSH: root@10.0.0.103:22] Panel instructions: "Router CLI"',
+    ]))
+  })
+
   it('lists every attached panel and tells the model to choose the target panel explicitly', async () => {
     const ids = bindThreeSshPanels()
     const store = useAIStore()
