@@ -1096,11 +1096,14 @@ type MCPApprovalPayload struct {
 	Connection string              `json:"connection"`
 	Command    string              `json:"command"`
 	Target     *mcp.ApprovalTarget `json:"target,omitempty"`
-	Purpose    string              `json:"purpose"`
-	Risk       string              `json:"risk"`
-	CreatedAt  int64               `json:"createdAt"`
-	TimeoutMs  int64               `json:"timeoutMs"`
-	Cacheable  bool                `json:"cacheable"`
+	// Targets lists every target of a batch connect approval; the dialog
+	// renders the list when it holds more than one entry.
+	Targets   []mcp.ApprovalTarget `json:"targets,omitempty"`
+	Purpose   string               `json:"purpose"`
+	Risk      string               `json:"risk"`
+	CreatedAt int64                `json:"createdAt"`
+	TimeoutMs int64                `json:"timeoutMs"`
+	Cacheable bool                 `json:"cacheable"`
 }
 
 // mcpApprove emits mcp:approval-request and blocks for the verdict via
@@ -1139,6 +1142,7 @@ func (a *App) registerMCPApproval(req mcp.ApprovalRequest, ch chan mcpApprovalVe
 		Connection: a.mcpConnectionLabel(req.Connection),
 		Command:    req.Command,
 		Target:     req.Target,
+		Targets:    req.Targets,
 		Purpose:    req.Purpose,
 		Risk:       req.Risk,
 		CreatedAt:  req.CreatedAt,

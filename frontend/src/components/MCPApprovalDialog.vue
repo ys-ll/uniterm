@@ -16,7 +16,7 @@
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
           </svg>
           <div>
-            <p class="mcp-kind-heading">{{ t('mcp.approvalConnectHeading') }}</p>
+            <p class="mcp-kind-heading">{{ isBatchConnect ? t('mcp.approvalConnectHeadingMulti', { count: batchTargets.length }) : t('mcp.approvalConnectHeading') }}</p>
             <p class="mcp-kind-sub">{{ t('mcp.approvalConnectSub') }}</p>
           </div>
         </div>
@@ -26,9 +26,15 @@
         </p>
         <div class="mcp-connect-target">
           <label class="mcp-approval-label">{{ t('mcp.approvalConnectTarget') }}</label>
-          <div class="mcp-connect-card">
+          <div v-if="!isBatchConnect" class="mcp-connect-card">
             <p class="mcp-connect-name">{{ targetName }}</p>
             <p v-if="targetMeta" class="mcp-connect-meta">{{ targetMeta }}</p>
+          </div>
+          <div v-else class="mcp-connect-list">
+            <div v-for="(tg, i) in batchTargets" :key="i" class="mcp-connect-card mcp-connect-list-row">
+              <p class="mcp-connect-name">{{ connectTargetName(tg) }}</p>
+              <p v-if="connectTargetMeta(tg)" class="mcp-connect-meta">{{ connectTargetMeta(tg) }}</p>
+            </div>
           </div>
         </div>
         <p class="mcp-approval-note">{{ t('mcp.approvalConnectTrust') }}</p>
@@ -79,10 +85,10 @@
       <p class="mcp-approval-timeout">{{ t('mcp.approvalTimeoutHint', { seconds: remaining }) }}</p>
     </div>
     <template #footer>
-      <el-button @click="onDeny">{{ isConnect ? t('mcp.denyConnect') : t('mcp.deny') }}</el-button>
+      <el-button @click="onDeny">{{ isBatchConnect ? t('mcp.denyConnectMulti') : (isConnect ? t('mcp.denyConnect') : t('mcp.deny')) }}</el-button>
       <el-button v-if="canRemember" @click="onApproveAlways">{{ t('mcp.approveAlways') }}</el-button>
       <el-button type="primary" @click="onApprove">
-        {{ isConnect ? t('mcp.approveConnect') : t('mcp.approve') }}
+        {{ isBatchConnect ? t('mcp.approveConnectMulti', { count: batchTargets.length }) : (isConnect ? t('mcp.approveConnect') : t('mcp.approve')) }}
       </el-button>
     </template>
   </el-dialog>
@@ -91,7 +97,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from '../i18n'
-import type { MCPApprovalRequest } from '../types/mcp'
+import type { MCPApprovalRequest, MCPApprovalTarget } from '../types/mcp'
 
 const { t } = useI18n()
 
@@ -132,15 +138,27 @@ const targetName = computed(() =>
   props.request?.target?.name || props.request?.connection || props.request?.client || ''
 )
 
-const targetMeta = computed(() => {
-  const target = props.request?.target
-  if (!target) return ''
+function connectTargetName(target: MCPApprovalTarget): string {
+  return target.name || target.host || ''
+}
+
+function connectTargetMeta(target: MCPApprovalTarget): string {
   const parts: string[] = []
   if (target.type) parts.push(target.type)
   if (target.user) parts.push(target.user)
   if (target.host) parts.push(target.port ? `${target.host}:${target.port}` : target.host)
   return parts.join(' · ')
+}
+
+const targetMeta = computed(() => {
+  const target = props.request?.target
+  return target ? connectTargetMeta(target) : ''
 })
+
+// Batch connect: one approval covering every target. The backend fills
+// targets only for batch requests, so a single target keeps the card view.
+const batchTargets = computed(() => props.request?.targets ?? [])
+const isBatchConnect = computed(() => isConnect.value && batchTargets.value.length > 1)
 
 // Only command approvals on a resolvable connection can be remembered;
 // connection approvals carry no command and are never cached.
@@ -314,6 +332,21 @@ function onDeny() {
   font-size: 0.75rem;
   opacity: 0.7;
   word-break: break-all;
+}
+.mcp-connect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.mcp-connect-list-row {
+  background: var(--bg-surface);
+  padding: 0.5rem 0.625rem;
 }
 .mcp-approval-command pre {
   margin: 0 0 0.75rem;

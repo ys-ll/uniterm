@@ -301,7 +301,10 @@ type ApprovalRequest struct {
 	Connection string          `json:"connection"`
 	Command    string          `json:"command"`
 	Target     *ApprovalTarget `json:"target,omitempty"`
-	Cwd        string          `json:"cwd,omitempty"`
+	// Targets carries every target of a batch connect request (one approval
+	// covering all of them). Single-target requests keep using Target only.
+	Targets []ApprovalTarget `json:"targets,omitempty"`
+	Cwd     string           `json:"cwd,omitempty"`
 	// Purpose is the agent's own explanation of why it wants to run this.
 	// It is informational only — the risk class below is always computed
 	// locally from the command, never from this text.

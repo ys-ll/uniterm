@@ -20,6 +20,9 @@ export interface MCPApprovalRequest {
   connection?: string
   command?: string
   target?: MCPApprovalTarget | null
+  // Every target of a batch connect request (one approval covering all of
+  // them); the dialog renders the list when it holds more than one entry.
+  targets?: MCPApprovalTarget[] | null
   // Agent-supplied context; informational only, never a safety signal.
   purpose?: string
   // Computed locally by uniTerm from the command, not from purpose.
