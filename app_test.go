@@ -18,8 +18,8 @@ import (
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 	unitsync "github.com/ys-ll/uniterm/backend/sync"
-	"sync"
 	"golang.org/x/crypto/ssh"
+	"sync"
 	"testing"
 	"time"
 )
@@ -363,6 +363,269 @@ func (k memKeychainStub) List() ([]string, error) {
 		keys = append(keys, name)
 	}
 	return keys, nil
+}
+
+func TestAppLockLifecycle(t *testing.T) {
+	if serverMode {
+		t.Skip("desktop only")
+	}
+	dir := t.TempDir()
+	config := t.TempDir()
+	for _, name := range []string{"AppData", "HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(name, config)
+	}
+	kc := memKeychainStub{entries: map[string]string{}}
+	boot := func() *App {
+		cs := credentials.New(dir, kc)
+		a := &App{credentialStore: cs}
+		a.initAppLock(cs)
+		if err := cs.AutoUnlock(); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	a := boot()
+	const pw = "test case password"
+	if err := a.credentialStore.Setup(credentials.ModeMasterPassword, pw); err != nil {
+		t.Fatal(err)
+	}
+	key := "master-key/" + a.credentialStore.DirHash()
+	cached := kc.entries[key]
+	if cached == "" {
+		t.Fatal("expected legacy auto unlock")
+	}
+	meta, err := credentials.ReadMeta(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta.KeyCheck = ""
+	if err := credentials.WriteMeta(dir, meta); err != nil {
+		t.Fatal(err)
+	}
+	p := store.AppLockSettings{Mode: store.AppLockMaster, Startup: true, System: true, IdleEnabled: true, IdleMinutes: 5}
+	if err := a.SetAppLock(p, "", pw); err != nil {
+		t.Fatal(err)
+	}
+	if kc.entries[key] != "" {
+		t.Fatal("cache retained")
+	}
+	kc.entries[key] = cached
+	a = boot()
+	if !a.GetAppLock().Startup || a.credentialStore.Unlocked() {
+		t.Fatal("stale cache bypassed startup lock")
+	}
+	if err := a.UnlockApp("wrong", true); err == nil || !a.GetAppLock().Locked {
+		t.Fatal("accepted wrong password")
+	}
+	if err := a.UnlockApp(pw, false); err == nil {
+		t.Fatal("missing backoff")
+	}
+	a.appLock.retry = time.Time{}
+	if err := a.UnlockApp(pw, false); err != nil {
+		t.Fatal(err)
+	}
+	if !a.credentialStore.Unlocked() || kc.entries[key] != "" {
+		t.Fatal("unexpected cache or key state")
+	}
+	a = boot()
+	if err := a.UnlockApp(pw, true); err != nil {
+		t.Fatal(err)
+	}
+	a = boot()
+	if a.GetAppLock().Locked || !a.credentialStore.Unlocked() {
+		t.Fatal("trust did not persist")
+	}
+	a.lockForSession()
+	if !a.GetAppLock().Locked || a.GetAppLock().Startup || !a.credentialStore.Unlocked() {
+		t.Fatal("system lock must retain live sessions")
+	}
+	if err := a.SetAppLock(store.AppLockSettings{Mode: store.AppLockMaster}, pw, ""); err == nil {
+		t.Fatal("changed policy while locked")
+	}
+	if err := a.UnlockApp("wrong", false); err == nil {
+		t.Fatal("wrong runtime password")
+	}
+	a.appLock.retry = time.Time{}
+	if err := a.UnlockApp(pw, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetAppLock(store.AppLockSettings{Mode: store.AppLockOff}, "wrong", ""); err == nil {
+		t.Fatal("disabled lock without authentication")
+	}
+	a.appLock.retry = time.Time{}
+	if err := a.SetAppLock(store.AppLockSettings{Mode: store.AppLockMaster}, pw, ""); err != nil {
+		t.Fatal(err)
+	}
+	a.lockForSession()
+	if a.GetAppLock().Locked {
+		t.Fatal("system lock should be off")
+	}
+	a.LockApp()
+	if !a.GetAppLock().Locked {
+		t.Fatal("manual lock failed")
+	}
+	if err := os.WriteFile(a.appLock.path, []byte(`{"mode":"master","idle":12}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if legacy := boot().GetAppLock().Policy; !legacy.IdleEnabled || legacy.IdleMinutes != 12 {
+		t.Fatal("lost legacy idle lock", legacy)
+	}
+	if err := os.WriteFile(a.appLock.path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !boot().GetAppLock().Startup {
+		t.Fatal("malformed policy bypassed lock")
+	}
+}
+
+func TestAppLockIndependent(t *testing.T) {
+	if serverMode {
+		t.Skip("desktop only")
+	}
+	for _, mode := range []string{credentials.ModeKeychain, credentials.ModeMasterPassword} {
+		t.Run(mode, func(t *testing.T) {
+			dir, config := t.TempDir(), t.TempDir()
+			for _, name := range []string{"AppData", "HOME", "XDG_CONFIG_HOME"} {
+				t.Setenv(name, config)
+			}
+			kc := memKeychainStub{entries: map[string]string{}}
+			boot := func() *App {
+				cs := credentials.New(dir, kc)
+				a := &App{credentialStore: cs}
+				a.initAppLock(cs)
+				if err := cs.AutoUnlock(); err != nil {
+					t.Fatal(err)
+				}
+				return a
+			}
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			a := boot()
+			must(a.credentialStore.Setup(mode, "master secret"))
+			original := string(a.credentialStore.Key())
+			a.LockApp()
+			if a.GetAppLock().Locked || a.GetAppLock().Policy.Mode != store.AppLockOff {
+				t.Fatal("default should be off")
+			}
+			p := store.AppLockSettings{Mode: store.AppLockIndependent, Startup: true, System: true}
+			if a.SetAppLock(p, "", "") == nil {
+				t.Fatal("empty password accepted")
+			}
+			must(a.SetAppLock(p, "", "app secret"))
+			p.IdleMinutes = store.AppLockDefaultMinutes
+			for _, change := range []store.AppLockSettings{
+				{Mode: p.Mode, Startup: false, System: true, IdleMinutes: 5},
+				{Mode: p.Mode, Startup: true, System: false, IdleMinutes: 5},
+				{Mode: p.Mode, Startup: true, System: true, IdleEnabled: true, IdleMinutes: 5},
+			} {
+				if a.SetAppLock(change, "", "") == nil || a.GetAppLock().Policy != p {
+					t.Fatal("unauthenticated setting change", change)
+				}
+			}
+			p.IdleEnabled = true
+			for _, minutes := range []int{0, -1, 1441} {
+				bad := p
+				bad.IdleMinutes = minutes
+				if a.SetAppLock(bad, "app secret", "") == nil {
+					t.Fatal("accepted out of range minutes", minutes)
+				}
+			}
+			for _, minutes := range []int{1440, 1, 10} {
+				p.IdleMinutes = minutes
+				if a.SetAppLock(p, "", "") == nil {
+					t.Fatal("unverified timeout change", minutes)
+				}
+				must(a.SetAppLock(p, "app secret", ""))
+			}
+			p.IdleEnabled = false
+			if a.SetAppLock(p, "", "") == nil {
+				t.Fatal("disabled idle lock without password")
+			}
+			must(a.SetAppLock(p, "app secret", ""))
+			if boot().GetAppLock().Policy != p {
+				t.Fatal("idle duration lost when disabled")
+			}
+			if a.SetAppLock(p, "", "replacement") == nil {
+				t.Fatal("unauthenticated password change")
+			}
+			a.appLock.retry = time.Time{}
+			data, err := os.ReadFile(a.appLock.path)
+			must(err)
+			if strings.Contains(string(data), "app secret") {
+				t.Fatal("stored plaintext")
+			}
+			a = boot()
+			if !a.GetAppLock().Startup || !a.GetAppLock().Locked || string(a.credentialStore.Key()) != original {
+				t.Fatal("startup must lock UI without changing credentials")
+			}
+			if a.UnlockApp("master secret", false) == nil {
+				t.Fatal("master password unlocked independent lock")
+			}
+			a.appLock.retry = time.Time{}
+			must(a.UnlockApp("app secret", true))
+			a = boot()
+			if a.GetAppLock().Locked {
+				t.Fatal("trusted startup")
+			}
+			a.lockForSession()
+			if !a.GetAppLock().Locked || a.GetAppLock().Startup {
+				t.Fatal("trust bypassed session lock")
+			}
+			must(a.UnlockApp("app secret", false))
+			p.Startup = false
+			must(a.SetAppLock(p, "app secret", "updated"))
+			must(a.SetAppLock(p, "updated", ""))
+			a = boot()
+			a.LockApp()
+			if a.UnlockApp("app secret", false) == nil {
+				t.Fatal("old password accepted")
+			}
+			a.appLock.retry = time.Time{}
+			must(a.UnlockApp("updated", false))
+			off := store.AppLockSettings{Mode: store.AppLockOff, IdleMinutes: store.AppLockDefaultMinutes}
+			if a.SetAppLock(off, "", "") == nil {
+				t.Fatal("deleted password without current password")
+			}
+			a.appLock.retry = time.Time{}
+			if a.SetAppLock(off, "wrong", "") == nil {
+				t.Fatal("disabled without authentication")
+			}
+			a.appLock.retry = time.Time{}
+			master := store.AppLockSettings{Mode: store.AppLockMaster, Startup: true}
+			err = a.SetAppLock(master, "updated", "master secret")
+			if mode == credentials.ModeMasterPassword {
+				must(err)
+				a = boot()
+				if a.credentialStore.Unlocked() {
+					t.Fatal("master key cache retained")
+				}
+				must(a.UnlockApp("master secret", false))
+				must(a.SetAppLock(p, "master secret", "updated"))
+			} else if err == nil {
+				t.Fatal("master lock enabled in keychain mode")
+			}
+			a.clearAppLock()
+			if a.GetAppLock().Policy.Mode != store.AppLockIndependent {
+				t.Fatal("independent lock cleared on credential change")
+			}
+			must(a.SetAppLock(off, "updated", ""))
+			data, err = os.ReadFile(a.appLock.path)
+			must(err)
+			if strings.Contains(string(data), "verifier") || strings.Contains(string(data), "salt") {
+				t.Fatal("deleted password verifier retained on disk")
+			}
+			a = boot()
+			a.lockForSession()
+			a.LockApp()
+			if a.GetAppLock().Locked || a.GetAppLock().Policy != off || string(a.credentialStore.Key()) != original {
+				t.Fatal("disable did not persist or changed encryption")
+			}
+		})
+	}
 }
 
 // --- Rekey regression: reencryptAll's saves used to be swallowed by the
@@ -800,6 +1063,7 @@ func TestFirstArg(t *testing.T) {
 		t.Errorf("firstArg = %q, want a", got)
 	}
 }
+
 // TestWithExitCredOverride locks the override semantics: inline user/password
 // fill only the exit connection's EMPTY fields, never overwrite saved values,
 // and are not applied to non-exit hops. Empty inline credentials return the
@@ -1117,6 +1381,7 @@ func waitTunnelTestSignal(t *testing.T, signal <-chan struct{}) {
 		t.Fatal("timed out waiting for tunnel operation")
 	}
 }
+
 type stubPasswordStore struct{}
 
 func (stubPasswordStore) Encrypt(s string) (string, error) { return s, nil }

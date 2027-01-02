@@ -29,11 +29,10 @@ import {
 } from 'element-plus'
 import 'element-plus/dist/index.css'
 import '@fontsource-variable/jetbrains-mono'
-import App from './App.vue'
+import LockRoot from './LockRoot.vue'
 import './style.css'
 import './tools.css'
 import { Window } from '@wailsio/runtime'
-import { useSettingsStore } from './stores/settingsStore'
 import { setLocale } from './i18n'
 import { ensureFontsLoaded } from './utils/fontPreload'
 
@@ -53,7 +52,7 @@ if (ElDialog.props) {
   ElDialog.props.draggable = { type: Boolean, default: true }
 }
 
-const app = createApp(App)
+const app = createApp(LockRoot)
 const pinia = createPinia()
 app.use(pinia)
 // Register only the Element Plus components used by templates (plus the
@@ -89,7 +88,6 @@ for (const component of [
   app.use(component)
 }
 
-const settingsStore = useSettingsStore()
 // Load the active locale chunk before mount (default 'system' → resolves from
 // navigator.language, zero IPC) so the first paint is already in the user's
 // language; init() re-resolves with the persisted preference once loaded.
@@ -98,14 +96,6 @@ const settingsStore = useSettingsStore()
 // locale chunk is ready, and falls back to mounting even if that load fails.
 const mountApp = () => app.mount('#app')
 setLocale('system').then(mountApp, mountApp)
-// Fire settings init without awaiting: top-level await here used to block the
-// module's completion, which delayed the page load event, which delayed Wails'
-// window Show() — seconds of dock-icon-but-no-window on slow first paint. All
-// settings consumers are reactive (computed/watch/template), so values apply
-// themselves once init lands. applyTheme() on the loaded defaults runs before
-// mount anyway (init() calls it synchronously after its awaits settle).
-settingsStore.init()
-
 // Global IME guard: swallow keydown/keyup events consumed by an IME
 // composition (e.g. Enter confirming a candidate word) before any
 // element-level handler mistakes them for app shortcuts. xterm terminals are

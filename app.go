@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"github.com/ys-ll/uniterm/backend/firewall"
 	"github.com/ys-ll/uniterm/backend/importer"
 	"github.com/ys-ll/uniterm/backend/k8s"
+	"github.com/ys-ll/uniterm/backend/kdf"
 	"github.com/ys-ll/uniterm/backend/localsrv"
 	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/netscan"
@@ -126,6 +128,7 @@ type App struct {
 	enumResult      uintptr
 	rdpKeyboardMu   stdsync.Mutex
 	rdpKeyboard     *platform.RDPKeyboardCapture
+	rdpCaptureID    string
 	originalWndProc uintptr
 	wndProcCb       uintptr // keep alive to prevent GC
 	inSizeMove      bool
@@ -133,6 +136,7 @@ type App struct {
 	// dataDir is the resolved config data directory, passed to store
 	// constructors. Resolved at startup; finalized by bootstrap in a later task.
 	dataDir           string
+	appLock           desktopLock
 	credentialStore   *credentials.Store
 	storesReady       bool
 	chatCancel        atomic.Pointer[context.CancelFunc] // F-308: active stream cancellation, per-call swap so overlap is safe
@@ -693,6 +697,9 @@ func (a *App) initCredentials(dataDir string, upgrade bool) {
 		secretFiles = append(secretFiles, sf.File)
 	}
 	cred.SetSecretFiles(secretFiles)
+	if !serverMode {
+		a.initAppLock(cred)
+	}
 	// Server mode: the gateway forwards the tenant's login password via
 	// UNITERM_MASTER_PASSWORD and it doubles as the credential master
 	// password — no plaintext keychain.json holds the data key. Fresh stores
@@ -3071,6 +3078,281 @@ func (a *App) LaunchMstsc(config session.ConnectionConfig) error {
 	})
 }
 
+type desktopLock struct {
+	stdsync.Mutex
+	stopWatching func()
+	path         string
+	config       store.AppLockConfig
+	startup      bool
+	locked       bool
+	failures     int
+	retry        time.Time
+}
+
+type AppLockState struct {
+	Policy  store.AppLockSettings `json:"policy"`
+	Locked  bool                  `json:"locked"`
+	Startup bool                  `json:"startup"`
+}
+
+func (a *App) initAppLock(cs *credentials.Store) {
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	path, pathErr := store.AppLockPath(cs.DirHash())
+	l.path = path
+	l.config = store.AppLockConfig{AppLockSettings: store.AppLockSettings{Mode: store.AppLockOff}}
+	l.locked, l.startup = false, false
+	data, err := os.ReadFile(path)
+	if pathErr == nil && errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	var saved struct {
+		store.AppLockConfig
+		LegacyIdle int `json:"idle"`
+	}
+	if pathErr != nil || err != nil || json.Unmarshal(data, &saved) != nil {
+		// Do not fall back to automatic unlock on a damaged policy.
+		saved.AppLockConfig = store.AppLockConfig{AppLockSettings: store.AppLockSettings{Mode: store.AppLockMaster, Startup: true, System: true}}
+	}
+	// Policies written before mode selection always used the master password.
+	if saved.Mode == "" {
+		saved.Mode = store.AppLockMaster
+	}
+	// Older versions used zero minutes to disable idle locking.
+	if saved.IdleMinutes == 0 && saved.LegacyIdle > 0 {
+		saved.IdleEnabled = true
+		saved.IdleMinutes = saved.LegacyIdle
+	}
+	if saved.IdleMinutes < store.AppLockMinMinutes || saved.IdleMinutes > store.AppLockMaxMinutes {
+		saved.IdleMinutes = store.AppLockDefaultMinutes
+	}
+	l.config = saved.AppLockConfig
+	l.startup = saved.Mode != store.AppLockOff && saved.Startup
+	l.locked = l.startup
+	if l.startup && saved.Mode == store.AppLockMaster {
+		cs.RequirePassword(true)
+	}
+}
+
+func (a *App) clearAppLock() {
+	if serverMode {
+		return
+	}
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	if l.config.Mode != store.AppLockMaster {
+		return
+	}
+	_ = os.Remove(l.path)
+	l.config = store.AppLockConfig{AppLockSettings: store.AppLockSettings{Mode: store.AppLockOff}}
+	l.startup = false
+	l.locked = false
+	a.credentialStore.RequirePassword(false)
+	a.emit("app-lock:changed")
+}
+
+func (a *App) GetAppLock() AppLockState {
+	if serverMode {
+		return AppLockState{}
+	}
+	if a.win() != nil {
+		a.ensureMainWindowHwnd()
+	}
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	policy := l.config.AppLockSettings
+	// The first-run directory picker can mount before initCredentials.
+	if policy.Mode == "" {
+		policy.Mode = store.AppLockOff
+	}
+	if policy.IdleMinutes == 0 {
+		policy.IdleMinutes = store.AppLockDefaultMinutes
+	}
+	return AppLockState{Policy: policy, Locked: l.locked, Startup: l.startup}
+}
+
+func (a *App) lockForSession() {
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	if l.config.System {
+		a.lockAppLocked()
+	}
+}
+
+func (a *App) LockApp() {
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	a.lockAppLocked()
+}
+
+func (a *App) lockAppLocked() {
+	cs := a.credentialStore
+	if serverMode || a.appLock.locked || cs == nil || !cs.Unlocked() || a.appLock.config.Mode == store.AppLockOff || a.appLock.config.Mode == "" {
+		return
+	}
+	a.appLock.locked = true
+	// Release OS-level keyboard capture before the password field gets focus.
+	a.rdpKeyboardMu.Lock()
+	capture, id := a.rdpKeyboard, a.rdpCaptureID
+	a.rdpKeyboardMu.Unlock()
+	if capture != nil && id != "" {
+		capture.Release(id)
+	}
+	a.emit("app-lock:changed")
+}
+
+// Runtime locks keep the live key for background sessions. Verify against
+// that key without replacing it or writing a new keychain entry.
+func (a *App) verifyAppPassword(mode, password string) error {
+	cs, l := a.credentialStore, &a.appLock
+	if serverMode || cs == nil {
+		return errors.New("credentials unavailable")
+	}
+	if time.Now().Before(l.retry) {
+		return errors.New("retry later")
+	}
+	var err error
+	switch mode {
+	case store.AppLockIndependent:
+		if len(l.config.Salt) == 0 || subtle.ConstantTimeCompare(kdf.DeriveKey(password, l.config.Salt), l.config.Verifier) != 1 {
+			err = errors.New("incorrect app password")
+		}
+	case store.AppLockMaster:
+		if !cs.UsesMasterPassword() {
+			return errors.New("master password required")
+		}
+		if cs.Unlocked() {
+			meta, e := credentials.ReadMeta(cs.DataDir())
+			if e != nil || meta == nil || meta.Mode != credentials.ModeMasterPassword {
+				return errors.New("invalid credential metadata")
+			}
+			if subtle.ConstantTimeCompare(kdf.DeriveKey(password, meta.Salt), cs.Key()) != 1 {
+				err = credentials.ErrWrongMasterPassword
+			}
+		} else {
+			err = cs.Unlock(password)
+		}
+	default:
+		return errors.New("invalid app lock mode")
+	}
+	if err != nil {
+		l.failures++
+		l.retry = time.Now().Add(time.Duration(min(30, 1<<min(5, l.failures-1))) * time.Second)
+		return err
+	}
+	l.failures = 0
+	l.retry = time.Time{}
+	return nil
+}
+
+func (a *App) SetAppLock(policy store.AppLockSettings, currentPassword, newPassword string) error {
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	cs := a.credentialStore
+	if policy.IdleMinutes == 0 && !policy.IdleEnabled {
+		policy.IdleMinutes = store.AppLockDefaultMinutes
+	}
+	if serverMode || cs == nil || !cs.Unlocked() || l.locked || policy.IdleMinutes < store.AppLockMinMinutes || policy.IdleMinutes > store.AppLockMaxMinutes {
+		return errors.New("invalid lock settings")
+	}
+	old := l.config.Mode
+	// Every change to an existing lock must authenticate with its current password.
+	if old != store.AppLockOff {
+		if currentPassword == "" {
+			return errors.New("current password required")
+		}
+		if err := a.verifyAppPassword(old, currentPassword); err != nil {
+			return err
+		}
+	}
+	next := store.AppLockConfig{AppLockSettings: policy}
+	switch policy.Mode {
+	case store.AppLockOff:
+		next.AppLockSettings = store.AppLockSettings{Mode: store.AppLockOff, IdleMinutes: store.AppLockDefaultMinutes}
+	case store.AppLockMaster:
+		if old != store.AppLockMaster {
+			if err := a.verifyAppPassword(policy.Mode, newPassword); err != nil {
+				return err
+			}
+		}
+	case store.AppLockIndependent:
+		if newPassword != "" {
+			salt, err := kdf.GenerateSalt()
+			if err != nil {
+				return err
+			}
+			next.Salt = salt
+			next.Verifier = kdf.DeriveKey(newPassword, salt)
+		} else if old == store.AppLockIndependent {
+			next.Salt, next.Verifier = l.config.Salt, l.config.Verifier
+		} else {
+			return errors.New("app password required")
+		}
+	default:
+		return errors.New("invalid lock mode")
+	}
+
+	// Older empty stores have no ciphertext to validate an entered password.
+	// Install the same verifier as Rekey before requiring it at startup.
+	if policy.Mode == store.AppLockMaster && policy.Startup {
+		meta, err := credentials.ReadMeta(cs.DataDir())
+		if err != nil || meta == nil {
+			return errors.New("missing credential metadata")
+		}
+		if meta.KeyCheck == "" {
+			meta.KeyCheck, err = credentials.EncryptField("master-password", cs.Key())
+			if err != nil {
+				return err
+			}
+			if err = credentials.WriteMeta(cs.DataDir(), meta); err != nil {
+				return err
+			}
+		}
+	}
+	if err := next.Save(l.path); err != nil {
+		return err
+	}
+	l.config = next
+	if old == store.AppLockMaster || next.Mode == store.AppLockMaster {
+		cs.RequirePassword(next.Mode == store.AppLockMaster && next.Startup)
+	}
+	a.emit("app-lock:changed")
+	return nil
+}
+
+func (a *App) UnlockApp(password string, trust bool) error {
+	l := &a.appLock
+	l.Lock()
+	defer l.Unlock()
+	if serverMode || !l.locked || a.credentialStore == nil {
+		return errors.New("not locked")
+	}
+	if err := a.verifyAppPassword(l.config.Mode, password); err != nil {
+		return err
+	}
+	if l.startup && trust {
+		p := l.config
+		p.Startup = false
+		if err := p.Save(l.path); err != nil {
+			return err
+		}
+		l.config = p
+		if p.Mode == store.AppLockMaster {
+			a.credentialStore.RequirePassword(false)
+		}
+	}
+	l.startup = false
+	l.locked = false
+	a.emit("app-lock:changed")
+	return nil
+}
+
 type DataDirInfo struct {
 	DataDir  string `json:"dataDir"`
 	Type     string `json:"type"`
@@ -3123,6 +3405,9 @@ func (a *App) SetDataDir(kind, customDir string, migrate bool) error {
 		}
 		a.initStores(target, false)
 		a.emit("app:dataDirReady", target)
+		if !serverMode {
+			a.emit("app-lock:changed")
+		}
 		return nil
 	}
 
@@ -3247,6 +3532,7 @@ func (a *App) SwitchCredentialMode(targetMode, masterPassword string) error {
 		}
 	}
 	if targetMode == credentials.ModeKeychain {
+		a.clearAppLock()
 		_ = cs.ClearKeychainCache()
 	}
 	return nil
@@ -3295,10 +3581,10 @@ func (a *App) ResetCredentials() error {
 	}
 	// Clear all encrypted fields, delete meta + keychain cache.
 	a.clearEncryptedFields()
+	cs.SetKey(nil)
+	a.clearAppLock()
 	_ = cs.ClearKeychainCache()
 	_ = os.Remove(credentials.MetaPath(a.dataDir))
-	// Force re-setup on next launch.
-	cs.SetKey(nil)
 	return nil
 }
 

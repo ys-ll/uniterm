@@ -166,6 +166,10 @@ var Methods = map[string]Group{
 	"GetDataDirInfo":   GroupAdmin,
 	"QuitApp":          GroupAdmin,
 	"RelaunchApp":      GroupAdmin,
+	"GetAppLock":       GroupAdmin,
+	"SetAppLock":       GroupAdmin,
+	"LockApp":          GroupAdmin,
+	"UnlockApp":        GroupAdmin,
 	"ResetCredentials": GroupAdmin,
 	"SetDataDir":       GroupAdmin,
 	// tenantFiles

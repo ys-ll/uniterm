@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -31,9 +32,42 @@ func additionalWindowOptions(options application.WebviewWindowOptions) applicati
 // is Windows-specific (batch-file shims spawning cmd.exe). See app_windows.go.
 func hideProcWindow(cmd *exec.Cmd) {}
 
-func (a *App) subclassMainWindow() {}
+func (a *App) subclassMainWindow() {
+	// GNOME and freedesktop-compatible screensavers (including KDE).
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.appLock.stopWatching = cancel
+	go func() {
+		bus, err := dbus.ConnectSessionBus()
+		if err != nil {
+			return
+		}
+		defer bus.Close()
+		signals := make(chan *dbus.Signal, 8)
+		bus.Signal(signals)
+		for _, iface := range []string{"org.freedesktop.ScreenSaver", "org.gnome.ScreenSaver", "org.cinnamon.ScreenSaver"} {
+			_ = bus.AddMatchSignal(dbus.WithMatchInterface(iface), dbus.WithMatchMember("ActiveChanged"))
+		}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case sig, ok := <-signals:
+				if !ok {
+					return
+				}
+				if len(sig.Body) == 1 && sig.Body[0] == true {
+					a.lockForSession()
+				}
+			}
+		}
+	}()
+}
 
-func (a *App) unsubclassMainWindow() {}
+func (a *App) unsubclassMainWindow() {
+	if stop := a.appLock.stopWatching; stop != nil {
+		stop()
+	}
+}
 
 // bringMainWindowToFront is a no-op on non-Windows platforms: the relaunched-
 // window-behind-others issue is Windows-specific and does not occur here.
