@@ -206,6 +206,7 @@
     <SyncConflictDialog v-if="syncConflictMounted" />
     <UpdateNotice v-if="updateNoticeMounted" />
     <UpdateDialog v-if="updateDialogMounted" />
+    <RestoreTabsDialog ref="restoreTabsDialog" />
     <WorkspaceSaveDialog v-if="workspaceDialogMounted" />
     <MultilinePasteDialog v-if="pasteDialogMounted" />
     <DataDirDialog v-if="dataDirMounted" v-model:visible="dataDirVisible" :first-run="credStore.firstRun || credStore.dataDirInfo.firstRun" @done="onDataDirDone" />
@@ -350,6 +351,7 @@ const webServerMode = ref(false)
 isWebServerMode().then((v) => { webServerMode.value = v })
 import { openSavedWorkspace } from './composables/savedWorkspace'
 import { installTabSnapshotSaver, maybeRestoreLastTabs } from './composables/tabSnapshot'
+import RestoreTabsDialog from './components/RestoreTabsDialog.vue'
 import { createWorkspaceFromSelection } from './composables/createWorkspace'
 
 const bgDataUrl = ref('')
@@ -685,6 +687,8 @@ function onSidebarStripSelect(view: string) {
   if (view === 'connections') sidebarPanelsRef.value?.focusSearch()
 }
 
+
+const restoreTabsDialog = ref<InstanceType<typeof RestoreTabsDialog> | null>(null)
 
 // Input context menu state
 const inputMenuVisible = ref(false)
@@ -1294,20 +1298,12 @@ onMounted(async () => {
   // start recording so the snapshot always mirrors what's open. Not awaited —
   // the dialog must not block the rest of the mount sequence.
   maybeRestoreLastTabs(
-    count => ElMessageBox.confirm(
-      t('start.restoreTabsMessage', { count }),
-      t('start.restoreTabsTitle'),
-      {
-        confirmButtonText: t('start.restoreTabsConfirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'info'
-      }
-    ),
+    count => restoreTabsDialog.value!.confirm(count),
     {
       connectTerminal: (c, p) => connectTerminalSession(c, p, undefined),
       connectMember: workspaceConnectMember
     }
-  )
+  ).catch(error => console.warn('Failed to restore last tabs:', error))
   installTabSnapshotSaver()
   window.addEventListener('input:contextmenu', onInputContextMenu)
   // Capture phase: xterm v6's viewport stopPropagation()s wheel events it

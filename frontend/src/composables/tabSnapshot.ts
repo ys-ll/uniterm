@@ -98,7 +98,7 @@ export function installTabSnapshotSaver() {
 // Settings load in parallel with mounting. Wait before reading the startup
 // preference so a saved false cannot be mistaken for the default true (#1292).
 export async function maybeRestoreLastTabs(
-  confirmRestore: (count: number) => Promise<unknown>,
+  confirmRestore: (count: number) => Promise<boolean>,
   deps: RestoreDeps,
 ): Promise<void> {
   const settingsStore = useSettingsStore()
@@ -111,9 +111,7 @@ export async function maybeRestoreLastTabs(
   if (!settingsStore.settings.restoreTabsPrompt) return
   const snapshot = localStateStore.state.lastTabsSnapshot
   if (!snapshot?.tabs?.length) return
-  try {
-    await confirmRestore(snapshot.tabs.length)
-  } catch {
+  if (!await confirmRestore(snapshot.tabs.length)) {
     // A decline means "don't offer these tabs again". The saver records a
     // new snapshot when the user opens or changes tabs.
     await localStateStore.update({ lastTabsSnapshot: null })
